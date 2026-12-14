@@ -1,0 +1,96 @@
+import { boolean, date, index, pgEnum, pgTable, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
+import { users } from './auth.schema';
+
+// Enums de Pacientes (Clínica Médica Geral)
+export const patientBiologicalSex = pgEnum('patient_biological_sex', ['male', 'female', 'intersex']);
+export const patientGenderIdentity = pgEnum('patient_gender_identity', [
+    'cisgender_man',
+    'cisgender_woman',
+    'transgender_man',
+    'transgender_woman',
+    'non_binary',
+    'other',
+    'not_disclosed',
+]);
+export const patientMaritalStatus = pgEnum('patient_marital_status', [
+    'single',
+    'married',
+    'common_law_marriage',
+    'divorced',
+    'widowed',
+    'separated',
+    'not_informed',
+]);
+export const patientCoverageType = pgEnum('patient_coverage_type', ['particular', 'convenio']);
+
+// Tabela de Pacientes
+export const patients = pgTable(
+    'patients',
+    {
+        id: uuid('id').defaultRandom().primaryKey(),
+
+        // Identificação e dados pessoais
+        fullName: varchar('full_name', { length: 180 }).notNull(),
+        socialName: varchar('social_name', { length: 180 }),
+        // Armazenado com 11 dígitos normalizados; sem UNIQUE por enquanto para permitir testes com duplicidade
+        cpf: varchar('cpf', { length: 11 }).notNull(),
+        birthDate: date('birth_date').notNull(),
+        biologicalSex: patientBiologicalSex('biological_sex').notNull(),
+        genderIdentity: patientGenderIdentity('gender_identity'),
+        genderIdentityOther: varchar('gender_identity_other', { length: 100 }),
+        maritalStatus: patientMaritalStatus('marital_status'),
+        isIncapable: boolean('is_incapable').default(false).notNull(),
+
+        // Contato e emergência
+        phone: varchar('phone', { length: 30 }).notNull(),
+        email: varchar('email', { length: 254 }),
+        emergencyContactName: varchar('emergency_contact_name', { length: 180 }),
+        emergencyContactPhone: varchar('emergency_contact_phone', { length: 30 }),
+
+        // Endereço
+        zipCode: varchar('zip_code', { length: 8 }),
+        street: varchar('street', { length: 200 }),
+        streetNumber: varchar('street_number', { length: 20 }),
+        neighborhood: varchar('neighborhood', { length: 120 }),
+        city: varchar('city', { length: 120 }),
+        state: varchar('state', { length: 2 }),
+
+        // Convênio / atendimento
+        coverageType: patientCoverageType('coverage_type').default('particular').notNull(),
+        insuranceName: varchar('insurance_name', { length: 150 }),
+        insuranceCardNumber: varchar('insurance_card_number', { length: 80 }),
+        insurancePlan: varchar('insurance_plan', { length: 100 }),
+
+        // Complementares e controle administrativo
+        occupation: varchar('occupation', { length: 120 }),
+        workplace: varchar('workplace', { length: 180 }),
+        administrativeNotes: varchar('administrative_notes', { length: 500 }),
+        isActive: boolean('is_active').default(true).notNull(),
+
+        // Cônjuge (quando houver)
+        spouseName: varchar('spouse_name', { length: 180 }),
+        spouseCpf: varchar('spouse_cpf', { length: 11 }),
+        spouseBirthDate: date('spouse_birth_date'),
+        spousePhone: varchar('spouse_phone', { length: 30 }),
+
+        // Responsável legal (obrigatório quando menor de 18 anos ou marcado como incapaz)
+        legalGuardianName: varchar('legal_guardian_name', { length: 180 }),
+        legalGuardianRelationship: varchar('legal_guardian_relationship', { length: 80 }),
+        legalGuardianCpf: varchar('legal_guardian_cpf', { length: 11 }),
+        legalGuardianBirthDate: date('legal_guardian_birth_date'),
+        legalGuardianPhone: varchar('legal_guardian_phone', { length: 30 }),
+
+        // Rastreabilidade e timestamps
+        createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+        updatedById: uuid('updated_by_id').references(() => users.id, { onDelete: 'set null' }),
+        createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+        updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    },
+    (table) => [
+        index('patients_cpf_idx').on(table.cpf),
+        index('patients_full_name_trgm_idx').using('gin', table.fullName.op('gin_trgm_ops')),
+        index('patients_social_name_trgm_idx').using('gin', table.socialName.op('gin_trgm_ops')),
+        index('patients_active_created_at_idx').on(table.isActive, table.createdAt),
+        index('patients_created_at_idx').on(table.createdAt),
+    ],
+);
