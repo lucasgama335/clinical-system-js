@@ -1,0 +1,138 @@
+import { cn } from '@/lib/cn';
+import { useAppStore } from '@/store/useAppStore';
+import { resolveActiveSeasonalTheme } from '@/utils/seasonal';
+import { Menu, Moon, Sun } from 'lucide-react';
+import { Link, useLocation } from 'react-router';
+import { SeasonalLogoAccent } from '../seasonal/SeasonalLogoAccent';
+import { getBreadcrumbs } from './dashboardNav';
+import { UserAccountMenu } from './UserAccountMenu';
+
+interface DashboardTopbarProps {
+    mobileSidebarOpen: boolean;
+    onOpenMobileSidebar: () => void;
+}
+
+export function DashboardTopbar({ mobileSidebarOpen, onOpenMobileSidebar }: DashboardTopbarProps) {
+    const location = useLocation();
+    const theme = useAppStore((s) => s.theme);
+    const setTheme = useAppStore((s) => s.setTheme);
+    const seasonalEffectsEnabled = useAppStore((s) => s.seasonalEffectsEnabled);
+    const seasonalPreviewOverride = useAppStore((s) => s.seasonalPreviewOverride);
+
+    const activeSeasonalTheme = resolveActiveSeasonalTheme(
+        seasonalEffectsEnabled,
+        seasonalPreviewOverride,
+    );
+
+    const isDark =
+        theme === 'dark' ||
+        (theme === 'system' &&
+            typeof window !== 'undefined' &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches);
+
+    const breadcrumbs = getBreadcrumbs(location.pathname);
+
+    return (
+        <div className="sticky top-0 z-30 lg:px-6 lg:pt-4 lg:pb-2 lg:bg-slate-100/90 lg:dark:bg-slate-950/90 lg:backdrop-blur-sm">
+            <header
+                data-testid="dashboard-topbar"
+                className="flex h-14 lg:h-16 items-center justify-between gap-4 border-b border-slate-200/90 bg-white/95 px-4 sm:px-6 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 lg:rounded-2xl lg:border"
+            >
+                <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                    <button
+                        type="button"
+                        onClick={onOpenMobileSidebar}
+                        aria-expanded={mobileSidebarOpen}
+                        aria-controls="mobile-navigation-drawer"
+                        aria-label="Abrir menu lateral completo"
+                        className="flex min-h-10 min-w-10 -ml-1 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white lg:hidden cursor-pointer transition-colors shrink-0"
+                    >
+                        <Menu className="h-5 w-5" aria-hidden="true" />
+                    </button>
+
+                    <Link
+                        to="/app"
+                        className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-brand-700 text-brand-fg font-display font-bold text-sm lg:hidden shrink-0"
+                        aria-label="Vértice — Página Inicial"
+                    >
+                        V
+                        {activeSeasonalTheme && (
+                            <SeasonalLogoAccent
+                                theme={activeSeasonalTheme}
+                                className="absolute -top-2 -left-1.5 h-4 w-5 -rotate-12"
+                            />
+                        )}
+                    </Link>
+
+                    <nav
+                        aria-label="Localização atual"
+                        className="flex items-center gap-2 min-w-0 text-sm"
+                    >
+                        <Link
+                            to="/app"
+                            className="hidden sm:inline text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white whitespace-nowrap transition-colors"
+                        >
+                            Painel
+                        </Link>
+                        {breadcrumbs.map((crumb, idx) => {
+                            const isLast = idx === breadcrumbs.length - 1;
+                            return (
+                                <span
+                                    key={crumb.label}
+                                    className={cn(
+                                        'items-center gap-2 min-w-0',
+                                        isLast ? 'inline-flex' : 'hidden sm:inline-flex shrink-0',
+                                    )}
+                                >
+                                    <span
+                                        aria-hidden="true"
+                                        className="hidden sm:inline text-slate-300 dark:text-slate-700"
+                                    >
+                                        /
+                                    </span>
+                                    {crumb.to && !isLast ? (
+                                        <Link
+                                            to={crumb.to}
+                                            className="text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white whitespace-nowrap transition-colors"
+                                        >
+                                            {crumb.label}
+                                        </Link>
+                                    ) : (
+                                        <span className="font-display font-semibold text-slate-900 dark:text-white truncate">
+                                            {crumb.label}
+                                        </span>
+                                    )}
+                                </span>
+                            );
+                        })}
+                    </nav>
+                </div>
+
+                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    <button
+                        type="button"
+                        onClick={() => setTheme(isDark ? 'light' : 'dark')}
+                        aria-label={
+                            isDark ? 'Alternar para tema claro' : 'Alternar para tema escuro'
+                        }
+                        className="flex min-h-11 min-w-11 sm:px-3 items-center justify-center gap-2 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white cursor-pointer transition-colors"
+                    >
+                        {isDark ? (
+                            <>
+                                <Sun className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                <span className="hidden sm:inline whitespace-nowrap">Claro</span>
+                            </>
+                        ) : (
+                            <>
+                                <Moon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                <span className="hidden sm:inline whitespace-nowrap">Escuro</span>
+                            </>
+                        )}
+                    </button>
+
+                    <UserAccountMenu />
+                </div>
+            </header>
+        </div>
+    );
+}

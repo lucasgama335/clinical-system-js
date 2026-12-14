@@ -1,0 +1,17 @@
+# Dependências e Build
+node_modules/
+dist/
+logs/
+docs/
+*.log
+
+# Variáveis de ambiente (Segurança inegociável)
+.env
+.env.test
+context.md
+repomix-output.md
+prompt.pdf
+context.md
+context-backend.md
+
+test.md

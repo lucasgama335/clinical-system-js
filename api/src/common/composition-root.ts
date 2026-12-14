@@ -1,0 +1,77 @@
+import { ensureAuthenticatedMiddleware } from '@/common/http/middlewares/ensure-authenticated-middleware';
+import { GeoipLiteProvider } from '@/common/infra/providers/geo-location.provider';
+import { Argon2Provider } from '@/common/infra/providers/hash.provider';
+import { JsonWebTokenProvider } from '@/common/infra/providers/token.provider';
+import { UaParserJsProvider } from '@/common/infra/providers/user-agent.provider';
+import { redisClient } from '@/common/infra/redis-client.provider';
+import {
+    auditLogsRepository,
+    consentsRepository,
+    mailOutboxRepository,
+    refreshTokenRepository,
+    userDepartmentsRepository,
+    userPermissionsRepository,
+    userRepository,
+} from '@/database/repositories';
+import { env } from '@/env';
+import { AuditLogsService } from '@/modules/audit-logs/audit-logs.service';
+import { OtpAuthTotpProvider } from '@/modules/authentication/providers/totp.provider';
+import { TwoFactorStateProvider } from '@/modules/authentication/providers/two-factor-state.provider';
+import { UserConsentsComplianceProvider } from '@/modules/consents/providers/consents-compliance-cache.provider';
+import { UserEmailConfirmationProvider } from '@/modules/users/providers/email-confirmation-cache.provider';
+import { UserSessionsRevocationProvider } from '../modules/authentication/providers/authentication.provider';
+import { RefreshGraceCacheProvider } from '../modules/authentication/providers/refresh-grace-cache.provider';
+import { UserPermissionsProvider } from '../modules/user-access/providers/user-access.provider';
+import { ensureAuthorizedMiddleware } from './http/middlewares/ensure-authorized-middleware';
+import { ensureConsentsAcceptedMiddleware } from './http/middlewares/ensure-consents-accepted-middleware';
+import { ensureEmailConfirmedMiddleware } from './http/middlewares/ensure-email-confirmed-middleware';
+import { createRateLimiterFactory } from './http/middlewares/rate-limiter.middleware';
+import { MailProvider, mailTransporter } from './infra/providers/mail.provider';
+import { OutboxMailProvider } from './infra/providers/outbox-mail.provider';
+
+export const hashProvider = new Argon2Provider({
+    maxConcurrent: env.ARGON2_MAX_CONCURRENT,
+    maxQueueSize: env.ARGON2_MAX_QUEUE_SIZE,
+});
+export const tokenProvider = new JsonWebTokenProvider();
+export const geolocationProvider = new GeoipLiteProvider();
+export const userAgentProvider = new UaParserJsProvider();
+export const userSessionRevocationProvider = new UserSessionsRevocationProvider(userRepository, redisClient, refreshTokenRepository);
+export const userPermissionsProvider = new UserPermissionsProvider(userPermissionsRepository, userDepartmentsRepository, redisClient);
+export const userEmailConfirmationProvider = new UserEmailConfirmationProvider(userRepository, redisClient);
+export const totpProvider = new OtpAuthTotpProvider();
+export const refreshGraceCacheProvider = new RefreshGraceCacheProvider(redisClient);
+export const twoFactorStateProvider = new TwoFactorStateProvider(redisClient);
+export const smtpMailProvider = new MailProvider(mailTransporter());
+export const mailProvider = new OutboxMailProvider(mailOutboxRepository, smtpMailProvider);
+export const auditLogsService = new AuditLogsService(auditLogsRepository);
+export const userConsentsComplianceProvider = new UserConsentsComplianceProvider(consentsRepository, redisClient);
+
+export const createRateLimiter = createRateLimiterFactory(redisClient);
+export const globalApiLimiter = createRateLimiter({
+    scope: 'ip',
+    windowMs: 60 * 1000,
+    max: 1_000,
+    prefix: 'rl:global:ip:',
+    name: 'global-api',
+});
+
+export const authenticatedUserApiLimiter = createRateLimiter({
+    scope: 'userId',
+    windowMs: 60 * 1000,
+    max: 180,
+    prefix: 'rl:global:user_id:',
+    name: 'authenticated-api',
+});
+export const healthCheckLimiter = createRateLimiter({
+    scope: 'ip',
+    windowMs: 60 * 1000,
+    max: 60,
+    prefix: 'rl:health:ip:',
+    name: 'health-check',
+});
+
+export const authMiddleware = ensureAuthenticatedMiddleware(tokenProvider, userSessionRevocationProvider);
+export const emailConfirmationMiddleware = ensureEmailConfirmedMiddleware(userEmailConfirmationProvider);
+export const authorize = (requiredPermissions: string[]) => ensureAuthorizedMiddleware(userPermissionsProvider, requiredPermissions, auditLogsService, redisClient);
+export const consentsComplianceMiddleware = ensureConsentsAcceptedMiddleware(userConsentsComplianceProvider);

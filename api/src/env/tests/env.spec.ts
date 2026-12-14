@@ -1,0 +1,295 @@
+import { describe, expect, it } from 'vitest';
+import { envSchema } from '../index';
+
+const VALID_ARGON2_HASH = '$argon2id$v=19$m=19456,t=2,p=1$ov2rVR+AcpuDLmUn6skwHg$trsz7jJNUnKjVWSAz862t7wFWgcT1Z19LgXgITvZH7c';
+
+const baseDevEnv = {
+    NODE_ENV: 'development',
+    FRONTEND_URL: 'http://localhost:3000',
+    AUTH_ROUTE_PREFIX: '/api/auth',
+    DATABASE_URL: 'postgresql://postgres:root@localhost:5432/boilerplate_api',
+    JWT_SECRET: 'dev-secret-com-16-caracteres',
+    TWO_FACTOR_ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef',
+    MAIL_OUTBOX_ENCRYPTION_KEY: 'fedcba9876543210fedcba9876543210',
+};
+
+const baseProdEnv = {
+    NODE_ENV: 'production',
+    TRUST_PROXY_HOPS: '1',
+    FRONTEND_URL: 'https://app.vertice.com.br',
+    LOG_LEVEL: 'info',
+    LOG_TO_FILE: 'false',
+    AUTH_ROUTE_PREFIX: '/api/auth',
+    DUMMY_HASH: VALID_ARGON2_HASH,
+    DATABASE_URL: 'postgresql://app:strongpass@db.internal:5432/vertice',
+    DATABASE_SSL: 'true',
+    DATABASE_SSL_REJECT_UNAUTHORIZED: 'true',
+    JWT_SECRET: '9f8e7d6c5b4a3210fedcba9876543210',
+    TWO_FACTOR_ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef',
+    MAIL_OUTBOX_ENCRYPTION_KEY: 'fedcba9876543210fedcba9876543210',
+    REDIS_HOST: 'redis.internal',
+    REDIS_PASSWORD: 'strong-redis-password',
+    SMTP_HOST: 'smtp.resend.com',
+    SMTP_USER: 'resend',
+    SMTP_PASS: 're_live_123456789',
+    SMTP_FROM: 'noreply@vertice.com.br',
+};
+
+describe('[UNIT TEST]: Env Schema (Validação e Hardening de Produção)', () => {
+    it('deve aceitar DUMMY_HASH no formato Argon2 válido e aplicar default seguro quando vier vazio ("") ou omitido', () => {
+        const withValidHash = envSchema.safeParse({ ...baseDevEnv, DUMMY_HASH: VALID_ARGON2_HASH });
+        expect(withValidHash.success).toBe(true);
+
+        const withEmptyHash = envSchema.safeParse({ ...baseDevEnv, DUMMY_HASH: '' });
+        expect(withEmptyHash.success).toBe(true);
+        if (withEmptyHash.success) {
+            expect(withEmptyHash.data.DUMMY_HASH).toBe(VALID_ARGON2_HASH);
+        }
+    });
+
+    it.each(['GENERATE_A_HASH_WITH_ARGON2_AND_PUT_HERE', 'plain-text-secret', '$2b$10$abcdefghijklmnopqrstuv1234567890123456789012345678901', '$argon2id$malformado'])(
+        'SEGURANÇA: deve rejeitar DUMMY_HASH inválido (%s) para evitar erro 500 e user enumeration no login',
+        (invalidHash) => {
+            const result = envSchema.safeParse({ ...baseDevEnv, DUMMY_HASH: invalidHash });
+
+            expect(result.success).toBe(false);
+            if (!result.success) {
+                expect(result.error.issues.some((issue) => issue.path.includes('DUMMY_HASH'))).toBe(true);
+            }
+        },
+    );
+
+    it('deve normalizar FRONTEND_URL para origin (sem barra final) e validar formato de AUTH_ROUTE_PREFIX', () => {
+        const normalized = envSchema.safeParse({
+            ...baseDevEnv,
+            FRONTEND_URL: 'https://app.vertice.com.br/login?foo=1',
+            AUTH_ROUTE_PREFIX: '/api/auth',
+        });
+        expect(normalized.success).toBe(true);
+        if (normalized.success) {
+            expect(normalized.data.FRONTEND_URL).toBe('https://app.vertice.com.br');
+            expect(normalized.data.AUTH_ROUTE_PREFIX).toBe('/api/auth');
+        }
+
+        expect(envSchema.safeParse({ ...baseDevEnv, AUTH_ROUTE_PREFIX: '/auth' }).success).toBe(false);
+        expect(envSchema.safeParse({ ...baseDevEnv, AUTH_ROUTE_PREFIX: '/api/auth/' }).success).toBe(false);
+    });
+
+    it('deve normalizar LOG_TO_FILE vazio ("") para "false" e aceitar "true"/"false"', () => {
+        const emptyResult = envSchema.safeParse({ ...baseDevEnv, LOG_TO_FILE: '' });
+        expect(emptyResult.success).toBe(true);
+        if (emptyResult.success) {
+            expect(emptyResult.data.LOG_TO_FILE).toBe('false');
+        }
+
+        const trueResult = envSchema.safeParse({ ...baseDevEnv, LOG_TO_FILE: 'true' });
+        expect(trueResult.success).toBe(true);
+        if (trueResult.success) {
+            expect(trueResult.data.LOG_TO_FILE).toBe('true');
+        }
+    });
+
+    it('deve aceitar configuração completa e endurecida em NODE_ENV=production', () => {
+        const result = envSchema.safeParse(baseProdEnv);
+        expect(result.success).toBe(true);
+    });
+
+    it('SEGURANÇA: deve bloquear boot em produção com segredos fracos/placeholder, HTTP, sem SSL, rejectUnauthorized=false, sem senha no Redis, SMTP/FROM de teste ou TRUST_PROXY_HOPS < 1', () => {
+        const unsafeProd = envSchema.safeParse({
+            ...baseProdEnv,
+            JWT_SECRET: 'curto-demais-16c',
+            TWO_FACTOR_ENCRYPTION_KEY: 'YOUR_2FA_ENCRYPTION_KEY_MIN_32_CHARS',
+            FRONTEND_URL: 'http://app.vertice.com.br',
+            DATABASE_SSL: 'false',
+            DATABASE_SSL_REJECT_UNAUTHORIZED: 'false',
+            REDIS_PASSWORD: '',
+            SMTP_HOST: 'smtp.ethereal.email',
+            SMTP_PASS: 'password',
+            SMTP_FROM: 'noreply@example.com',
+            TRUST_PROXY_HOPS: '0',
+        });
+
+        expect(unsafeProd.success).toBe(false);
+        if (!unsafeProd.success) {
+            const failedPaths = new Set(unsafeProd.error.issues.map((issue) => issue.path[0]));
+            expect(failedPaths).toEqual(
+                new Set([
+                    'JWT_SECRET',
+                    'TWO_FACTOR_ENCRYPTION_KEY',
+                    'FRONTEND_URL',
+                    'DATABASE_SSL',
+                    'DATABASE_SSL_REJECT_UNAUTHORIZED',
+                    'REDIS_PASSWORD',
+                    'SMTP_HOST',
+                    'SMTP_PASS',
+                    'SMTP_FROM',
+                    'TRUST_PROXY_HOPS',
+                ]),
+            );
+        }
+    });
+
+    it('deve aplicar padrão 365 para AUDIT_LOG_RETENTION_DAYS e rejeitar valores menores que 30', () => {
+        const valid = envSchema.safeParse({ ...baseDevEnv, AUDIT_LOG_RETENTION_DAYS: '' });
+        expect(valid.success).toBe(true);
+        if (valid.success) {
+            expect(valid.data.AUDIT_LOG_RETENTION_DAYS).toBe(365);
+        }
+
+        const tooShort = envSchema.safeParse({ ...baseDevEnv, AUDIT_LOG_RETENTION_DAYS: '15' });
+        expect(tooShort.success).toBe(false);
+    });
+
+    it('deve aplicar defaults das variáveis MAIL_WORKER_* quando omitidas ou vazias ("") e aceitar valores customizados válidos', () => {
+        const withEmpty = envSchema.safeParse({
+            ...baseDevEnv,
+            MAIL_WORKER_EMBEDDED: '',
+            MAIL_WORKER_POLL_INTERVAL_MS: '',
+            MAIL_WORKER_BATCH_SIZE: '',
+        });
+
+        expect(withEmpty.success).toBe(true);
+        if (withEmpty.success) {
+            expect(withEmpty.data.MAIL_WORKER_EMBEDDED).toBe('true');
+            expect(withEmpty.data.MAIL_WORKER_POLL_INTERVAL_MS).toBe(10_000);
+            expect(withEmpty.data.MAIL_WORKER_BATCH_SIZE).toBe(10);
+        }
+
+        const withCustom = envSchema.safeParse({
+            ...baseDevEnv,
+            MAIL_WORKER_EMBEDDED: 'false',
+            MAIL_WORKER_POLL_INTERVAL_MS: '500',
+            MAIL_WORKER_BATCH_SIZE: '50',
+        });
+
+        expect(withCustom.success).toBe(true);
+        if (withCustom.success) {
+            expect(withCustom.data.MAIL_WORKER_EMBEDDED).toBe('false');
+            expect(withCustom.data.MAIL_WORKER_POLL_INTERVAL_MS).toBe(500);
+            expect(withCustom.data.MAIL_WORKER_BATCH_SIZE).toBe(50);
+        }
+    });
+
+    it.each([
+        { MAIL_WORKER_EMBEDDED: 'yes' },
+        { MAIL_WORKER_POLL_INTERVAL_MS: '499' },
+        { MAIL_WORKER_POLL_INTERVAL_MS: '60001' },
+        { MAIL_WORKER_POLL_INTERVAL_MS: '1500.5' },
+        { MAIL_WORKER_BATCH_SIZE: '0' },
+        { MAIL_WORKER_BATCH_SIZE: '51' },
+        { MAIL_WORKER_BATCH_SIZE: '5.5' },
+    ])('deve rejeitar valores inválidos ou fora dos limites para MAIL_WORKER_* (%o)', (override) => {
+        const result = envSchema.safeParse({ ...baseDevEnv, ...override });
+        expect(result.success).toBe(false);
+    });
+
+    it('SEGURANÇA: deve exigir MAIL_OUTBOX_ENCRYPTION_KEY com 32+ chars, impedir reuso da chave de 2FA em produção e suportar chaves anteriores opcionais para rotação', () => {
+        const tooShort = envSchema.safeParse({
+            ...baseDevEnv,
+            MAIL_OUTBOX_ENCRYPTION_KEY: 'chave-curta',
+        });
+        expect(tooShort.success).toBe(false);
+
+        const reusedInProd = envSchema.safeParse({
+            ...baseProdEnv,
+            MAIL_OUTBOX_ENCRYPTION_KEY: baseProdEnv.TWO_FACTOR_ENCRYPTION_KEY,
+        });
+        expect(reusedInProd.success).toBe(false);
+        if (!reusedInProd.success) {
+            expect(reusedInProd.error.issues.some((issue) => issue.path.includes('MAIL_OUTBOX_ENCRYPTION_KEY'))).toBe(true);
+        }
+
+        const withRotationKeys = envSchema.safeParse({
+            ...baseProdEnv,
+            MAIL_OUTBOX_PREVIOUS_ENCRYPTION_KEY: 'abcdef0123456789abcdef0123456789',
+            TWO_FACTOR_PREVIOUS_ENCRYPTION_KEY: '99998888777766665555444433332222',
+        });
+        expect(withRotationKeys.success).toBe(true);
+
+        const placeholderTwoFactorPrev = envSchema.safeParse({
+            ...baseProdEnv,
+            TWO_FACTOR_PREVIOUS_ENCRYPTION_KEY: 'YOUR_2FA_ENCRYPTION_KEY_MIN_32_CHARS',
+        });
+        expect(placeholderTwoFactorPrev.success).toBe(false);
+
+        const withEmptyPrevious = envSchema.safeParse({
+            ...baseProdEnv,
+            MAIL_OUTBOX_PREVIOUS_ENCRYPTION_KEY: '',
+            TWO_FACTOR_PREVIOUS_ENCRYPTION_KEY: '',
+        });
+        expect(withEmptyPrevious.success).toBe(true);
+        if (withEmptyPrevious.success) {
+            expect(withEmptyPrevious.data.MAIL_OUTBOX_PREVIOUS_ENCRYPTION_KEY).toBeUndefined();
+            expect(withEmptyPrevious.data.TWO_FACTOR_PREVIOUS_ENCRYPTION_KEY).toBeUndefined();
+        }
+    });
+
+    it('SEGURANÇA (TLS): deve aceitar DATABASE_SSL_CA e REDIS_TLS e bloquear SMTP_REQUIRE_TLS=false com SMTP_SECURE=false em produção', () => {
+        const validTlsProd = envSchema.safeParse({
+            ...baseProdEnv,
+            DATABASE_SSL_CA: '-----BEGIN CERTIFICATE-----\\nMIIB...\\n-----END CERTIFICATE-----',
+            REDIS_TLS: 'true',
+            SMTP_SECURE: 'false',
+            SMTP_REQUIRE_TLS: 'true',
+        });
+        expect(validTlsProd.success).toBe(true);
+        if (validTlsProd.success) {
+            expect(validTlsProd.data.REDIS_TLS).toBe('true');
+            expect(validTlsProd.data.SMTP_REQUIRE_TLS).toBe('true');
+        }
+
+        const insecureStartTlsProd = envSchema.safeParse({
+            ...baseProdEnv,
+            SMTP_SECURE: 'false',
+            SMTP_REQUIRE_TLS: 'false',
+        });
+        expect(insecureStartTlsProd.success).toBe(false);
+        if (!insecureStartTlsProd.success) {
+            expect(insecureStartTlsProd.error.issues.some((issue) => issue.path.includes('SMTP_REQUIRE_TLS'))).toBe(true);
+        }
+
+        // Em SMTPS (porta 465 / SMTP_SECURE=true), SMTP_REQUIRE_TLS=false não bloqueia
+        const smtpsProd = envSchema.safeParse({
+            ...baseProdEnv,
+            SMTP_SECURE: 'true',
+            SMTP_REQUIRE_TLS: 'false',
+        });
+        expect(smtpsProd.success).toBe(true);
+    });
+
+    it('deve aplicar defaults seguros para Argon2, timeouts do Redis, JWT_ISSUER/AUDIENCE, limites de sessões/dispositivos e MAIL_WORKER_CONCURRENCY', () => {
+        const parsed = envSchema.safeParse({
+            ...baseDevEnv,
+            ARGON2_MAX_CONCURRENT: '',
+            ARGON2_MAX_QUEUE_SIZE: '',
+            REDIS_COMMAND_TIMEOUT_MS: '',
+            REDIS_CONNECT_TIMEOUT_MS: '',
+            JWT_ISSUER: '',
+            JWT_AUDIENCE: '',
+            MAX_ACTIVE_SESSIONS_PER_USER: '',
+            MAX_TRUSTED_DEVICES_PER_USER: '',
+            MAIL_WORKER_CONCURRENCY: '',
+        });
+
+        expect(parsed.success).toBe(true);
+        if (parsed.success) {
+            expect(parsed.data.ARGON2_MAX_CONCURRENT).toBe(2);
+            expect(parsed.data.ARGON2_MAX_QUEUE_SIZE).toBe(20);
+            expect(parsed.data.REDIS_COMMAND_TIMEOUT_MS).toBe(1_500);
+            expect(parsed.data.REDIS_CONNECT_TIMEOUT_MS).toBe(3_000);
+            expect(parsed.data.JWT_ISSUER).toBe('vertice-api');
+            expect(parsed.data.JWT_AUDIENCE).toBe('vertice-client');
+            expect(parsed.data.MAX_ACTIVE_SESSIONS_PER_USER).toBe(10);
+            expect(parsed.data.MAX_TRUSTED_DEVICES_PER_USER).toBe(10);
+            expect(parsed.data.MAIL_WORKER_CONCURRENCY).toBe(5);
+        }
+
+        expect(envSchema.safeParse({ ...baseDevEnv, ARGON2_MAX_CONCURRENT: '0' }).success).toBe(false);
+        expect(envSchema.safeParse({ ...baseDevEnv, ARGON2_MAX_CONCURRENT: '17' }).success).toBe(false);
+        expect(envSchema.safeParse({ ...baseDevEnv, REDIS_COMMAND_TIMEOUT_MS: '100' }).success).toBe(false);
+        expect(envSchema.safeParse({ ...baseDevEnv, REDIS_CONNECT_TIMEOUT_MS: '20000' }).success).toBe(false);
+        expect(envSchema.safeParse({ ...baseDevEnv, MAX_ACTIVE_SESSIONS_PER_USER: '0' }).success).toBe(false);
+        expect(envSchema.safeParse({ ...baseDevEnv, MAX_TRUSTED_DEVICES_PER_USER: '101' }).success).toBe(false);
+        expect(envSchema.safeParse({ ...baseDevEnv, MAIL_WORKER_CONCURRENCY: '21' }).success).toBe(false);
+    });
+});

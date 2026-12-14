@@ -1,0 +1,111 @@
+import { auditLogs, auditLogStatus } from '@/database/schema';
+import type { AuditLogsCursor } from '../utils/audit-logs-cursor';
+
+export type AuditLog = typeof auditLogs.$inferSelect;
+export type AuditLogStatus = (typeof auditLogStatus.enumValues)[number];
+export type { AuditLogsCursor };
+
+export const AUDIT_ACTIONS = {
+    // Usuários
+    USER_CREATED: 'user.created',
+    USER_PROFILE_UPDATED: 'user.profile_updated',
+    USER_UPDATED: 'user.updated',
+    USER_EMAIL_CHANGED: 'user.email_changed',
+    USER_DELETED: 'user.deleted',
+    USER_EMAIL_CONFIRMED: 'user.email_confirmed',
+    USER_SUSPENDED: 'user.suspended',
+    USER_REACTIVATED: 'user.reactivated',
+    USER_SESSIONS_REVOKED_BY_ADMIN: 'user.sessions_revoked_by_admin',
+
+    // Autenticação e 2FA
+    AUTH_PASSWORD_RESET: 'auth.password_reset',
+    AUTH_PASSWORD_CHANGED: 'auth.password_changed',
+    AUTH_SESSIONS_REVOKED_ALL: 'auth.sessions_revoked_all',
+    AUTH_SESSION_REVOKED: 'auth.session_revoked',
+    AUTH_TOKEN_REUSE_DETECTED: 'auth.token_reuse_detected',
+    AUTH_2FA_ENABLED: 'auth.2fa_enabled',
+    AUTH_2FA_DISABLED: 'auth.2fa_disabled',
+    AUTH_2FA_BACKUP_CODES_REGENERATED: 'auth.2fa_backup_codes_regenerated',
+    AUTH_TRUSTED_DEVICE_REVOKED: 'auth.trusted_device_revoked',
+    AUTH_TRUSTED_DEVICES_REVOKED_ALL: 'auth.trusted_devices_revoked_all',
+    AUTH_2FA_LOCKED: 'auth.2fa_locked',
+
+    // Departamentos
+    DEPARTMENT_CREATED: 'department.created',
+    DEPARTMENT_UPDATED: 'department.updated',
+    DEPARTMENT_DELETED: 'department.deleted',
+
+    // Permissões
+    PERMISSION_CREATED: 'permission.created',
+    PERMISSION_UPDATED: 'permission.updated',
+    PERMISSION_DELETED: 'permission.deleted',
+
+    // Acessos de Usuário (RBAC)
+    USER_ACCESS_PERMISSIONS_SET: 'user_access.permissions_set',
+    USER_ACCESS_PERMISSION_ADDED: 'user_access.permission_added',
+    USER_ACCESS_PERMISSION_REMOVED: 'user_access.permission_removed',
+    USER_ACCESS_DENIED_PERMISSIONS_SET: 'user_access.denied_permissions_set',
+    USER_ACCESS_DENIED_PERMISSION_ADDED: 'user_access.denied_permission_added',
+    USER_ACCESS_DENIED_PERMISSION_REMOVED: 'user_access.denied_permission_removed',
+    USER_ACCESS_DEPARTMENTS_SET: 'user_access.departments_set',
+    USER_ACCESS_DEPARTMENT_ADDED: 'user_access.department_added',
+    USER_ACCESS_DEPARTMENT_REMOVED: 'user_access.department_removed',
+
+    // Consentimentos (LGPD)
+    CONSENT_GRANTED: 'consent.granted',
+    CONSENT_REVOKED: 'consent.revoked',
+    CONSENT_VIEWED_BY_ADMIN: 'consent.viewed_by_admin',
+
+    // Controle de acesso bloqueado
+    ACCESS_DENIED: 'access.denied',
+} as const;
+
+export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS] | (string & {});
+
+export interface CreateAuditLogInput {
+    actorId: string | null;
+    action: string;
+    status: AuditLogStatus;
+    entityType: string;
+    entityId: string | null;
+    subjectId: string | null;
+    metadata: Record<string, unknown> | null;
+    ipAddress: string | null;
+    userAgent: string | null;
+    requestId: string | null;
+}
+
+export interface RecordAuditLogInput {
+    action: AuditAction;
+    entityType: string;
+    entityId?: string | null;
+    subjectId?: string | null;
+    actorId?: string | null;
+    status?: AuditLogStatus;
+    metadata?: Record<string, unknown>;
+}
+
+export interface AuditLogsFilters {
+    actorId?: string;
+    subjectId?: string;
+    entityType?: string;
+    entityId?: string;
+    action?: string;
+    status?: AuditLogStatus;
+    startDate?: Date;
+    endDate?: Date;
+}
+
+export interface AuditLogsFindManyResponse {
+    logs: AuditLog[];
+    hasMore: boolean;
+}
+
+export interface CursorPaginatedAuditLogsResponse {
+    logs: AuditLog[];
+    meta: {
+        limit: number;
+        hasMore: boolean;
+        nextCursor: string | null;
+    };
+}

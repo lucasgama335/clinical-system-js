@@ -1,0 +1,31 @@
+import { DrizzleMailOutboxRepository } from '@/common/queues/mail-outbox.repository';
+import { DrizzleAuditLogsRepository } from '@/modules/audit-logs/repositories/audit-logs.repository';
+import { DrizzleLoginAttemptsRepository } from '@/modules/authentication/repositories/login-attempts.repository';
+import { DrizzleRefreshsTokenRepository } from '@/modules/authentication/repositories/refresh-tokens.repository';
+import { DrizzleTrustedDevicesRepository } from '@/modules/authentication/repositories/trusted-devices.repository';
+import { DrizzleUserBackupCodesRepository } from '@/modules/authentication/repositories/user-backup-codes.repository';
+import { DrizzleConsentsRepository } from '@/modules/consents/repositories/consents.repository';
+import { DrizzleDepartmentPermissionsRepository } from '@/modules/departments/repositories/department-permissions.repository';
+import { DrizzleDepartmentsRepository } from '@/modules/departments/repositories/departments.repository';
+import { DrizzleUserDepartmentsRepository } from '@/modules/departments/repositories/user-departments.repository';
+import { DrizzlePermissionsRepository } from '@/modules/permissions/repositories/permissions.repository';
+import { DrizzleUserDeniedPermissionsRepository } from '@/modules/user-access/repositories/user-denied-permissions.repository';
+import { DrizzleUserPermissionsRepository } from '@/modules/user-access/repositories/user-permissions.repository';
+import { DrizzleUsersRepository } from '@/modules/users/repositories/users.repository';
+import { databaseInstance } from './index';
+
+// Instanciamos todos os repositórios em um lugar neutro e sem dependências externas
+export const userRepository = new DrizzleUsersRepository(databaseInstance);
+export const refreshTokenRepository = new DrizzleRefreshsTokenRepository(databaseInstance);
+export const loginAttemptRepository = new DrizzleLoginAttemptsRepository(databaseInstance);
+export const permissionsRepository = new DrizzlePermissionsRepository(databaseInstance);
+export const departmentsRepository = new DrizzleDepartmentsRepository(databaseInstance);
+export const userPermissionsRepository = new DrizzleUserPermissionsRepository(databaseInstance);
+export const userDeniedPermissionsRepository = new DrizzleUserDeniedPermissionsRepository(databaseInstance);
+export const departmentPermissionsRepository = new DrizzleDepartmentPermissionsRepository(databaseInstance);
+export const userDepartmentsRepository = new DrizzleUserDepartmentsRepository(databaseInstance);
+export const consentsRepository = new DrizzleConsentsRepository(databaseInstance);
+export const userBackupCodesRepository = new DrizzleUserBackupCodesRepository(databaseInstance);
+export const trustedDevicesRepository = new DrizzleTrustedDevicesRepository(databaseInstance);
+export const auditLogsRepository = new DrizzleAuditLogsRepository(databaseInstance);
+export const mailOutboxRepository = new DrizzleMailOutboxRepository(databaseInstance);

@@ -1,0 +1,25 @@
+# Stop indexing heavy dependencies
+
+.vscode/
+node_modules/
+bower_components/
+assets/
+
+# Ignore build artifacts
+
+dist/
+build/
+.next/
+
+# Ignore media (Gemini doesn't need to 'read' a PNG)
+
+*.png
+*.jpg
+*.mp4W
+
+# Ignore logs and lockfiles
+
+*.log
+*.md
+package-lock.json
+yarn.lock

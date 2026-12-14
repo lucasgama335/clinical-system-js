@@ -1,0 +1,447 @@
+@import 'tailwindcss';
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+    --color-brand-50: #eef2f9;
+    --color-brand-100: #dce4f3;
+    --color-brand-200: #bac9e6;
+    --color-brand-300: #93add9;
+    --color-brand-400: #7798d4;
+    --color-brand-500: #355696;
+    --color-brand-600: #264075;
+    --color-brand-700: #18284c;
+    --color-brand-800: #121f3d;
+    --color-brand-900: #0c152b;
+    --color-brand-950: #080f1f;
+    --color-brand-fg: #ffffff;
+}
+
+@layer base {
+    :root {
+        color-scheme: light;
+    }
+
+    .dark {
+        color-scheme: dark;
+    }
+
+    html {
+        font-family: var(--font-sans);
+        scroll-behavior: smooth;
+    }
+
+    h1,
+    h2,
+    h3,
+    h4,
+    .font-display {
+        font-family: var(--font-display);
+    }
+
+    h1,
+    h2 {
+        text-wrap: balance;
+    }
+
+    *:focus-visible {
+        outline: 2px solid var(--color-brand-700);
+        outline-offset: 2px;
+    }
+
+    .dark *:focus-visible {
+        outline-color: var(--color-brand-400);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        html {
+            scroll-behavior: auto;
+        }
+    }
+}
+
+.tabular-nums {
+    font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Transparent, refined custom scrollbar for the sidebar in light & dark mode */
+.sidebar-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+
+.dark .sidebar-scroll {
+    scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
+}
+
+.sidebar-scroll::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+    background: transparent;
+}
+
+.sidebar-scroll::-webkit-scrollbar-track,
+.sidebar-scroll::-webkit-scrollbar-track-piece,
+.sidebar-scroll::-webkit-scrollbar-corner {
+    background: transparent;
+}
+
+.sidebar-scroll::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.35);
+    border-radius: 9999px;
+}
+
+.sidebar-scroll::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(100, 116, 139, 0.55);
+}
+
+.dark .sidebar-scroll::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.22);
+}
+
+.dark .sidebar-scroll::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(148, 163, 184, 0.42);
+}
+
+/* --- Authorial Seasonal Animations (compositor-only: transform & opacity) --- */
+
+/* Natal: gentle snowfall & warm bulb twinkle */
+@keyframes seasonal-snowfall {
+    0% {
+        transform: translate3d(0, -10vh, 0) rotate(0deg);
+    }
+    50% {
+        transform: translate3d(var(--drift-x, 18px), 52vh, 0) rotate(180deg);
+    }
+    100% {
+        transform: translate3d(calc(var(--drift-x, 18px) * -0.5), 108vh, 0) rotate(360deg);
+    }
+}
+
+@keyframes seasonal-twinkle {
+    0%,
+    100% {
+        opacity: 0.94;
+    }
+    50% {
+        opacity: 0.4;
+    }
+}
+
+@keyframes seasonal-glow {
+    0%,
+    100% {
+        opacity: 0.55;
+        transform: scale(1);
+    }
+    50% {
+        opacity: 0.14;
+        transform: scale(0.8);
+    }
+}
+
+/* Ano Novo: radial firework starburst & rising champagne bubbles */
+@keyframes seasonal-firework {
+    0% {
+        transform: scale(0.25) rotate(0deg);
+        opacity: 0;
+    }
+    20% {
+        transform: scale(0.95) rotate(12deg);
+        opacity: 0.85;
+    }
+    55% {
+        transform: scale(1.18) rotate(24deg);
+        opacity: 0.48;
+    }
+    100% {
+        transform: scale(1.35) rotate(32deg);
+        opacity: 0;
+    }
+}
+
+@keyframes seasonal-champagne-rise {
+    0% {
+        transform: translate3d(0, 6vh, 0) scale(0.75);
+        opacity: 0;
+    }
+    15% {
+        opacity: 0.65;
+    }
+    80% {
+        opacity: 0.45;
+    }
+    100% {
+        transform: translate3d(var(--drift-x, 10px), -106vh, 0) scale(1.1);
+        opacity: 0;
+    }
+}
+
+/* Carnaval: diagonal fluttering confetti & hanging serpentine bob */
+@keyframes seasonal-confetti-tumble {
+    0% {
+        transform: translate3d(-6vw, -10vh, 0) rotate(0deg) scaleY(1);
+        opacity: 0;
+    }
+    10% {
+        opacity: 0.82;
+    }
+    50% {
+        transform: translate3d(var(--drift-x, 36px), 52vh, 0) rotate(210deg) scaleY(0.45);
+    }
+    90% {
+        opacity: 0.7;
+    }
+    100% {
+        transform: translate3d(calc(var(--drift-x, 36px) * 1.6), 108vh, 0) rotate(420deg) scaleY(1);
+        opacity: 0;
+    }
+}
+
+@keyframes seasonal-serpentine-bob {
+    0%,
+    100% {
+        transform: translate3d(0, 0, 0) rotate(0deg);
+    }
+    50% {
+        transform: translate3d(0, 4px, 0) rotate(2.5deg);
+    }
+}
+
+/* Páscoa: drifting spring blossom petals & playful bunny ear wiggle */
+@keyframes seasonal-petal-drift {
+    0% {
+        transform: translate3d(-4vw, -8vh, 0) rotate(0deg);
+        opacity: 0;
+    }
+    12% {
+        opacity: 0.72;
+    }
+    55% {
+        transform: translate3d(var(--drift-x, 48px), 54vh, 0) rotate(135deg);
+    }
+    92% {
+        opacity: 0.55;
+    }
+    100% {
+        transform: translate3d(calc(var(--drift-x, 48px) * 1.4), 108vh, 0) rotate(240deg);
+        opacity: 0;
+    }
+}
+
+@keyframes seasonal-bunny-peek {
+    0%,
+    100% {
+        transform: translate3d(0, 0, 0) rotate(0deg);
+    }
+    50% {
+        transform: translate3d(0, -3px, 0) rotate(-1.8deg);
+    }
+}
+
+/* São João: rising bonfire embers, drifting balloons & gentle flame warmth */
+@keyframes seasonal-ember-rise {
+    0% {
+        transform: translate3d(0, 4vh, 0) scale(0.9);
+        opacity: 0;
+    }
+    14% {
+        opacity: 0.85;
+    }
+    80% {
+        opacity: 0.45;
+    }
+    100% {
+        transform: translate3d(var(--drift-x, -26px), -96vh, 0) scale(0.45);
+        opacity: 0;
+    }
+}
+
+@keyframes seasonal-balloon-float {
+    0% {
+        transform: translate3d(0, 12vh, 0) rotate(-3deg);
+        opacity: 0;
+    }
+    12% {
+        opacity: 0.78;
+    }
+    50% {
+        transform: translate3d(var(--drift-x, 22px), -48vh, 0) rotate(3deg);
+    }
+    88% {
+        opacity: 0.65;
+    }
+    100% {
+        transform: translate3d(calc(var(--drift-x, 22px) * -0.4), -110vh, 0) rotate(-2deg);
+        opacity: 0;
+    }
+}
+
+@keyframes seasonal-flame-flicker {
+    0%,
+    100% {
+        transform: scaleY(1) scaleX(1);
+        opacity: 0.92;
+    }
+    50% {
+        transform: scaleY(1.1) scaleX(0.94);
+        opacity: 0.76;
+    }
+}
+
+/* Halloween: horizontally swooping bats & dangling corner spider */
+@keyframes seasonal-bat-swoop {
+    0% {
+        transform: translate3d(-8vw, 0, 0) scale(0.85);
+        opacity: 0;
+    }
+    10% {
+        opacity: 0.62;
+    }
+    30% {
+        transform: translate3d(26vw, var(--wave-y, 26px), 0) scale(1);
+    }
+    65% {
+        transform: translate3d(68vw, calc(var(--wave-y, 26px) * -0.7), 0) scale(0.92);
+    }
+    90% {
+        opacity: 0.55;
+    }
+    100% {
+        transform: translate3d(108vw, 8px, 0) scale(0.8);
+        opacity: 0;
+    }
+}
+
+@keyframes seasonal-spider-bob {
+    0%,
+    100% {
+        transform: translate3d(0, 0, 0);
+    }
+    50% {
+        transform: translate3d(0, 14px, 0);
+    }
+}
+
+.seasonal-snowfall {
+    animation-name: seasonal-snowfall;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+}
+
+.seasonal-twinkle {
+    animation-name: seasonal-twinkle;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+}
+
+.seasonal-glow {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation-name: seasonal-glow;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+}
+
+.seasonal-firework {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation-name: seasonal-firework;
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+    animation-iteration-count: infinite;
+}
+
+.seasonal-champagne-rise {
+    animation-name: seasonal-champagne-rise;
+    animation-timing-function: ease-in;
+    animation-iteration-count: infinite;
+}
+
+.seasonal-confetti-tumble {
+    animation-name: seasonal-confetti-tumble;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+}
+
+.seasonal-serpentine-bob {
+    transform-origin: top center;
+    animation-name: seasonal-serpentine-bob;
+    animation-duration: 4.4s;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+}
+
+.seasonal-petal-drift {
+    animation-name: seasonal-petal-drift;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+}
+
+.seasonal-bunny-peek {
+    transform-origin: bottom center;
+    animation-name: seasonal-bunny-peek;
+    animation-duration: 4.8s;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+}
+
+.seasonal-ember-rise {
+    animation-name: seasonal-ember-rise;
+    animation-timing-function: ease-out;
+    animation-iteration-count: infinite;
+}
+
+.seasonal-balloon-float {
+    animation-name: seasonal-balloon-float;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+}
+
+.seasonal-flame-flicker {
+    transform-box: fill-box;
+    transform-origin: bottom center;
+    animation-name: seasonal-flame-flicker;
+    animation-duration: 1.9s;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+}
+
+.seasonal-bat-swoop {
+    animation-name: seasonal-bat-swoop;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+}
+
+.seasonal-spider-bob {
+    animation-name: seasonal-spider-bob;
+    animation-duration: 5.5s;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .seasonal-motion-layer {
+        display: none;
+    }
+    .seasonal-twinkle,
+    .seasonal-glow,
+    .seasonal-firework,
+    .seasonal-serpentine-bob,
+    .seasonal-bunny-peek,
+    .seasonal-flame-flicker,
+    .seasonal-spider-bob {
+        animation: none;
+    }
+}
+
+.seasonal-paused,
+.seasonal-paused * {
+    animation-play-state: paused !important;
+}

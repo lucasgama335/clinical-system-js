@@ -1,0 +1,169 @@
+// src/lib/api.ts
+import { useAuthStore } from '@/store/useAuthStore';
+import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
+
+const baseURL = import.meta.env.VITE_API_URL || '/api';
+const PUBLIC_401_ROUTES = [
+    '/auth/login',
+    '/auth/refresh',
+    '/auth/2fa/verify',
+    '/auth/reset-password',
+    '/users/confirm-email',
+];
+
+const defaultHeaders = { 'X-Requested-With': 'XMLHttpRequest' } as const;
+
+export const apiClient = axios.create({
+    baseURL,
+    timeout: 10000,
+    withCredentials: true,
+    headers: defaultHeaders,
+});
+const refreshClient = axios.create({
+    baseURL,
+    timeout: 10000,
+    withCredentials: true,
+    headers: defaultHeaders,
+});
+
+type AuthBroadcastMessage = { type: 'TOKEN_REFRESHED'; accessToken: string } | { type: 'LOGOUT' };
+
+const authChannel =
+    typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('vertice-auth') : null;
+
+let refreshPromise: Promise<string> | null = null;
+let authEpoch = 0;
+
+if (authChannel) {
+    authChannel.onmessage = (event: MessageEvent<AuthBroadcastMessage>) => {
+        if (event.data.type === 'LOGOUT') {
+            authEpoch += 1;
+            useAuthStore.getState().clearAccessToken();
+            return;
+        }
+
+        if (event.data.type === 'TOKEN_REFRESHED') {
+            useAuthStore.getState().setAccessToken(event.data.accessToken);
+        }
+    };
+}
+
+function isDefinitiveAuthRejection(error: unknown): boolean {
+    if (!axios.isAxiosError(error)) return false;
+    const status = error.response?.status;
+    return status === 401 || status === 403;
+}
+
+export function invalidateLocalSession(broadcast = true): void {
+    authEpoch += 1;
+    useAuthStore.getState().clearAccessToken();
+
+    if (broadcast) {
+        authChannel?.postMessage({ type: 'LOGOUT' } satisfies AuthBroadcastMessage);
+    }
+}
+
+async function runCrossTabSafeRefresh(requestEpoch: number): Promise<string> {
+    const tokenBeforeLock = useAuthStore.getState().accessToken;
+
+    const executeRefresh = async (): Promise<string> => {
+        if (requestEpoch !== authEpoch) {
+            throw new Error('Sessão encerrada durante a renovação do token.');
+        }
+
+        const currentToken = useAuthStore.getState().accessToken;
+        if (currentToken && currentToken !== tokenBeforeLock) {
+            return currentToken;
+        }
+
+        const { data } = await refreshClient.post<{ accessToken: string }>('/auth/refresh');
+
+        if (requestEpoch !== authEpoch) {
+            throw new Error('Sessão encerrada durante a renovação do token.');
+        }
+
+        syncAccessToken(data.accessToken);
+
+        return data.accessToken;
+    };
+
+    if (typeof navigator !== 'undefined' && 'locks' in navigator && navigator.locks) {
+        return navigator.locks.request('vertice-auth-refresh', executeRefresh);
+    }
+
+    return executeRefresh();
+}
+
+export function refreshAccessToken(): Promise<string> {
+    if (!refreshPromise) {
+        const requestEpoch = authEpoch;
+        refreshPromise = runCrossTabSafeRefresh(requestEpoch).finally(() => {
+            refreshPromise = null;
+        });
+    }
+    return refreshPromise;
+}
+
+apiClient.interceptors.request.use((config) => {
+    const token = useAuthStore.getState().accessToken;
+    if (token) config.headers.Authorization = `Bearer ${token}`;
+    return config;
+});
+
+type RetriableConfig = InternalAxiosRequestConfig & { _retry?: boolean };
+
+apiClient.interceptors.response.use(
+    (response) => response,
+    async (error: AxiosError) => {
+        const original = error.config as RetriableConfig | undefined;
+        const isPublicAuthRoute = PUBLIC_401_ROUTES.some((route) => original?.url?.includes(route));
+
+        if (error.response?.status !== 401 || !original || original._retry || isPublicAuthRoute) {
+            return Promise.reject(error);
+        }
+
+        original._retry = true;
+        try {
+            const token = await refreshAccessToken();
+            original.headers.Authorization = `Bearer ${token}`;
+            return apiClient(original);
+        } catch (refreshError) {
+            // Apenas encerrar a sessão em todas as abas perante rejeição definitiva (401/403).
+            // Falhas transitórias (queda momentânea de rede, timeout, 5xx ou 429) não devem deslogar o utilizador.
+            if (isDefinitiveAuthRejection(refreshError)) {
+                invalidateLocalSession(true);
+            }
+            return Promise.reject(refreshError);
+        }
+    },
+);
+
+interface ApiErrorPayload {
+    message?: string;
+}
+
+export function getApiErrorMessage(
+    error: unknown,
+    fallback = 'Não foi possível concluir a operação. Tente novamente.',
+): string {
+    if (axios.isAxiosError<ApiErrorPayload>(error)) {
+        if (error.response?.data?.message) {
+            return error.response.data.message;
+        }
+        if (!error.response) {
+            return 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.';
+        }
+    }
+    return fallback;
+}
+
+export function syncAccessToken(accessToken: string, broadcast = true): void {
+    useAuthStore.getState().setAccessToken(accessToken);
+
+    if (broadcast) {
+        authChannel?.postMessage({
+            type: 'TOKEN_REFRESHED',
+            accessToken,
+        } satisfies AuthBroadcastMessage);
+    }
+}

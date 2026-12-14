@@ -1,0 +1,71 @@
+import { env } from '@/env';
+import pino, { LoggerOptions, TransportTargetOptions } from 'pino';
+
+const isProduction = env.NODE_ENV === 'production';
+const shouldLogToFile = env.LOG_TO_FILE === 'true';
+
+const baseOptions: LoggerOptions = {
+    level: env.LOG_LEVEL,
+    redact: {
+        paths: [
+            'req.headers.authorization',
+            'req.headers.cookie',
+            'res.headers["set-cookie"]',
+            'body.password',
+            'body.passwordConfirmation',
+            'body.oldPassword',
+            'body.newPassword',
+            'body.resetPasswordToken',
+            'body.token',
+            'body.email',
+            'body.firstName',
+            'body.lastName',
+            'body.cpf',
+            'body.phone',
+            'body.code',
+            'body.recoveryCode',
+            'body.challengeToken',
+        ],
+        censor: '[REDACTED]',
+    },
+};
+
+function createLogger() {
+    // Em produção sem escrita em disco, escreve NDJSON diretamente no stdout sem worker thread (menor RAM e latência).
+    if (isProduction && !shouldLogToFile) {
+        return pino(baseOptions);
+    }
+
+    const targets: TransportTargetOptions[] = [
+        isProduction ? { target: 'pino/file', options: { destination: 1 }, level: env.LOG_LEVEL } : { target: 'pino-pretty', options: { colorize: true }, level: env.LOG_LEVEL },
+    ];
+
+    // Escrita em disco local é opt-in (LOG_TO_FILE=true) para não falhar em containers com filesystem efêmero/read-only.
+    if (shouldLogToFile) {
+        targets.push({
+            target: 'pino-roll',
+            options: {
+                file: './logs/error',
+                dateFormat: 'yyyy-MM-dd',
+                extension: '.log',
+                frequency: 'daily',
+                size: '10m',
+                mkdir: true,
+                limit: {
+                    count: 30,
+                    removeOtherLogFiles: true,
+                },
+            },
+            level: 'error',
+        });
+    }
+
+    return pino({
+        ...baseOptions,
+        transport: {
+            targets,
+        },
+    });
+}
+
+export const logger = createLogger();
