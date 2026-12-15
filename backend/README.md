@@ -138,12 +138,12 @@ npm run db:studio
 npx dumpall src/ -o ../context-backend-prod.xml --format xml -e "**/*.md" -e "**/*.spec.ts" -e "**/*.test.ts" -e "**/tests/**"
 
 # Em Partes
-npx dumpall drizzle .env.example docker-compose.yml drizzle.config.ts package.json tsconfig.json vitestconfig.mts -o ../context-backend-full-part1.xml --format xml -e "**/*.md"
-npx dumpall src/@types src/common src/database src/env src/instrument.ts src/routes.ts src/server.ts -o ../context-backend-full-part2.xml --format xml -e "**/*.md"
-npx dumpall src/modules/authentication -o ../context-backend-full-part3.xml --format xml -e "**/*.md"
-npx dumpall src/modules/audit-logs src/modules/consents -o ../context-backend-full-part4.xml --format xml -e "**/*.md"
-npx dumpall src/modules/users src/modules/user-access src/modules/departments src/modules/permissions -o ../context-backend-full-part5.xml --format xml -e "**/*.md"
-npx dumpall drizzle/ -o ../context-backend-full-part6.xml --format xml
+npx dumpall drizzle .env.example docker-compose.yml drizzle.config.ts package.json tsconfig.json vitestconfig.mts src/instrument.ts src/routes.ts src/server.ts src/env -o ../context-backend-full-part1.xml --format xml -e "**/*.md" --tokens
+npx dumpall src/@types src/common src/database -o ../context-backend-full-part2.xml --format xml -e "**/*.md" --tokens
+npx dumpall src/modules/authentication -o ../context-backend-full-part3.xml --format xml -e "**/*.md" --tokens
+npx dumpall src/modules/audit-logs src/modules/consents -o ../context-backend-full-part4.xml --format xml -e "**/*.md" --tokens
+npx dumpall src/modules/users src/modules/user-access -o ../context-backend-full-part5.xml --format xml -e "**/*.md" --tokens
+npx dumpall src/modules/departments src/modules/permissions -o ../context-backend-full-part6.xml --format xml --tokens
 
 Via GitHub
 $env:GITHUB_TOKEN="TOKEN_HERE"
