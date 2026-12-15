@@ -8,6 +8,7 @@ import { DrizzleConsentsRepository } from '@/modules/consents/repositories/conse
 import { DrizzleDepartmentPermissionsRepository } from '@/modules/departments/repositories/department-permissions.repository';
 import { DrizzleDepartmentsRepository } from '@/modules/departments/repositories/departments.repository';
 import { DrizzleUserDepartmentsRepository } from '@/modules/departments/repositories/user-departments.repository';
+import { DrizzlePatientsRepository } from '@/modules/patients/repositories/patients.repository';
 import { DrizzlePermissionsRepository } from '@/modules/permissions/repositories/permissions.repository';
 import { DrizzleUserDeniedPermissionsRepository } from '@/modules/user-access/repositories/user-denied-permissions.repository';
 import { DrizzleUserPermissionsRepository } from '@/modules/user-access/repositories/user-permissions.repository';
@@ -29,3 +30,4 @@ export const userBackupCodesRepository = new DrizzleUserBackupCodesRepository(da
 export const trustedDevicesRepository = new DrizzleTrustedDevicesRepository(databaseInstance);
 export const auditLogsRepository = new DrizzleAuditLogsRepository(databaseInstance);
 export const mailOutboxRepository = new DrizzleMailOutboxRepository(databaseInstance);
+export const patientsRepository = new DrizzlePatientsRepository(databaseInstance);

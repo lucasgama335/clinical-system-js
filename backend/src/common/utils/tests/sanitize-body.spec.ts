@@ -82,4 +82,76 @@ describe('[UNIT TEST]: Util - Sanitize Body', () => {
 
         expect(result).toEqual({ oldPassword: '[REDACTED]', newPassword: '[REDACTED]' });
     });
+
+    it('🔒 LGPD (Pacientes): deve redigir todos os campos PII e dados sensíveis (Art. 5º, II) preservando metadados operacionais não sensíveis', () => {
+        const payload = {
+            fullName: 'Maria Clara Souza',
+            socialName: 'Clara Souza',
+            cpf: '52998224725',
+            birthDate: '1995-05-10',
+            biologicalSex: 'female',
+            genderIdentity: 'other',
+            genderIdentityOther: 'Gênero Fluido',
+            isIncapable: true,
+            phone: '79995688563',
+            email: 'maria@clinica.com.br',
+            emergencyContactName: 'Ana Paula Souza',
+            emergencyContactPhone: '79999990000',
+            zipCode: '49200000',
+            street: 'Rua Principal',
+            streetNumber: '120',
+            neighborhood: 'Centro',
+            city: 'Estância',
+            state: 'SE',
+            insuranceCardNumber: '987654321',
+            administrativeNotes: 'Prefere atendimento no térreo',
+            spouseName: 'Carlos Souza',
+            spouseCpf: '11144477735',
+            spouseBirthDate: '1993-02-15',
+            spousePhone: '79988887777',
+            legalGuardianName: 'Fernanda Souza',
+            legalGuardianCpf: '12345678909',
+            legalGuardianBirthDate: '1970-08-20',
+            legalGuardianPhone: '79977776666',
+            coverageType: 'convenio',
+            hasLegalGuardian: true,
+            changedFields: ['phone', 'city'],
+        };
+
+        const result = sanitizeBody(payload);
+
+        expect(result).toEqual({
+            fullName: '[REDACTED]',
+            socialName: '[REDACTED]',
+            cpf: '[REDACTED]',
+            birthDate: '[REDACTED]',
+            biologicalSex: '[REDACTED]',
+            genderIdentity: '[REDACTED]',
+            genderIdentityOther: '[REDACTED]',
+            isIncapable: '[REDACTED]',
+            phone: '[REDACTED]',
+            email: '[REDACTED]',
+            emergencyContactName: '[REDACTED]',
+            emergencyContactPhone: '[REDACTED]',
+            zipCode: '[REDACTED]',
+            street: '[REDACTED]',
+            streetNumber: '[REDACTED]',
+            neighborhood: '[REDACTED]',
+            city: '[REDACTED]',
+            state: '[REDACTED]',
+            insuranceCardNumber: '[REDACTED]',
+            administrativeNotes: '[REDACTED]',
+            spouseName: '[REDACTED]',
+            spouseCpf: '[REDACTED]',
+            spouseBirthDate: '[REDACTED]',
+            spousePhone: '[REDACTED]',
+            legalGuardianName: '[REDACTED]',
+            legalGuardianCpf: '[REDACTED]',
+            legalGuardianBirthDate: '[REDACTED]',
+            legalGuardianPhone: '[REDACTED]',
+            coverageType: 'convenio',
+            hasLegalGuardian: true,
+            changedFields: ['phone', 'city'],
+        });
+    });
 });

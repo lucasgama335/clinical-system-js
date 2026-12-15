@@ -3,7 +3,7 @@ import { Switch } from '@/shared/components/ui/Switch';
 import { cn } from '@/shared/utils/cn';
 import { formatDateBr } from '@/shared/utils/date';
 import { formatCpfMask } from '@/shared/utils/masks';
-import { AlertCircle, ShieldAlert } from 'lucide-react';
+import { AlertCircle, Info, ShieldAlert } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useWatch, type UseFormReturn } from 'react-hook-form';
 import type { PatientFormValues } from '../../schemas/patientSchemas';
@@ -32,6 +32,11 @@ export function IdentificationStep({ form, onSuggestSpouseOpen }: Identification
         genderIdentity = '',
         maritalStatus = '',
         isIncapable = false,
+        legalGuardianName = '',
+        legalGuardianRelationship = '',
+        legalGuardianCpf = '',
+        legalGuardianBirthDate = '',
+        legalGuardianPhone = '',
     ] = useWatch({
         control: form.control,
         name: [
@@ -41,6 +46,11 @@ export function IdentificationStep({ form, onSuggestSpouseOpen }: Identification
             'genderIdentity',
             'maritalStatus',
             'isIncapable',
+            'legalGuardianName',
+            'legalGuardianRelationship',
+            'legalGuardianCpf',
+            'legalGuardianBirthDate',
+            'legalGuardianPhone',
         ],
     });
 
@@ -48,6 +58,15 @@ export function IdentificationStep({ form, onSuggestSpouseOpen }: Identification
     const isMinor = isPatientMinor(birthDate);
     const requiresLegalGuardian = isMinor || Boolean(isIncapable);
     const guardianReasonText = getGuardianRequirementReason(isMinor, Boolean(isIncapable));
+    const hasResidualGuardianData =
+        !requiresLegalGuardian &&
+        Boolean(
+            legalGuardianName.trim() ||
+            legalGuardianRelationship.trim() ||
+            legalGuardianCpf.trim() ||
+            legalGuardianBirthDate.trim() ||
+            legalGuardianPhone.trim(),
+        );
 
     const { errors } = form.formState;
 
@@ -270,6 +289,24 @@ export function IdentificationStep({ form, onSuggestSpouseOpen }: Identification
                             </strong>{' '}
                             por se tratar de {guardianReasonText}, será necessário informar os dados
                             do responsável na etapa <strong>Responsável</strong>.
+                        </p>
+                    </div>
+                )}
+
+                {hasResidualGuardianData && (
+                    <div
+                        role="status"
+                        className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs sm:text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-300"
+                    >
+                        <Info
+                            className="h-4 w-4 shrink-0 mt-0.5 text-brand-700 dark:text-brand-400"
+                            aria-hidden="true"
+                        />
+                        <p>
+                            Existem dados de responsável legal preenchidos na etapa{' '}
+                            <strong>Responsável</strong>. Eles continuarão visíveis como opcionais —
+                            revise ou desative o interruptor nessa etapa se desejar removê-los antes
+                            de salvar.
                         </p>
                     </div>
                 )}

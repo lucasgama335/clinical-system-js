@@ -30,6 +30,10 @@ export const REQUIRED_PERMISSIONS: readonly RequiredPermissionDefinition[] = [
     { code: 'user-access:show', description: 'Visualizar acessos, permissões e departamentos de um usuário' },
     { code: 'user-access:manage', description: 'Gerenciar permissões concedidas, negadas e departamentos de usuários' },
     { code: 'audit-logs:show', description: 'Consultar registros da trilha de auditoria LGPD' },
+    { code: 'patients:show', description: 'Listar e visualizar cadastros de pacientes' },
+    { code: 'patients:create', description: 'Cadastrar novos pacientes no sistema' },
+    { code: 'patients:update', description: 'Editar dados cadastrais de pacientes' },
+    { code: 'patients:delete', description: 'Excluir cadastros de pacientes' },
 ] as const;
 
 export const REQUIRED_DEPARTMENTS: readonly RequiredDepartmentDefinition[] = [
@@ -200,11 +204,7 @@ export interface RunSeedDependencies {
     hashPassword?: (plainText: string) => Promise<string>;
 }
 
-async function seedSuperAdmin(
-    parsedEnv: SeedEnv,
-    store: ISeedStore,
-    hashPassword: (plainText: string) => Promise<string>,
-): Promise<SeedResult['superAdmin']> {
+async function seedSuperAdmin(parsedEnv: SeedEnv, store: ISeedStore, hashPassword: (plainText: string) => Promise<string>): Promise<SeedResult['superAdmin']> {
     if (!parsedEnv.SEED_SUPER_ADMIN_EMAIL || !parsedEnv.SEED_SUPER_ADMIN_PASSWORD) {
         return { status: 'skipped_no_credentials' };
     }
@@ -247,7 +247,7 @@ export async function runSeed(
 ): Promise<SeedResult> {
     const parsedEnv = seedEnvSchema.parse(rawEnv);
 
-    // 1. Insere as 13 permissões obrigatórias de forma idempotente (ON CONFLICT DO NOTHING)
+    // 1. Insere as permissões obrigatórias de forma idempotente (ON CONFLICT DO NOTHING)
     const insertedPermissionCodes = await store.insertPermissionsIdempotent(REQUIRED_PERMISSIONS);
 
     // 2. Cria/localiza o Super Admin antes dos departamentos para poder preencher `createdById` quando disponível

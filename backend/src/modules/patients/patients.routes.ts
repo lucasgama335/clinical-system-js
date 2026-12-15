@@ -1,0 +1,24 @@
+import { authorize } from '@/common/composition-root';
+import { validateDataMiddleware } from '@/common/http/middlewares/validate-data-middleware';
+import { validateParamsMiddleware } from '@/common/http/middlewares/validate-params-middleware';
+import { validateQueryMiddleware } from '@/common/http/middlewares/validate-query-middleware';
+import { idParamSchema } from '@/common/schemas/common.schemas';
+import { Router } from 'express';
+import { patientsController } from './patients.composition';
+import { patientsLimiters } from './patients.limiters';
+import { createPatientSchema, patientsListQuerySchema, updatePatientSchema } from './schemas/patients.schemas';
+
+export const patientsRoutes = Router();
+
+patientsRoutes.get('/', authorize(['patients:show']), patientsLimiters.readListUser.middleware, validateQueryMiddleware(patientsListQuerySchema), patientsController.list);
+patientsRoutes.get('/:id', authorize(['patients:show']), validateParamsMiddleware(idParamSchema), patientsController.show);
+patientsRoutes.post('/', authorize(['patients:create']), patientsLimiters.writeUser.middleware, validateDataMiddleware(createPatientSchema), patientsController.create);
+patientsRoutes.patch(
+    '/:id',
+    authorize(['patients:update']),
+    patientsLimiters.writeUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    validateDataMiddleware(updatePatientSchema),
+    patientsController.update,
+);
+patientsRoutes.delete('/:id', authorize(['patients:delete']), patientsLimiters.deleteUser.middleware, validateParamsMiddleware(idParamSchema), patientsController.delete);

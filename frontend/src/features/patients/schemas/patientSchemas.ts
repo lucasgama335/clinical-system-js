@@ -4,11 +4,16 @@ import {
     formatCpfMask,
     formatPhoneMask,
     formatZipCodeMask,
-    isValidCpfFormat,
+    isValidCpf,
     normalizeDigits,
 } from '@/shared/utils/masks';
 import { z } from 'zod';
-import type { Patient } from '../types';
+import type {
+    ApiPatient,
+    BiologicalSex,
+    CreatePatientPayload,
+    UpdatePatientPayload,
+} from '../types';
 import { calculateAge, isPatientMinor } from '../utils/clinical';
 
 const BIOLOGICAL_SEX_VALUES = ['', 'male', 'female', 'intersex'] as const;
@@ -47,14 +52,16 @@ const optionalDateField = z
     .string()
     .trim()
     .refine(
-        (val) => val === '' || (ISO_DATE_REGEX.test(val) && calculateAge(val) !== null),
+        (val) =>
+            val === '' ||
+            (ISO_DATE_REGEX.test(val) && val <= getTodayIsoDate() && calculateAge(val) !== null),
         'Informe uma data válida e não futura.',
     );
 
 const optionalCpfField = z
     .string()
     .trim()
-    .refine((val) => val === '' || isValidCpfFormat(val), 'Informe um CPF com 11 dígitos.');
+    .refine((val) => val === '' || isValidCpf(val), 'Informe um CPF válido.');
 
 const optionalPhoneDigitsField = z
     .string()
@@ -84,7 +91,7 @@ export const patientSchema = z
         cpf: z
             .string()
             .trim()
-            .refine((val) => isValidCpfFormat(val), 'Informe um CPF válido com 11 dígitos.'),
+            .refine((val) => isValidCpf(val), 'Informe um CPF válido.'),
         birthDate: z
             .string()
             .trim()
@@ -173,7 +180,6 @@ export const patientSchema = z
             .string()
             .trim()
             .max(500, 'A observação administrativa deve ter no máximo 500 caracteres.'),
-        isActive: z.boolean(),
 
         // Cônjuge
         spouseName: optionalCapitalizedField(
@@ -247,7 +253,7 @@ export const patientSchema = z
 
 export type PatientFormValues = z.infer<typeof patientSchema>;
 
-export function buildPatientFormValues(existingPatient?: Patient | null): PatientFormValues {
+export function buildPatientFormValues(existingPatient?: ApiPatient | null): PatientFormValues {
     if (!existingPatient) {
         return {
             fullName: '',
@@ -276,7 +282,6 @@ export function buildPatientFormValues(existingPatient?: Patient | null): Patien
             occupation: '',
             workplace: '',
             administrativeNotes: '',
-            isActive: true,
             spouseName: '',
             spouseCpf: '',
             spouseBirthDate: '',
@@ -291,66 +296,141 @@ export function buildPatientFormValues(existingPatient?: Patient | null): Patien
 
     return {
         fullName: existingPatient.fullName,
-        socialName: existingPatient.socialName,
+        socialName: existingPatient.socialName ?? '',
         cpf: formatCpfMask(existingPatient.cpf),
         birthDate: existingPatient.birthDate,
         biologicalSex: existingPatient.biologicalSex,
-        genderIdentity: existingPatient.genderIdentity,
-        genderIdentityOther: existingPatient.genderIdentityOther,
-        maritalStatus: existingPatient.maritalStatus,
+        genderIdentity: existingPatient.genderIdentity ?? '',
+        genderIdentityOther: existingPatient.genderIdentityOther ?? '',
+        maritalStatus: existingPatient.maritalStatus ?? '',
         isIncapable: existingPatient.isIncapable,
         phone: formatPhoneMask(existingPatient.phone),
-        email: existingPatient.email,
-        emergencyContactName: existingPatient.emergencyContactName,
-        emergencyContactPhone: formatPhoneMask(existingPatient.emergencyContactPhone),
-        zipCode: formatZipCodeMask(existingPatient.zipCode),
-        street: existingPatient.street,
-        streetNumber: existingPatient.streetNumber,
-        neighborhood: existingPatient.neighborhood,
-        city: existingPatient.city,
-        state: existingPatient.state,
+        email: existingPatient.email ?? '',
+        emergencyContactName: existingPatient.emergencyContactName ?? '',
+        emergencyContactPhone: existingPatient.emergencyContactPhone
+            ? formatPhoneMask(existingPatient.emergencyContactPhone)
+            : '',
+        zipCode: existingPatient.zipCode ? formatZipCodeMask(existingPatient.zipCode) : '',
+        street: existingPatient.street ?? '',
+        streetNumber: existingPatient.streetNumber ?? '',
+        neighborhood: existingPatient.neighborhood ?? '',
+        city: existingPatient.city ?? '',
+        state: existingPatient.state ?? '',
         coverageType: existingPatient.coverageType,
-        insuranceName: existingPatient.insuranceName,
-        insuranceCardNumber: existingPatient.insuranceCardNumber,
-        insurancePlan: existingPatient.insurancePlan,
-        occupation: existingPatient.occupation,
-        workplace: existingPatient.workplace,
-        administrativeNotes: existingPatient.administrativeNotes,
-        isActive: existingPatient.isActive,
-        spouseName: existingPatient.spouseName,
-        spouseCpf: formatCpfMask(existingPatient.spouseCpf),
-        spouseBirthDate: existingPatient.spouseBirthDate,
-        spousePhone: formatPhoneMask(existingPatient.spousePhone),
-        legalGuardianName: existingPatient.legalGuardianName,
-        legalGuardianRelationship: existingPatient.legalGuardianRelationship,
-        legalGuardianCpf: formatCpfMask(existingPatient.legalGuardianCpf),
-        legalGuardianBirthDate: existingPatient.legalGuardianBirthDate,
-        legalGuardianPhone: formatPhoneMask(existingPatient.legalGuardianPhone),
+        insuranceName: existingPatient.insuranceName ?? '',
+        insuranceCardNumber: existingPatient.insuranceCardNumber ?? '',
+        insurancePlan: existingPatient.insurancePlan ?? '',
+        occupation: existingPatient.occupation ?? '',
+        workplace: existingPatient.workplace ?? '',
+        administrativeNotes: existingPatient.administrativeNotes ?? '',
+        spouseName: existingPatient.spouseName ?? '',
+        spouseCpf: existingPatient.spouseCpf ? formatCpfMask(existingPatient.spouseCpf) : '',
+        spouseBirthDate: existingPatient.spouseBirthDate ?? '',
+        spousePhone: existingPatient.spousePhone
+            ? formatPhoneMask(existingPatient.spousePhone)
+            : '',
+        legalGuardianName: existingPatient.legalGuardianName ?? '',
+        legalGuardianRelationship: existingPatient.legalGuardianRelationship ?? '',
+        legalGuardianCpf: existingPatient.legalGuardianCpf
+            ? formatCpfMask(existingPatient.legalGuardianCpf)
+            : '',
+        legalGuardianBirthDate: existingPatient.legalGuardianBirthDate ?? '',
+        legalGuardianPhone: existingPatient.legalGuardianPhone
+            ? formatPhoneMask(existingPatient.legalGuardianPhone)
+            : '',
     };
 }
 
-export const clinicalEntrySchema = z.object({
-    date: z
-        .string()
-        .trim()
-        .min(1, 'Informe a data do atendimento.')
-        .regex(ISO_DATE_REGEX, 'Informe uma data válida.'),
-    time: z
-        .string()
-        .trim()
-        .regex(/^\d{2}:\d{2}$/, 'Informe um horário válido (HH:mm).'),
-    title: z
-        .string()
-        .trim()
-        .min(3, 'Informe o título ou motivo do atendimento (mínimo 3 caracteres).')
-        .max(150, 'Use no máximo 150 caracteres.'),
-    notes: z
-        .string()
-        .trim()
-        .min(5, 'Descreva a evolução clínica (mínimo 5 caracteres).')
-        .max(5000, 'Use no máximo 5000 caracteres.'),
-    diagnosis: z.string().trim().max(300, 'Use no máximo 300 caracteres.'),
-    prescription: z.string().trim().max(2000, 'Use no máximo 2000 caracteres.'),
-});
+function toNullableString(value: string): string | null {
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : null;
+}
 
-export type ClinicalEntryFormValues = z.infer<typeof clinicalEntrySchema>;
+function toNullableDigits(value: string): string | null {
+    const digits = normalizeDigits(value);
+    return digits.length > 0 ? digits : null;
+}
+
+export function toPatientApiPayload(values: PatientFormValues): CreatePatientPayload {
+    const isParticular = values.coverageType === 'particular';
+    const genderIdentity = values.genderIdentity === '' ? null : values.genderIdentity;
+    const maritalStatus = values.maritalStatus === '' ? null : values.maritalStatus;
+
+    return {
+        fullName: values.fullName,
+        socialName: toNullableString(values.socialName),
+        cpf: normalizeDigits(values.cpf),
+        birthDate: values.birthDate.trim(),
+        biologicalSex: values.biologicalSex as BiologicalSex,
+        genderIdentity,
+        genderIdentityOther:
+            genderIdentity === 'other' ? toNullableString(values.genderIdentityOther) : null,
+        maritalStatus,
+        isIncapable: values.isIncapable,
+
+        phone: normalizeDigits(values.phone),
+        email: toNullableString(values.email),
+        emergencyContactName: toNullableString(values.emergencyContactName),
+        emergencyContactPhone: toNullableDigits(values.emergencyContactPhone),
+
+        zipCode: toNullableDigits(values.zipCode),
+        street: toNullableString(values.street),
+        streetNumber: toNullableString(values.streetNumber),
+        neighborhood: toNullableString(values.neighborhood),
+        city: toNullableString(values.city),
+        state: toNullableString(values.state),
+
+        coverageType: values.coverageType,
+        insuranceName: isParticular ? null : toNullableString(values.insuranceName),
+        insuranceCardNumber: isParticular ? null : toNullableString(values.insuranceCardNumber),
+        insurancePlan: isParticular ? null : toNullableString(values.insurancePlan),
+
+        occupation: toNullableString(values.occupation),
+        workplace: toNullableString(values.workplace),
+        administrativeNotes: toNullableString(values.administrativeNotes),
+
+        spouseName: toNullableString(values.spouseName),
+        spouseCpf: toNullableDigits(values.spouseCpf),
+        spouseBirthDate: toNullableString(values.spouseBirthDate),
+        spousePhone: toNullableDigits(values.spousePhone),
+
+        legalGuardianName: toNullableString(values.legalGuardianName),
+        legalGuardianRelationship: toNullableString(values.legalGuardianRelationship),
+        legalGuardianCpf: toNullableDigits(values.legalGuardianCpf),
+        legalGuardianBirthDate: toNullableString(values.legalGuardianBirthDate),
+        legalGuardianPhone: toNullableDigits(values.legalGuardianPhone),
+    };
+}
+
+/**
+ * Monta um payload de PATCH contendo exclusivamente os campos que mudaram em relação ao registro
+ * carregado do servidor, acompanhado de `expectedUpdatedAt` para concorrência otimista.
+ * Retorna `null` quando não há nenhuma alteração efetiva.
+ */
+export function toPatientUpdatePayload(
+    values: PatientFormValues,
+    existingPatient: ApiPatient,
+): UpdatePatientPayload | null {
+    const nextPayload = toPatientApiPayload(values);
+    const baselinePayload = toPatientApiPayload(buildPatientFormValues(existingPatient));
+
+    const diff: UpdatePatientPayload = {};
+    let hasChanges = false;
+
+    const keys = Object.keys(nextPayload) as (keyof CreatePatientPayload)[];
+    for (const key of keys) {
+        if (nextPayload[key] !== baselinePayload[key]) {
+            (diff as Record<string, unknown>)[key] = nextPayload[key];
+            hasChanges = true;
+        }
+    }
+
+    if (!hasChanges) {
+        return null;
+    }
+
+    return {
+        ...diff,
+        expectedUpdatedAt: existingPatient.updatedAt,
+    };
+}

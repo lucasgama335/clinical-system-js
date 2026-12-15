@@ -105,9 +105,32 @@ export function AppRoutes() {
                         <Route index element={<HomePage />} />
 
                         {/* Pacientes */}
-                        <Route path="patients" element={<PatientsPage />} />
-                        <Route path="patients/novo" element={<PatientFormPage />} />
-                        <Route path="patients/:patientId/editar" element={<PatientFormPage />} />
+                        <Route
+                            path="patients"
+                            element={
+                                <PermissionRoute requiredPermissions={['patients:show']}>
+                                    <PatientsPage />
+                                </PermissionRoute>
+                            }
+                        />
+                        <Route
+                            path="patients/novo"
+                            element={
+                                <PermissionRoute requiredPermissions={['patients:create']}>
+                                    <PatientFormPage />
+                                </PermissionRoute>
+                            }
+                        />
+                        <Route
+                            path="patients/:patientId/editar"
+                            element={
+                                <PermissionRoute
+                                    requiredPermissions={['patients:show', 'patients:update']}
+                                >
+                                    <PatientFormPage />
+                                </PermissionRoute>
+                            }
+                        />
 
                         {/* Departamentos */}
                         <Route
@@ -130,10 +153,7 @@ export function AppRoutes() {
                             path="departamentos/:departmentId/editar"
                             element={
                                 <PermissionRoute
-                                    requiredPermissions={[
-                                        'departments:show',
-                                        'departments:update',
-                                    ]}
+                                    requiredPermissions={['departments:show', 'departments:update']}
                                 >
                                     <DepartmentFormPage />
                                 </PermissionRoute>

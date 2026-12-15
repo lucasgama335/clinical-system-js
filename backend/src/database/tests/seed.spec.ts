@@ -2,14 +2,7 @@ import { ARGON2_HASH_OPTIONS } from '@/common/infra/providers/hash.provider';
 import crypto from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZodError } from 'zod';
-import {
-    ISeedStore,
-    REQUIRED_DEPARTMENTS,
-    REQUIRED_PERMISSIONS,
-    RequiredDepartmentDefinition,
-    RequiredPermissionDefinition,
-    runSeed,
-} from '../seed.service';
+import { ISeedStore, REQUIRED_DEPARTMENTS, REQUIRED_PERMISSIONS, RequiredDepartmentDefinition, RequiredPermissionDefinition, runSeed } from '../seed.service';
 
 interface StoredDepartment {
     name: string;
@@ -98,6 +91,13 @@ describe('[UNIT TEST]: Database Seed Service', () => {
     beforeEach(() => {
         store = new InMemorySeedStore();
         mockHashPassword = vi.fn(async (plain: string) => `hashed:${plain}`);
+    });
+
+    it('deve garantir que REQUIRED_PERMISSIONS não contém códigos duplicados e inclui as 4 permissões de pacientes', () => {
+        const codes = REQUIRED_PERMISSIONS.map((perm) => perm.code);
+
+        expect(new Set(codes).size).toBe(REQUIRED_PERMISSIONS.length);
+        expect(codes).toEqual(expect.arrayContaining(['patients:show', 'patients:create', 'patients:update', 'patients:delete']));
     });
 
     it('deve garantir que REQUIRED_DEPARTMENTS não contém duplicatas case-insensitive e inclui Dermatologia corrigido', () => {

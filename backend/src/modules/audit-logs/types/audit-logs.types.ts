@@ -56,6 +56,12 @@ export const AUDIT_ACTIONS = {
     CONSENT_REVOKED: 'consent.revoked',
     CONSENT_VIEWED_BY_ADMIN: 'consent.viewed_by_admin',
 
+    // Pacientes
+    PATIENT_CREATED: 'patient.created',
+    PATIENT_VIEWED: 'patient.viewed',
+    PATIENT_UPDATED: 'patient.updated',
+    PATIENT_DELETED: 'patient.deleted',
+
     // Controle de acesso bloqueado
     ACCESS_DENIED: 'access.denied',
 } as const;

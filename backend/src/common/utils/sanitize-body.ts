@@ -1,5 +1,5 @@
 // Lista de chaves que nunca devem ir pra um log ou pro Sentry, mesmo em caso de erro.
-// Inclui credenciais/tokens e dados pessoais identificáveis (PII - LGPD).
+// Inclui credenciais/tokens e dados pessoais identificáveis/sensíveis (PII - LGPD Art. 5º, II).
 // A comparação é case-insensitive (todas as chaves aqui estão em minúsculas).
 const SENSITIVE_KEYS = new Set([
     // Credenciais e tokens
@@ -19,10 +19,12 @@ const SENSITIVE_KEYS = new Set([
     'challengetoken',
     'manualentrykey',
     'otpauthurl',
-    // Dados pessoais (PII - LGPD)
+    // Dados pessoais e sensíveis (PII - LGPD)
     'email',
     'firstname',
     'lastname',
+    'fullname',
+    'socialname',
     'cpf',
     'cnpj',
     'rg',
@@ -30,10 +32,30 @@ const SENSITIVE_KEYS = new Set([
     'cellphone',
     'telephone',
     'birthdate',
+    'biologicalsex',
+    'genderidentity',
+    'genderidentityother',
+    'isincapable',
     'address',
     'street',
+    'streetnumber',
+    'neighborhood',
+    'city',
+    'state',
     'zipcode',
     'cep',
+    'emergencycontactname',
+    'emergencycontactphone',
+    'insurancecardnumber',
+    'administrativenotes',
+    'spousename',
+    'spousecpf',
+    'spousebirthdate',
+    'spousephone',
+    'legalguardianname',
+    'legalguardiancpf',
+    'legalguardianbirthdate',
+    'legalguardianphone',
 ]);
 
 export function sanitizeBody(body: unknown): unknown {

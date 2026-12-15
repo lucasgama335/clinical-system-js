@@ -1,0 +1,53 @@
+import { patientBiologicalSex, patientCoverageType, patientGenderIdentity, patientMaritalStatus, patients } from '@/database/schema';
+
+export type PatientBiologicalSex = (typeof patientBiologicalSex.enumValues)[number];
+export type PatientGenderIdentity = (typeof patientGenderIdentity.enumValues)[number];
+export type PatientMaritalStatus = (typeof patientMaritalStatus.enumValues)[number];
+export type PatientCoverageType = (typeof patientCoverageType.enumValues)[number];
+
+export type Patient = typeof patients.$inferSelect;
+
+export type PatientListItem = Pick<
+    Patient,
+    | 'id'
+    | 'fullName'
+    | 'socialName'
+    | 'cpf'
+    | 'birthDate'
+    | 'biologicalSex'
+    | 'isIncapable'
+    | 'phone'
+    | 'email'
+    | 'coverageType'
+    | 'insuranceName'
+    | 'insuranceCardNumber'
+    | 'insurancePlan'
+    | 'createdAt'
+    | 'updatedAt'
+>;
+
+export type CreatePatientPersistenceInput = Omit<typeof patients.$inferInsert, 'id' | 'createdAt' | 'updatedAt'>;
+
+export type UpdatePatientPersistenceInput = Partial<Omit<typeof patients.$inferInsert, 'id' | 'createdById' | 'createdAt' | 'updatedAt'>>;
+
+export interface PatientsFilters {
+    search?: string;
+    coverageType?: PatientCoverageType;
+    startDate?: Date;
+    endDate?: Date;
+}
+
+export interface PatientsFindManyResponse {
+    patients: PatientListItem[];
+    total: number;
+}
+
+export interface PaginatedPatientsResponse {
+    patients: PatientListItem[];
+    meta: {
+        page: number;
+        limit: number;
+        total: number;
+        totalPages: number;
+    };
+}

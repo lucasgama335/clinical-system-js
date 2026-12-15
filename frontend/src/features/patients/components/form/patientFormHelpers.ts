@@ -1,5 +1,5 @@
 import { capitalizeWords } from '@/shared/utils/capitalizeWords';
-import { isValidCpfFormat, normalizeDigits } from '@/shared/utils/masks';
+import { isValidCpf, normalizeDigits } from '@/shared/utils/masks';
 import { CreditCard, Phone, User, Users } from 'lucide-react';
 import type { ChangeEvent, FocusEvent } from 'react';
 import type { FieldErrors, UseFormReturn } from 'react-hook-form';
@@ -7,7 +7,6 @@ import type { PatientFormValues } from '../../schemas/patientSchemas';
 import { isPatientMinor } from '../../utils/clinical';
 
 export type IntakeStep = 0 | 1 | 2 | 3;
-export type PostSaveDestination = 'list' | 'record' | 'schedule';
 
 export type CapitalizedPatientField =
     | 'fullName'
@@ -77,7 +76,6 @@ export const STEP_FIELDS: Record<IntakeStep, (keyof PatientFormValues)[]> = {
         'occupation',
         'workplace',
         'administrativeNotes',
-        'isActive',
     ],
     3: [
         'spouseName',
@@ -91,6 +89,13 @@ export const STEP_FIELDS: Record<IntakeStep, (keyof PatientFormValues)[]> = {
         'legalGuardianPhone',
     ],
 };
+
+export const ALL_PATIENT_FORM_FIELDS = new Set<keyof PatientFormValues>([
+    ...STEP_FIELDS[0],
+    ...STEP_FIELDS[1],
+    ...STEP_FIELDS[2],
+    ...STEP_FIELDS[3],
+]);
 
 export const COMPLETION_WATCH_FIELDS = [
     'fullName',
@@ -135,7 +140,7 @@ export function evaluatePatientStepsCompletion(input: {
 
     const isStep0Complete =
         input.fullName.trim().length >= 3 &&
-        isValidCpfFormat(input.cpf) &&
+        isValidCpf(input.cpf) &&
         Boolean(input.birthDate) &&
         Boolean(input.biologicalSex);
 
@@ -165,6 +170,15 @@ export function findFirstStepWithError(errors: FieldErrors<PatientFormValues>): 
     const errorKeys = Object.keys(errors) as (keyof PatientFormValues)[];
     for (const stepId of [0, 1, 2, 3] as IntakeStep[]) {
         if (STEP_FIELDS[stepId].some((field) => errorKeys.includes(field))) {
+            return stepId;
+        }
+    }
+    return null;
+}
+
+export function findStepForField(field: keyof PatientFormValues): IntakeStep | null {
+    for (const stepId of [0, 1, 2, 3] as IntakeStep[]) {
+        if (STEP_FIELDS[stepId].includes(field)) {
             return stepId;
         }
     }

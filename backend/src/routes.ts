@@ -5,6 +5,7 @@ import { Router } from 'express';
 import { auditLogsRoutes } from './modules/audit-logs/audit-logs.routes';
 import { consentsRoutes } from './modules/consents/consents.routes';
 import { departmentsRoutes } from './modules/departments/departments.routes';
+import { patientsRoutes } from './modules/patients/patients.routes';
 import { permissionsRoutes } from './modules/permissions/permissions.routes';
 import { userAccessRoutes } from './modules/user-access/user-access.routes';
 import { usersRoutes } from './modules/users/users.routes';
@@ -25,3 +26,4 @@ routes.use('/departments', authMiddleware, authenticatedUserApiLimiter.middlewar
 routes.use('/permissions', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, permissionsRoutes);
 routes.use('/userAccess', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, userAccessRoutes);
 routes.use('/audit-logs', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, auditLogsRoutes);
+routes.use('/patients', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, patientsRoutes);

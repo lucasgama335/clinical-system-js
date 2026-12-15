@@ -1,72 +1,116 @@
+import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
+import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
+import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { useAppStore } from '@/shared/stores/appStore';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ArrowLeft, ClipboardList } from 'lucide-react';
-import { useState, type KeyboardEvent } from 'react';
+import axios from 'axios';
+import {
+    AlertTriangle,
+    ArrowLeft,
+    HeartPulse,
+    Loader2,
+    RefreshCw,
+    ShieldAlert,
+} from 'lucide-react';
+import { useMemo, useState, type KeyboardEvent } from 'react';
 import { useForm, type FieldErrors } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
+import { useCreatePatient, usePatientDetail, useUpdatePatient } from '../api/patientsQueries';
 import { ContactStep } from '../components/form/ContactStep';
 import { CoverageStep } from '../components/form/CoverageStep';
 import { FamilyStep } from '../components/form/FamilyStep';
 import { IdentificationStep } from '../components/form/IdentificationStep';
 import { PatientFormFooter } from '../components/form/PatientFormFooter';
 import {
+    ALL_PATIENT_FORM_FIELDS,
     findFirstStepWithError,
+    findStepForField,
     PATIENT_STEPS,
     STEP_FIELDS,
     type IntakeStep,
-    type PostSaveDestination,
 } from '../components/form/patientFormHelpers';
 import { PatientFormStepper } from '../components/form/PatientFormStepper';
 import {
     buildPatientFormValues,
     patientSchema,
+    toPatientApiPayload,
+    toPatientUpdatePayload,
     type PatientFormValues,
 } from '../schemas/patientSchemas';
-import type { Patient } from '../types';
-import { resolveHealthPlanOption } from '../utils/clinical';
+import type { ApiPatient } from '../types';
+import { getPatientDisplayName, resolveHealthPlanOption } from '../utils/clinical';
+
+interface BackendValidationErrorItem {
+    field?: string;
+    message?: string;
+}
+
+interface BackendErrorResponse {
+    message?: string;
+    errors?: BackendValidationErrorItem[];
+}
 
 interface PatientFormContentProps {
     patientId?: string;
-    existingPatient: Patient | null;
+    existingPatient: ApiPatient | null;
+    isReloadingLatest: boolean;
+    onReloadLatest: () => Promise<void>;
 }
 
-function PatientFormContent({ patientId, existingPatient }: PatientFormContentProps) {
+function PatientFormContent({
+    patientId,
+    existingPatient,
+    isReloadingLatest,
+    onReloadLatest,
+}: PatientFormContentProps) {
     const navigate = useNavigate();
     const addToast = useAppStore((s) => s.addToast);
     const isEditing = Boolean(patientId);
 
+    const createMutation = useCreatePatient();
+    const updateMutation = useUpdatePatient();
+
     const [currentStep, setCurrentStep] = useState<IntakeStep>(0);
-    const [selectedHealthPlanOption, setSelectedHealthPlanOption] = useState<string>(() =>
-        existingPatient?.coverageType === 'convenio'
-            ? resolveHealthPlanOption(existingPatient.insuranceName)
-            : '',
-    );
-    const [showOptionalSpouse, setShowOptionalSpouse] = useState<boolean>(() =>
-        Boolean(
-            existingPatient?.spouseName.trim() ||
-            existingPatient?.spouseCpf.trim() ||
-            existingPatient?.spousePhone.trim() ||
-            existingPatient?.maritalStatus === 'married' ||
-            existingPatient?.maritalStatus === 'common_law_marriage',
-        ),
-    );
-    const [showOptionalGuardian, setShowOptionalGuardian] = useState<boolean>(() =>
-        Boolean(
-            existingPatient?.legalGuardianName.trim() ||
-            existingPatient?.legalGuardianRelationship.trim() ||
-            existingPatient?.legalGuardianPhone.trim(),
-        ),
-    );
-    const [postSaveDestination, setPostSaveDestination] = useState<PostSaveDestination>(
-        isEditing ? 'record' : 'list',
+    const [healthPlanOptionOverride, setHealthPlanOptionOverride] = useState<string | null>(null);
+    const [spouseOverride, setSpouseOverride] = useState<boolean | null>(null);
+    const [showOptionalGuardian, setShowOptionalGuardian] = useState<boolean>(false);
+    const [conflictMessage, setConflictMessage] = useState<string | null>(null);
+
+    const serverValues = useMemo<PatientFormValues>(
+        () => buildPatientFormValues(existingPatient),
+        [existingPatient],
     );
 
     const form = useForm<PatientFormValues>({
         resolver: zodResolver(patientSchema),
         mode: 'onTouched',
-        defaultValues: buildPatientFormValues(existingPatient),
+        values: serverValues,
+        // Preserva campos já editados caso o cache do detalhe seja sincronizado em segundo plano
+        resetOptions: {
+            keepDirtyValues: true,
+            keepErrors: true,
+        },
     });
+
+    const selectedHealthPlanOption =
+        healthPlanOptionOverride ??
+        (existingPatient?.coverageType === 'convenio'
+            ? resolveHealthPlanOption(existingPatient.insuranceName)
+            : '');
+
+    const showOptionalSpouse =
+        spouseOverride ??
+        Boolean(
+            existingPatient?.spouseName?.trim() ||
+            existingPatient?.spouseCpf?.trim() ||
+            existingPatient?.spouseBirthDate?.trim() ||
+            existingPatient?.spousePhone?.trim() ||
+            existingPatient?.maritalStatus === 'married' ||
+            existingPatient?.maritalStatus === 'common_law_marriage',
+        );
+
+    const isSubmitting = createMutation.isPending || updateMutation.isPending;
 
     const moveToStep = (next: IntakeStep) => {
         setCurrentStep(next);
@@ -80,7 +124,7 @@ function PatientFormContent({ patientId, existingPatient }: PatientFormContentPr
     };
 
     const handleGoToStep = async (targetStep: IntakeStep) => {
-        if (targetStep === currentStep) return;
+        if (targetStep === currentStep || isSubmitting) return;
 
         if (targetStep < currentStep || isEditing) {
             moveToStep(targetStep);
@@ -126,24 +170,99 @@ function PatientFormContent({ patientId, existingPatient }: PatientFormContentPr
         });
     };
 
-    const onSubmit = (values: PatientFormValues) => {
-        const displayName = values.socialName || values.fullName;
+    const applyBackendValidationErrors = (error: unknown): boolean => {
+        if (!axios.isAxiosError<BackendErrorResponse>(error)) return false;
+        const fieldErrors = error.response?.data?.errors;
+        if (!Array.isArray(fieldErrors) || fieldErrors.length === 0) return false;
 
-        addToast({
-            variant: 'info',
-            title: isEditing ? 'Validação de edição concluída' : 'Validação de cadastro concluída',
-            description: `Dados de ${displayName} validados com sucesso. A persistência será ativada na integração com a API.`,
-        });
+        let firstStep: IntakeStep | null = null;
+        let mappedAny = false;
 
-        if (postSaveDestination === 'schedule' && !isEditing) {
-            navigate('/app/calendar');
-            return;
+        for (const item of fieldErrors) {
+            const field = item.field as keyof PatientFormValues | undefined;
+            if (!field || !item.message || !ALL_PATIENT_FORM_FIELDS.has(field)) continue;
+
+            form.setError(field, { type: 'server', message: item.message });
+            mappedAny = true;
+
+            const step = findStepForField(field);
+            if (step !== null && (firstStep === null || step < firstStep)) {
+                firstStep = step;
+            }
         }
-        if (isEditing && patientId) {
-            navigate(`/app/patients/${patientId}/prontuario`);
-            return;
+
+        if (mappedAny && firstStep !== null && firstStep !== currentStep) {
+            moveToStep(firstStep);
         }
-        navigate('/app/patients');
+
+        return mappedAny;
+    };
+
+    const onSubmit = async (values: PatientFormValues) => {
+        setConflictMessage(null);
+
+        try {
+            if (isEditing && patientId && existingPatient) {
+                const patchPayload = toPatientUpdatePayload(values, existingPatient);
+                if (!patchPayload) {
+                    addToast({
+                        variant: 'info',
+                        title: 'Nenhuma alteração detectada',
+                        description: 'Os dados do paciente já estão atualizados.',
+                    });
+                    navigate('/app/patients');
+                    return;
+                }
+
+                const updated = await updateMutation.mutateAsync({
+                    id: patientId,
+                    payload: patchPayload,
+                });
+                addToast({
+                    variant: 'success',
+                    title: 'Paciente atualizado',
+                    description: `Os dados de ${getPatientDisplayName(updated)} foram salvos com sucesso.`,
+                });
+            } else {
+                const payload = toPatientApiPayload(values);
+                const created = await createMutation.mutateAsync(payload);
+                addToast({
+                    variant: 'success',
+                    title: 'Paciente cadastrado',
+                    description: `${getPatientDisplayName(created)} foi registrado com sucesso.`,
+                });
+            }
+
+            navigate('/app/patients');
+        } catch (err) {
+            if (isEditing && axios.isAxiosError(err) && err.response?.status === 409) {
+                const message = getApiErrorMessage(
+                    err,
+                    'Este cadastro foi alterado por outro usuário enquanto você editava. Recarregue os dados e tente novamente.',
+                );
+                setConflictMessage(message);
+                if (typeof window !== 'undefined') {
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+                addToast({
+                    variant: 'error',
+                    title: 'Conflito de edição',
+                    description: message,
+                });
+                return;
+            }
+
+            const mappedFields = applyBackendValidationErrors(err);
+            addToast({
+                variant: 'error',
+                title: isEditing
+                    ? 'Não foi possível atualizar o paciente'
+                    : 'Não foi possível cadastrar o paciente',
+                description: mappedFields
+                    ? 'Revise os campos destacados no formulário.'
+                    : getApiErrorMessage(err),
+            });
+        }
     };
 
     const handleQuickSave = () => {
@@ -151,48 +270,60 @@ function PatientFormContent({ patientId, existingPatient }: PatientFormContentPr
     };
 
     const handleCancel = () => {
-        navigate(
-            isEditing && patientId ? `/app/patients/${patientId}/prontuario` : '/app/patients',
-        );
+        navigate('/app/patients');
     };
 
     return (
         <div className="mx-auto space-y-4">
-            <section className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-                <div className="space-y-1.5">
-                    <Link
-                        to="/app/patients"
-                        className="inline-flex min-h-10 items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors"
-                    >
-                        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                        <span>Voltar para Pacientes</span>
-                    </Link>
+            <section className="space-y-1.5">
+                <Link
+                    to="/app/patients"
+                    className="inline-flex min-h-10 items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors"
+                >
+                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                    <span>Voltar para Pacientes</span>
+                </Link>
 
-                    <div>
-                        <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-                            {isEditing ? 'Editar cadastro do paciente' : 'Novo paciente'}
-                        </h1>
-                        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                            {isEditing
-                                ? 'Navegue livremente entre as etapas para ajustar os dados cadastrais.'
-                                : 'Cadastro guiado e objetivo. CPF, telefone e CEP são formatados automaticamente enquanto você digita.'}
-                        </p>
-                    </div>
+                <div>
+                    <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+                        {isEditing ? 'Editar cadastro do paciente' : 'Novo paciente'}
+                    </h1>
+                    <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                        {isEditing
+                            ? 'Navegue livremente entre as etapas para ajustar os dados cadastrais.'
+                            : 'Cadastro guiado e objetivo. CPF, telefone e CEP são formatados automaticamente enquanto você digita.'}
+                    </p>
                 </div>
+            </section>
 
-                {isEditing && patientId && (
+            {conflictMessage && (
+                <div
+                    role="alert"
+                    className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+                >
+                    <div className="flex items-start gap-2.5">
+                        <AlertTriangle
+                            className="h-5 w-5 shrink-0 mt-0.5 text-amber-700 dark:text-amber-400"
+                            aria-hidden="true"
+                        />
+                        <div className="space-y-0.5">
+                            <p className="font-semibold">Cadastro modificado em outra sessão</p>
+                            <p className="text-xs sm:text-sm opacity-90">{conflictMessage}</p>
+                        </div>
+                    </div>
                     <Button
                         type="button"
                         variant="secondary"
                         size="sm"
-                        leftIcon={<ClipboardList className="h-4 w-4" aria-hidden="true" />}
-                        onClick={() => navigate(`/app/patients/${patientId}/prontuario`)}
-                        className="self-start sm:self-auto"
+                        loading={isReloadingLatest}
+                        onClick={() => void onReloadLatest()}
+                        leftIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
+                        className="self-start sm:self-auto shrink-0"
                     >
-                        Abrir prontuário
+                        Recarregar versão atual
                     </Button>
-                )}
-            </section>
+                </div>
+            )}
 
             <PatientFormStepper
                 control={form.control}
@@ -211,7 +342,7 @@ function PatientFormContent({ patientId, existingPatient }: PatientFormContentPr
                     {currentStep === 0 && (
                         <IdentificationStep
                             form={form}
-                            onSuggestSpouseOpen={() => setShowOptionalSpouse(true)}
+                            onSuggestSpouseOpen={() => setSpouseOverride(true)}
                         />
                     )}
 
@@ -221,20 +352,17 @@ function PatientFormContent({ patientId, existingPatient }: PatientFormContentPr
                         <CoverageStep
                             form={form}
                             selectedHealthPlanOption={selectedHealthPlanOption}
-                            onSelectHealthPlanOption={setSelectedHealthPlanOption}
+                            onSelectHealthPlanOption={setHealthPlanOptionOverride}
                         />
                     )}
 
                     {currentStep === 3 && (
                         <FamilyStep
                             form={form}
-                            isEditing={isEditing}
                             showOptionalGuardian={showOptionalGuardian}
                             onToggleOptionalGuardian={setShowOptionalGuardian}
                             showOptionalSpouse={showOptionalSpouse}
-                            onToggleOptionalSpouse={setShowOptionalSpouse}
-                            postSaveDestination={postSaveDestination}
-                            onPostSaveDestinationChange={setPostSaveDestination}
+                            onToggleOptionalSpouse={setSpouseOverride}
                         />
                     )}
                 </div>
@@ -243,7 +371,7 @@ function PatientFormContent({ patientId, existingPatient }: PatientFormContentPr
                     control={form.control}
                     currentStep={currentStep}
                     isEditing={isEditing}
-                    isSubmitting={form.formState.isSubmitting}
+                    isSubmitting={isSubmitting}
                     onPrevStep={() => moveToStep((currentStep - 1) as IntakeStep)}
                     onNextStep={() => void handleNextStep()}
                     onCancel={handleCancel}
@@ -256,14 +384,112 @@ function PatientFormContent({ patientId, existingPatient }: PatientFormContentPr
 
 export function PatientFormPage() {
     const { patientId } = useParams<{ patientId?: string }>();
-    // Será alimentado pelo hook de detalhe do TanStack Query quando os endpoints de pacientes forem integrados
-    const [existingPatient] = useState<Patient | null>(null);
+    const isEditing = Boolean(patientId);
+
+    const { isLoading: loadingMyPermissions, can } = useMyPermissions();
+    const canAccessForm = isEditing
+        ? can('patients:show') && can('patients:update')
+        : can('patients:create');
+
+    const [reloadVersion, setReloadVersion] = useState(0);
+    const [isReloadingLatest, setIsReloadingLatest] = useState(false);
+
+    const {
+        data: patientDetail,
+        isLoading: loadingDetail,
+        isFetching: fetchingDetail,
+        isFetchedAfterMount,
+        isError: detailError,
+        error: detailErrorObj,
+        refetch,
+    } = usePatientDetail(patientId, isEditing && !loadingMyPermissions && canAccessForm);
+
+    const handleReloadLatest = async () => {
+        setIsReloadingLatest(true);
+        try {
+            await refetch();
+            setReloadVersion((prev) => prev + 1);
+        } finally {
+            setIsReloadingLatest(false);
+        }
+    };
+
+    // Se o registro estiver em cache mas expirado (> 60s), aguarda o refetch de montagem
+    // para que o operador sempre inicie a edição com a versão mais recente do servidor.
+    const isWaitingInitialDetail =
+        isEditing && (loadingDetail || (fetchingDetail && !isFetchedAfterMount));
+
+    if (loadingMyPermissions || isWaitingInitialDetail) {
+        return (
+            <div className="flex items-center justify-center gap-2 py-20 text-sm text-slate-500 dark:text-slate-400">
+                <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                <span>
+                    {isEditing ? 'Carregando dados do paciente...' : 'Verificando permissões...'}
+                </span>
+            </div>
+        );
+    }
+
+    if (!canAccessForm) {
+        return (
+            <EmptyState
+                icon={<ShieldAlert className="h-6 w-6 text-red-600 dark:text-red-400" />}
+                title="Acesso restrito"
+                description={
+                    isEditing
+                        ? 'Você precisa das permissões patients:show e patients:update para editar cadastros de pacientes.'
+                        : 'Você precisa da permissão patients:create para cadastrar novos pacientes.'
+                }
+                action={
+                    <Link to="/app/patients">
+                        <Button variant="secondary" size="sm">
+                            Voltar para Pacientes
+                        </Button>
+                    </Link>
+                }
+            />
+        );
+    }
+
+    if (isEditing && (detailError || !patientDetail)) {
+        const isNotFound =
+            axios.isAxiosError(detailErrorObj) && detailErrorObj.response?.status === 404;
+
+        return (
+            <EmptyState
+                icon={<HeartPulse className="h-6 w-6" aria-hidden="true" />}
+                title={
+                    isNotFound ? 'Paciente não encontrado' : 'Não foi possível carregar o paciente'
+                }
+                description={getApiErrorMessage(
+                    detailErrorObj,
+                    'O cadastro solicitado não está disponível ou foi removido.',
+                )}
+                action={
+                    <div className="flex items-center gap-2">
+                        {!isNotFound && (
+                            <Button variant="secondary" size="sm" onClick={() => void refetch()}>
+                                Tentar novamente
+                            </Button>
+                        )}
+                        <Link to="/app/patients">
+                            <Button variant="secondary" size="sm">
+                                Voltar para Pacientes
+                            </Button>
+                        </Link>
+                    </div>
+                }
+            />
+        );
+    }
 
     return (
         <PatientFormContent
-            key={patientId ?? 'new'}
+            key={`${patientDetail?.id ?? 'new'}:${reloadVersion}`}
             patientId={patientId}
-            existingPatient={existingPatient}
+            existingPatient={patientDetail ?? null}
+            isReloadingLatest={isReloadingLatest}
+            onReloadLatest={handleReloadLatest}
         />
     );
 }

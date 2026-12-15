@@ -1,11 +1,7 @@
-import { formatZipCodeMask, normalizeDigits } from '@/shared/utils/masks';
-import type {
-    BiologicalSex,
-    GenderIdentity,
-    MaritalStatus,
-    Patient,
-    PatientStatus,
-} from '../types';
+import { formatZipCodeMask } from '@/shared/utils/masks';
+import type { ApiGenderIdentity, ApiMaritalStatus, ApiPatient, BiologicalSex } from '../types';
+
+const MIN_BIRTH_YEAR = 1900;
 
 export const BIOLOGICAL_SEX_OPTIONS: readonly BiologicalSex[] = ['female', 'male', 'intersex'];
 
@@ -15,7 +11,7 @@ export const BIOLOGICAL_SEX_LABELS: Record<BiologicalSex, string> = {
     intersex: 'Intersexo',
 };
 
-export const GENDER_IDENTITY_LABELS: Record<Exclude<GenderIdentity, ''>, string> = {
+export const GENDER_IDENTITY_LABELS: Record<ApiGenderIdentity, string> = {
     cisgender_man: 'Homem cisgênero',
     cisgender_woman: 'Mulher cisgênero',
     transgender_man: 'Homem transgênero',
@@ -26,11 +22,11 @@ export const GENDER_IDENTITY_LABELS: Record<Exclude<GenderIdentity, ''>, string>
 };
 
 export const GENDER_IDENTITY_OPTIONS = Object.entries(GENDER_IDENTITY_LABELS) as [
-    Exclude<GenderIdentity, ''>,
+    ApiGenderIdentity,
     string,
 ][];
 
-export const MARITAL_STATUS_LABELS: Record<Exclude<MaritalStatus, ''>, string> = {
+export const MARITAL_STATUS_LABELS: Record<ApiMaritalStatus, string> = {
     single: 'Solteiro(a)',
     married: 'Casado(a)',
     common_law_marriage: 'União estável',
@@ -41,7 +37,7 @@ export const MARITAL_STATUS_LABELS: Record<Exclude<MaritalStatus, ''>, string> =
 };
 
 export const MARITAL_STATUS_OPTIONS = Object.entries(MARITAL_STATUS_LABELS) as [
-    Exclude<MaritalStatus, ''>,
+    ApiMaritalStatus,
     string,
 ][];
 
@@ -104,7 +100,7 @@ export const COMMON_RELATIONSHIPS = [
     'Avô/Avó',
 ] as const;
 
-export function resolveHealthPlanOption(planName: string | undefined): string {
+export function resolveHealthPlanOption(planName: string | null | undefined): string {
     const normalized = (planName ?? '').trim();
     if (!normalized) return '';
     const match = COMMON_HEALTH_PLANS.find(
@@ -120,6 +116,8 @@ export function calculateAge(birthDate: string, referenceDate: Date = new Date()
     const year = Number(match[1]);
     const month = Number(match[2]);
     const day = Number(match[3]);
+
+    if (year < MIN_BIRTH_YEAR) return null;
 
     const parsed = new Date(year, month - 1, day);
     if (
@@ -154,53 +152,25 @@ export function getGuardianRequirementReason(isMinor: boolean, isIncapable: bool
     return 'paciente com incapacidade civil/cognitiva';
 }
 
-export function getPatientDisplayName(patient: Pick<Patient, 'fullName' | 'socialName'>): string {
-    return patient.socialName.trim() || patient.fullName.trim();
+export function getPatientDisplayName(
+    patient: Pick<ApiPatient, 'fullName' | 'socialName'>,
+): string {
+    return (patient.socialName ?? '').trim() || patient.fullName.trim();
 }
 
 export function formatPatientAddress(
     patient: Pick<
-        Patient,
+        ApiPatient,
         'street' | 'streetNumber' | 'neighborhood' | 'city' | 'state' | 'zipCode'
     >,
 ): string {
-    const line1 = [patient.street.trim(), patient.streetNumber.trim()].filter(Boolean).join(', ');
-    const cityState = [patient.city.trim(), patient.state.trim().toUpperCase()]
+    const line1 = [(patient.street ?? '').trim(), (patient.streetNumber ?? '').trim()]
+        .filter(Boolean)
+        .join(', ');
+    const cityState = [(patient.city ?? '').trim(), (patient.state ?? '').trim().toUpperCase()]
         .filter(Boolean)
         .join(' - ');
     const zip = patient.zipCode ? `CEP ${formatZipCodeMask(patient.zipCode)}` : '';
 
-    return [line1, patient.neighborhood.trim(), cityState, zip].filter(Boolean).join(' · ');
-}
-
-export function filterPatients(
-    patients: readonly Patient[],
-    filters: { search: string; status: PatientStatus | 'all' },
-): Patient[] {
-    const normalizedSearch = filters.search.trim().toLowerCase();
-    const searchDigits = normalizeDigits(filters.search);
-
-    return patients.filter((patient) => {
-        if (filters.status === 'active' && !patient.isActive) return false;
-        if (filters.status === 'inactive' && patient.isActive) return false;
-
-        if (!normalizedSearch) return true;
-
-        const textMatch =
-            patient.fullName.toLowerCase().includes(normalizedSearch) ||
-            patient.socialName.toLowerCase().includes(normalizedSearch) ||
-            patient.email.toLowerCase().includes(normalizedSearch) ||
-            patient.insuranceName.toLowerCase().includes(normalizedSearch);
-
-        if (textMatch) return true;
-
-        if (searchDigits.length > 0) {
-            return (
-                normalizeDigits(patient.cpf).includes(searchDigits) ||
-                normalizeDigits(patient.phone).includes(searchDigits)
-            );
-        }
-
-        return false;
-    });
+    return [line1, (patient.neighborhood ?? '').trim(), cityState, zip].filter(Boolean).join(' · ');
 }

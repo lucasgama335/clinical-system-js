@@ -1,7 +1,8 @@
+import type { PaginationMeta } from '@/shared/types/pagination';
+
 export type BiologicalSex = 'male' | 'female' | 'intersex';
 
-export type GenderIdentity =
-    | ''
+export type ApiGenderIdentity =
     | 'cisgender_man'
     | 'cisgender_woman'
     | 'transgender_man'
@@ -10,8 +11,9 @@ export type GenderIdentity =
     | 'other'
     | 'not_disclosed';
 
-export type MaritalStatus =
-    | ''
+export type GenderIdentity = '' | ApiGenderIdentity;
+
+export type ApiMaritalStatus =
     | 'single'
     | 'married'
     | 'common_law_marriage'
@@ -20,90 +22,119 @@ export type MaritalStatus =
     | 'separated'
     | 'not_informed';
 
+export type MaritalStatus = '' | ApiMaritalStatus;
+
 export type CoverageType = 'particular' | 'convenio';
-export type PatientStatus = 'active' | 'inactive';
-export type BloodType = '' | 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-';
 
-export interface Patient {
+export interface ApiPatientListItem {
     id: string;
-
-    // Identificação e dados pessoais
     fullName: string;
-    socialName: string;
+    socialName: string | null;
+    /** Na listagem, o backend retorna o CPF parcialmente mascarado (ex.: ***.982.247-**) por minimização LGPD */
     cpf: string;
     birthDate: string;
     biologicalSex: BiologicalSex;
-    genderIdentity: GenderIdentity;
-    genderIdentityOther: string;
-    maritalStatus: MaritalStatus;
     isIncapable: boolean;
-
-    // Contato e emergência
     phone: string;
-    email: string;
-    emergencyContactName: string;
-    emergencyContactPhone: string;
-
-    // Endereço
-    zipCode: string;
-    street: string;
-    streetNumber: string;
-    neighborhood: string;
-    city: string;
-    state: string;
-
-    // Convênio / atendimento
+    email: string | null;
     coverageType: CoverageType;
-    insuranceName: string;
-    insuranceCardNumber: string;
-    insurancePlan: string;
-
-    // Complementares e controle administrativo
-    occupation: string;
-    workplace: string;
-    administrativeNotes: string;
-    isActive: boolean;
-
-    // Cônjuge
-    spouseName: string;
-    spouseCpf: string;
-    spouseBirthDate: string;
-    spousePhone: string;
-
-    // Responsável legal
-    legalGuardianName: string;
-    legalGuardianRelationship: string;
-    legalGuardianCpf: string;
-    legalGuardianBirthDate: string;
-    legalGuardianPhone: string;
-
-    // Resumo clínico (usado na tela de prontuário)
-    bloodType: BloodType;
-    allergies: string;
-    medications: string;
-    medicalHistory: string;
-    mainComplaint: string;
-    notes: string;
-
+    insuranceName: string | null;
+    insuranceCardNumber: string | null;
+    insurancePlan: string | null;
     createdAt: string;
     updatedAt: string;
 }
 
-export type CreatePatientInput = Omit<Patient, 'id' | 'createdAt' | 'updatedAt'>;
-export type UpdatePatientInput = Partial<CreatePatientInput>;
+export interface ApiPatient extends ApiPatientListItem {
+    genderIdentity: ApiGenderIdentity | null;
+    genderIdentityOther: string | null;
+    maritalStatus: ApiMaritalStatus | null;
 
-export interface ClinicalRecordEntry {
-    id: string;
-    patientId: string;
-    date: string;
-    time: string;
-    professionalId: string;
-    professionalName: string;
-    title: string;
-    notes: string;
-    diagnosis?: string;
-    prescription?: string;
-    createdAt: string;
+    emergencyContactName: string | null;
+    emergencyContactPhone: string | null;
+
+    zipCode: string | null;
+    street: string | null;
+    streetNumber: string | null;
+    neighborhood: string | null;
+    city: string | null;
+    state: string | null;
+
+    occupation: string | null;
+    workplace: string | null;
+    administrativeNotes: string | null;
+
+    spouseName: string | null;
+    spouseCpf: string | null;
+    spouseBirthDate: string | null;
+    spousePhone: string | null;
+
+    legalGuardianName: string | null;
+    legalGuardianRelationship: string | null;
+    legalGuardianCpf: string | null;
+    legalGuardianBirthDate: string | null;
+    legalGuardianPhone: string | null;
+
+    createdById: string | null;
+    updatedById: string | null;
 }
 
-export type CreateClinicalEntryInput = Omit<ClinicalRecordEntry, 'id' | 'createdAt'>;
+export interface PaginatedPatientsResponse {
+    patients: ApiPatientListItem[];
+    meta: PaginationMeta;
+}
+
+export interface PatientsListParams {
+    page?: number;
+    limit?: number;
+    search?: string;
+    coverageType?: CoverageType;
+}
+
+export interface CreatePatientPayload {
+    fullName: string;
+    socialName: string | null;
+    cpf: string;
+    birthDate: string;
+    biologicalSex: BiologicalSex;
+    genderIdentity: ApiGenderIdentity | null;
+    genderIdentityOther: string | null;
+    maritalStatus: ApiMaritalStatus | null;
+    isIncapable: boolean;
+
+    phone: string;
+    email: string | null;
+    emergencyContactName: string | null;
+    emergencyContactPhone: string | null;
+
+    zipCode: string | null;
+    street: string | null;
+    streetNumber: string | null;
+    neighborhood: string | null;
+    city: string | null;
+    state: string | null;
+
+    coverageType: CoverageType;
+    insuranceName: string | null;
+    insuranceCardNumber: string | null;
+    insurancePlan: string | null;
+
+    occupation: string | null;
+    workplace: string | null;
+    administrativeNotes: string | null;
+
+    spouseName: string | null;
+    spouseCpf: string | null;
+    spouseBirthDate: string | null;
+    spousePhone: string | null;
+
+    legalGuardianName: string | null;
+    legalGuardianRelationship: string | null;
+    legalGuardianCpf: string | null;
+    legalGuardianBirthDate: string | null;
+    legalGuardianPhone: string | null;
+}
+
+export type UpdatePatientPayload = Partial<CreatePatientPayload> & {
+    expectedUpdatedAt?: string;
+};

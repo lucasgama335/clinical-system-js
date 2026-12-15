@@ -60,7 +60,13 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
         ariaLabel: 'Navegação geral',
         items: [
             { to: '/app', label: 'Início', icon: LayoutDashboard, end: true },
-            { to: '/app/patients', label: 'Pacientes', icon: HeartPulse, end: false },
+            {
+                to: '/app/patients',
+                label: 'Pacientes',
+                icon: HeartPulse,
+                end: false,
+                permission: 'patients:show',
+            },
         ],
     },
     {
@@ -182,10 +188,6 @@ const BREADCRUMB_RULES: readonly {
     {
         match: (p) => /^\/app\/patients\/[^/]+\/editar$/.test(p),
         segments: [{ label: 'Pacientes', to: '/app/patients' }, { label: 'Editar paciente' }],
-    },
-    {
-        match: (p) => /^\/app\/patients\/[^/]+\/prontuario$/.test(p),
-        segments: [{ label: 'Pacientes', to: '/app/patients' }, { label: 'Prontuário' }],
     },
     { match: (p) => p.startsWith('/app/departamentos'), segments: [{ label: 'Departamentos' }] },
     { match: (p) => p.startsWith('/app/permissoes'), segments: [{ label: 'Permissões' }] },

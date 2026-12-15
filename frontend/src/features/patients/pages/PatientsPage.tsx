@@ -1,67 +1,123 @@
+import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
+import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Avatar } from '@/shared/components/ui/Avatar';
 import { Button } from '@/shared/components/ui/Button';
 import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { Pagination } from '@/shared/components/ui/Pagination';
 import { SearchInput } from '@/shared/components/ui/SearchInput';
-import { ActiveStatusText } from '@/shared/components/ui/StatusIndicator';
+import { useDebounce } from '@/shared/hooks/useDebounce';
 import { useAppStore } from '@/shared/stores/appStore';
 import { cn } from '@/shared/utils/cn';
-import { formatDateBr } from '@/shared/utils/date';
-import { formatCpfMask } from '@/shared/utils/masks';
-import { ClipboardList, HeartPulse, Pencil, Plus, Trash2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { formatDate, formatDateBr } from '@/shared/utils/date';
+import { formatCpfDisplay, formatPhoneMask } from '@/shared/utils/masks';
+import { HeartPulse, Loader2, Pencil, Plus, ShieldAlert, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import type { Patient, PatientStatus } from '../types';
-import { calculateAge, filterPatients, getPatientDisplayName } from '../utils/clinical';
+import { useDeletePatient, usePatientsList } from '../api/patientsQueries';
+import type { ApiPatientListItem, CoverageType } from '../types';
+import { calculateAge, getPatientDisplayName } from '../utils/clinical';
 
 const PAGE_LIMIT = 20;
 
-const STATUS_TABS: readonly { id: PatientStatus | 'all'; label: string }[] = [
+type CoverageFilter = 'all' | CoverageType;
+
+const COVERAGE_TABS: readonly { id: CoverageFilter; label: string }[] = [
     { id: 'all', label: 'Todos' },
-    { id: 'active', label: 'Ativos' },
-    { id: 'inactive', label: 'Inativos' },
+    { id: 'particular', label: 'Particular' },
+    { id: 'convenio', label: 'Convênio' },
 ];
 
 export function PatientsPage() {
     const navigate = useNavigate();
     const addToast = useAppStore((s) => s.addToast);
+    const { isLoading: loadingMyPermissions, can } = useMyPermissions();
 
-    // Estado vazio provisório — será substituído pelo hook TanStack Query quando a API de pacientes existir
-    const [patients] = useState<Patient[]>([]);
+    const canView = can('patients:show');
+    const canCreate = can('patients:create');
+    const canUpdate = can('patients:update');
+    const canDelete = can('patients:delete');
+    const hasRowActions = canUpdate || canDelete;
 
     const [page, setPage] = useState(1);
-    const [search, setSearch] = useState('');
-    const [statusFilter, setStatusFilter] = useState<PatientStatus | 'all'>('all');
-    const [deletingPatient, setDeletingPatient] = useState<Patient | null>(null);
+    const [searchInput, setSearchInput] = useState('');
+    const debouncedSearch = useDebounce(searchInput.trim(), 300);
+    const [coverageFilter, setCoverageFilter] = useState<CoverageFilter>('all');
+    const [deletingPatient, setDeletingPatient] = useState<ApiPatientListItem | null>(null);
 
-    const filteredData = useMemo(
-        () =>
-            filterPatients(patients, {
-                search,
-                status: statusFilter,
-            }),
-        [patients, search, statusFilter],
+    const coverageTypeParam = coverageFilter === 'all' ? undefined : coverageFilter;
+
+    const {
+        data,
+        isLoading: loadingList,
+        isFetching,
+        isError,
+        error,
+        refetch,
+    } = usePatientsList(
+        {
+            page,
+            limit: PAGE_LIMIT,
+            search: debouncedSearch,
+            coverageType: coverageTypeParam,
+        },
+        !loadingMyPermissions && canView,
     );
 
-    const totalPages = Math.max(1, Math.ceil(filteredData.length / PAGE_LIMIT));
-    const currentPage = Math.min(page, totalPages);
-    const paginatedData = useMemo(() => {
-        const start = (currentPage - 1) * PAGE_LIMIT;
-        return filteredData.slice(start, start + PAGE_LIMIT);
-    }, [filteredData, currentPage]);
+    const deleteMutation = useDeletePatient();
 
-    const hasActiveFilters = search.trim().length > 0 || statusFilter !== 'all';
+    const patients = data?.patients ?? [];
+    const meta = data?.meta;
+    const hasActiveFilters = debouncedSearch.length > 0 || coverageFilter !== 'all';
 
-    const handleConfirmDelete = () => {
+    const handleConfirmDelete = async () => {
         if (!deletingPatient) return;
-        addToast({
-            variant: 'info',
-            title: 'Integração pendente',
-            description: `A exclusão de ${getPatientDisplayName(deletingPatient)} será ativada após a integração com a API.`,
-        });
-        setDeletingPatient(null);
+
+        try {
+            await deleteMutation.mutateAsync(deletingPatient.id);
+            if (patients.length === 1 && page > 1) {
+                setPage((prev) => prev - 1);
+            }
+            addToast({
+                variant: 'info',
+                title: 'Paciente removido',
+                description: `${getPatientDisplayName(deletingPatient)} foi excluído da base de dados.`,
+            });
+            setDeletingPatient(null);
+        } catch (err) {
+            addToast({
+                variant: 'error',
+                title: 'Falha ao excluir paciente',
+                description: getApiErrorMessage(err),
+            });
+        }
     };
+
+    if (loadingMyPermissions) {
+        return (
+            <div className="flex items-center justify-center gap-2 py-20 text-sm text-slate-500 dark:text-slate-400">
+                <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                <span>Verificando permissões de acesso...</span>
+            </div>
+        );
+    }
+
+    if (!canView) {
+        return (
+            <EmptyState
+                icon={<ShieldAlert className="h-6 w-6 text-red-600 dark:text-red-400" />}
+                title="Acesso restrito"
+                description="Você não possui a permissão patients:show necessária para visualizar os pacientes."
+                action={
+                    <Link to="/app">
+                        <Button variant="secondary" size="sm">
+                            Voltar ao início
+                        </Button>
+                    </Link>
+                }
+            />
+        );
+    }
 
     return (
         <div className="space-y-6">
@@ -71,25 +127,27 @@ export function PatientsPage() {
                         Pacientes
                     </h1>
                     <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                        Busque cadastros, registre novos pacientes e acesse o prontuário clínico
-                        completo.
+                        Busque cadastros, registre novos pacientes e mantenha os dados de contato e
+                        convênio atualizados.
                     </p>
                 </div>
 
-                <Button
-                    onClick={() => navigate('/app/patients/novo')}
-                    leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-                    className="self-start sm:self-auto"
-                >
-                    Novo paciente
-                </Button>
+                {canCreate && (
+                    <Button
+                        onClick={() => navigate('/app/patients/novo')}
+                        leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+                        className="self-start sm:self-auto"
+                    >
+                        Novo paciente
+                    </Button>
+                )}
             </section>
 
             <section className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <SearchInput
-                    value={search}
+                    value={searchInput}
                     onChange={(e) => {
-                        setSearch(e.target.value);
+                        setSearchInput(e.target.value);
                         setPage(1);
                     }}
                     placeholder="Buscar por nome, CPF, telefone ou convênio..."
@@ -99,21 +157,21 @@ export function PatientsPage() {
 
                 <div
                     role="group"
-                    aria-label="Filtrar pacientes por situação"
+                    aria-label="Filtrar pacientes por tipo de atendimento"
                     className="inline-flex rounded-xl bg-slate-200/70 p-1 dark:bg-slate-800 self-start sm:self-auto"
                 >
-                    {STATUS_TABS.map((tab) => (
+                    {COVERAGE_TABS.map((tab) => (
                         <button
                             key={tab.id}
                             type="button"
-                            aria-pressed={statusFilter === tab.id}
+                            aria-pressed={coverageFilter === tab.id}
                             onClick={() => {
-                                setStatusFilter(tab.id);
+                                setCoverageFilter(tab.id);
                                 setPage(1);
                             }}
                             className={cn(
                                 'min-h-9.5 rounded-lg px-3.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap',
-                                statusFilter === tab.id
+                                coverageFilter === tab.id
                                     ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white'
                                     : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white',
                             )}
@@ -124,12 +182,35 @@ export function PatientsPage() {
                 </div>
             </section>
 
-            <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                Exibindo {filteredData.length} de {patients.length} paciente
-                {patients.length === 1 ? '' : 's'}
-            </p>
+            {meta && (
+                <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums flex items-center gap-2">
+                    {isFetching && !loadingList && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    )}
+                    <span>
+                        {meta.total}{' '}
+                        {meta.total === 1 ? 'paciente encontrado' : 'pacientes encontrados'}
+                    </span>
+                </p>
+            )}
 
-            {filteredData.length === 0 ? (
+            {loadingList ? (
+                <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-16 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                    <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                    <span>Carregando pacientes...</span>
+                </div>
+            ) : isError ? (
+                <EmptyState
+                    icon={<ShieldAlert className="h-6 w-6 text-red-600 dark:text-red-400" />}
+                    title="Não foi possível carregar os pacientes"
+                    description={getApiErrorMessage(error)}
+                    action={
+                        <Button variant="secondary" size="sm" onClick={() => void refetch()}>
+                            Tentar novamente
+                        </Button>
+                    }
+                />
+            ) : patients.length === 0 ? (
                 <EmptyState
                     icon={<HeartPulse className="h-6 w-6" aria-hidden="true" />}
                     title={
@@ -140,7 +221,7 @@ export function PatientsPage() {
                     description={
                         hasActiveFilters
                             ? 'Não encontramos registros para a busca informada. Tente limpar os filtros.'
-                            : 'Cadastre seu primeiro paciente ou conecte a API para carregar os registros clínicos.'
+                            : 'Cadastre o primeiro paciente da clínica para iniciar o gerenciamento.'
                     }
                     action={
                         hasActiveFilters ? (
@@ -148,14 +229,14 @@ export function PatientsPage() {
                                 variant="secondary"
                                 size="sm"
                                 onClick={() => {
-                                    setSearch('');
-                                    setStatusFilter('all');
+                                    setSearchInput('');
+                                    setCoverageFilter('all');
                                     setPage(1);
                                 }}
                             >
                                 Limpar filtros
                             </Button>
-                        ) : (
+                        ) : canCreate ? (
                             <Button
                                 size="sm"
                                 leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
@@ -163,7 +244,7 @@ export function PatientsPage() {
                             >
                                 Novo paciente
                             </Button>
-                        )
+                        ) : undefined
                     }
                 />
             ) : (
@@ -189,24 +270,26 @@ export function PatientsPage() {
                                         scope="col"
                                         className="px-4 py-3 text-xs font-semibold text-slate-600 dark:text-slate-400 whitespace-nowrap"
                                     >
-                                        Convênio
+                                        Atendimento / Convênio
                                     </th>
                                     <th
                                         scope="col"
                                         className="px-4 py-3 text-xs font-semibold text-slate-600 dark:text-slate-400 whitespace-nowrap"
                                     >
-                                        Situação
+                                        Cadastrado em
                                     </th>
-                                    <th
-                                        scope="col"
-                                        className="px-4 py-3 text-right text-xs font-semibold text-slate-600 dark:text-slate-400 whitespace-nowrap"
-                                    >
-                                        Ações
-                                    </th>
+                                    {hasRowActions && (
+                                        <th
+                                            scope="col"
+                                            className="px-4 py-3 text-right text-xs font-semibold text-slate-600 dark:text-slate-400 whitespace-nowrap"
+                                        >
+                                            Ações
+                                        </th>
+                                    )}
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                                {paginatedData.map((patient) => {
+                                {patients.map((patient) => {
                                     const displayName = getPatientDisplayName(patient);
                                     const age = calculateAge(patient.birthDate);
                                     const isConvenio = patient.coverageType === 'convenio';
@@ -220,15 +303,23 @@ export function PatientsPage() {
                                                 <div className="flex items-center gap-3 min-w-0">
                                                     <Avatar name={displayName} size="sm" />
                                                     <div className="min-w-0">
-                                                        <Link
-                                                            to={`/app/patients/${patient.id}/prontuario`}
-                                                            className="font-medium text-slate-900 hover:text-brand-700 dark:text-white dark:hover:text-brand-400 truncate block transition-colors"
-                                                        >
-                                                            {displayName}
-                                                        </Link>
+                                                        {canUpdate ? (
+                                                            <Link
+                                                                to={`/app/patients/${patient.id}/editar`}
+                                                                className="font-medium text-slate-900 hover:text-brand-700 dark:text-white dark:hover:text-brand-400 truncate block transition-colors"
+                                                            >
+                                                                {displayName}
+                                                            </Link>
+                                                        ) : (
+                                                            <p className="font-medium text-slate-900 dark:text-white truncate">
+                                                                {displayName}
+                                                            </p>
+                                                        )}
                                                         <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
-                                                            {formatCpfMask(patient.cpf)}
-                                                            {age !== null ? ` · ${age} anos` : ''}
+                                                            {formatCpfDisplay(patient.cpf)}
+                                                            {age !== null
+                                                                ? ` · ${age} ${age === 1 ? 'ano' : 'anos'}`
+                                                                : ''}
                                                         </p>
                                                     </div>
                                                 </div>
@@ -236,9 +327,9 @@ export function PatientsPage() {
                                             <td className="px-4 py-3.5 align-middle">
                                                 <div className="min-w-0">
                                                     <p className="text-sm text-slate-800 dark:text-slate-200 font-mono tabular-nums whitespace-nowrap">
-                                                        {patient.phone}
+                                                        {formatPhoneMask(patient.phone)}
                                                     </p>
-                                                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate max-w-50">
+                                                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate max-w-52">
                                                         {patient.email || 'Sem e-mail'}
                                                     </p>
                                                 </div>
@@ -251,51 +342,48 @@ export function PatientsPage() {
                                                             : 'Particular'}
                                                     </p>
                                                     <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                                                        {isConvenio
-                                                            ? patient.insuranceCardNumber ||
-                                                              formatDateBr(patient.birthDate)
+                                                        {isConvenio && patient.insuranceCardNumber
+                                                            ? patient.insuranceCardNumber
                                                             : formatDateBr(patient.birthDate)}
                                                     </p>
                                                 </div>
                                             </td>
-                                            <td className="px-4 py-3.5 align-middle whitespace-nowrap">
-                                                <ActiveStatusText active={patient.isActive} />
+                                            <td className="px-4 py-3.5 align-middle font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                                                {formatDate(patient.createdAt)}
                                             </td>
-                                            <td className="px-4 py-3.5 align-middle">
-                                                <div className="flex items-center justify-end gap-1">
-                                                    <Link
-                                                        to={`/app/patients/${patient.id}/prontuario`}
-                                                        className="inline-flex min-h-9.5 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-brand-700 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-brand-500/15 whitespace-nowrap transition-colors"
-                                                    >
-                                                        <ClipboardList
-                                                            className="h-3.5 w-3.5 shrink-0"
-                                                            aria-hidden="true"
-                                                        />
-                                                        <span>Prontuário</span>
-                                                    </Link>
-                                                    <Link
-                                                        to={`/app/patients/${patient.id}/editar`}
-                                                        aria-label={`Editar paciente ${displayName}`}
-                                                        className="flex min-h-9.5 min-w-9.5 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white transition-colors"
-                                                    >
-                                                        <Pencil
-                                                            className="h-4 w-4"
-                                                            aria-hidden="true"
-                                                        />
-                                                    </Link>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setDeletingPatient(patient)}
-                                                        aria-label={`Excluir paciente ${displayName}`}
-                                                        className="flex min-h-9.5 min-w-9.5 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-700 dark:text-slate-400 dark:hover:bg-red-950/40 dark:hover:text-red-400 cursor-pointer transition-colors"
-                                                    >
-                                                        <Trash2
-                                                            className="h-4 w-4"
-                                                            aria-hidden="true"
-                                                        />
-                                                    </button>
-                                                </div>
-                                            </td>
+                                            {hasRowActions && (
+                                                <td className="px-4 py-3.5 align-middle">
+                                                    <div className="flex items-center justify-end gap-1">
+                                                        {canUpdate && (
+                                                            <Link
+                                                                to={`/app/patients/${patient.id}/editar`}
+                                                                aria-label={`Editar paciente ${displayName}`}
+                                                                className="flex min-h-9.5 min-w-9.5 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white transition-colors"
+                                                            >
+                                                                <Pencil
+                                                                    className="h-4 w-4"
+                                                                    aria-hidden="true"
+                                                                />
+                                                            </Link>
+                                                        )}
+                                                        {canDelete && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    setDeletingPatient(patient)
+                                                                }
+                                                                aria-label={`Excluir paciente ${displayName}`}
+                                                                className="flex min-h-9.5 min-w-9.5 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-700 dark:text-slate-400 dark:hover:bg-red-950/40 dark:hover:text-red-400 cursor-pointer transition-colors"
+                                                            >
+                                                                <Trash2
+                                                                    className="h-4 w-4"
+                                                                    aria-hidden="true"
+                                                                />
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                            )}
                                         </tr>
                                     );
                                 })}
@@ -305,7 +393,7 @@ export function PatientsPage() {
 
                     {/* Cards Mobile */}
                     <div className="space-y-3 md:hidden">
-                        {paginatedData.map((patient) => {
+                        {patients.map((patient) => {
                             const displayName = getPatientDisplayName(patient);
                             const age = calculateAge(patient.birthDate);
                             const coverageLabel =
@@ -322,70 +410,83 @@ export function PatientsPage() {
                                         <div className="flex items-center gap-3 min-w-0">
                                             <Avatar name={displayName} size="md" />
                                             <div className="min-w-0">
-                                                <Link
-                                                    to={`/app/patients/${patient.id}/prontuario`}
-                                                    className="font-display text-sm font-semibold text-slate-900 dark:text-white truncate block"
-                                                >
-                                                    {displayName}
-                                                </Link>
+                                                {canUpdate ? (
+                                                    <Link
+                                                        to={`/app/patients/${patient.id}/editar`}
+                                                        className="font-display text-sm font-semibold text-slate-900 hover:text-brand-700 dark:text-white dark:hover:text-brand-400 truncate block"
+                                                    >
+                                                        {displayName}
+                                                    </Link>
+                                                ) : (
+                                                    <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white truncate">
+                                                        {displayName}
+                                                    </h2>
+                                                )}
                                                 <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
-                                                    {formatCpfMask(patient.cpf)}
-                                                    {age !== null ? ` · ${age} anos` : ''}
+                                                    {formatCpfDisplay(patient.cpf)}
+                                                    {age !== null
+                                                        ? ` · ${age} ${age === 1 ? 'ano' : 'anos'}`
+                                                        : ''}
                                                 </p>
                                             </div>
                                         </div>
-                                        <ActiveStatusText active={patient.isActive} />
+                                        <span className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+                                            {formatDate(patient.createdAt)}
+                                        </span>
                                     </div>
 
                                     <div className="mt-3 text-xs text-slate-600 dark:text-slate-400 space-y-1">
-                                        <p className="font-mono tabular-nums">{patient.phone}</p>
+                                        <p className="font-mono tabular-nums">
+                                            {formatPhoneMask(patient.phone)}
+                                        </p>
                                         <p>
                                             {coverageLabel}
                                             {patient.email ? ` · ${patient.email}` : ''}
                                         </p>
                                     </div>
 
-                                    <div className="mt-3.5 flex items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-                                        <Link
-                                            to={`/app/patients/${patient.id}/prontuario`}
-                                            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-brand-700 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-brand-500/15"
-                                        >
-                                            <ClipboardList
-                                                className="h-4 w-4 shrink-0"
-                                                aria-hidden="true"
-                                            />
-                                            <span>Abrir prontuário</span>
-                                        </Link>
-
-                                        <div className="flex items-center gap-1">
-                                            <Link
-                                                to={`/app/patients/${patient.id}/editar`}
-                                                aria-label={`Editar paciente ${displayName}`}
-                                                className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-                                            >
-                                                <Pencil className="h-4 w-4" aria-hidden="true" />
-                                            </Link>
-                                            <button
-                                                type="button"
-                                                onClick={() => setDeletingPatient(patient)}
-                                                aria-label={`Excluir paciente ${displayName}`}
-                                                className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-red-50 hover:text-red-700 dark:text-slate-300 dark:hover:bg-red-950/40 dark:hover:text-red-400 cursor-pointer"
-                                            >
-                                                <Trash2 className="h-4 w-4" aria-hidden="true" />
-                                            </button>
+                                    {hasRowActions && (
+                                        <div className="mt-3.5 flex items-center justify-end gap-1 pt-3 border-t border-slate-100 dark:border-slate-800">
+                                            {canUpdate && (
+                                                <Link
+                                                    to={`/app/patients/${patient.id}/editar`}
+                                                    aria-label={`Editar paciente ${displayName}`}
+                                                    className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                                                >
+                                                    <Pencil
+                                                        className="h-4 w-4"
+                                                        aria-hidden="true"
+                                                    />
+                                                </Link>
+                                            )}
+                                            {canDelete && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setDeletingPatient(patient)}
+                                                    aria-label={`Excluir paciente ${displayName}`}
+                                                    className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-red-50 hover:text-red-700 dark:text-slate-300 dark:hover:bg-red-950/40 dark:hover:text-red-400 cursor-pointer"
+                                                >
+                                                    <Trash2
+                                                        className="h-4 w-4"
+                                                        aria-hidden="true"
+                                                    />
+                                                </button>
+                                            )}
                                         </div>
-                                    </div>
+                                    )}
                                 </article>
                             );
                         })}
                     </div>
 
-                    <Pagination
-                        page={currentPage}
-                        totalPages={totalPages}
-                        onPageChange={setPage}
-                        ariaLabel="Paginação de pacientes"
-                    />
+                    {meta && (
+                        <Pagination
+                            page={meta.page}
+                            totalPages={meta.totalPages}
+                            onPageChange={setPage}
+                            ariaLabel="Paginação de pacientes"
+                        />
+                    )}
                 </>
             )}
 
@@ -394,9 +495,10 @@ export function PatientsPage() {
                 onClose={() => setDeletingPatient(null)}
                 onConfirm={handleConfirmDelete}
                 title="Excluir paciente"
-                description="Esta ação remove o cadastro do paciente da base de dados."
+                description="Esta ação remove permanentemente o cadastro do paciente da base de dados."
                 confirmLabel="Confirmar exclusão"
                 variant="danger"
+                loading={deleteMutation.isPending}
             >
                 <p>
                     Deseja remover{' '}
@@ -405,7 +507,7 @@ export function PatientsPage() {
                     </strong>{' '}
                     (CPF{' '}
                     <span className="font-mono tabular-nums">
-                        {deletingPatient ? formatCpfMask(deletingPatient.cpf) : ''}
+                        {deletingPatient ? formatCpfDisplay(deletingPatient.cpf) : ''}
                     </span>
                     )?
                 </p>

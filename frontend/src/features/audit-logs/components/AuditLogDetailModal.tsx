@@ -42,7 +42,8 @@ export function AuditLogDetailModal({ log, canViewUsers, onClose }: AuditLogDeta
                   key: 'subjectId',
                   label: 'ID do titular (LGPD)',
                   value: log.subjectId,
-                  userLink: log.subjectId,
+                  // Em eventos de paciente, subjectId referencia um paciente e não uma conta de usuário
+                  userLink: log.entityType === 'patient' ? null : log.subjectId,
               },
               {
                   key: 'entityId',

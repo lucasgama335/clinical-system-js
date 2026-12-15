@@ -1,4 +1,5 @@
 export const AUDIT_ENTITY_OPTIONS = [
+    { value: 'patient', label: 'Paciente' },
     { value: 'user', label: 'Usuário' },
     { value: 'department', label: 'Departamento' },
     { value: 'permission', label: 'Permissão' },
@@ -13,6 +14,11 @@ const ENTITY_LABEL_MAP: Record<string, string> = Object.fromEntries(
 );
 
 const ACTION_LABEL_MAP: Record<string, string> = {
+    'patient.created': 'Paciente cadastrado',
+    'patient.viewed': 'Cadastro de paciente visualizado',
+    'patient.updated': 'Paciente atualizado',
+    'patient.deleted': 'Paciente excluído',
+
     'user.created': 'Usuário criado',
     'user.profile_updated': 'Perfil próprio atualizado',
     'user.updated': 'Usuário atualizado',
@@ -27,6 +33,7 @@ const ACTION_LABEL_MAP: Record<string, string> = {
     'auth.password_changed': 'Senha alterada',
     'auth.sessions_revoked_all': 'Sessões revogadas em massa',
     'auth.session_revoked': 'Sessão encerrada',
+    'auth.token_reuse_detected': 'Reuso de token detectado',
     'auth.2fa_enabled': '2FA ativado',
     'auth.2fa_disabled': '2FA desativado',
     'auth.2fa_backup_codes_regenerated': 'Códigos de recuperação regenerados',

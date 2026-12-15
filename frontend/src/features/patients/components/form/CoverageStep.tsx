@@ -18,9 +18,9 @@ export function CoverageStep({
     selectedHealthPlanOption,
     onSelectHealthPlanOption,
 }: CoverageStepProps) {
-    const [coverageType = 'particular', insuranceName = '', isActive = true] = useWatch({
+    const [coverageType = 'particular', insuranceName = ''] = useWatch({
         control: form.control,
-        name: ['coverageType', 'insuranceName', 'isActive'],
+        name: ['coverageType', 'insuranceName'],
     });
 
     const { errors } = form.formState;
@@ -225,40 +225,6 @@ export function CoverageStep({
                     error={errors.administrativeNotes?.message}
                     {...form.register('administrativeNotes')}
                 />
-
-                <div className="space-y-2 pt-1">
-                    <span className="block text-sm font-medium text-slate-800 dark:text-slate-200">
-                        Situação do cadastro
-                    </span>
-                    <div className="grid grid-cols-2 gap-2.5 sm:max-w-xs">
-                        {(
-                            [
-                                { value: true, label: 'Ativo' },
-                                { value: false, label: 'Inativo' },
-                            ] as const
-                        ).map((opt) => {
-                            const selected = isActive === opt.value;
-                            return (
-                                <button
-                                    key={opt.label}
-                                    type="button"
-                                    aria-pressed={selected}
-                                    onClick={() =>
-                                        form.setValue('isActive', opt.value, { shouldDirty: true })
-                                    }
-                                    className={cn(
-                                        'flex min-h-11 items-center justify-center rounded-xl border px-3 text-sm font-medium transition-colors cursor-pointer',
-                                        selected
-                                            ? 'border-brand-700 bg-brand-50 text-brand-700 dark:border-brand-400 dark:bg-brand-500/20 dark:text-brand-200'
-                                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800',
-                                    )}
-                                >
-                                    {opt.label}
-                                </button>
-                            );
-                        })}
-                    </div>
-                </div>
             </div>
         </motion.div>
     );

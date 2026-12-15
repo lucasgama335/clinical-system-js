@@ -1,0 +1,130 @@
+import { Request, Response } from 'express';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { PatientsController } from '../patients.controller';
+import { PatientsService } from '../patients.service';
+
+describe('[UNIT TEST]: Módulo de Pacientes - Controller', () => {
+    let mockPatientsService: {
+        list: ReturnType<typeof vi.fn>;
+        show: ReturnType<typeof vi.fn>;
+        create: ReturnType<typeof vi.fn>;
+        update: ReturnType<typeof vi.fn>;
+        delete: ReturnType<typeof vi.fn>;
+    };
+    let patientsController: PatientsController;
+    let mockReq: Partial<Request>;
+    let mockRes: Partial<Response>;
+
+    beforeEach(() => {
+        mockPatientsService = {
+            list: vi.fn(),
+            show: vi.fn(),
+            create: vi.fn(),
+            update: vi.fn(),
+            delete: vi.fn(),
+        };
+
+        patientsController = new PatientsController(mockPatientsService as unknown as PatientsService);
+
+        mockReq = {
+            query: {},
+            params: {},
+            body: {},
+            user: { id: 'actor-123' },
+        };
+
+        mockRes = {
+            status: vi.fn().mockReturnThis(),
+            json: vi.fn().mockReturnThis(),
+            send: vi.fn().mockReturnThis(),
+        };
+    });
+
+    describe('[method]: #list', () => {
+        it('deve repassar paginação e filtros validados ao service e retornar 200', async () => {
+            const startDate = new Date('2026-01-01T00:00:00.000Z');
+            const endDate = new Date('2026-12-31T23:59:59.999Z');
+            mockReq.query = {
+                page: 2,
+                limit: 15,
+                search: 'Maria',
+                coverageType: 'convenio',
+                startDate,
+                endDate,
+            } as unknown as Request['query'];
+
+            const fakeResponse = {
+                patients: [],
+                meta: { page: 2, limit: 15, total: 0, totalPages: 1 },
+            };
+            mockPatientsService.list.mockResolvedValue(fakeResponse);
+
+            await patientsController.list(mockReq as Request, mockRes as Response);
+
+            expect(mockPatientsService.list).toHaveBeenCalledWith(2, 15, {
+                search: 'Maria',
+                coverageType: 'convenio',
+                startDate,
+                endDate,
+            });
+            expect(mockRes.status).toHaveBeenCalledWith(200);
+            expect(mockRes.json).toHaveBeenCalledWith(fakeResponse);
+        });
+    });
+
+    describe('[method]: #show', () => {
+        it('deve repassar id e actorId ao service e retornar 200 com { patient }', async () => {
+            mockReq.params = { id: 'patient-1' };
+            const fakePatient = { id: 'patient-1', fullName: 'Maria Clara Souza' };
+            mockPatientsService.show.mockResolvedValue(fakePatient);
+
+            await patientsController.show(mockReq as Request, mockRes as Response);
+
+            expect(mockPatientsService.show).toHaveBeenCalledWith('patient-1', 'actor-123');
+            expect(mockRes.status).toHaveBeenCalledWith(200);
+            expect(mockRes.json).toHaveBeenCalledWith({ patient: fakePatient });
+        });
+    });
+
+    describe('[method]: #create', () => {
+        it('deve repassar body e actorId ao service e retornar 201 com { patient }', async () => {
+            mockReq.body = { fullName: 'Maria Clara Souza', cpf: '52998224725' };
+            const fakeCreated = { id: 'patient-new', ...mockReq.body };
+            mockPatientsService.create.mockResolvedValue(fakeCreated);
+
+            await patientsController.create(mockReq as Request, mockRes as Response);
+
+            expect(mockPatientsService.create).toHaveBeenCalledWith(mockReq.body, 'actor-123');
+            expect(mockRes.status).toHaveBeenCalledWith(201);
+            expect(mockRes.json).toHaveBeenCalledWith({ patient: fakeCreated });
+        });
+    });
+
+    describe('[method]: #update', () => {
+        it('deve repassar id, body e actorId ao service e retornar 200 com { patient }', async () => {
+            mockReq.params = { id: 'patient-1' };
+            mockReq.body = { city: 'Estância' };
+            const fakeUpdated = { id: 'patient-1', city: 'Estância' };
+            mockPatientsService.update.mockResolvedValue(fakeUpdated);
+
+            await patientsController.update(mockReq as Request, mockRes as Response);
+
+            expect(mockPatientsService.update).toHaveBeenCalledWith('patient-1', mockReq.body, 'actor-123');
+            expect(mockRes.status).toHaveBeenCalledWith(200);
+            expect(mockRes.json).toHaveBeenCalledWith({ patient: fakeUpdated });
+        });
+    });
+
+    describe('[method]: #delete', () => {
+        it('deve repassar id e actorId ao service e retornar 204 sem corpo', async () => {
+            mockReq.params = { id: 'patient-1' };
+            mockPatientsService.delete.mockResolvedValue(undefined);
+
+            await patientsController.delete(mockReq as Request, mockRes as Response);
+
+            expect(mockPatientsService.delete).toHaveBeenCalledWith('patient-1', 'actor-123');
+            expect(mockRes.status).toHaveBeenCalledWith(204);
+            expect(mockRes.send).toHaveBeenCalledOnce();
+        });
+    });
+});

@@ -12,15 +12,7 @@ export const patientGenderIdentity = pgEnum('patient_gender_identity', [
     'other',
     'not_disclosed',
 ]);
-export const patientMaritalStatus = pgEnum('patient_marital_status', [
-    'single',
-    'married',
-    'common_law_marriage',
-    'divorced',
-    'widowed',
-    'separated',
-    'not_informed',
-]);
+export const patientMaritalStatus = pgEnum('patient_marital_status', ['single', 'married', 'common_law_marriage', 'divorced', 'widowed', 'separated', 'not_informed']);
 export const patientCoverageType = pgEnum('patient_coverage_type', ['particular', 'convenio']);
 
 // Tabela de Pacientes
@@ -32,7 +24,7 @@ export const patients = pgTable(
         // Identificação e dados pessoais
         fullName: varchar('full_name', { length: 180 }).notNull(),
         socialName: varchar('social_name', { length: 180 }),
-        // Armazenado com 11 dígitos normalizados; sem UNIQUE por enquanto para permitir testes com duplicidade
+        // Armazenado com 11 dígitos normalizados; mantido sem UNIQUE durante a fase de testes
         cpf: varchar('cpf', { length: 11 }).notNull(),
         birthDate: date('birth_date').notNull(),
         biologicalSex: patientBiologicalSex('biological_sex').notNull(),
@@ -65,7 +57,6 @@ export const patients = pgTable(
         occupation: varchar('occupation', { length: 120 }),
         workplace: varchar('workplace', { length: 180 }),
         administrativeNotes: varchar('administrative_notes', { length: 500 }),
-        isActive: boolean('is_active').default(true).notNull(),
 
         // Cônjuge (quando houver)
         spouseName: varchar('spouse_name', { length: 180 }),
@@ -87,10 +78,14 @@ export const patients = pgTable(
         updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
     },
     (table) => [
+        // B-tree para lookup exato de 11 dígitos + trigramas para buscas parciais sem Full Table Scan
         index('patients_cpf_idx').on(table.cpf),
+        index('patients_cpf_trgm_idx').using('gin', table.cpf.op('gin_trgm_ops')),
+        index('patients_phone_trgm_idx').using('gin', table.phone.op('gin_trgm_ops')),
         index('patients_full_name_trgm_idx').using('gin', table.fullName.op('gin_trgm_ops')),
         index('patients_social_name_trgm_idx').using('gin', table.socialName.op('gin_trgm_ops')),
-        index('patients_active_created_at_idx').on(table.isActive, table.createdAt),
-        index('patients_created_at_idx').on(table.createdAt),
+        index('patients_email_trgm_idx').using('gin', table.email.op('gin_trgm_ops')),
+        index('patients_insurance_name_trgm_idx').using('gin', table.insuranceName.op('gin_trgm_ops')),
+        index('patients_created_at_id_idx').on(table.createdAt, table.id),
     ],
 );
