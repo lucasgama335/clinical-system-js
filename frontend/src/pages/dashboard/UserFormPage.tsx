@@ -14,7 +14,7 @@ import {
     type UpdateUserFormValues,
 } from '@/lib/validation';
 import { useAppStore } from '@/store/useAppStore';
-import { capitalizeWords } from '@/utils/capitalizeWords';
+import { capitalizeName } from '@/utils/capitalizeWords';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
@@ -147,7 +147,7 @@ export function UserFormPage() {
         rhfOnBlur: (event: FocusEvent<HTMLInputElement>) => Promise<boolean | void>,
     ) => {
         return (event: FocusEvent<HTMLInputElement>) => {
-            const formatted = capitalizeWords(event.target.value);
+            const formatted = capitalizeName(event.target.value);
             if (formatted !== event.target.value) {
                 createForm.setValue(fieldName, formatted, {
                     shouldDirty: true,
@@ -166,7 +166,7 @@ export function UserFormPage() {
         rhfOnBlur: (event: FocusEvent<HTMLInputElement>) => Promise<boolean | void>,
     ) => {
         return (event: FocusEvent<HTMLInputElement>) => {
-            const formatted = capitalizeWords(event.target.value);
+            const formatted = capitalizeName(event.target.value);
             if (formatted !== event.target.value) {
                 editForm.setValue(fieldName, formatted, {
                     shouldDirty: true,
@@ -379,9 +379,9 @@ export function UserFormPage() {
     const canEditEmail = canEditTargetProfile && canChangeUserEmail && !isEditingSelf;
 
     const previewName = isEditing
-        ? `${capitalizeWords(watchedEdit.firstName || '')} ${capitalizeWords(watchedEdit.lastName || '')}`.trim() ||
+        ? `${capitalizeName(watchedEdit.firstName || '')} ${capitalizeName(watchedEdit.lastName || '')}`.trim() ||
           'Usuário'
-        : `${capitalizeWords(watchedCreate.firstName || '')} ${capitalizeWords(watchedCreate.lastName || '')}`.trim() ||
+        : `${capitalizeName(watchedCreate.firstName || '')} ${capitalizeName(watchedCreate.lastName || '')}`.trim() ||
           'Novo usuário';
     const previewEmail = isEditing ? watchedEdit.email : watchedCreate.email;
     const previewPhone = isEditing ? watchedEdit.phone : watchedCreate.phone;

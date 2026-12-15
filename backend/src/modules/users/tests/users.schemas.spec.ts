@@ -12,8 +12,8 @@ import {
 
 describe('[UNIT TEST]: Módulo de Usuários - Schemas', () => {
     const validRegisterPayload = {
-        firstName: '  ana   clara  ',
-        lastName: '  da   conceição   gama  ',
+        firstName: '  aNA   CLARA  ',
+        lastName: '  dA   CONCEIÇÃO   gAMA  ',
         email: '  Ana.Clara@Clinica.com.br  ',
         phone: '  (79) 99999-8888  ',
         password: 'Password@123',
@@ -21,7 +21,7 @@ describe('[UNIT TEST]: Módulo de Usuários - Schemas', () => {
     };
 
     describe('[schema]: registerUserSchema', () => {
-        it('deve sanitizar firstName e lastName capitalizando cada palavra (incluindo acentos, hífens e espaços múltiplos)', () => {
+        it('deve sanitizar firstName e lastName com primeira letra maiúscula e demais minúsculas (incluindo caixa alta/mista, acentos e separadores)', () => {
             const result = registerUserSchema.safeParse(validRegisterPayload);
 
             expect(result.success).toBe(true);
@@ -34,8 +34,8 @@ describe('[UNIT TEST]: Módulo de Usuários - Schemas', () => {
 
             const compoundResult = registerUserSchema.safeParse({
                 ...validRegisterPayload,
-                firstName: '  álvaro   joão-pedro ',
-                lastName: "  d'ávila   santos ",
+                firstName: '  ÁLVARO   JOÃO-PEDRO ',
+                lastName: "  D'ÁVILA   SANTOS ",
             });
 
             expect(compoundResult.success).toBe(true);
@@ -46,7 +46,7 @@ describe('[UNIT TEST]: Módulo de Usuários - Schemas', () => {
         });
 
         it('deve rejeitar firstName ou lastName com menos de 2 caracteres úteis após sanitização', () => {
-            const invalidFirstNames = ['', '     ', 'a', '   a   '];
+            const invalidFirstNames = ['', '     ', 'a', '   A   '];
             for (const firstName of invalidFirstNames) {
                 const result = registerUserSchema.safeParse({ ...validRegisterPayload, firstName });
                 expect(result.success).toBe(false);
@@ -55,7 +55,7 @@ describe('[UNIT TEST]: Módulo de Usuários - Schemas', () => {
                 }
             }
 
-            const invalidLastNames = ['', '     ', 's', '   s   '];
+            const invalidLastNames = ['', '     ', 's', '   S   '];
             for (const lastName of invalidLastNames) {
                 const result = registerUserSchema.safeParse({ ...validRegisterPayload, lastName });
                 expect(result.success).toBe(false);
@@ -68,7 +68,7 @@ describe('[UNIT TEST]: Módulo de Usuários - Schemas', () => {
         it('deve rejeitar firstName ou lastName com mais de 100 caracteres após normalização e aceitar quando espaços extras eram o único excesso', () => {
             const tooLongFirst = registerUserSchema.safeParse({
                 ...validRegisterPayload,
-                firstName: 'a'.repeat(101),
+                firstName: 'A'.repeat(101),
             });
             expect(tooLongFirst.success).toBe(false);
             if (!tooLongFirst.success) {
@@ -77,7 +77,7 @@ describe('[UNIT TEST]: Módulo de Usuários - Schemas', () => {
 
             const tooLongLast = registerUserSchema.safeParse({
                 ...validRegisterPayload,
-                lastName: 'b'.repeat(101),
+                lastName: 'B'.repeat(101),
             });
             expect(tooLongLast.success).toBe(false);
             if (!tooLongLast.success) {
@@ -86,10 +86,14 @@ describe('[UNIT TEST]: Módulo de Usuários - Schemas', () => {
 
             const paddedValid = registerUserSchema.safeParse({
                 ...validRegisterPayload,
-                firstName: `   ${'a'.repeat(100)}   `,
-                lastName: `   ${'b'.repeat(100)}   `,
+                firstName: `   ${'A'.repeat(100)}   `,
+                lastName: `   ${'B'.repeat(100)}   `,
             });
             expect(paddedValid.success).toBe(true);
+            if (paddedValid.success) {
+                expect(paddedValid.data.firstName).toBe(`A${'a'.repeat(99)}`);
+                expect(paddedValid.data.lastName).toBe(`B${'b'.repeat(99)}`);
+            }
         });
 
         it('deve converter telefone vazio em null e rejeitar senhas divergentes ou mais de 100 departamentos', () => {
@@ -123,10 +127,10 @@ describe('[UNIT TEST]: Módulo de Usuários - Schemas', () => {
     });
 
     describe('[schema]: updateOwnProfileSchema', () => {
-        it('deve sanitizar firstName e lastName quando enviados e aceitar atualização parcial', () => {
+        it('deve sanitizar firstName e lastName em caixa alta/mista e aceitar atualização parcial', () => {
             const result = updateOwnProfileSchema.safeParse({
-                firstName: '  lucas   santos  ',
-                lastName: '  ramalho   da   gama ',
+                firstName: '  lUCAS   SANTOS  ',
+                lastName: '  rAMALHO   dA   GAMA ',
             });
 
             expect(result.success).toBe(true);
@@ -151,10 +155,10 @@ describe('[UNIT TEST]: Módulo de Usuários - Schemas', () => {
     });
 
     describe('[schema]: updateUserSchema', () => {
-        it('deve sanitizar firstName, lastName e normalizar e-mail na atualização administrativa', () => {
+        it('deve sanitizar firstName, lastName em caixa alta/mista e normalizar e-mail na atualização administrativa', () => {
             const result = updateUserSchema.safeParse({
-                firstName: '  maría   josé  ',
-                lastName: '  oliveira   souza  ',
+                firstName: '  mARÍA   JOSÉ  ',
+                lastName: '  OLIVEIRA   sOUZA  ',
                 email: '  Maria.Jose@Clinica.com  ',
             });
 

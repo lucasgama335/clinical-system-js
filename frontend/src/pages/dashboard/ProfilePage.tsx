@@ -8,7 +8,7 @@ import {
     type ApiSession,
 } from '@/hooks/useAuthQueries';
 import { getApiErrorMessage } from '@/lib/api';
-import { capitalizeWords } from '@/utils/capitalizeWords';
+import { capitalizeName } from '@/utils/capitalizeWords';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
     Calendar,
@@ -163,7 +163,7 @@ export function ProfilePage() {
         rhfOnBlur: (event: FocusEvent<HTMLInputElement>) => Promise<boolean | void>,
     ) => {
         return (event: FocusEvent<HTMLInputElement>) => {
-            const formatted = capitalizeWords(event.target.value);
+            const formatted = capitalizeName(event.target.value);
             if (formatted !== event.target.value) {
                 profileForm.setValue(fieldName, formatted, {
                     shouldDirty: true,

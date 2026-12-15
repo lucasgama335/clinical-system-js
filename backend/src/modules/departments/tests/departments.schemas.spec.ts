@@ -42,9 +42,9 @@ describe('[UNIT TEST]: Módulo de Departamentos - Schemas', () => {
                 }
             });
 
-            it('deve sanitizar o nome capitalizando cada palavra e normalizando espaços', () => {
+            it('deve sanitizar o nome com primeira letra maiúscula e demais minúsculas em cada palavra (inclusive caixa alta/mista e espaços)', () => {
                 const result = departmentsCreateSchema.safeParse({
-                    name: '  clínica   médica   geral  ',
+                    name: '  cLÍNICA   MÉDICA   gERAL  ',
                 });
 
                 expect(result.success).toBe(true);
@@ -55,10 +55,10 @@ describe('[UNIT TEST]: Módulo de Departamentos - Schemas', () => {
         });
 
         describe('[property]: description', () => {
-            it('deve sanitizar a descrição capitalizando cada palavra e normalizando espaços', () => {
+            it('deve sanitizar a descrição com primeira letra maiúscula e demais minúsculas em cada palavra', () => {
                 const result = departmentsCreateSchema.safeParse({
-                    name: 'recepção',
-                    description: '  atendimento   ao paciente e   agendamento  ',
+                    name: 'RECEPÇÃO',
+                    description: '  aTENDIMENTO   aO   PACIENTE   e   aGENDAMENTO  ',
                 });
 
                 expect(result.success).toBe(true);
@@ -134,16 +134,16 @@ describe('[UNIT TEST]: Módulo de Departamentos - Schemas', () => {
             }
         });
 
-        it('deve sanitizar name e description na atualização', () => {
+        it('deve sanitizar name e description em caixa alta/mista na atualização', () => {
             const result = departmentsUpdateSchema.safeParse({
-                name: '  enfermagem   clínica ',
-                description: '  suporte   assistencial  ',
+                name: '  rECURSOS   hUMANOS ',
+                description: '  sUPORTE   ASSISTENCIAL   e   tRIAGEM  ',
             });
 
             expect(result.success).toBe(true);
             if (result.success) {
-                expect(result.data.name).toBe('Enfermagem Clínica');
-                expect(result.data.description).toBe('Suporte Assistencial');
+                expect(result.data.name).toBe('Recursos Humanos');
+                expect(result.data.description).toBe('Suporte Assistencial E Triagem');
             }
         });
 

@@ -1,15 +1,15 @@
 import { createJwtTokenSchema, createPaginationSchema, emailSchema, strongPasswordSchema } from '@/common/schemas/common.schemas';
-import { capitalizeWords } from '@/common/utils/capitalize-words';
+import { capitalizeName } from '@/common/utils/capitalize-words';
 import z from 'zod';
 
 const firstNameSchema = z
     .string()
-    .transform((val) => capitalizeWords(val))
+    .transform((val) => capitalizeName(val))
     .pipe(z.string().min(2, 'O nome deve ter no mínimo 2 caracteres').max(100, 'O nome deve ter no máximo 100 caracteres'));
 
 const lastNameSchema = z
     .string()
-    .transform((val) => capitalizeWords(val))
+    .transform((val) => capitalizeName(val))
     .pipe(z.string().min(2, 'O sobrenome deve ter no mínimo 2 caracteres').max(100, 'O sobrenome deve ter no máximo 100 caracteres'));
 
 const validPhoneString = z

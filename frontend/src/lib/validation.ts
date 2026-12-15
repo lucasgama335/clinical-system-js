@@ -1,4 +1,4 @@
-import { capitalizeWords } from '@/utils/capitalizeWords';
+import { capitalizeName, capitalizeWords } from '@/utils/capitalizeWords';
 import { z } from 'zod';
 
 const emailField = (emptyMessage: string) =>
@@ -19,13 +19,13 @@ const RECOVERY_CODE_REGEX = /^[A-Za-z0-9]{3,4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{2,4}$/
 const userFirstNameField = (minMessage = 'O nome deve ter no mínimo 2 caracteres.') =>
     z
         .string()
-        .transform((val) => capitalizeWords(val))
+        .transform((val) => capitalizeName(val))
         .pipe(z.string().min(2, minMessage).max(100, 'Use no máximo 100 caracteres.'));
 
 const userLastNameField = (minMessage = 'O sobrenome deve ter no mínimo 2 caracteres.') =>
     z
         .string()
-        .transform((val) => capitalizeWords(val))
+        .transform((val) => capitalizeName(val))
         .pipe(z.string().min(2, minMessage).max(100, 'Use no máximo 100 caracteres.'));
 
 export const loginSchema = z.object({
