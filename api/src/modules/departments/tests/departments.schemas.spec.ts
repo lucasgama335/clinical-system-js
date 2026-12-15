@@ -19,14 +19,11 @@ describe('[UNIT TEST]: Módulo de Departamentos - Schemas', () => {
                 }
             });
 
-            it('deve retornar erro se o campo nome tiver menos de 2 caracteres', () => {
-                const payload = {
-                    name: 'a',
-                };
+            it('deve retornar erro se o campo nome tiver menos de 2 caracteres após sanitização', () => {
+                expect(departmentsCreateSchema.safeParse({ name: 'a' }).success).toBe(false);
+                expect(departmentsCreateSchema.safeParse({ name: '   a   ' }).success).toBe(false);
 
-                const result = departmentsCreateSchema.safeParse(payload);
-
-                expect(result.success).toBe(false);
+                const result = departmentsCreateSchema.safeParse({ name: 'a' });
                 if (!result.success) {
                     expect(result.error.issues[0].message).toBe('O nome do departamento deve ter no mínimo 2 caracteres.');
                 }
@@ -45,29 +42,43 @@ describe('[UNIT TEST]: Módulo de Departamentos - Schemas', () => {
                 }
             });
 
-            it('deve conseguir ser validado informado apenas o nome do departamento', () => {
-                const payload = {
-                    name: 'teste de departamento',
-                };
-
-                const result = departmentsCreateSchema.safeParse(payload);
+            it('deve sanitizar o nome capitalizando cada palavra e normalizando espaços', () => {
+                const result = departmentsCreateSchema.safeParse({
+                    name: '  clínica   médica   geral  ',
+                });
 
                 expect(result.success).toBe(true);
+                if (result.success) {
+                    expect(result.data.name).toBe('Clínica Médica Geral');
+                }
             });
         });
 
         describe('[property]: description', () => {
+            it('deve sanitizar a descrição capitalizando cada palavra e normalizando espaços', () => {
+                const result = departmentsCreateSchema.safeParse({
+                    name: 'recepção',
+                    description: '  atendimento   ao paciente e   agendamento  ',
+                });
+
+                expect(result.success).toBe(true);
+                if (result.success) {
+                    expect(result.data.name).toBe('Recepção');
+                    expect(result.data.description).toBe('Atendimento Ao Paciente E Agendamento');
+                }
+            });
+
             it('deve retornar erro se o campo description tiver mais de 500 caracteres', () => {
                 const payload = {
                     name: 'teste de departamento',
                     description: 'a'.repeat(501),
                 };
 
-                const result2 = departmentsCreateSchema.safeParse(payload);
+                const result = departmentsCreateSchema.safeParse(payload);
 
-                expect(result2.success).toBe(false);
-                if (!result2.success) {
-                    expect(result2.error.issues[0].message).toBe('A descrição deve ter no máximo 500 caracteres.');
+                expect(result.success).toBe(false);
+                if (!result.success) {
+                    expect(result.error.issues[0].message).toBe('A descrição deve ter no máximo 500 caracteres.');
                 }
             });
         });
@@ -123,6 +134,19 @@ describe('[UNIT TEST]: Módulo de Departamentos - Schemas', () => {
             }
         });
 
+        it('deve sanitizar name e description na atualização', () => {
+            const result = departmentsUpdateSchema.safeParse({
+                name: '  enfermagem   clínica ',
+                description: '  suporte   assistencial  ',
+            });
+
+            expect(result.success).toBe(true);
+            if (result.success) {
+                expect(result.data.name).toBe('Enfermagem Clínica');
+                expect(result.data.description).toBe('Suporte Assistencial');
+            }
+        });
+
         describe('[property]: name', () => {
             it('deve retornar erro se o campo nome tiver menos de 2 caracteres', () => {
                 const payload = {
@@ -148,16 +172,6 @@ describe('[UNIT TEST]: Módulo de Departamentos - Schemas', () => {
                 if (!result.success) {
                     expect(result.error.issues[0].message).toBe('O nome do departamento deve ter no máximo 100 caracteres.');
                 }
-            });
-
-            it('deve conseguir ser validado informado apenas o nome do departamento', () => {
-                const payload = {
-                    name: 'teste de departamento',
-                };
-
-                const result = departmentsUpdateSchema.safeParse(payload);
-
-                expect(result.success).toBe(true);
             });
         });
 
