@@ -21,18 +21,15 @@ View your app in AI Studio: https://ai.studio/apps/15e8cff0-5147-447d-94c6-09d5f
 ## 🚦 Como Fazer Dump do Projeto
 
 ```
-npx dumpall src/ -o ../context-frontend.xml --format xml -e "**/\*.md" -e "assets/**" -e "**/seasonal/**" -e "**/\*.spec.tsx" -e "**/*.test.tsx"
-
-npx dumpall src/App.tsx src/main.tsx src/hooks src/lib src/store src/types src/utils src/components -o ../context-frontend-full-part1.xml --format xml -e "**/seasonal/**"
-npx dumpall src/pages -o ../context-frontend-full-part2.xml --format xml
-
-Get-Content ./context-frontend.xml -Tail 5
-
+npx dumpall index.html package.json tsconfig.app.json tsconfig.json tsconfig.node.json vite.config.ts src/index.css src/main.tsx -o ../context-frontend-full-part1.xml --format xml
+npx dumpall src/app src/shared -o ../context-frontend-full-part2.xml --format xml
+npx dumpall src/features/audit-logs src/features/auth src/features/consents src/features/dashboard src/features/departments src/features/permissions -o ../context-frontend-full-part3.xml --format xml
+npx dumpall src/features/profile src/features/users src/features/patients -o ../context-frontend-full-part4.xml --format xml
+npx dumpall src/features/seasonal -o ../context-frontend-full-part5.xml --format xml
 
 Via GitHub
 $env:GITHUB_TOKEN="TOKEN_HERE"
 set GITHUB_TOKEN=TOKEN_HERE
 
-npx dumpall https://github.com/lucasgama335/boilerplate_frontend_react -o context-frontend.xml --format xml -e "assets/**" -e "**/seasonal/**"
-npx dumpall https://github.com/lucasgama335/boilerplate_frontend_react -o context-frontend.xml --format xml -e "**/*.md" -e "**/*.spec.ts" -e "**/*.test.ts" -e "**/tests/**" -e "assets/**" -e "**/seasonal/**"
+npx dumpall GITHBUB_LINK
 ```

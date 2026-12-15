@@ -1,0 +1,418 @@
+import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
+import {
+    permissionKeys,
+    usePermissionOptions,
+} from '@/features/permissions/api/permissionsQueries';
+import type { ApiPermission } from '@/features/permissions/types';
+import { extractPermissionResource } from '@/features/permissions/utils/permissionUtils';
+import { getApiErrorMessage } from '@/shared/api/httpClient';
+import { Button } from '@/shared/components/ui/Button';
+import { EmptyState } from '@/shared/components/ui/EmptyState';
+import { Input, Textarea } from '@/shared/components/ui/FormFields';
+import { useDebounce } from '@/shared/hooks/useDebounce';
+import { useAppStore } from '@/shared/stores/appStore';
+import { capitalizeWords } from '@/shared/utils/capitalizeWords';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useQueryClient } from '@tanstack/react-query';
+import axios from 'axios';
+import { ArrowLeft, Building2, Check, Loader2, Plus, ShieldAlert } from 'lucide-react';
+import { useMemo, useState, type FocusEvent } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
+import { Link, useNavigate, useParams } from 'react-router';
+import {
+    useCreateDepartment,
+    useDepartmentDetail,
+    useUpdateDepartment,
+} from '../api/departmentsQueries';
+import { DepartmentPermissionsSelector } from '../components/DepartmentPermissionsSelector';
+import { DepartmentSummaryAside } from '../components/DepartmentSummaryAside';
+import { departmentSchema, type DepartmentFormValues } from '../schemas/departmentSchemas';
+import type { ApiDepartmentWithPermissions } from '../types';
+
+interface DepartmentFormContentProps {
+    departmentId?: string;
+    departmentDetail?: ApiDepartmentWithPermissions;
+    canViewPermissions: boolean;
+    can: (permissionCode: string) => boolean;
+}
+
+function DepartmentFormContent({
+    departmentId,
+    departmentDetail,
+    canViewPermissions,
+    can,
+}: DepartmentFormContentProps) {
+    const isEditing = Boolean(departmentId);
+    const navigate = useNavigate();
+    const queryClient = useQueryClient();
+    const addToast = useAppStore((s) => s.addToast);
+
+    const [permSearch, setPermSearch] = useState('');
+    const debouncedPermSearch = useDebounce(permSearch.trim(), 250);
+
+    const {
+        data: optionPermissions = [],
+        isLoading: loadingOptions,
+        isFetching: fetchingOptions,
+    } = usePermissionOptions(debouncedPermSearch, canViewPermissions);
+
+    const createMutation = useCreateDepartment();
+    const updateMutation = useUpdateDepartment();
+
+    const serverValues = useMemo<DepartmentFormValues>(
+        () => ({
+            name: departmentDetail?.name ?? '',
+            description: departmentDetail?.description ?? '',
+            permissions: (departmentDetail?.permissions ?? []).map((p) => p.id),
+        }),
+        [departmentDetail?.name, departmentDetail?.description, departmentDetail?.permissions],
+    );
+
+    const form = useForm<DepartmentFormValues>({
+        resolver: zodResolver(departmentSchema),
+        values: serverValues,
+        resetOptions: {
+            keepDirtyValues: true,
+            keepErrors: true,
+        },
+    });
+
+    const watchedName = useWatch({ control: form.control, name: 'name' }) ?? '';
+    const watchedDescription = useWatch({ control: form.control, name: 'description' }) ?? '';
+    const watchedPermissions = useWatch({ control: form.control, name: 'permissions' });
+    const selectedPermissionIds = useMemo(() => watchedPermissions ?? [], [watchedPermissions]);
+
+    // Combina permissões do detalhe, da busca atual e das buscas anteriores no cache do TanStack Query
+    const knownPermissionsById = useMemo(() => {
+        const map = new Map<string, ApiPermission>();
+        const cachedOptionQueries = queryClient.getQueriesData<ApiPermission[]>({
+            queryKey: [...permissionKeys.all, 'options'],
+        });
+
+        for (const [, perms] of cachedOptionQueries) {
+            for (const p of perms ?? []) {
+                map.set(p.id, p);
+            }
+        }
+        for (const p of departmentDetail?.permissions ?? []) {
+            map.set(p.id, p);
+        }
+        for (const p of optionPermissions) {
+            map.set(p.id, p);
+        }
+        return map;
+    }, [queryClient, departmentDetail?.permissions, optionPermissions]);
+
+    const selectedSummaryByResource = useMemo(() => {
+        const counts = new Map<string, number>();
+
+        for (const permId of selectedPermissionIds) {
+            const perm = knownPermissionsById.get(permId);
+            const resource = perm ? extractPermissionResource(perm.code) : 'outras';
+            counts.set(resource, (counts.get(resource) ?? 0) + 1);
+        }
+
+        return Array.from(counts.entries()).sort(([a], [b]) => a.localeCompare(b));
+    }, [selectedPermissionIds, knownPermissionsById]);
+
+    const { onBlur: handleNameBlur, ...nameField } = form.register('name');
+    const { onBlur: handleDescriptionBlur, ...descriptionField } = form.register('description');
+
+    const handleCapitalizeOnBlur = (
+        fieldName: 'name' | 'description',
+        rhfOnBlur: (
+            event: FocusEvent<HTMLInputElement | HTMLTextAreaElement>,
+        ) => Promise<boolean | void>,
+    ) => {
+        return (event: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+            const formatted = capitalizeWords(event.target.value);
+            if (formatted !== event.target.value) {
+                form.setValue(fieldName, formatted, {
+                    shouldDirty: true,
+                    shouldTouch: true,
+                    shouldValidate:
+                        form.formState.isSubmitted || Boolean(form.formState.errors[fieldName]),
+                });
+            }
+            void rhfOnBlur(event);
+        };
+    };
+
+    const togglePermissionId = (permId: string) => {
+        const next = new Set(form.getValues('permissions'));
+        if (next.has(permId)) {
+            next.delete(permId);
+        } else {
+            next.add(permId);
+        }
+        form.setValue('permissions', Array.from(next), { shouldDirty: true, shouldValidate: true });
+    };
+
+    const toggleResourceGroup = (perms: readonly ApiPermission[]) => {
+        const manageable = perms.filter((p) => can(p.code));
+        if (manageable.length === 0) return;
+
+        const current = new Set(form.getValues('permissions'));
+        const allManageableSelected = manageable.every((p) => current.has(p.id));
+
+        for (const p of manageable) {
+            if (allManageableSelected) {
+                current.delete(p.id);
+            } else {
+                current.add(p.id);
+            }
+        }
+
+        form.setValue('permissions', Array.from(current), {
+            shouldDirty: true,
+            shouldValidate: true,
+        });
+    };
+
+    const onSubmit = async (values: DepartmentFormValues) => {
+        const normalizedDescription = values.description ? values.description : null;
+
+        try {
+            if (isEditing && departmentId) {
+                await updateMutation.mutateAsync({
+                    id: departmentId,
+                    payload: {
+                        name: values.name,
+                        description: normalizedDescription,
+                        // Sem permissions:show, omitimos o campo para preservar vínculos existentes no servidor
+                        ...(canViewPermissions ? { permissions: values.permissions } : {}),
+                    },
+                });
+                addToast({
+                    variant: 'success',
+                    title: 'Departamento atualizado',
+                    description: `${values.name} foi salvo com sucesso.`,
+                });
+            } else {
+                await createMutation.mutateAsync({
+                    name: values.name,
+                    description: normalizedDescription,
+                    ...(canViewPermissions ? { permissions: values.permissions } : {}),
+                });
+                addToast({
+                    variant: 'success',
+                    title: 'Departamento criado',
+                    description: `${values.name} já está disponível para vinculação de usuários.`,
+                });
+            }
+
+            navigate('/app/departamentos');
+        } catch (err) {
+            const message = getApiErrorMessage(err);
+            if (axios.isAxiosError(err) && err.response?.status === 409) {
+                form.setError('name', { message });
+                return;
+            }
+            addToast({
+                variant: 'error',
+                title: isEditing
+                    ? 'Não foi possível atualizar o departamento'
+                    : 'Não foi possível criar o departamento',
+                description: message,
+            });
+        }
+    };
+
+    const isSubmitting = createMutation.isPending || updateMutation.isPending;
+
+    return (
+        <div className="space-y-6">
+            <section className="space-y-3">
+                <Link
+                    to="/app/departamentos"
+                    className="inline-flex min-h-10 items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors"
+                >
+                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                    <span>Voltar para Departamentos</span>
+                </Link>
+
+                <div>
+                    <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+                        {isEditing ? 'Editar departamento' : 'Novo departamento'}
+                    </h1>
+                    <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                        {isEditing
+                            ? 'Atualize a identificação e o conjunto de permissões herdadas pelos membros desta área.'
+                            : 'Crie uma área organizacional e selecione quais permissões seus integrantes herdarão.'}
+                    </p>
+                </div>
+            </section>
+
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+                <form
+                    onSubmit={form.handleSubmit(onSubmit)}
+                    noValidate
+                    className="lg:col-span-8 rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 overflow-hidden"
+                >
+                    <div className="p-5 sm:p-6 space-y-5">
+                        <div>
+                            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+                                01. Identificação
+                            </h2>
+                            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                Nome único e descrição das responsabilidades da equipe.
+                            </p>
+                        </div>
+
+                        <Input
+                            label="Nome do departamento"
+                            placeholder="Ex.: Engenharia, Financeiro, Suporte"
+                            requiredMark
+                            error={form.formState.errors.name?.message}
+                            {...nameField}
+                            onBlur={handleCapitalizeOnBlur('name', handleNameBlur)}
+                        />
+
+                        <Textarea
+                            label="Descrição"
+                            placeholder="Descreva brevemente o escopo de atuação da área (opcional)..."
+                            rows={3}
+                            error={form.formState.errors.description?.message}
+                            {...descriptionField}
+                            onBlur={handleCapitalizeOnBlur('description', handleDescriptionBlur)}
+                        />
+                    </div>
+
+                    <DepartmentPermissionsSelector
+                        canViewPermissions={canViewPermissions}
+                        can={can}
+                        searchInput={permSearch}
+                        debouncedSearch={debouncedPermSearch}
+                        onSearchChange={setPermSearch}
+                        optionPermissions={optionPermissions}
+                        isLoading={loadingOptions}
+                        isFetching={fetchingOptions}
+                        selectedPermissionIds={selectedPermissionIds}
+                        onTogglePermission={togglePermissionId}
+                        onToggleResourceGroup={toggleResourceGroup}
+                    />
+
+                    <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-slate-200 bg-slate-50/80 px-5 py-4 sm:px-6 dark:border-slate-800 dark:bg-slate-900/80">
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                            Campos marcados com{' '}
+                            <span className="text-red-600 dark:text-red-400">*</span> são
+                            obrigatórios.
+                        </p>
+                        <div className="flex flex-col-reverse sm:flex-row gap-2.5">
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                disabled={isSubmitting}
+                                onClick={() => navigate('/app/departamentos')}
+                            >
+                                Cancelar
+                            </Button>
+                            <Button
+                                type="submit"
+                                loading={isSubmitting}
+                                leftIcon={
+                                    isEditing ? (
+                                        <Check className="h-4 w-4" aria-hidden="true" />
+                                    ) : (
+                                        <Plus className="h-4 w-4" aria-hidden="true" />
+                                    )
+                                }
+                            >
+                                {isEditing ? 'Salvar alterações' : 'Criar departamento'}
+                            </Button>
+                        </div>
+                    </div>
+                </form>
+
+                <DepartmentSummaryAside
+                    name={watchedName}
+                    description={watchedDescription}
+                    selectedCount={selectedPermissionIds.length}
+                    summaryByResource={selectedSummaryByResource}
+                />
+            </div>
+        </div>
+    );
+}
+
+export function DepartmentFormPage() {
+    const { departmentId } = useParams<{ departmentId?: string }>();
+    const isEditing = Boolean(departmentId);
+
+    const { isLoading: loadingMyPermissions, can } = useMyPermissions();
+    const canAccessForm = isEditing
+        ? can('departments:show') && can('departments:update')
+        : can('departments:create');
+    const canViewPermissions = can('permissions:show');
+
+    const {
+        data: departmentDetail,
+        isLoading: loadingDetail,
+        isError: detailError,
+        error: detailErrorObj,
+    } = useDepartmentDetail(departmentId, isEditing && !loadingMyPermissions && canAccessForm);
+
+    if (loadingMyPermissions || (isEditing && loadingDetail)) {
+        return (
+            <div className="flex items-center justify-center gap-2 py-20 text-sm text-slate-500 dark:text-slate-400">
+                <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                <span>
+                    {isEditing
+                        ? 'Carregando dados do departamento...'
+                        : 'Verificando permissões...'}
+                </span>
+            </div>
+        );
+    }
+
+    if (!canAccessForm) {
+        return (
+            <EmptyState
+                icon={<ShieldAlert className="h-6 w-6 text-red-600 dark:text-red-400" />}
+                title="Acesso restrito"
+                description={
+                    isEditing
+                        ? 'Você precisa das permissões departments:show e departments:update para editar departamentos.'
+                        : 'Você precisa da permissão departments:create para criar novos departamentos.'
+                }
+                action={
+                    <Link to="/app/departamentos">
+                        <Button variant="secondary" size="sm">
+                            Voltar para Departamentos
+                        </Button>
+                    </Link>
+                }
+            />
+        );
+    }
+
+    if (isEditing && (detailError || !departmentDetail)) {
+        return (
+            <EmptyState
+                icon={<Building2 className="h-6 w-6" aria-hidden="true" />}
+                title="Departamento não encontrado"
+                description={getApiErrorMessage(
+                    detailErrorObj,
+                    'O departamento solicitado não está disponível ou foi removido.',
+                )}
+                action={
+                    <Link to="/app/departamentos">
+                        <Button variant="secondary" size="sm">
+                            Voltar para Departamentos
+                        </Button>
+                    </Link>
+                }
+            />
+        );
+    }
+
+    return (
+        <DepartmentFormContent
+            key={departmentId ?? 'new'}
+            departmentId={departmentId}
+            departmentDetail={departmentDetail}
+            canViewPermissions={canViewPermissions}
+            can={can}
+        />
+    );
+}

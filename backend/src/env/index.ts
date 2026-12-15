@@ -8,13 +8,55 @@ const PLACEHOLDER_SECRETS = new Set(['YOUR_JWT_SECRET', 'YOUR_JWT_SECRET_MIN_32_
 // Formato PHC do Argon2 ($argon2id$v=19$params$salt$hash), independente da ordem dos parâmetros (m, t, p)
 const ARGON2_PHC_REGEX = /^\$argon2(?:id|i|d)\$v=\d+\$[a-z0-9,=]+\$[A-Za-z0-9+/=]+\$[A-Za-z0-9+/=]+$/;
 
+function parseHttpOrigin(value: string): string | null {
+    try {
+        const parsed = new URL(value);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+            return null;
+        }
+        return parsed.origin;
+    } catch {
+        return null;
+    }
+}
+
 export const envSchema = z
     .object({
         // Configurações do Servidor
         NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
         SERVER_PORT: z.coerce.number().default(3333),
         TRUST_PROXY_HOPS: emptyToUndefined(z.coerce.number().int().min(0).default(0)),
-        FRONTEND_URL: z.url('A URL do frontend deve ser uma URL válida').transform((url) => new URL(url).origin),
+        FRONTEND_URL: z
+            .url('A URL do frontend deve ser uma URL válida')
+            .refine((url) => parseHttpOrigin(url) !== null, {
+                message: 'A URL do frontend deve usar protocolo http:// ou https://.',
+            })
+            .transform((url) => new URL(url).origin),
+        CORS_EXTRA_ORIGINS: z
+            .string()
+            .default('')
+            .transform((raw, ctx) => {
+                const entries = raw
+                    .split(',')
+                    .map((item) => item.trim())
+                    .filter((item) => item.length > 0);
+
+                const uniqueOrigins = new Set<string>();
+
+                for (const entry of entries) {
+                    const origin = parseHttpOrigin(entry);
+                    if (!origin) {
+                        ctx.addIssue({
+                            code: 'custom',
+                            message: `Origem inválida em CORS_EXTRA_ORIGINS: "${entry}". Informe URLs completas com http:// ou https:// separadas por vírgula.`,
+                        });
+                        continue;
+                    }
+                    uniqueOrigins.add(origin);
+                }
+
+                return [...uniqueOrigins];
+            }),
         LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal']).default('info'),
         LOG_TO_FILE: emptyToUndefined(z.enum(['true', 'false']).default('false')),
         SENTRY_DSN: emptyToUndefined(z.url().optional()),
@@ -147,6 +189,14 @@ export const envSchema = z
                 code: 'custom',
                 path: ['FRONTEND_URL'],
                 message: 'Em produção, FRONTEND_URL deve usar HTTPS.',
+            });
+        }
+
+        if (data.CORS_EXTRA_ORIGINS.some((origin) => !origin.startsWith('https://'))) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['CORS_EXTRA_ORIGINS'],
+                message: 'Em produção, todas as origens em CORS_EXTRA_ORIGINS devem usar HTTPS.',
             });
         }
 

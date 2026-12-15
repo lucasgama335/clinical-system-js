@@ -5,7 +5,11 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 function parseOrigin(urlValue: string): string | null {
     try {
-        return new URL(urlValue).origin;
+        const parsed = new URL(urlValue);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+            return null;
+        }
+        return parsed.origin;
     } catch {
         return null;
     }
@@ -15,10 +19,20 @@ function parseOrigin(urlValue: string): string | null {
  * Defesa em profundidade contra CSRF para requisições mutáveis (POST/PUT/PATCH/DELETE),
  * especialmente crítica caso COOKIE_SAME_SITE seja configurado como 'lax' ou 'none'.
  */
-export function ensureTrustedOriginMiddleware(allowedFrontendUrl: string) {
-    const allowedOrigin = parseOrigin(allowedFrontendUrl);
-    if (!allowedOrigin) {
-        throw new Error(`FRONTEND_URL inválida para validação de origem: ${allowedFrontendUrl}`);
+export function ensureTrustedOriginMiddleware(allowedFrontendOrigins: string | readonly string[]) {
+    const rawOrigins = Array.isArray(allowedFrontendOrigins) ? allowedFrontendOrigins : [allowedFrontendOrigins];
+    const allowedOrigins = new Set<string>();
+
+    for (const candidate of rawOrigins) {
+        const parsed = parseOrigin(candidate);
+        if (!parsed) {
+            throw new Error(`FRONTEND_URL/CORS_EXTRA_ORIGINS inválida para validação de origem: ${candidate}`);
+        }
+        allowedOrigins.add(parsed);
+    }
+
+    if (allowedOrigins.size === 0) {
+        throw new Error('Pelo menos uma origem confiável deve ser configurada.');
     }
 
     return (req: Request, _res: Response, next: NextFunction) => {
@@ -28,7 +42,8 @@ export function ensureTrustedOriginMiddleware(allowedFrontendUrl: string) {
 
         const originHeader = req.headers.origin;
         if (typeof originHeader === 'string' && originHeader.length > 0) {
-            if (parseOrigin(originHeader) !== allowedOrigin) {
+            const parsedOrigin = parseOrigin(originHeader);
+            if (!parsedOrigin || !allowedOrigins.has(parsedOrigin)) {
                 throw new AppError('Origem da requisição não autorizada.', 403);
             }
             return next();
@@ -36,7 +51,8 @@ export function ensureTrustedOriginMiddleware(allowedFrontendUrl: string) {
 
         const refererHeader = req.headers.referer;
         if (typeof refererHeader === 'string' && refererHeader.length > 0) {
-            if (parseOrigin(refererHeader) !== allowedOrigin) {
+            const parsedReferer = parseOrigin(refererHeader);
+            if (!parsedReferer || !allowedOrigins.has(parsedReferer)) {
                 throw new AppError('Origem da requisição não autorizada.', 403);
             }
             return next();

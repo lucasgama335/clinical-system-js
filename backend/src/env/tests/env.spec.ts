@@ -75,6 +75,69 @@ describe('[UNIT TEST]: Env Schema (Validação e Hardening de Produção)', () =
         expect(envSchema.safeParse({ ...baseDevEnv, AUTH_ROUTE_PREFIX: '/api/auth/' }).success).toBe(false);
     });
 
+    it('deve aplicar [] como padrão em CORS_EXTRA_ORIGINS quando omitido/vazio e normalizar/deduplicar múltiplas URLs válidas', () => {
+        const omitted = envSchema.safeParse(baseDevEnv);
+        expect(omitted.success).toBe(true);
+        if (omitted.success) {
+            expect(omitted.data.CORS_EXTRA_ORIGINS).toEqual([]);
+        }
+
+        const empty = envSchema.safeParse({ ...baseDevEnv, CORS_EXTRA_ORIGINS: '  ,  ' });
+        expect(empty.success).toBe(true);
+        if (empty.success) {
+            expect(empty.data.CORS_EXTRA_ORIGINS).toEqual([]);
+        }
+
+        const multiple = envSchema.safeParse({
+            ...baseDevEnv,
+            CORS_EXTRA_ORIGINS: ' http://192.168.18.10:3000/login?next=/app , https://preview.vertice.com.br/ , http://192.168.18.10:3000 ',
+        });
+        expect(multiple.success).toBe(true);
+        if (multiple.success) {
+            expect(multiple.data.CORS_EXTRA_ORIGINS).toEqual(['http://192.168.18.10:3000', 'https://preview.vertice.com.br']);
+        }
+    });
+
+    it.each(['*', 'nao-e-url', 'ftp://192.168.18.10:3000', 'javascript:alert(1)', 'http://192.168.18.10:3000, *'])(
+        'SEGURANÇA: deve rejeitar entradas inválidas ou protocolos não-HTTP(S) em CORS_EXTRA_ORIGINS (%s)',
+        (invalidOrigins) => {
+            const result = envSchema.safeParse({ ...baseDevEnv, CORS_EXTRA_ORIGINS: invalidOrigins });
+
+            expect(result.success).toBe(false);
+            if (!result.success) {
+                expect(result.error.issues.some((issue) => issue.path.includes('CORS_EXTRA_ORIGINS'))).toBe(true);
+            }
+        },
+    );
+
+    it('SEGURANÇA: deve rejeitar FRONTEND_URL com protocolo diferente de http:// ou https://', () => {
+        const ftpResult = envSchema.safeParse({ ...baseDevEnv, FRONTEND_URL: 'ftp://app.vertice.com.br' });
+        expect(ftpResult.success).toBe(false);
+        if (!ftpResult.success) {
+            expect(ftpResult.error.issues.some((issue) => issue.path.includes('FRONTEND_URL'))).toBe(true);
+        }
+    });
+
+    it('SEGURANÇA: em produção deve aceitar CORS_EXTRA_ORIGINS exclusivamente HTTPS e bloquear qualquer origem HTTP', () => {
+        const validProdOrigins = envSchema.safeParse({
+            ...baseProdEnv,
+            CORS_EXTRA_ORIGINS: 'https://admin.vertice.com.br, https://portal.vertice.com.br/login',
+        });
+        expect(validProdOrigins.success).toBe(true);
+        if (validProdOrigins.success) {
+            expect(validProdOrigins.data.CORS_EXTRA_ORIGINS).toEqual(['https://admin.vertice.com.br', 'https://portal.vertice.com.br']);
+        }
+
+        const insecureProdOrigins = envSchema.safeParse({
+            ...baseProdEnv,
+            CORS_EXTRA_ORIGINS: 'https://admin.vertice.com.br, http://192.168.18.10:3000',
+        });
+        expect(insecureProdOrigins.success).toBe(false);
+        if (!insecureProdOrigins.success) {
+            expect(insecureProdOrigins.error.issues.some((issue) => issue.path.includes('CORS_EXTRA_ORIGINS'))).toBe(true);
+        }
+    });
+
     it('deve normalizar LOG_TO_FILE vazio ("") para "false" e aceitar "true"/"false"', () => {
         const emptyResult = envSchema.safeParse({ ...baseDevEnv, LOG_TO_FILE: '' });
         expect(emptyResult.success).toBe(true);

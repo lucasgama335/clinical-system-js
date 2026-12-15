@@ -143,7 +143,7 @@ npx dumpall src/@types src/common src/database src/env src/instrument.ts src/rou
 npx dumpall src/modules/authentication -o ../context-backend-full-part3.xml --format xml -e "**/*.md"
 npx dumpall src/modules/audit-logs src/modules/consents -o ../context-backend-full-part4.xml --format xml -e "**/*.md"
 npx dumpall src/modules/users src/modules/user-access src/modules/departments src/modules/permissions -o ../context-backend-full-part5.xml --format xml -e "**/*.md"
-npx dumpall drizzle/ -o ../context-drizzle.xml --format xml
+npx dumpall drizzle/ -o ../context-backend-full-part6.xml --format xml
 
 Get-Content ./context-backend.xml -Tail 5
 

@@ -19,6 +19,8 @@ import { getRequestContext } from './http/request-context';
 
 export const app = express();
 
+const trustedOrigins = Array.from(new Set([env.FRONTEND_URL, ...env.CORS_EXTRA_ORIGINS]));
+
 function noStoreCacheMiddleware(_req: Request, res: Response, next: NextFunction): void {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Pragma', 'no-cache');
@@ -54,12 +56,12 @@ app.use(
 );
 app.use(
     cors({
-        origin: env.FRONTEND_URL, // nunca '*' quando usa cookies/credentials
+        origin: trustedOrigins, // nunca '*' quando usa cookies/credentials
         credentials: true,
     }),
 );
 app.use(cookieParser());
-app.use(ensureTrustedOriginMiddleware(env.FRONTEND_URL));
+app.use(ensureTrustedOriginMiddleware(trustedOrigins));
 app.get(
     '/health',
     healthCheckLimiter.middleware,

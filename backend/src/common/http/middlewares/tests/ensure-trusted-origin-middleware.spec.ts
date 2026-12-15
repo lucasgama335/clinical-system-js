@@ -41,6 +41,47 @@ describe('[UNIT TEST]: Middleware - Ensure Trusted Origin (CSRF)', () => {
         expect(nextFunction).toHaveBeenCalledOnce();
     });
 
+    it('deve aceitar múltiplas origens confiáveis (Origin e Referer) e bloquear origens semelhantes ou fora da lista', () => {
+        const multiOriginMiddleware = ensureTrustedOriginMiddleware(['http://localhost:3000', 'http://192.168.18.10:3000/']);
+
+        mockReq.headers = { origin: 'http://localhost:3000' };
+        multiOriginMiddleware(mockReq as Request, mockRes as Response, nextFunction);
+        expect(nextFunction).toHaveBeenCalledTimes(1);
+
+        mockReq.headers = { origin: 'http://192.168.18.10:3000' };
+        multiOriginMiddleware(mockReq as Request, mockRes as Response, nextFunction);
+        expect(nextFunction).toHaveBeenCalledTimes(2);
+
+        mockReq.headers = { referer: 'http://192.168.18.10:3000/login' };
+        multiOriginMiddleware(mockReq as Request, mockRes as Response, nextFunction);
+        expect(nextFunction).toHaveBeenCalledTimes(3);
+
+        // Tentativas de bypass (prefixo parecido, porta diferente, IP vizinho, protocolo não-HTTP)
+        for (const untrustedOrigin of [
+            'http://192.168.18.10:3000.evil.com',
+            'http://192.168.18.10:3001',
+            'http://192.168.18.11:3000',
+            'file:///etc/passwd',
+            'javascript:alert(1)',
+            'null',
+        ]) {
+            mockReq.headers = { origin: untrustedOrigin };
+            expect(() => multiOriginMiddleware(mockReq as Request, mockRes as Response, nextFunction)).toThrowError(
+                expect.objectContaining({ statusCode: 403, message: 'Origem da requisição não autorizada.' }),
+            );
+        }
+
+        expect(nextFunction).toHaveBeenCalledTimes(3);
+    });
+
+    it('deve lançar erro na inicialização quando a lista de origens estiver vazia ou contiver origem inválida/não-HTTP(S)', () => {
+        expect(() => ensureTrustedOriginMiddleware([])).toThrow('Pelo menos uma origem confiável deve ser configurada.');
+        expect(() => ensureTrustedOriginMiddleware('')).toThrow();
+        expect(() => ensureTrustedOriginMiddleware(['*'])).toThrow();
+        expect(() => ensureTrustedOriginMiddleware(['http://localhost:3000', 'ftp://files.local'])).toThrow();
+        expect(() => ensureTrustedOriginMiddleware(['http://localhost:3000', 'javascript:alert(1)'])).toThrow();
+    });
+
     it('deve bloquear com AppError 403 quando Origin pertence a outro domínio ou é "null" (iframe sandboxed)', () => {
         mockReq.headers = { origin: 'https://evil.example' };
         expect(() => middleware(mockReq as Request, mockRes as Response, nextFunction)).toThrowError(
