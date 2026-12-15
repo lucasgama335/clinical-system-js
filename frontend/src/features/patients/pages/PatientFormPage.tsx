@@ -157,7 +157,7 @@ function PatientFormContent({ patientId, existingPatient }: PatientFormContentPr
     };
 
     return (
-        <div className="mx-auto max-w-4xl space-y-4">
+        <div className="mx-auto space-y-4">
             <section className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
                 <div className="space-y-1.5">
                     <Link
