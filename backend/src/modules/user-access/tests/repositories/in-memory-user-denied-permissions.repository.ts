@@ -24,19 +24,27 @@ export class InMemoryUserDeniedPermissionsRepository implements IUserDeniedPermi
         this.userDeniedPermissionsMap.set(userId, [...new Set(permissionsIds)]);
     }
 
-    async addDeniedPermission(userId: string, permissionId: string, _deniedById?: string, _db?: TransactionClient): Promise<void> {
+    async addDeniedPermission(userId: string, permissionId: string, _deniedById?: string, _db?: TransactionClient): Promise<boolean> {
         const currentDenied = this.userDeniedPermissionsMap.get(userId) || [];
-        if (!currentDenied.includes(permissionId)) {
-            this.userDeniedPermissionsMap.set(userId, [...currentDenied, permissionId]);
+        if (currentDenied.includes(permissionId)) {
+            return false;
         }
+
+        this.userDeniedPermissionsMap.set(userId, [...currentDenied, permissionId]);
+        return true;
     }
 
-    async removeBlockedPermission(userId: string, permissionId: string, _db?: TransactionClient): Promise<void> {
+    async removeBlockedPermission(userId: string, permissionId: string, _db?: TransactionClient): Promise<boolean> {
         const currentDenied = this.userDeniedPermissionsMap.get(userId) || [];
+        if (!currentDenied.includes(permissionId)) {
+            return false;
+        }
+
         this.userDeniedPermissionsMap.set(
             userId,
             currentDenied.filter((id) => id !== permissionId),
         );
+        return true;
     }
 
     async removeAllBlockedPermissions(userId: string, _db?: TransactionClient): Promise<void> {

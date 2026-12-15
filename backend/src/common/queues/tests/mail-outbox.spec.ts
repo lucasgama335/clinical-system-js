@@ -70,6 +70,34 @@ describe('[UNIT TEST]: Fila de E-mails (PostgreSQL Transactional Outbox)', () =>
         expect(outboxRepo.items[0].encryptedPayload).toBeNull();
     });
 
+    it('CONCORRÊNCIA (Fencing Token em containers PID 1): deve gerar workerId único por inicialização e respeitar o limite de 120 caracteres da coluna locked_by', async () => {
+        const claimSpy = vi.spyOn(outboxRepo, 'claimBatch');
+
+        const workerA = startMailOutboxWorker(outboxRepo, mockSmtp, { pollIntervalMs: 60_000 });
+        const workerB = startMailOutboxWorker(outboxRepo, mockSmtp, { pollIntervalMs: 60_000 });
+        const workerOversized = startMailOutboxWorker(outboxRepo, mockSmtp, {
+            pollIntervalMs: 60_000,
+            workerId: 'w'.repeat(200),
+        });
+
+        try {
+            await workerA.processBatch();
+            await workerB.processBatch();
+            await workerOversized.processBatch();
+        } finally {
+            await Promise.all([workerA.stop(), workerB.stop(), workerOversized.stop()]);
+        }
+
+        const [workerIdA, workerIdB, workerIdOversized] = claimSpy.mock.calls.map((call) => call[0]);
+
+        expect(workerIdA).toMatch(/^.+-\d+-[a-f0-9]{8}$/);
+        expect(workerIdB).toMatch(/^.+-\d+-[a-f0-9]{8}$/);
+        expect(workerIdA).not.toBe(workerIdB);
+        expect(workerIdA.length).toBeLessThanOrEqual(120);
+        expect(workerIdB.length).toBeLessThanOrEqual(120);
+        expect(workerIdOversized).toHaveLength(120);
+    });
+
     it('Worker deve reagendar com backoff em falha temporária e mover para dead ao atingir maxAttempts', async () => {
         mockSmtp.sendMail.mockRejectedValue(new Error('SMTP timeout'));
         const provider = new OutboxMailProvider(outboxRepo, mockSmtp);

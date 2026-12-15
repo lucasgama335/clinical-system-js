@@ -138,6 +138,36 @@ describe('[UNIT TEST]: Env Schema (Validação e Hardening de Produção)', () =
         }
     });
 
+    it('deve aplicar default 20 em DATABASE_POOL_MAX e validar intervalo 1..100', () => {
+        const withEmpty = envSchema.safeParse({ ...baseDevEnv, DATABASE_POOL_MAX: '' });
+        expect(withEmpty.success).toBe(true);
+        if (withEmpty.success) {
+            expect(withEmpty.data.DATABASE_POOL_MAX).toBe(20);
+        }
+
+        expect(envSchema.safeParse({ ...baseDevEnv, DATABASE_POOL_MAX: '1' }).success).toBe(true);
+        expect(envSchema.safeParse({ ...baseDevEnv, DATABASE_POOL_MAX: '100' }).success).toBe(true);
+        expect(envSchema.safeParse({ ...baseDevEnv, DATABASE_POOL_MAX: '0' }).success).toBe(false);
+        expect(envSchema.safeParse({ ...baseDevEnv, DATABASE_POOL_MAX: '101' }).success).toBe(false);
+        expect(envSchema.safeParse({ ...baseDevEnv, DATABASE_POOL_MAX: '10.5' }).success).toBe(false);
+    });
+
+    it.each([
+        'postgresql://postgres:root@db.internal:5432/vertice',
+        'postgresql://admin:admin123@db.internal:5432/vertice',
+        'postgresql://postgres:postgres@db.internal:5432/vertice',
+        'postgresql://app:12345678@db.internal:5432/vertice',
+        'postgresql://app:curta12@db.internal:5432/vertice',
+        'postgresql://app@db.internal:5432/vertice',
+    ])('SEGURANÇA: em produção deve rejeitar DATABASE_URL com senha fraca, curta ou ausente (%s)', (weakDbUrl) => {
+        const result = envSchema.safeParse({ ...baseProdEnv, DATABASE_URL: weakDbUrl });
+
+        expect(result.success).toBe(false);
+        if (!result.success) {
+            expect(result.error.issues.some((issue) => issue.path.includes('DATABASE_URL'))).toBe(true);
+        }
+    });
+
     it('deve normalizar LOG_TO_FILE vazio ("") para "false" e aceitar "true"/"false"', () => {
         const emptyResult = envSchema.safeParse({ ...baseDevEnv, LOG_TO_FILE: '' });
         expect(emptyResult.success).toBe(true);

@@ -214,22 +214,28 @@ export class UserAccessService {
 
         await this.assertActorHasPermissions([permissionId], grantedById);
 
-        await this.usersRepository.transaction(async (tx) => {
-            await this.userPermissionsRepository.addPermission(id, permissionId, grantedById, tx);
-            await this.auditLogger.record(
-                {
-                    actorId: grantedById,
-                    action: AUDIT_ACTIONS.USER_ACCESS_PERMISSION_ADDED,
-                    entityType: 'user',
-                    entityId: id,
-                    subjectId: id,
-                    metadata: { permissionId },
-                },
-                tx,
-            );
+        const added = await this.usersRepository.transaction(async (tx) => {
+            const wasAdded = await this.userPermissionsRepository.addPermission(id, permissionId, grantedById, tx);
+            if (wasAdded) {
+                await this.auditLogger.record(
+                    {
+                        actorId: grantedById,
+                        action: AUDIT_ACTIONS.USER_ACCESS_PERMISSION_ADDED,
+                        entityType: 'user',
+                        entityId: id,
+                        subjectId: id,
+                        metadata: { permissionId },
+                    },
+                    tx,
+                );
+            }
+            return wasAdded;
         });
 
-        await this.userPermissionsProvider.invalidatePermissions(id);
+        if (added) {
+            await this.userPermissionsProvider.invalidatePermissions(id);
+        }
+
         const userPermissions = await this.userPermissionsRepository.getPermissionsByUserId(id);
         return { ...toSafeUser(user), permissions: userPermissions };
     }
@@ -245,22 +251,28 @@ export class UserAccessService {
         await this.assertCanManageTarget(user, actorId);
         await this.assertActorHasPermissions([permissionId], actorId);
 
-        await this.usersRepository.transaction(async (tx) => {
-            await this.userPermissionsRepository.removePermission(id, permissionId, tx);
-            await this.auditLogger.record(
-                {
-                    actorId,
-                    action: AUDIT_ACTIONS.USER_ACCESS_PERMISSION_REMOVED,
-                    entityType: 'user',
-                    entityId: id,
-                    subjectId: id,
-                    metadata: { permissionId },
-                },
-                tx,
-            );
+        const removed = await this.usersRepository.transaction(async (tx) => {
+            const wasRemoved = await this.userPermissionsRepository.removePermission(id, permissionId, tx);
+            if (wasRemoved) {
+                await this.auditLogger.record(
+                    {
+                        actorId,
+                        action: AUDIT_ACTIONS.USER_ACCESS_PERMISSION_REMOVED,
+                        entityType: 'user',
+                        entityId: id,
+                        subjectId: id,
+                        metadata: { permissionId },
+                    },
+                    tx,
+                );
+            }
+            return wasRemoved;
         });
 
-        await this.userPermissionsProvider.invalidatePermissions(id);
+        if (removed) {
+            await this.userPermissionsProvider.invalidatePermissions(id);
+        }
+
         const userPermissions = await this.userPermissionsRepository.getPermissionsByUserId(id);
         return { ...toSafeUser(user), permissions: userPermissions };
     }
@@ -333,22 +345,28 @@ export class UserAccessService {
 
         await this.assertActorHasPermissions([permissionId], deniedById);
 
-        await this.usersRepository.transaction(async (tx) => {
-            await this.userDeniedPermissionsRepository.addDeniedPermission(id, permissionId, deniedById, tx);
-            await this.auditLogger.record(
-                {
-                    actorId: deniedById,
-                    action: AUDIT_ACTIONS.USER_ACCESS_DENIED_PERMISSION_ADDED,
-                    entityType: 'user',
-                    entityId: id,
-                    subjectId: id,
-                    metadata: { permissionId },
-                },
-                tx,
-            );
+        const added = await this.usersRepository.transaction(async (tx) => {
+            const wasAdded = await this.userDeniedPermissionsRepository.addDeniedPermission(id, permissionId, deniedById, tx);
+            if (wasAdded) {
+                await this.auditLogger.record(
+                    {
+                        actorId: deniedById,
+                        action: AUDIT_ACTIONS.USER_ACCESS_DENIED_PERMISSION_ADDED,
+                        entityType: 'user',
+                        entityId: id,
+                        subjectId: id,
+                        metadata: { permissionId },
+                    },
+                    tx,
+                );
+            }
+            return wasAdded;
         });
 
-        await this.userPermissionsProvider.invalidatePermissions(id);
+        if (added) {
+            await this.userPermissionsProvider.invalidatePermissions(id);
+        }
+
         const userPermissions = await this.userPermissionsRepository.getPermissionsByUserId(id);
         return { ...toSafeUser(user), permissions: userPermissions };
     }
@@ -364,22 +382,28 @@ export class UserAccessService {
         await this.assertCanManageTarget(user, actorId);
         await this.assertActorHasPermissions([permissionId], actorId);
 
-        await this.usersRepository.transaction(async (tx) => {
-            await this.userDeniedPermissionsRepository.removeBlockedPermission(id, permissionId, tx);
-            await this.auditLogger.record(
-                {
-                    actorId,
-                    action: AUDIT_ACTIONS.USER_ACCESS_DENIED_PERMISSION_REMOVED,
-                    entityType: 'user',
-                    entityId: id,
-                    subjectId: id,
-                    metadata: { permissionId },
-                },
-                tx,
-            );
+        const removed = await this.usersRepository.transaction(async (tx) => {
+            const wasRemoved = await this.userDeniedPermissionsRepository.removeBlockedPermission(id, permissionId, tx);
+            if (wasRemoved) {
+                await this.auditLogger.record(
+                    {
+                        actorId,
+                        action: AUDIT_ACTIONS.USER_ACCESS_DENIED_PERMISSION_REMOVED,
+                        entityType: 'user',
+                        entityId: id,
+                        subjectId: id,
+                        metadata: { permissionId },
+                    },
+                    tx,
+                );
+            }
+            return wasRemoved;
         });
 
-        await this.userPermissionsProvider.invalidatePermissions(id);
+        if (removed) {
+            await this.userPermissionsProvider.invalidatePermissions(id);
+        }
+
         const userPermissions = await this.userPermissionsRepository.getPermissionsByUserId(id);
         return { ...toSafeUser(user), permissions: userPermissions };
     }
@@ -461,22 +485,27 @@ export class UserAccessService {
         await this.assertActorHasDepartmentPermissions([departmentId], grantedById);
 
         const userDepartmentsRepo = this.userDepartmentsRepository;
-        await this.usersRepository.transaction(async (tx) => {
-            await userDepartmentsRepo.setDepartment(id, departmentId, grantedById, tx);
-            await this.auditLogger.record(
-                {
-                    actorId: grantedById,
-                    action: AUDIT_ACTIONS.USER_ACCESS_DEPARTMENT_ADDED,
-                    entityType: 'user',
-                    entityId: id,
-                    subjectId: id,
-                    metadata: { departmentId },
-                },
-                tx,
-            );
+        const added = await this.usersRepository.transaction(async (tx) => {
+            const wasAdded = await userDepartmentsRepo.setDepartment(id, departmentId, grantedById, tx);
+            if (wasAdded) {
+                await this.auditLogger.record(
+                    {
+                        actorId: grantedById,
+                        action: AUDIT_ACTIONS.USER_ACCESS_DEPARTMENT_ADDED,
+                        entityType: 'user',
+                        entityId: id,
+                        subjectId: id,
+                        metadata: { departmentId },
+                    },
+                    tx,
+                );
+            }
+            return wasAdded;
         });
 
-        await this.userPermissionsProvider.invalidatePermissions(id);
+        if (added) {
+            await this.userPermissionsProvider.invalidatePermissions(id);
+        }
 
         const [departments, permissions] = await Promise.all([userDepartmentsRepo.getDepartmentsByUserId(id), this.userPermissionsRepository.getPermissionsByUserId(id)]);
 
@@ -499,22 +528,27 @@ export class UserAccessService {
         await this.assertActorHasDepartmentPermissions([departmentId], actorId);
 
         const userDepartmentsRepo = this.userDepartmentsRepository;
-        await this.usersRepository.transaction(async (tx) => {
-            await userDepartmentsRepo.removeDepartment(id, departmentId, tx);
-            await this.auditLogger.record(
-                {
-                    actorId,
-                    action: AUDIT_ACTIONS.USER_ACCESS_DEPARTMENT_REMOVED,
-                    entityType: 'user',
-                    entityId: id,
-                    subjectId: id,
-                    metadata: { departmentId },
-                },
-                tx,
-            );
+        const removed = await this.usersRepository.transaction(async (tx) => {
+            const wasRemoved = await userDepartmentsRepo.removeDepartment(id, departmentId, tx);
+            if (wasRemoved) {
+                await this.auditLogger.record(
+                    {
+                        actorId,
+                        action: AUDIT_ACTIONS.USER_ACCESS_DEPARTMENT_REMOVED,
+                        entityType: 'user',
+                        entityId: id,
+                        subjectId: id,
+                        metadata: { departmentId },
+                    },
+                    tx,
+                );
+            }
+            return wasRemoved;
         });
 
-        await this.userPermissionsProvider.invalidatePermissions(id);
+        if (removed) {
+            await this.userPermissionsProvider.invalidatePermissions(id);
+        }
 
         const [departments, permissions] = await Promise.all([userDepartmentsRepo.getDepartmentsByUserId(id), this.userPermissionsRepository.getPermissionsByUserId(id)]);
 

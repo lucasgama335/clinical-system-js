@@ -55,27 +55,41 @@ export class ConsentsService {
 
         this.assertValidCurrentPolicyVersion(data.type, data.version);
 
-        const consent = await this.consentsRepository.grantConsent({
-            userId,
-            type: data.type,
-            version: data.version,
-            ipAddress,
-            userAgent,
+        const { consent, created } = await this.usersRepository.transaction(async (tx) => {
+            const result = await this.consentsRepository.grantConsent(
+                {
+                    userId,
+                    type: data.type,
+                    version: data.version,
+                    ipAddress,
+                    userAgent,
+                },
+                tx,
+            );
+
+            if (result.created) {
+                await this.auditLogger.record(
+                    {
+                        actorId: userId,
+                        action: AUDIT_ACTIONS.CONSENT_GRANTED,
+                        entityType: 'consent',
+                        entityId: result.consent.id,
+                        subjectId: userId,
+                        metadata: {
+                            type: result.consent.type,
+                            version: result.consent.version,
+                        },
+                    },
+                    tx,
+                );
+            }
+
+            return result;
         });
 
-        await this.consentsComplianceProvider?.invalidate(userId);
-
-        await this.auditLogger.recordBestEffort({
-            actorId: userId,
-            action: AUDIT_ACTIONS.CONSENT_GRANTED,
-            entityType: 'consent',
-            entityId: consent.id,
-            subjectId: userId,
-            metadata: {
-                type: consent.type,
-                version: consent.version,
-            },
-        });
+        if (created) {
+            await this.consentsComplianceProvider?.invalidate(userId);
+        }
 
         return consent;
     }
@@ -90,34 +104,46 @@ export class ConsentsService {
             this.assertValidCurrentPolicyVersion(item.type, item.version);
         }
 
-        const granted = await this.consentsRepository.grantConsentsBatch(
-            data.consents.map((item) => ({
-                userId,
-                type: item.type,
-                version: item.version,
-                ipAddress,
-                userAgent,
-            })),
-        );
+        const { history, hasChanges } = await this.usersRepository.transaction(async (tx) => {
+            const grantedResults = await this.consentsRepository.grantConsentsBatch(
+                data.consents.map((item) => ({
+                    userId,
+                    type: item.type,
+                    version: item.version,
+                    ipAddress,
+                    userAgent,
+                })),
+                tx,
+            );
 
-        await this.consentsComplianceProvider?.invalidate(userId);
+            const newlyCreated = grantedResults.filter((item) => item.created).map((item) => item.consent);
 
-        for (const consent of granted) {
-            await this.auditLogger.recordBestEffort({
-                actorId: userId,
-                action: AUDIT_ACTIONS.CONSENT_GRANTED,
-                entityType: 'consent',
-                entityId: consent.id,
-                subjectId: userId,
-                metadata: {
-                    type: consent.type,
-                    version: consent.version,
-                    batch: true,
-                },
-            });
+            for (const consent of newlyCreated) {
+                await this.auditLogger.record(
+                    {
+                        actorId: userId,
+                        action: AUDIT_ACTIONS.CONSENT_GRANTED,
+                        entityType: 'consent',
+                        entityId: consent.id,
+                        subjectId: userId,
+                        metadata: {
+                            type: consent.type,
+                            version: consent.version,
+                            batch: true,
+                        },
+                    },
+                    tx,
+                );
+            }
+
+            const updatedHistory = await this.consentsRepository.findAllByUserId(userId, undefined, tx);
+            return { history: updatedHistory, hasChanges: newlyCreated.length > 0 };
+        });
+
+        if (hasChanges) {
+            await this.consentsComplianceProvider?.invalidate(userId);
         }
 
-        const history = await this.consentsRepository.findAllByUserId(userId);
         return this.buildOverview(history);
     }
 
@@ -137,24 +163,31 @@ export class ConsentsService {
             throw new AppError('Usuário não encontrado.', 404);
         }
 
-        const revoked = await this.consentsRepository.revokeActiveByType(userId, type);
-        if (!revoked) {
-            throw new AppError('Nenhum consentimento ativo encontrado para este tipo.', 404);
-        }
+        const revoked = await this.usersRepository.transaction(async (tx) => {
+            const updated = await this.consentsRepository.revokeActiveByType(userId, type, tx);
+            if (!updated) {
+                throw new AppError('Nenhum consentimento ativo encontrado para este tipo.', 404);
+            }
+
+            await this.auditLogger.record(
+                {
+                    actorId: userId,
+                    action: AUDIT_ACTIONS.CONSENT_REVOKED,
+                    entityType: 'consent',
+                    entityId: updated.id,
+                    subjectId: userId,
+                    metadata: {
+                        type: updated.type,
+                        version: updated.version,
+                    },
+                },
+                tx,
+            );
+
+            return updated;
+        });
 
         await this.consentsComplianceProvider?.invalidate(userId);
-
-        await this.auditLogger.recordBestEffort({
-            actorId: userId,
-            action: AUDIT_ACTIONS.CONSENT_REVOKED,
-            entityType: 'consent',
-            entityId: revoked.id,
-            subjectId: userId,
-            metadata: {
-                type: revoked.type,
-                version: revoked.version,
-            },
-        });
 
         return revoked;
     }

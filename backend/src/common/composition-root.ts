@@ -36,7 +36,13 @@ export const hashProvider = new Argon2Provider({
 export const tokenProvider = new JsonWebTokenProvider();
 export const geolocationProvider = new GeoipLiteProvider();
 export const userAgentProvider = new UaParserJsProvider();
-export const userSessionRevocationProvider = new UserSessionsRevocationProvider(userRepository, redisClient, refreshTokenRepository);
+export const userConsentsComplianceProvider = new UserConsentsComplianceProvider(consentsRepository, redisClient);
+export const userSessionRevocationProvider = new UserSessionsRevocationProvider(
+    userRepository,
+    redisClient,
+    refreshTokenRepository,
+    userConsentsComplianceProvider.getFingerprint(),
+);
 export const userPermissionsProvider = new UserPermissionsProvider(userPermissionsRepository, userDepartmentsRepository, redisClient);
 export const userEmailConfirmationProvider = new UserEmailConfirmationProvider(userRepository, redisClient);
 export const totpProvider = new OtpAuthTotpProvider();
@@ -45,7 +51,6 @@ export const twoFactorStateProvider = new TwoFactorStateProvider(redisClient);
 export const smtpMailProvider = new MailProvider(mailTransporter());
 export const mailProvider = new OutboxMailProvider(mailOutboxRepository, smtpMailProvider);
 export const auditLogsService = new AuditLogsService(auditLogsRepository);
-export const userConsentsComplianceProvider = new UserConsentsComplianceProvider(consentsRepository, redisClient);
 
 export const createRateLimiter = createRateLimiterFactory(redisClient);
 export const globalApiLimiter = createRateLimiter({

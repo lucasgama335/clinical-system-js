@@ -1,0 +1,46 @@
+services:
+    postgres:
+        image: postgres:16-alpine
+        container_name: vertice_postgres_prod
+        restart: unless-stopped
+        ports:
+            - '127.0.0.1:5432:5432'
+        environment:
+            POSTGRES_USER: ${DB_USER:?DB_USER é obrigatório em produção}
+            POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD é obrigatório em produção}
+            POSTGRES_DB: ${DB_NAME:?DB_NAME é obrigatório em produção}
+        volumes:
+            - postgres_prod_data:/var/lib/postgresql/data
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+            interval: 10s
+            timeout: 5s
+            retries: 5
+        logging:
+            driver: json-file
+            options:
+                max-size: '10m'
+                max-file: '5'
+
+    redis:
+        image: redis:7-alpine
+        container_name: vertice_redis_prod
+        restart: unless-stopped
+        ports:
+            - '127.0.0.1:6379:6379'
+        environment:
+            REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD é obrigatório em produção}
+        command: >
+            sh -c 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"' volumes: - redis_prod_data:/data healthcheck: test: ['CMD-SHELL', 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+            interval: 10s
+            timeout: 5s
+            retries: 5
+        logging:
+            driver: json-file
+            options:
+                max-size: '10m'
+                max-file: '5'
+
+volumes:
+    postgres_prod_data:
+    redis_prod_data:

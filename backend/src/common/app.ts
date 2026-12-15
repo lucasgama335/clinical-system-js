@@ -69,6 +69,7 @@ app.get(
         checkDatabase: testDatabaseConnection,
         checkRedis: () => redisClient.ping(),
         cacheTtlMs: 5_000,
+        exposeDetails: env.NODE_ENV !== 'production',
     }),
 );
 // Rate limit global antes do parse de JSON para evitar CPU/RAM em IPs já bloqueados em 429

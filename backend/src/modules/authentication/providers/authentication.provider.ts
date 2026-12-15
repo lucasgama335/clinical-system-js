@@ -1,13 +1,18 @@
-import { logger } from '@/common/utils/logger';
+import { createResilientSecurityCacheWriter } from '@/common/infra/redis-security-cache';
 import { IRefreshTokensRepository } from '@/modules/authentication/repositories/refresh-tokens.repository';
 import { IUsersRepository } from '@/modules/users/repositories/users.repository';
-import * as Sentry from '@sentry/node';
+
+export interface IRedisPipeline {
+    set(key: string, value: string, mode: 'EX', seconds: number): unknown;
+    exec(): Promise<unknown>;
+}
 
 export interface IRedisCache {
     get(key: string): Promise<string | null>;
     mget?(...keys: string[]): Promise<(string | null)[]>;
     set(key: string, value: string, mode: 'EX', seconds: number): Promise<'OK' | null>;
     del(key: string): Promise<number>;
+    pipeline?(): IRedisPipeline;
 }
 
 export interface SessionValidationState {
@@ -15,6 +20,7 @@ export interface SessionValidationState {
     revokedAt: Date | null;
     sessionRevoked: boolean;
     isEmailConfirmed?: boolean;
+    isConsentsCompliant?: boolean;
 }
 
 export interface IUserSessionsRevocationProvider {
@@ -22,6 +28,7 @@ export interface IUserSessionsRevocationProvider {
     getRevokedAt(userId: string): Promise<Date | null>;
     revokeAllTokens(userId: string): Promise<void>;
     invalidateRevokedAtCache(userId: string): Promise<void>;
+    markTokensRevokedInCache?(userId: string, revokedAt?: Date): Promise<void>;
     markUserRevokedInCache(userId: string, revokedAt?: Date): Promise<void>;
     revokeSession(sessionId: string): Promise<void>;
     isSessionRevoked(sessionId: string): Promise<boolean>;
@@ -30,41 +37,26 @@ export interface IUserSessionsRevocationProvider {
 }
 
 const CACHE_TTL_SECONDS = 300;
-const RETRY_DELAY_MS = 50;
-const REPORT_INTERVAL_MS = 60_000;
+const REVOCATION_CACHE_TTL_SECONDS = 3600;
+
+interface PendingCacheWrite {
+    key: string;
+    value: string;
+    ttlSeconds: number;
+}
 
 export class UserSessionsRevocationProvider implements IUserSessionsRevocationProvider {
-    private lastWriteErrorReportedAt = 0;
+    private readonly runSecurityCacheWrite = createResilientSecurityCacheWriter({
+        component: 'session-revocation-cache',
+        logPrefix: '[SessionRevocation]',
+    });
 
     constructor(
         private readonly userRepository: IUsersRepository,
         private readonly cache: IRedisCache,
         private readonly refreshTokenRepository?: IRefreshTokensRepository,
+        private readonly consentsFingerprint?: string,
     ) {}
-
-    private async runSecurityCacheWrite(operation: string, targetId: string, fn: () => Promise<void>): Promise<void> {
-        try {
-            await fn();
-            return;
-        } catch {
-            await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
-        }
-
-        try {
-            await fn();
-        } catch (error) {
-            logger.error({ err: error, operation, targetId }, '[SessionRevocation] Falha ao atualizar/invalidar cache de segurança no Redis após retentativa');
-
-            const now = Date.now();
-            if (now - this.lastWriteErrorReportedAt > REPORT_INTERVAL_MS) {
-                this.lastWriteErrorReportedAt = now;
-                Sentry.captureException(error, {
-                    tags: { component: 'session-revocation-cache', operation },
-                    extra: { targetId },
-                });
-            }
-        }
-    }
 
     private async readKeys(keys: string[]): Promise<(string | null)[]> {
         try {
@@ -78,15 +70,46 @@ export class UserSessionsRevocationProvider implements IUserSessionsRevocationPr
         }
     }
 
+    private async writeEntriesBestEffort(entries: PendingCacheWrite[]): Promise<void> {
+        if (entries.length === 0) {
+            return;
+        }
+
+        if (this.cache.pipeline) {
+            try {
+                const pipeline = this.cache.pipeline();
+                for (const entry of entries) {
+                    pipeline.set(entry.key, entry.value, 'EX', entry.ttlSeconds);
+                }
+                await pipeline.exec();
+            } catch {
+                // Falha ao popular cache não interrompe a autenticação
+            }
+            return;
+        }
+
+        await Promise.allSettled(entries.map((entry) => this.cache.set(entry.key, entry.value, 'EX', entry.ttlSeconds)));
+    }
+
     async getSessionValidationState(userId: string, sessionId?: string): Promise<SessionValidationState> {
         const revokedAtKey = `tokens-revoked-at:${userId}`;
         const activeKey = `user-active:${userId}`;
         const emailConfirmedKey = `user-email-confirmed:${userId}`;
         const sessionRevokedKey = sessionId ? `session-revoked:${sessionId}` : null;
+        const consentsCompliantKey = this.consentsFingerprint ? `user-consents-compliant:${userId}:${this.consentsFingerprint}` : null;
 
-        const keysToRead = sessionRevokedKey ? [revokedAtKey, activeKey, emailConfirmedKey, sessionRevokedKey] : [revokedAtKey, activeKey, emailConfirmedKey];
+        const keysToRead = [revokedAtKey, activeKey, emailConfirmedKey];
+        const sessionKeyIndex = sessionRevokedKey ? keysToRead.push(sessionRevokedKey) - 1 : -1;
+        const consentsKeyIndex = consentsCompliantKey ? keysToRead.push(consentsCompliantKey) - 1 : -1;
 
-        const [cachedRevokedAt, cachedActive, cachedEmailConfirmed, cachedSessionRevoked] = await this.readKeys(keysToRead);
+        const values = await this.readKeys(keysToRead);
+        const cachedRevokedAt = values[0] ?? null;
+        const cachedActive = values[1] ?? null;
+        const cachedEmailConfirmed = values[2] ?? null;
+        const cachedSessionRevoked = sessionKeyIndex >= 0 ? (values[sessionKeyIndex] ?? null) : null;
+        const cachedConsentsCompliant = consentsKeyIndex >= 0 ? (values[consentsKeyIndex] ?? null) : null;
+
+        const isConsentsCompliant = cachedConsentsCompliant === '1' ? true : cachedConsentsCompliant === '0' ? false : undefined;
 
         // Short-circuit: conta marcada como inativa/excluída no Redis (ex: markUserRevokedInCache com TTL de 3600s)
         // evita SELECT recorrente no PostgreSQL quando `user-email-confirmed` está ausente e preserva o TTL longo.
@@ -96,6 +119,7 @@ export class UserSessionsRevocationProvider implements IUserSessionsRevocationPr
                 revokedAt: cachedRevokedAt && cachedRevokedAt !== 'null' ? new Date(Number(cachedRevokedAt)) : null,
                 sessionRevoked: cachedSessionRevoked === '1',
                 isEmailConfirmed: cachedEmailConfirmed === null ? undefined : cachedEmailConfirmed === '1',
+                ...(isConsentsCompliant !== undefined ? { isConsentsCompliant } : {}),
             };
         }
 
@@ -111,22 +135,22 @@ export class UserSessionsRevocationProvider implements IUserSessionsRevocationPr
         let revokedAt: Date | null;
         let isEmailConfirmed: boolean | undefined;
 
-        const cacheWrites: Promise<unknown>[] = [];
+        const cacheWrites: PendingCacheWrite[] = [];
 
         if (needsUserDbLookup) {
             if (!dbUserState) {
                 isActive = false;
                 revokedAt = null;
                 isEmailConfirmed = undefined;
-                cacheWrites.push(this.cache.set(activeKey, '0', 'EX', CACHE_TTL_SECONDS), this.cache.set(revokedAtKey, 'null', 'EX', CACHE_TTL_SECONDS));
+                cacheWrites.push({ key: activeKey, value: '0', ttlSeconds: CACHE_TTL_SECONDS }, { key: revokedAtKey, value: 'null', ttlSeconds: CACHE_TTL_SECONDS });
             } else {
                 isActive = dbUserState.isActive;
                 revokedAt = dbUserState.tokensRevokedAt;
                 isEmailConfirmed = dbUserState.isEmailConfirmed;
                 cacheWrites.push(
-                    this.cache.set(activeKey, isActive ? '1' : '0', 'EX', CACHE_TTL_SECONDS),
-                    this.cache.set(revokedAtKey, revokedAt ? revokedAt.getTime().toString() : 'null', 'EX', CACHE_TTL_SECONDS),
-                    this.cache.set(emailConfirmedKey, isEmailConfirmed ? '1' : '0', 'EX', CACHE_TTL_SECONDS),
+                    { key: activeKey, value: isActive ? '1' : '0', ttlSeconds: CACHE_TTL_SECONDS },
+                    { key: revokedAtKey, value: revokedAt ? revokedAt.getTime().toString() : 'null', ttlSeconds: CACHE_TTL_SECONDS },
+                    { key: emailConfirmedKey, value: isEmailConfirmed ? '1' : '0', ttlSeconds: CACHE_TTL_SECONDS },
                 );
             }
         } else {
@@ -142,20 +166,19 @@ export class UserSessionsRevocationProvider implements IUserSessionsRevocationPr
             } else if (needsSessionDbLookup) {
                 sessionRevoked = !dbSession || (dbSession.revokedAt !== null && new Date() > new Date(dbSession.expiresAt));
                 if (sessionRevokedKey) {
-                    cacheWrites.push(this.cache.set(sessionRevokedKey, sessionRevoked ? '1' : '0', 'EX', CACHE_TTL_SECONDS));
+                    cacheWrites.push({ key: sessionRevokedKey, value: sessionRevoked ? '1' : '0', ttlSeconds: CACHE_TTL_SECONDS });
                 }
             }
         }
 
-        if (cacheWrites.length > 0) {
-            await Promise.allSettled(cacheWrites);
-        }
+        await this.writeEntriesBestEffort(cacheWrites);
 
         return {
             isActive,
             revokedAt,
             sessionRevoked,
             isEmailConfirmed,
+            ...(isConsentsCompliant !== undefined ? { isConsentsCompliant } : {}),
         };
     }
 
@@ -181,17 +204,24 @@ export class UserSessionsRevocationProvider implements IUserSessionsRevocationPr
     }
 
     async invalidateRevokedAtCache(userId: string): Promise<void> {
-        await this.runSecurityCacheWrite('invalidate-revoked-at', userId, async () => {
+        await this.runSecurityCacheWrite('invalidate-revoked-at', { targetId: userId }, async () => {
             await this.cache.del(`tokens-revoked-at:${userId}`);
         });
     }
 
+    async markTokensRevokedInCache(userId: string, revokedAt = new Date()): Promise<void> {
+        await this.runSecurityCacheWrite('mark-tokens-revoked', { targetId: userId }, async () => {
+            // Sobrescreve ativamente o corte de revogação por 1h (acima da vida de qualquer accessToken)
+            await this.cache.set(`tokens-revoked-at:${userId}`, revokedAt.getTime().toString(), 'EX', REVOCATION_CACHE_TTL_SECONDS);
+        });
+    }
+
     async markUserRevokedInCache(userId: string, revokedAt = new Date()): Promise<void> {
-        await this.runSecurityCacheWrite('mark-user-revoked', userId, async () => {
+        await this.runSecurityCacheWrite('mark-user-revoked', { targetId: userId }, async () => {
             // Persiste corte de revogação e inatividade por 1h (acima da vida de qualquer accessToken)
             await Promise.all([
-                this.cache.set(`tokens-revoked-at:${userId}`, revokedAt.getTime().toString(), 'EX', 3600),
-                this.cache.set(`user-active:${userId}`, '0', 'EX', 3600),
+                this.cache.set(`tokens-revoked-at:${userId}`, revokedAt.getTime().toString(), 'EX', REVOCATION_CACHE_TTL_SECONDS),
+                this.cache.set(`user-active:${userId}`, '0', 'EX', REVOCATION_CACHE_TTL_SECONDS),
             ]);
         });
     }
@@ -218,7 +248,7 @@ export class UserSessionsRevocationProvider implements IUserSessionsRevocationPr
     }
 
     async invalidateUserActiveCache(userId: string): Promise<void> {
-        await this.runSecurityCacheWrite('invalidate-user-active', userId, async () => {
+        await this.runSecurityCacheWrite('invalidate-user-active', { targetId: userId }, async () => {
             await this.cache.del(`user-active:${userId}`);
         });
     }
@@ -226,13 +256,13 @@ export class UserSessionsRevocationProvider implements IUserSessionsRevocationPr
     async revokeAllTokens(userId: string): Promise<void> {
         const now = new Date();
         await this.userRepository.setTokensRevokedAt(userId, now);
-        await this.invalidateRevokedAtCache(userId);
+        await this.markTokensRevokedInCache(userId, now);
     }
 
     async revokeSession(sessionId: string): Promise<void> {
-        await this.runSecurityCacheWrite('revoke-session', sessionId, async () => {
+        await this.runSecurityCacheWrite('revoke-session', { targetId: sessionId }, async () => {
             // Marca a sessão específica como revogada por 1h (cobre todo o tempo de vida de qualquer accessToken emitido para ela)
-            await this.cache.set(`session-revoked:${sessionId}`, '1', 'EX', 3600);
+            await this.cache.set(`session-revoked:${sessionId}`, '1', 'EX', REVOCATION_CACHE_TTL_SECONDS);
         });
     }
 

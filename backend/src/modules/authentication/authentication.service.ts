@@ -7,6 +7,7 @@ import { IUserAgentProvider } from '@/common/infra/providers/user-agent.provider
 import { escapeHtml } from '@/common/utils/escape-html';
 import { hashToken } from '@/common/utils/hash-token';
 import { logger } from '@/common/utils/logger';
+import { TransactionClient } from '@/database';
 import { env } from '@/env';
 import { IUserSessionsRevocationProvider } from '@/modules/authentication/providers/authentication.provider';
 import { IUserEmailConfirmationProvider } from '@/modules/users/providers/email-confirmation-cache.provider';
@@ -89,13 +90,29 @@ export class AuthenticationService {
         return expiresAt;
     }
 
-    private async findValidOwnedSession(userId: string, rawRefreshToken?: string): Promise<{ session: RefreshToken; hashedToken: string } | null> {
+    private async persistGlobalRevocationInCache(userId: string, revokedAt: Date): Promise<void> {
+        if (this.userSessionRevocationProvider.markTokensRevokedInCache) {
+            await this.userSessionRevocationProvider.markTokensRevokedInCache(userId, revokedAt);
+            return;
+        }
+        await this.userSessionRevocationProvider.invalidateRevokedAtCache(userId);
+    }
+
+    /**
+     * Valida posse, revogação e expiração sob row lock (`FOR UPDATE`) dentro da transação SQL,
+     * impedindo corrida entre a rotação em outra aba e a preservação da sessão atual.
+     */
+    private async findValidOwnedSessionForUpdate(
+        userId: string,
+        rawRefreshToken: string | undefined,
+        tx: TransactionClient,
+    ): Promise<{ session: RefreshToken; hashedToken: string } | null> {
         if (!rawRefreshToken) {
             return null;
         }
 
         const hashedToken = hashToken(rawRefreshToken);
-        const session = await this.refreshTokenRepository.findByTokenHash(hashedToken);
+        const session = await this.refreshTokenRepository.findByTokenHashForUpdate(hashedToken, tx);
         if (!session || session.userId !== userId || session.revokedAt !== null || new Date(session.expiresAt) <= new Date()) {
             return null;
         }
@@ -149,7 +166,7 @@ export class AuthenticationService {
             );
         });
 
-        await this.userSessionRevocationProvider.invalidateRevokedAtCache(userId);
+        await this.persistGlobalRevocationInCache(userId, revokedAt);
     }
 
     async loginUser(data: AuthenticateUserDTO, ipAddress: string, userAgentString: string, trustedDeviceToken?: string): Promise<LoginUserResult> {
@@ -695,11 +712,11 @@ export class AuthenticationService {
             );
         });
 
-        // Invalida caches no Redis somente após o COMMIT da transação SQL
-        await this.userSessionRevocationProvider.invalidateRevokedAtCache(userId);
-        if (!wasEmailConfirmed && this.userEmailConfirmationProvider) {
-            await this.userEmailConfirmationProvider.invalidate(userId);
-        }
+        // Grava revogação ativa e invalida caches no Redis somente após o COMMIT da transação SQL
+        await Promise.all([
+            this.persistGlobalRevocationInCache(userId, revokedAt),
+            !wasEmailConfirmed && this.userEmailConfirmationProvider ? this.userEmailConfirmationProvider.invalidate(userId) : Promise.resolve(),
+        ]);
     }
 
     async changeAuthenticatedUserPassword(
@@ -723,13 +740,11 @@ export class AuthenticationService {
             throw new AppError('A senha atual está errada.', 400);
         }
 
-        // Valida posse, revogação e expiração antes de preservar a sessão atual
         const expectedPasswordHash = user.passwordHash;
-        const ownedSession = await this.findValidOwnedSession(userId, currentRefreshToken);
         const hashedPassword = await this.hashProvider.hash(newPassword);
         const revokedAt = new Date();
 
-        const updatedUser = await this.userRepository.transaction(async (tx) => {
+        const { updatedUser, ownedSession } = await this.userRepository.transaction(async (tx) => {
             const lockedUser = await this.userRepository.findByIdForUpdate(userId, tx);
             if (!lockedUser || !lockedUser.isActive) {
                 throw new AppError('Conta suspensa ou inativa. Entre em contato com o administrador.', 401);
@@ -739,11 +754,13 @@ export class AuthenticationService {
                 throw new AppError('A senha da conta foi alterada recentemente. Tente novamente.', 409);
             }
 
+            // Revalida e bloqueia a sessão atual dentro da transação (evita corrida com refresh concorrente durante o Argon2)
+            const validSession = await this.findValidOwnedSessionForUpdate(userId, currentRefreshToken, tx);
             const savedUser = await this.userRepository.updatePassword(lockedUser.id, hashedPassword, undefined, tx);
             await this.userRepository.setTokensRevokedAt(userId, revokedAt, tx);
 
-            if (ownedSession) {
-                await this.refreshTokenRepository.revokeAllTokensByUser(userId, ownedSession.hashedToken, tx);
+            if (validSession) {
+                await this.refreshTokenRepository.revokeAllTokensByUser(userId, validSession.hashedToken, tx);
                 await this.trustedDevicesRepository.revokeAllByUser(userId, currentTrustedDeviceToken ? hashToken(currentTrustedDeviceToken) : undefined, tx);
             } else {
                 await this.refreshTokenRepository.revokeAllTokensByUser(userId, undefined, tx);
@@ -757,15 +774,15 @@ export class AuthenticationService {
                     entityType: 'user',
                     entityId: userId,
                     subjectId: userId,
-                    metadata: { keptCurrentSession: Boolean(ownedSession) },
+                    metadata: { keptCurrentSession: Boolean(validSession) },
                 },
                 tx,
             );
 
-            return savedUser;
+            return { updatedUser: savedUser, ownedSession: validSession };
         });
 
-        await this.userSessionRevocationProvider.invalidateRevokedAtCache(userId);
+        await this.persistGlobalRevocationInCache(userId, revokedAt);
 
         if (!ownedSession) {
             return { user: toSafeUser(updatedUser), accessToken: null };
@@ -793,13 +810,26 @@ export class AuthenticationService {
 
         const nowDate = new Date();
         if (tokenRecord.revokedAt) {
+            // Sessão já expirada ou explicitamente encerrada (logout / revogação remota / revogação global):
+            // nunca deve acionar reuse detection nem derrubar outras sessões ativas por retry/cookie obsoleto.
+            if (nowDate > new Date(tokenRecord.expiresAt) || (await this.userSessionRevocationProvider.isSessionRevoked(tokenRecord.id))) {
+                await this.refreshGraceCacheProvider.del(hashedToken);
+                return;
+            }
+
+            const userRevokedAt = await this.userSessionRevocationProvider.getRevokedAt(tokenRecord.userId);
+            if (userRevokedAt && new Date(tokenRecord.revokedAt).getTime() <= userRevokedAt.getTime()) {
+                await this.refreshGraceCacheProvider.del(hashedToken);
+                return;
+            }
+
             const diffInSeconds = (nowDate.getTime() - new Date(tokenRecord.revokedAt).getTime()) / 1000;
             if (diffInSeconds > env.GRACE_PERIOD_SECONDS) {
                 await this.revokeAllSessionsOnTokenReuse(tokenRecord.userId, tokenRecord.id, 'logout', diffInSeconds);
                 throw new AppError('Refresh token inválido ou já utilizado.', 401);
             }
 
-            const cachedRotation = await this.refreshGraceCacheProvider.get(hashedToken);
+            const cachedRotation = await this.getGraceRotationWithShortRetry(hashedToken, diffInSeconds);
             if (cachedRotation) {
                 await this.refreshTokenRepository.revokeToken(cachedRotation.sessionId, undefined, true);
                 await this.userSessionRevocationProvider.revokeSession(cachedRotation.sessionId);
@@ -832,14 +862,15 @@ export class AuthenticationService {
         currentRefreshToken?: string,
         currentTrustedDeviceToken?: string,
     ): Promise<{ accessToken: string | null }> {
-        const ownedSession = keepCurrentSession ? await this.findValidOwnedSession(userId, currentRefreshToken) : null;
         const revokedAt = new Date();
 
-        await this.userRepository.transaction(async (tx) => {
+        const ownedSession = await this.userRepository.transaction(async (tx) => {
             await this.userRepository.setTokensRevokedAt(userId, revokedAt, tx);
 
-            if (ownedSession) {
-                await this.refreshTokenRepository.revokeAllTokensByUser(userId, ownedSession.hashedToken, tx);
+            const validSession = keepCurrentSession ? await this.findValidOwnedSessionForUpdate(userId, currentRefreshToken, tx) : null;
+
+            if (validSession) {
+                await this.refreshTokenRepository.revokeAllTokensByUser(userId, validSession.hashedToken, tx);
                 await this.trustedDevicesRepository.revokeAllByUser(userId, currentTrustedDeviceToken ? hashToken(currentTrustedDeviceToken) : undefined, tx);
             } else {
                 await this.refreshTokenRepository.revokeAllTokensByUser(userId, undefined, tx);
@@ -853,13 +884,15 @@ export class AuthenticationService {
                     entityType: 'user',
                     entityId: userId,
                     subjectId: userId,
-                    metadata: { keepCurrentSession: Boolean(ownedSession) },
+                    metadata: { keepCurrentSession: Boolean(validSession) },
                 },
                 tx,
             );
+
+            return validSession;
         });
 
-        await this.userSessionRevocationProvider.invalidateRevokedAtCache(userId);
+        await this.persistGlobalRevocationInCache(userId, revokedAt);
 
         if (!ownedSession) {
             return { accessToken: null };
@@ -945,26 +978,27 @@ export class AuthenticationService {
             return { sessionId: createdSessionId, prunedSessionIds: pruned };
         });
 
-        if (prunedSessionIds.length > 0) {
-            await Promise.all(prunedSessionIds.map((prunedId) => this.userSessionRevocationProvider.revokeSession(prunedId)));
-        }
-
         const accessToken = this.tokenProvider.generate(user.id, sessionId);
 
-        await this.userRepository.updateLastLogin(user.id, new Date());
-        await this.loginAttemptsRepository.generateAttempt(
-            'success',
-            ipAddress,
-            location.city,
-            location.region,
-            location.country,
-            device.os,
-            device.deviceType,
-            user.email,
-            user.id,
-            device.browser,
-        );
-        await this.authRateLimiter.resetLoginLimits(ipAddress, user.email);
+        const postSessionTasks: Promise<unknown>[] = [
+            this.userRepository.updateLastLogin(user.id, new Date()),
+            this.loginAttemptsRepository.generateAttempt(
+                'success',
+                ipAddress,
+                location.city,
+                location.region,
+                location.country,
+                device.os,
+                device.deviceType,
+                user.email,
+                user.id,
+                device.browser,
+            ),
+            this.authRateLimiter.resetLoginLimits(ipAddress, user.email),
+            ...prunedSessionIds.map((prunedId) => this.userSessionRevocationProvider.revokeSession(prunedId)),
+        ];
+
+        await Promise.all(postSessionTasks);
 
         return {
             user: toSafeUser(user),

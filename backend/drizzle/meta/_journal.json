@@ -5,15 +5,8 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1797270348674,
-      "tag": "0000_dark_masked_marvel",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1797350367015,
-      "tag": "0001_puzzling_legion",
+      "when": 1797352729435,
+      "tag": "0000_curvy_silver_sable",
       "breakpoints": true
     }
   ]

@@ -1,3 +1,4 @@
+import { createResilientSecurityCacheWriter } from '@/common/infra/redis-security-cache';
 import { IRedisCache } from '@/modules/authentication/providers/authentication.provider';
 import { computePendingRequiredPolicies, CONSENT_POLICIES, ConsentPolicyDefinition, getRequiredConsentsFingerprint } from '../policies/consent-policies.catalog';
 import { IConsentsRepository } from '../repositories/consents.repository';
@@ -5,11 +6,16 @@ import { IConsentsRepository } from '../repositories/consents.repository';
 export interface IUserConsentsComplianceProvider {
     isCompliant(userId: string): Promise<boolean>;
     invalidate(userId: string): Promise<void>;
+    getFingerprint?(): string;
 }
 
 export class UserConsentsComplianceProvider implements IUserConsentsComplianceProvider {
     private readonly CACHE_TTL_SECONDS = 300;
     private readonly fingerprint: string;
+    private readonly runSecurityCacheWrite = createResilientSecurityCacheWriter({
+        component: 'consents-compliance-cache',
+        logPrefix: '[ConsentsCompliance]',
+    });
 
     constructor(
         private readonly consentsRepository: IConsentsRepository,
@@ -17,6 +23,10 @@ export class UserConsentsComplianceProvider implements IUserConsentsCompliancePr
         private readonly catalog: readonly ConsentPolicyDefinition[] = CONSENT_POLICIES,
     ) {
         this.fingerprint = getRequiredConsentsFingerprint(catalog);
+    }
+
+    getFingerprint(): string {
+        return this.fingerprint;
     }
 
     private buildKey(userId: string): string {
@@ -48,10 +58,8 @@ export class UserConsentsComplianceProvider implements IUserConsentsCompliancePr
     }
 
     async invalidate(userId: string): Promise<void> {
-        try {
+        await this.runSecurityCacheWrite('invalidate-consents-compliance', { userId }, async () => {
             await this.cache.del(this.buildKey(userId));
-        } catch {
-            // Se falhar, expira naturalmente pelo TTL
-        }
+        });
     }
 }

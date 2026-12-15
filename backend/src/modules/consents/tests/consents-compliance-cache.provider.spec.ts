@@ -1,12 +1,27 @@
+import { logger } from '@/common/utils/logger';
 import { IRedisCache } from '@/modules/authentication/providers/authentication.provider';
+import * as Sentry from '@sentry/node';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { CONSENT_POLICIES, ConsentPolicyDefinition } from '../policies/consent-policies.catalog';
+import { CONSENT_POLICIES, ConsentPolicyDefinition, getRequiredConsentsFingerprint } from '../policies/consent-policies.catalog';
 import { UserConsentsComplianceProvider } from '../providers/consents-compliance-cache.provider';
 import { InMemoryConsentsRepository } from './repositories/in-memory-consents.repository';
+
+vi.mock('@/common/utils/logger', () => ({
+    logger: {
+        info: vi.fn(),
+        warn: vi.fn(),
+        error: vi.fn(),
+    },
+}));
+
+vi.mock('@sentry/node', () => ({
+    captureException: vi.fn(),
+}));
 
 class InMemoryCache implements IRedisCache {
     public store = new Map<string, string>();
     public shouldThrowOnGet = false;
+    public shouldThrowOnDel = false;
 
     async get(key: string): Promise<string | null> {
         if (this.shouldThrowOnGet) throw new Error('Redis offline');
@@ -19,6 +34,7 @@ class InMemoryCache implements IRedisCache {
     }
 
     async del(key: string): Promise<number> {
+        if (this.shouldThrowOnDel) throw new Error('Redis offline');
         return this.store.delete(key) ? 1 : 0;
     }
 }
@@ -29,9 +45,14 @@ describe('[UNIT TEST]: UserConsentsComplianceProvider', () => {
     let provider: UserConsentsComplianceProvider;
 
     beforeEach(() => {
+        vi.clearAllMocks();
         consentsRepository = new InMemoryConsentsRepository();
         cache = new InMemoryCache();
         provider = new UserConsentsComplianceProvider(consentsRepository, cache);
+    });
+
+    it('deve expor o fingerprint determinístico das políticas obrigatórias vigentes', () => {
+        expect(provider.getFingerprint()).toBe(getRequiredConsentsFingerprint(CONSENT_POLICIES));
     });
 
     it('deve retornar false quando faltarem consentimentos obrigatórios e gravar "0" no cache', async () => {
@@ -84,5 +105,36 @@ describe('[UNIT TEST]: UserConsentsComplianceProvider', () => {
 
         cache.shouldThrowOnGet = true;
         expect(await provider.isCompliant('user-1')).toBe(false);
+    });
+
+    it('RESILIÊNCIA: deve retentar 1 vez em falha transitória no invalidate() sem acionar logger.error nem Sentry', async () => {
+        await provider.isCompliant('user-1');
+        expect(cache.store.size).toBe(1);
+
+        const originalDel = cache.del.bind(cache);
+        const delSpy = vi.spyOn(cache, 'del').mockRejectedValueOnce(new Error('Transient Redis blip')).mockImplementationOnce(originalDel);
+
+        await provider.invalidate('user-1');
+
+        expect(delSpy).toHaveBeenCalledTimes(2);
+        expect(cache.store.size).toBe(0);
+        expect(logger.error).not.toHaveBeenCalled();
+        expect(Sentry.captureException).not.toHaveBeenCalled();
+    });
+
+    it('OBSERVABILIDADE: deve logar erro e alertar Sentry com throttle de 60s quando invalidate() falhar mesmo após retentativa', async () => {
+        cache.shouldThrowOnDel = true;
+
+        await expect(provider.invalidate('user-1')).resolves.toBeUndefined();
+        await expect(provider.invalidate('user-2')).resolves.toBeUndefined();
+
+        expect(logger.error).toHaveBeenCalledTimes(2);
+        expect(Sentry.captureException).toHaveBeenCalledTimes(1);
+        expect(Sentry.captureException).toHaveBeenCalledWith(
+            expect.any(Error),
+            expect.objectContaining({
+                tags: { component: 'consents-compliance-cache', operation: 'invalidate-consents-compliance' },
+            }),
+        );
     });
 });

@@ -5,6 +5,8 @@ const emptyToUndefined = <T extends z.ZodTypeAny>(schema: T) => z.preprocess((va
 
 const PLACEHOLDER_SECRETS = new Set(['YOUR_JWT_SECRET', 'YOUR_JWT_SECRET_MIN_32_CHARS', 'YOUR_2FA_ENCRYPTION_KEY_MIN_32_CHARS', 'YOUR_MAIL_OUTBOX_ENCRYPTION_KEY_MIN_32_CHARS']);
 
+const WEAK_DATABASE_PASSWORDS = new Set(['root', 'admin', 'admin123', 'postgres', 'password', '123456', '12345678', 'changeme', 'secret']);
+
 // Formato PHC do Argon2 ($argon2id$v=19$params$salt$hash), independente da ordem dos parâmetros (m, t, p)
 const ARGON2_PHC_REGEX = /^\$argon2(?:id|i|d)\$v=\d+\$[a-z0-9,=]+\$[A-Za-z0-9+/=]+\$[A-Za-z0-9+/=]+$/;
 
@@ -83,6 +85,7 @@ export const envSchema = z
 
         // Banco de Dados
         DATABASE_URL: z.url('A URL do banco de dados deve ser uma URL válida'),
+        DATABASE_POOL_MAX: emptyToUndefined(z.coerce.number().int().min(1).max(100).default(20)),
         DATABASE_SSL: emptyToUndefined(z.enum(['true', 'false']).optional()),
         DATABASE_SSL_REJECT_UNAUTHORIZED: emptyToUndefined(z.enum(['true', 'false']).default('true')),
         DATABASE_SSL_CA: emptyToUndefined(z.string().trim().min(1).optional()),
@@ -198,6 +201,20 @@ export const envSchema = z
                 path: ['CORS_EXTRA_ORIGINS'],
                 message: 'Em produção, todas as origens em CORS_EXTRA_ORIGINS devem usar HTTPS.',
             });
+        }
+
+        try {
+            const dbUrl = new URL(data.DATABASE_URL);
+            const dbPassword = decodeURIComponent(dbUrl.password ?? '');
+            if (!dbPassword || dbPassword.length < 8 || WEAK_DATABASE_PASSWORDS.has(dbPassword.toLowerCase())) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['DATABASE_URL'],
+                    message: 'Em produção, DATABASE_URL deve conter uma senha forte (mínimo 8 caracteres e sem valores padrão/fracos).',
+                });
+            }
+        } catch {
+            // URL inválida já foi sinalizada pela validação base de DATABASE_URL
         }
 
         if (data.DATABASE_SSL === 'false') {

@@ -7,9 +7,9 @@ export interface IUserDepartmentsRepository {
     getDepartmentsByUserId(userId: string): Promise<Department[]>;
     getDepartmentsIdsByUserId(userId: string): Promise<string[]>;
     getDepartmentUsers(departmentId: string): Promise<string[]>;
-    setDepartment(userId: string, departmentId: string, grantedById?: string, db?: TransactionClient): Promise<void>;
+    setDepartment(userId: string, departmentId: string, grantedById?: string, db?: TransactionClient): Promise<boolean>;
     setDepartments(userId: string, departmentIds: string[], grantedById?: string, db?: TransactionClient): Promise<void>;
-    removeDepartment(userId: string, departmentId: string, db?: TransactionClient): Promise<void>;
+    removeDepartment(userId: string, departmentId: string, db?: TransactionClient): Promise<boolean>;
     removeAllDepartments(userId: string, db?: TransactionClient): Promise<void>;
 }
 
@@ -43,9 +43,15 @@ export class DrizzleUserDepartmentsRepository implements IUserDepartmentsReposit
         return results.map((result) => result.id);
     }
 
-    async setDepartment(userId: string, departmentId: string, grantedById?: string, db?: TransactionClient): Promise<void> {
+    async setDepartment(userId: string, departmentId: string, grantedById?: string, db?: TransactionClient): Promise<boolean> {
         const executor = db || this.db;
-        await executor.insert(userDepartments).values({ userId, departmentId, grantedById }).onConflictDoNothing();
+        const inserted = await executor
+            .insert(userDepartments)
+            .values({ userId, departmentId, grantedById: grantedById ?? null })
+            .onConflictDoNothing()
+            .returning({ id: userDepartments.id });
+
+        return inserted.length > 0;
     }
 
     async setDepartments(userId: string, departmentIds: string[], grantedById?: string, db?: TransactionClient): Promise<void> {
@@ -72,10 +78,15 @@ export class DrizzleUserDepartmentsRepository implements IUserDepartmentsReposit
         await this.db.transaction(async (tx) => execute(tx));
     }
 
-    async removeDepartment(userId: string, departmentId: string, db?: TransactionClient): Promise<void> {
+    async removeDepartment(userId: string, departmentId: string, db?: TransactionClient): Promise<boolean> {
         const executor = db || this.db;
         const conditions = [eq(userDepartments.userId, userId), eq(userDepartments.departmentId, departmentId)];
-        await executor.delete(userDepartments).where(and(...conditions));
+        const deleted = await executor
+            .delete(userDepartments)
+            .where(and(...conditions))
+            .returning({ id: userDepartments.id });
+
+        return deleted.length > 0;
     }
 
     async removeAllDepartments(userId: string, db?: TransactionClient): Promise<void> {

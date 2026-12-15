@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { logger } from '@/common/utils/logger';
-import { IRedisCache, UserSessionsRevocationProvider } from '@/modules/authentication/providers/authentication.provider';
+import { IRedisCache, IRedisPipeline, UserSessionsRevocationProvider } from '@/modules/authentication/providers/authentication.provider';
 import { InMemoryRefreshTokensRepository } from '@/modules/authentication/tests/repositories/in-memory-refresh-tokens.repository';
 import { InMemoryUsersRepository } from '@/modules/users/tests/repositories/in-memory-users.repository';
 import { User } from '@/modules/users/types/users.types';
@@ -71,6 +71,28 @@ class InMemoryRedisCache implements IRedisCache {
     }
 }
 
+class InMemoryRedisCacheWithPipeline extends InMemoryRedisCache {
+    public pipelineExecCalls = 0;
+    public pipelineOperationsCount = 0;
+
+    pipeline(): IRedisPipeline {
+        const queued: Array<() => Promise<unknown>> = [];
+        return {
+            set: (key: string, value: string, mode: 'EX', seconds: number) => {
+                queued.push(() => this.set(key, value, mode, seconds));
+            },
+            exec: async () => {
+                this.pipelineExecCalls += 1;
+                this.pipelineOperationsCount += queued.length;
+                for (const op of queued) {
+                    await op();
+                }
+                return [];
+            },
+        };
+    }
+}
+
 function buildUser(overrides: Partial<User> = {}): User {
     return {
         id: 'user-1',
@@ -132,6 +154,35 @@ describe('[UNIT TEST]: UserSessionsRevocationProvider', () => {
             expect(spySessionFind).not.toHaveBeenCalled();
         });
 
+        it('PERFORMANCE (MGET consolidado com consents): deve ler user-consents-compliant no mesmo MGET quando consentsFingerprint for configurado', async () => {
+            const fingerprint = 'data_processing@1.0.0|privacy_policy@1.0.0|terms_of_service@1.0.0';
+            const serviceWithConsents = new UserSessionsRevocationProvider(userRepository, cache, refreshTokenRepository, fingerprint);
+
+            cache.seed('tokens-revoked-at:user-1', 'null');
+            cache.seed('user-active:user-1', '1');
+            cache.seed('user-email-confirmed:user-1', '1');
+            cache.seed('session-revoked:sess-1', '0');
+            cache.seed(`user-consents-compliant:user-1:${fingerprint}`, '1');
+
+            const compliantState = await serviceWithConsents.getSessionValidationState('user-1', 'sess-1');
+            expect(compliantState).toEqual({
+                isActive: true,
+                revokedAt: null,
+                sessionRevoked: false,
+                isEmailConfirmed: true,
+                isConsentsCompliant: true,
+            });
+            expect(cache.mgetCalls).toBe(1);
+
+            cache.seed(`user-consents-compliant:user-1:${fingerprint}`, '0');
+            const nonCompliantState = await serviceWithConsents.getSessionValidationState('user-1', 'sess-1');
+            expect(nonCompliantState.isConsentsCompliant).toBe(false);
+
+            await cache.del(`user-consents-compliant:user-1:${fingerprint}`);
+            const missConsentsState = await serviceWithConsents.getSessionValidationState('user-1', 'sess-1');
+            expect(missConsentsState.isConsentsCompliant).toBeUndefined();
+        });
+
         it('PERFORMANCE (short-circuit): quando user-active="0" no Redis (conta excluída/suspensa), deve retornar isActive=false sem consultar PostgreSQL e preservando o TTL de 3600s', async () => {
             const revokedAt = new Date('2026-12-14T10:00:00.000Z');
             await service.markUserRevokedInCache('deleted-user-1', revokedAt);
@@ -154,6 +205,29 @@ describe('[UNIT TEST]: UserSessionsRevocationProvider', () => {
             expect(spyCacheSet).not.toHaveBeenCalled();
             expect(cache.getTtl('user-active:deleted-user-1')).toBe(3600);
             expect(cache.getTtl('tokens-revoked-at:deleted-user-1')).toBe(3600);
+        });
+
+        it('PERFORMANCE (cache miss + pipeline): deve popular todas as chaves de usuário e sessão em 1 único pipeline().exec() quando o cliente suportar', async () => {
+            const pipelinedCache = new InMemoryRedisCacheWithPipeline();
+            const pipelinedService = new UserSessionsRevocationProvider(userRepository, pipelinedCache, refreshTokenRepository);
+
+            const user = await userRepository.create(buildUser({ isActive: true, isEmailConfirmed: true }) as any);
+            const sessionId = await refreshTokenRepository.create(user.id, 'hashed-sess', new Date(Date.now() + 60_000), '127.0.0.1', null, null, null, null, null);
+
+            const state = await pipelinedService.getSessionValidationState(user.id, sessionId);
+
+            expect(state).toEqual({
+                isActive: true,
+                revokedAt: null,
+                sessionRevoked: false,
+                isEmailConfirmed: true,
+            });
+            expect(pipelinedCache.pipelineExecCalls).toBe(1);
+            expect(pipelinedCache.pipelineOperationsCount).toBe(4);
+            expect(pipelinedCache.getValue(`user-active:${user.id}`)).toBe('1');
+            expect(pipelinedCache.getValue(`tokens-revoked-at:${user.id}`)).toBe('null');
+            expect(pipelinedCache.getValue(`user-email-confirmed:${user.id}`)).toBe('1');
+            expect(pipelinedCache.getValue(`session-revoked:${sessionId}`)).toBe('0');
         });
 
         it('PERFORMANCE (cache miss): deve consultar o banco apenas 1 vez via getAuthSecurityState, popular todas as chaves e reutilizar na próxima chamada', async () => {
@@ -298,6 +372,34 @@ describe('[UNIT TEST]: UserSessionsRevocationProvider', () => {
         });
     });
 
+    describe('[method]: #markTokensRevokedInCache', () => {
+        it('SEGURANÇA: deve sobrescrever ativamente tokens-revoked-at por 3600s sem alterar user-active', async () => {
+            cache.seed('user-active:user-1', '1');
+            cache.seed('tokens-revoked-at:user-1', 'null');
+            const revokedAt = new Date('2026-12-15T12:00:00.000Z');
+
+            await service.markTokensRevokedInCache('user-1', revokedAt);
+
+            expect(cache.getValue('tokens-revoked-at:user-1')).toBe(revokedAt.getTime().toString());
+            expect(cache.getTtl('tokens-revoked-at:user-1')).toBe(3600);
+            expect(cache.getValue('user-active:user-1')).toBe('1');
+        });
+
+        it('OBSERVABILIDADE: deve retentar 1 vez e alertar logger/Sentry em falha persistente do Redis', async () => {
+            cache.shouldThrowOnSet = true;
+
+            await expect(service.markTokensRevokedInCache('user-1', new Date())).resolves.toBeUndefined();
+
+            expect(logger.error).toHaveBeenCalledTimes(1);
+            expect(Sentry.captureException).toHaveBeenCalledWith(
+                expect.any(Error),
+                expect.objectContaining({
+                    tags: { component: 'session-revocation-cache', operation: 'mark-tokens-revoked' },
+                }),
+            );
+        });
+    });
+
     describe('[method]: #markUserRevokedInCache', () => {
         it('deve gravar tokens-revoked-at no Redis com TTL de 3600s e permitir que getRevokedAt bloqueie usuário já excluído do banco', async () => {
             const deletedAt = new Date('2026-12-13T00:00:00.000Z');
@@ -328,20 +430,23 @@ describe('[UNIT TEST]: UserSessionsRevocationProvider', () => {
             expect(spySetRevoked).toHaveBeenCalledWith('user-1', expect.any(Date));
         });
 
-        it('deve apagar a chave do cache para refletir a revogação imediatamente (não esperar o TTL)', async () => {
+        it('SEGURANÇA: deve gravar ativamente o timestamp de revogação no Redis por 3600s para refletir a revogação imediatamente', async () => {
             cache.seed('tokens-revoked-at:user-1', 'null');
 
             await service.revokeAllTokens('user-1');
 
-            expect(cache.has('tokens-revoked-at:user-1')).toBe(false);
+            expect(cache.getValue('tokens-revoked-at:user-1')).not.toBe('null');
+            expect(Number(cache.getValue('tokens-revoked-at:user-1'))).toBeGreaterThan(0);
+            expect(cache.getTtl('tokens-revoked-at:user-1')).toBe(3600);
         });
 
-        it('não deve lançar erro (fail-open) quando o Redis falha ao apagar a chave — a revogação no banco já é o suficiente', async () => {
-            cache.shouldThrowOnDel = true;
+        it('não deve lançar erro (fail-open) quando o Redis falha ao gravar o corte — a revogação no banco já é o suficiente e o erro é logado', async () => {
+            cache.shouldThrowOnSet = true;
             const spySetRevoked = vi.spyOn(userRepository, 'setTokensRevokedAt');
 
             await expect(service.revokeAllTokens('user-1')).resolves.toBeUndefined();
             expect(spySetRevoked).toHaveBeenCalled();
+            expect(logger.error).toHaveBeenCalled();
         });
     });
 

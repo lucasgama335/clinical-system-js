@@ -32,7 +32,10 @@ export function ensureAuthenticatedMiddleware(tokenProvider: ITokenProvider, use
         }
 
         // Busca consolidada em 1 MGET no Redis (ou 1 SELECT único em `users` no fallback)
-        const { revokedAt, sessionRevoked, isActive, isEmailConfirmed } = await userSessionRevocationProvider.getSessionValidationState(decoded.sub, decoded.sid);
+        const { revokedAt, sessionRevoked, isActive, isEmailConfirmed, isConsentsCompliant } = await userSessionRevocationProvider.getSessionValidationState(
+            decoded.sub,
+            decoded.sid,
+        );
 
         if (!isActive) {
             throw new AppError('Conta suspensa ou inativa. Entre em contato com o administrador.', 401);
@@ -53,6 +56,7 @@ export function ensureAuthenticatedMiddleware(tokenProvider: ITokenProvider, use
             id: decoded.sub,
             ...(typeof decoded.sid === 'string' && decoded.sid.length > 0 ? { sessionId: decoded.sid } : {}),
             ...(typeof isEmailConfirmed === 'boolean' ? { isEmailConfirmed } : {}),
+            ...(typeof isConsentsCompliant === 'boolean' ? { isConsentsCompliant } : {}),
         };
         setRequestContextActor(decoded.sub);
 

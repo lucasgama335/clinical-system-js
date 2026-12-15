@@ -1,5 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { AppError } from '@/common/exceptions/AppError';
+import { AuditLogsService } from '@/modules/audit-logs/audit-logs.service';
+import { InMemoryAuditLogsRepository } from '@/modules/audit-logs/tests/repositories/in-memory-audit-logs.repository';
+import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import { InMemoryUserDepartmentsRepository } from '@/modules/departments/tests/repositories/in-memory-user-departments.repository';
 import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
 import { makeCreateUser } from '@/modules/users/tests/factories/users.factory';
@@ -16,6 +19,8 @@ describe('[UNIT TEST]: Módulo de User Access - Service', () => {
     let userPermissionsRepository: InMemoryUserPermissionsRepository;
     let userDeniedPermissionsRepository: InMemoryUserDeniedPermissionsRepository;
     let userDepartmentsRepository: InMemoryUserDepartmentsRepository;
+    let auditLogsRepository: InMemoryAuditLogsRepository;
+    let auditLogsService: AuditLogsService;
     let mockUserPermissionsProvider: IUserPermissionsProvider;
 
     let userAccessService: UserAccessService;
@@ -25,6 +30,8 @@ describe('[UNIT TEST]: Módulo de User Access - Service', () => {
         userPermissionsRepository = new InMemoryUserPermissionsRepository();
         userDeniedPermissionsRepository = new InMemoryUserDeniedPermissionsRepository();
         userDepartmentsRepository = new InMemoryUserDepartmentsRepository();
+        auditLogsRepository = new InMemoryAuditLogsRepository();
+        auditLogsService = new AuditLogsService(auditLogsRepository);
 
         userPermissionsRepository.userDeniedPermissionsMap = userDeniedPermissionsRepository.userDeniedPermissionsMap;
         userPermissionsRepository.userDepartmentsMap = userDepartmentsRepository.userDepartmentsMap;
@@ -45,6 +52,7 @@ describe('[UNIT TEST]: Módulo de User Access - Service', () => {
             userDeniedPermissionsRepository,
             mockUserPermissionsProvider,
             userDepartmentsRepository,
+            auditLogsService,
         );
     });
 
@@ -209,7 +217,7 @@ describe('[UNIT TEST]: Módulo de User Access - Service', () => {
     });
 
     describe('[methods]: #addUserPermission & #removeUserPermission', () => {
-        it('deve adicionar e remover uma única permissão com invalidação de cache', async () => {
+        it('deve adicionar e remover uma única permissão com auditoria e invalidação de cache', async () => {
             const target = await usersRepository.create(makeCreateUser());
             userPermissionsRepository.users.push(target as any);
             userPermissionsRepository.permissions.push({ id: 'perm-1', code: 'users:read', description: 'Ver', createdAt: new Date(), updatedAt: new Date() });
@@ -220,10 +228,32 @@ describe('[UNIT TEST]: Módulo de User Access - Service', () => {
             const removed = await userAccessService.removeUserPermission(target.id, 'perm-1', SUPER_ADMIN_ID);
             expect(removed.permissions).toHaveLength(0);
             expect(mockUserPermissionsProvider.invalidatePermissions).toHaveBeenCalledTimes(2);
+            expect(auditLogsRepository.items.map((item) => item.action)).toEqual([AUDIT_ACTIONS.USER_ACCESS_PERMISSION_ADDED, AUDIT_ACTIONS.USER_ACCESS_PERMISSION_REMOVED]);
+        });
+
+        it('AUDITORIA (sem eventos fantasma): não deve gravar auditoria nem invalidar cache em adição duplicada ou remoção de permissão inexistente', async () => {
+            const target = await usersRepository.create(makeCreateUser());
+            userPermissionsRepository.users.push(target as any);
+            userPermissionsRepository.permissions.push({ id: 'perm-1', code: 'users:read', description: 'Ver', createdAt: new Date(), updatedAt: new Date() });
+
+            // 1ª adição gera auditoria e invalidação
+            await userAccessService.addUserPermission(target.id, 'perm-1', SUPER_ADMIN_ID);
+            expect(auditLogsRepository.items).toHaveLength(1);
+            expect(mockUserPermissionsProvider.invalidatePermissions).toHaveBeenCalledTimes(1);
+
+            // 2ª adição idempotente: no-op
+            await userAccessService.addUserPermission(target.id, 'perm-1', SUPER_ADMIN_ID);
+            expect(auditLogsRepository.items).toHaveLength(1);
+            expect(mockUserPermissionsProvider.invalidatePermissions).toHaveBeenCalledTimes(1);
+
+            // Remoção de UUID não vinculado ao usuário: no-op
+            await userAccessService.removeUserPermission(target.id, 'perm-nao-vinculada', SUPER_ADMIN_ID);
+            expect(auditLogsRepository.items).toHaveLength(1);
+            expect(mockUserPermissionsProvider.invalidatePermissions).toHaveBeenCalledTimes(1);
         });
     });
 
-    describe('[method]: #setUserDeniedPermissions', () => {
+    describe('[methods]: #setUserDeniedPermissions, #addUserDeniedPermission & #removeUserDeniedPermission', () => {
         it('deve lançar AppError 404 se o usuário não for encontrado no banco de dados', async () => {
             await expect(userAccessService.setUserDeniedPermissions('id-inexistente', ['perm-1'], SUPER_ADMIN_ID)).rejects.toBeInstanceOf(AppError);
             await expect(userAccessService.setUserDeniedPermissions('id-inexistente', ['perm-1'], SUPER_ADMIN_ID)).rejects.toMatchObject({
@@ -272,6 +302,34 @@ describe('[UNIT TEST]: Módulo de User Access - Service', () => {
             expect(savedDeniedPerms).toEqual(['perm-2']);
             expect(mockUserPermissionsProvider.invalidatePermissions).toHaveBeenCalledWith(createdUser.id);
         });
+
+        it('AUDITORIA (sem eventos fantasma): addUserDeniedPermission duplicado e removeUserDeniedPermission de vínculo inexistente não devem auditar nem invalidar cache', async () => {
+            const target = await usersRepository.create(makeCreateUser());
+            userPermissionsRepository.users.push(target as any);
+            const perm = { id: 'perm-deny-1', code: 'users:delete', description: 'Excluir', createdAt: new Date(), updatedAt: new Date() };
+            userPermissionsRepository.permissions.push(perm);
+            userDeniedPermissionsRepository.permissions.push(perm);
+
+            await userAccessService.addUserDeniedPermission(target.id, perm.id, SUPER_ADMIN_ID);
+            expect(auditLogsRepository.items).toHaveLength(1);
+            expect(mockUserPermissionsProvider.invalidatePermissions).toHaveBeenCalledTimes(1);
+
+            // Adição duplicada: no-op
+            await userAccessService.addUserDeniedPermission(target.id, perm.id, SUPER_ADMIN_ID);
+            expect(auditLogsRepository.items).toHaveLength(1);
+            expect(mockUserPermissionsProvider.invalidatePermissions).toHaveBeenCalledTimes(1);
+
+            // Remoção de bloqueio inexistente: no-op
+            await userAccessService.removeUserDeniedPermission(target.id, 'perm-bloqueio-inexistente', SUPER_ADMIN_ID);
+            expect(auditLogsRepository.items).toHaveLength(1);
+            expect(mockUserPermissionsProvider.invalidatePermissions).toHaveBeenCalledTimes(1);
+
+            // Remoção real: audita e invalida
+            await userAccessService.removeUserDeniedPermission(target.id, perm.id, SUPER_ADMIN_ID);
+            expect(auditLogsRepository.items).toHaveLength(2);
+            expect(auditLogsRepository.items[1].action).toBe(AUDIT_ACTIONS.USER_ACCESS_DENIED_PERMISSION_REMOVED);
+            expect(mockUserPermissionsProvider.invalidatePermissions).toHaveBeenCalledTimes(2);
+        });
     });
 
     describe('[methods]: #setUserDepartments, #addUserDepartment & #removeUserDepartment', () => {
@@ -289,6 +347,32 @@ describe('[UNIT TEST]: Módulo de User Access - Service', () => {
             const removeResult = await userAccessService.removeUserDepartment(target.id, 'dep-1', SUPER_ADMIN_ID);
             expect(removeResult.departments.map((d) => d.id)).toEqual(['dep-2']);
             expect(mockUserPermissionsProvider.invalidatePermissions).toHaveBeenCalledTimes(3);
+        });
+
+        it('AUDITORIA (sem eventos fantasma): addUserDepartment duplicado e removeUserDepartment de vínculo inexistente não devem auditar nem invalidar cache', async () => {
+            const target = await usersRepository.create(makeCreateUser());
+            userPermissionsRepository.users.push(target as any);
+            usersRepository.validDepartmentIds = new Set(['dep-1']);
+
+            await userAccessService.addUserDepartment(target.id, 'dep-1', SUPER_ADMIN_ID);
+            expect(auditLogsRepository.items).toHaveLength(1);
+            expect(mockUserPermissionsProvider.invalidatePermissions).toHaveBeenCalledTimes(1);
+
+            // Vínculo duplicado: no-op
+            await userAccessService.addUserDepartment(target.id, 'dep-1', SUPER_ADMIN_ID);
+            expect(auditLogsRepository.items).toHaveLength(1);
+            expect(mockUserPermissionsProvider.invalidatePermissions).toHaveBeenCalledTimes(1);
+
+            // Remoção de departamento não vinculado: no-op
+            await userAccessService.removeUserDepartment(target.id, 'dep-nao-vinculado', SUPER_ADMIN_ID);
+            expect(auditLogsRepository.items).toHaveLength(1);
+            expect(mockUserPermissionsProvider.invalidatePermissions).toHaveBeenCalledTimes(1);
+
+            // Remoção real: audita e invalida
+            await userAccessService.removeUserDepartment(target.id, 'dep-1', SUPER_ADMIN_ID);
+            expect(auditLogsRepository.items).toHaveLength(2);
+            expect(auditLogsRepository.items[1].action).toBe(AUDIT_ACTIONS.USER_ACCESS_DEPARTMENT_REMOVED);
+            expect(mockUserPermissionsProvider.invalidatePermissions).toHaveBeenCalledTimes(2);
         });
 
         it('🔒 anti-escalação: deve bloquear vínculo de departamento que concede permissão que o ator não possui', async () => {

@@ -124,9 +124,9 @@ npm run dev
 docker compose down -v
 docker compose up -d
 
-npm run db:generate --name initial_schema #se não houver nenhum schema em drizzle/
+npm run db:generate --name initial_schema #se não houver nenhum schema em drizzle/ (CREATE EXTENSION IF NOT EXISTS pg_trgm; no topo do schema, pois o Drizzle não gera CREATE EXTENSION automaticamente)
 npm run db:migrate
-npm run db:push
+npm run db:push #para novas modificações, não para criação do 0
 npm run db:seed
 npm run db:studio
 ```
@@ -144,9 +144,6 @@ npx dumpall src/modules/authentication -o ../context-backend-full-part3.xml --fo
 npx dumpall src/modules/audit-logs src/modules/consents -o ../context-backend-full-part4.xml --format xml -e "**/*.md"
 npx dumpall src/modules/users src/modules/user-access src/modules/departments src/modules/permissions -o ../context-backend-full-part5.xml --format xml -e "**/*.md"
 npx dumpall drizzle/ -o ../context-backend-full-part6.xml --format xml
-
-Get-Content ./context-backend.xml -Tail 5
-
 
 Via GitHub
 $env:GITHUB_TOKEN="TOKEN_HERE"

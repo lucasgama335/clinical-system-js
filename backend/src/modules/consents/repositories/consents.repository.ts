@@ -1,31 +1,32 @@
 import { DatabaseType, TransactionClient } from '@/database';
 import { userConsents } from '@/database/schema';
 import { and, desc, eq, isNull } from 'drizzle-orm';
-import { ConsentType, GrantConsentInput, UserConsent } from '../types/consents.types';
+import { ConsentType, GrantConsentInput, GrantConsentResult, UserConsent } from '../types/consents.types';
 
 const DEFAULT_CONSENT_HISTORY_LIMIT = 200;
 
 export interface IConsentsRepository {
-    grantConsent(data: GrantConsentInput): Promise<UserConsent>;
-    grantConsentsBatch(inputs: GrantConsentInput[]): Promise<UserConsent[]>;
-    findActiveByUserId(userId: string): Promise<UserConsent[]>;
-    findAllByUserId(userId: string, limit?: number): Promise<UserConsent[]>;
-    revokeActiveByType(userId: string, type: ConsentType): Promise<UserConsent | null>;
+    grantConsent(data: GrantConsentInput, tx?: TransactionClient): Promise<GrantConsentResult>;
+    grantConsentsBatch(inputs: GrantConsentInput[], tx?: TransactionClient): Promise<GrantConsentResult[]>;
+    findActiveByUserId(userId: string, tx?: TransactionClient): Promise<UserConsent[]>;
+    findAllByUserId(userId: string, limit?: number, tx?: TransactionClient): Promise<UserConsent[]>;
+    revokeActiveByType(userId: string, type: ConsentType, tx?: TransactionClient): Promise<UserConsent | null>;
 }
 
 export class DrizzleConsentsRepository implements IConsentsRepository {
     constructor(private readonly db: DatabaseType) {}
 
-    private async grantSingleInTransaction(tx: TransactionClient, data: GrantConsentInput): Promise<UserConsent> {
+    private async grantSingleInTransaction(tx: TransactionClient, data: GrantConsentInput): Promise<GrantConsentResult> {
         const [existingActive] = await tx
             .select()
             .from(userConsents)
             .where(and(eq(userConsents.userId, data.userId), eq(userConsents.type, data.type), isNull(userConsents.revokedAt)))
             .orderBy(desc(userConsents.acceptedAt))
-            .limit(1);
+            .limit(1)
+            .for('update');
 
         if (existingActive && existingActive.version === data.version) {
-            return existingActive;
+            return { consent: existingActive, created: false };
         }
 
         if (existingActive) {
@@ -49,7 +50,7 @@ export class DrizzleConsentsRepository implements IConsentsRepository {
             .returning();
 
         if (created) {
-            return created;
+            return { consent: created, created: true };
         }
 
         // Concorrência (outra transação acabou de inserir o consentimento ativo para o mesmo userId + type):
@@ -61,40 +62,53 @@ export class DrizzleConsentsRepository implements IConsentsRepository {
             .limit(1);
 
         if (concurrentActive) {
-            return concurrentActive;
+            return { consent: concurrentActive, created: false };
         }
 
         throw new Error('Não foi possível registrar nem recuperar o consentimento ativo.');
     }
 
-    async grantConsent(data: GrantConsentInput): Promise<UserConsent> {
-        return this.db.transaction(async (tx) => this.grantSingleInTransaction(tx, data));
+    async grantConsent(data: GrantConsentInput, tx?: TransactionClient): Promise<GrantConsentResult> {
+        if (tx) {
+            return this.grantSingleInTransaction(tx, data);
+        }
+
+        return this.db.transaction(async (innerTx) => this.grantSingleInTransaction(innerTx, data));
     }
 
-    async grantConsentsBatch(inputs: GrantConsentInput[]): Promise<UserConsent[]> {
-        return this.db.transaction(async (tx) => {
-            const results: UserConsent[] = [];
+    async grantConsentsBatch(inputs: GrantConsentInput[], tx?: TransactionClient): Promise<GrantConsentResult[]> {
+        const execute = async (executorTx: TransactionClient): Promise<GrantConsentResult[]> => {
+            const results: GrantConsentResult[] = [];
             for (const item of inputs) {
-                results.push(await this.grantSingleInTransaction(tx, item));
+                results.push(await this.grantSingleInTransaction(executorTx, item));
             }
             return results;
-        });
+        };
+
+        if (tx) {
+            return execute(tx);
+        }
+
+        return this.db.transaction(async (innerTx) => execute(innerTx));
     }
 
-    async findActiveByUserId(userId: string): Promise<UserConsent[]> {
-        return this.db
+    async findActiveByUserId(userId: string, tx?: TransactionClient): Promise<UserConsent[]> {
+        const executor = tx || this.db;
+        return executor
             .select()
             .from(userConsents)
             .where(and(eq(userConsents.userId, userId), isNull(userConsents.revokedAt)))
             .orderBy(desc(userConsents.acceptedAt));
     }
 
-    async findAllByUserId(userId: string, limit = DEFAULT_CONSENT_HISTORY_LIMIT): Promise<UserConsent[]> {
-        return this.db.select().from(userConsents).where(eq(userConsents.userId, userId)).orderBy(desc(userConsents.acceptedAt)).limit(Math.max(1, limit));
+    async findAllByUserId(userId: string, limit = DEFAULT_CONSENT_HISTORY_LIMIT, tx?: TransactionClient): Promise<UserConsent[]> {
+        const executor = tx || this.db;
+        return executor.select().from(userConsents).where(eq(userConsents.userId, userId)).orderBy(desc(userConsents.acceptedAt)).limit(Math.max(1, limit));
     }
 
-    async revokeActiveByType(userId: string, type: ConsentType): Promise<UserConsent | null> {
-        const [revoked] = await this.db
+    async revokeActiveByType(userId: string, type: ConsentType, tx?: TransactionClient): Promise<UserConsent | null> {
+        const executor = tx || this.db;
+        const [revoked] = await executor
             .update(userConsents)
             .set({ revokedAt: new Date() })
             .where(and(eq(userConsents.userId, userId), eq(userConsents.type, type), isNull(userConsents.revokedAt)))

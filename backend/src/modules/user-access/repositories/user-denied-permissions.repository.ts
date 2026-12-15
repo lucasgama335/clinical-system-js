@@ -7,8 +7,8 @@ export interface IUserDeniedPermissionsRepository {
     checkPermissionsExist(ids: string[]): Promise<boolean>;
     getRawDeniedPermissions(userId: string, tx?: TransactionClient): Promise<Permission[]>;
     setDeniedPermissions(userId: string, permissions: string[], deniedById?: string, db?: TransactionClient): Promise<void>;
-    addDeniedPermission(userId: string, permissionId: string, deniedById?: string, db?: TransactionClient): Promise<void>;
-    removeBlockedPermission(userId: string, permissionId: string, db?: TransactionClient): Promise<void>;
+    addDeniedPermission(userId: string, permissionId: string, deniedById?: string, db?: TransactionClient): Promise<boolean>;
+    removeBlockedPermission(userId: string, permissionId: string, db?: TransactionClient): Promise<boolean>;
     removeAllBlockedPermissions(userId: string, db?: TransactionClient): Promise<void>;
 }
 
@@ -59,18 +59,26 @@ export class DrizzleUserDeniedPermissionsRepository implements IUserDeniedPermis
         await this.db.transaction(async (tx) => execute(tx));
     }
 
-    async addDeniedPermission(userId: string, permissionId: string, deniedById?: string, db?: TransactionClient): Promise<void> {
+    async addDeniedPermission(userId: string, permissionId: string, deniedById?: string, db?: TransactionClient): Promise<boolean> {
         const executor = db || this.db;
-        await executor
+        const inserted = await executor
             .insert(userDeniedPermissions)
             .values({ userId, permissionId, deniedById: deniedById ?? null })
-            .onConflictDoNothing();
+            .onConflictDoNothing()
+            .returning({ id: userDeniedPermissions.id });
+
+        return inserted.length > 0;
     }
 
-    async removeBlockedPermission(userId: string, permissionId: string, db?: TransactionClient): Promise<void> {
+    async removeBlockedPermission(userId: string, permissionId: string, db?: TransactionClient): Promise<boolean> {
         const executor = db || this.db;
         const conditions = [eq(userDeniedPermissions.userId, userId), eq(userDeniedPermissions.permissionId, permissionId)];
-        await executor.delete(userDeniedPermissions).where(and(...conditions));
+        const deleted = await executor
+            .delete(userDeniedPermissions)
+            .where(and(...conditions))
+            .returning({ id: userDeniedPermissions.id });
+
+        return deleted.length > 0;
     }
 
     async removeAllBlockedPermissions(userId: string, db?: TransactionClient): Promise<void> {

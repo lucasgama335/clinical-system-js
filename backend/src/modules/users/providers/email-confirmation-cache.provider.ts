@@ -1,3 +1,4 @@
+import { createResilientSecurityCacheWriter } from '@/common/infra/redis-security-cache';
 import { IRedisCache } from '@/modules/authentication/providers/authentication.provider';
 import { IUsersRepository } from '@/modules/users/repositories/users.repository';
 
@@ -10,6 +11,10 @@ export interface IUserEmailConfirmationProvider {
 
 export class UserEmailConfirmationProvider implements IUserEmailConfirmationProvider {
     private readonly CACHE_TTL_SECONDS = 300;
+    private readonly runSecurityCacheWrite = createResilientSecurityCacheWriter({
+        component: 'email-confirmation-cache',
+        logPrefix: '[EmailConfirmation]',
+    });
 
     constructor(
         private readonly userRepository: IUsersRepository,
@@ -48,10 +53,8 @@ export class UserEmailConfirmationProvider implements IUserEmailConfirmationProv
     }
 
     async invalidate(userId: string): Promise<void> {
-        try {
+        await this.runSecurityCacheWrite('invalidate-email-confirmed', { userId }, async () => {
             await this.cache.del(this.buildKey(userId));
-        } catch {
-            // Se falhar, expira naturalmente pelo TTL
-        }
+        });
     }
 }

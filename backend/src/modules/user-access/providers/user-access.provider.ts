@@ -1,7 +1,6 @@
-import { logger } from '@/common/utils/logger';
+import { createResilientSecurityCacheWriter } from '@/common/infra/redis-security-cache';
 import { IUserDepartmentsRepository } from '@/modules/departments/repositories/user-departments.repository';
 import { IUserPermissionsRepository } from '@/modules/user-access/repositories/user-permissions.repository';
-import * as Sentry from '@sentry/node';
 
 export interface IUserPermissionsProvider {
     getPermissions(userId: string): Promise<string[]>;
@@ -20,13 +19,13 @@ export interface IRedisCache {
     unlink?(...keys: string[]): Promise<number>;
 }
 
-const RETRY_DELAY_MS = 50;
-const REPORT_INTERVAL_MS = 60_000;
-
 export class UserPermissionsProvider implements IUserPermissionsProvider {
     private readonly CACHE_TTL_SECONDS = 300;
     private readonly BATCH_SIZE = 500;
-    private lastInvalidationErrorReportedAt = 0;
+    private readonly runSecurityCacheWrite = createResilientSecurityCacheWriter({
+        component: 'user-permissions-cache',
+        logPrefix: '[UserPermissions]',
+    });
 
     constructor(
         private readonly userPermissionsRepository: IUserPermissionsRepository,
@@ -43,7 +42,7 @@ export class UserPermissionsProvider implements IUserPermissionsProvider {
             return;
         }
 
-        const executeDelete = async () => {
+        await this.runSecurityCacheWrite('invalidate-permissions', context, async () => {
             if (this.cache.unlink) {
                 await this.cache.unlink(...keys);
                 return;
@@ -53,29 +52,7 @@ export class UserPermissionsProvider implements IUserPermissionsProvider {
                 return;
             }
             await Promise.all(keys.map((key) => this.cache.del(key)));
-        };
-
-        try {
-            await executeDelete();
-            return;
-        } catch {
-            await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
-        }
-
-        try {
-            await executeDelete();
-        } catch (error) {
-            logger.error({ err: error, ...context }, '[UserPermissions] Falha ao invalidar cache de permissões no Redis após retentativa');
-
-            const now = Date.now();
-            if (now - this.lastInvalidationErrorReportedAt > REPORT_INTERVAL_MS) {
-                this.lastInvalidationErrorReportedAt = now;
-                Sentry.captureException(error, {
-                    tags: { component: 'user-permissions-cache', operation: 'invalidate-permissions' },
-                    extra: context,
-                });
-            }
-        }
+        });
     }
 
     async getPermissions(userId: string): Promise<string[]> {

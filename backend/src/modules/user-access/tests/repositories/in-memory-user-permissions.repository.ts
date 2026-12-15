@@ -124,19 +124,27 @@ export class InMemoryUserPermissionsRepository implements IUserPermissionsReposi
         };
     }
 
-    async addPermission(userId: string, permissionId: string, _grantedById?: string, _db?: TransactionClient): Promise<void> {
+    async addPermission(userId: string, permissionId: string, _grantedById?: string, _db?: TransactionClient): Promise<boolean> {
         const currentPerms = this.userPermissionsMap.get(userId) || [];
-        if (!currentPerms.includes(permissionId)) {
-            this.userPermissionsMap.set(userId, [...currentPerms, permissionId]);
+        if (currentPerms.includes(permissionId)) {
+            return false;
         }
+
+        this.userPermissionsMap.set(userId, [...currentPerms, permissionId]);
+        return true;
     }
 
-    async removePermission(userId: string, permissionId: string, _db?: TransactionClient): Promise<void> {
+    async removePermission(userId: string, permissionId: string, _db?: TransactionClient): Promise<boolean> {
         const currentPerms = this.userPermissionsMap.get(userId) || [];
+        if (!currentPerms.includes(permissionId)) {
+            return false;
+        }
+
         this.userPermissionsMap.set(
             userId,
             currentPerms.filter((id) => id !== permissionId),
         );
+        return true;
     }
 
     async removeAllPermissions(userId: string, _db?: TransactionClient): Promise<void> {

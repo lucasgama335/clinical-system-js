@@ -69,6 +69,47 @@ describe('[UNIT TEST]: HealthCheck Handler', () => {
         );
     });
 
+    it('SEGURANÇA (exposeDetails=false / produção): deve omitir uptime, services e status degraded mesmo no cache hit', async () => {
+        const handlerOk = createHealthCheckHandler({
+            checkDatabase: vi.fn().mockResolvedValue(undefined),
+            checkRedis: vi.fn().mockRejectedValue(new Error('Redis down')),
+            exposeDetails: false,
+            cacheTtlMs: 5_000,
+        });
+
+        const firstRes = buildRes();
+        await handlerOk({} as Request, firstRes as unknown as Response);
+        expect(firstRes.status).toHaveBeenCalledWith(200);
+        const firstPayload = firstRes.json.mock.calls[0][0];
+        expect(firstPayload).toEqual({
+            status: 'ok',
+            timestamp: expect.any(String),
+        });
+        expect(firstPayload).not.toHaveProperty('uptime');
+        expect(firstPayload).not.toHaveProperty('services');
+
+        // 2ª chamada servida do cache continua sem vazar uptime ou services
+        const cachedRes = buildRes();
+        await handlerOk({} as Request, cachedRes as unknown as Response);
+        const cachedPayload = cachedRes.json.mock.calls[0][0];
+        expect(cachedPayload).toEqual(firstPayload);
+        expect(cachedPayload).not.toHaveProperty('uptime');
+        expect(cachedPayload).not.toHaveProperty('services');
+
+        const handlerDown = createHealthCheckHandler({
+            checkDatabase: vi.fn().mockRejectedValue(new Error('DB down')),
+            checkRedis: vi.fn().mockResolvedValue('PONG'),
+            exposeDetails: false,
+        });
+        const downRes = buildRes();
+        await handlerDown({} as Request, downRes as unknown as Response);
+        expect(downRes.status).toHaveBeenCalledWith(503);
+        expect(downRes.json.mock.calls[0][0]).toEqual({
+            status: 'error',
+            timestamp: expect.any(String),
+        });
+    });
+
     it('deve reutilizar o snapshot em cache dentro do cacheTtlMs e revalidar após expirar', async () => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-06-01T12:00:00.000Z'));

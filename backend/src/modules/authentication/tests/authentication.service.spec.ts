@@ -187,6 +187,7 @@ describe('AuthenticationService', () => {
             getRevokedAt: vi.fn().mockResolvedValue(null),
             revokeAllTokens: vi.fn().mockResolvedValue(undefined),
             invalidateRevokedAtCache: vi.fn().mockResolvedValue(undefined),
+            markTokensRevokedInCache: vi.fn().mockResolvedValue(undefined),
             markUserRevokedInCache: vi.fn().mockResolvedValue(undefined),
             revokeSession: vi.fn().mockResolvedValue(undefined),
             isSessionRevoked: vi.fn().mockResolvedValue(false),
@@ -826,7 +827,7 @@ describe('AuthenticationService', () => {
             await expect(authenticationService.refresh(rawToken, IP, USER_AGENT)).resolves.toBeDefined();
         });
 
-        it('REUSE DETECTION: deve revogar TODAS as sessões em transação, invalidar cache e lançar 401 se o token foi revogado e PASSOU do Grace Period', async () => {
+        it('REUSE DETECTION: deve revogar TODAS as sessões em transação, gravar revogação ativa no cache e lançar 401 se o token foi revogado e PASSOU do Grace Period', async () => {
             const now = new Date('2026-03-10T12:00:00.000Z');
             vi.useFakeTimers();
             vi.setSystemTime(now);
@@ -842,7 +843,7 @@ describe('AuthenticationService', () => {
             const spySetRevokedAt = vi.spyOn(usersRepository, 'setTokensRevokedAt');
             const spyRevokeAll = vi.spyOn(refreshTokensRepository, 'revokeAllTokensByUser');
             const spyRevokeTrusted = vi.spyOn(trustedDevicesRepository, 'revokeAllByUser');
-            const spyInvalidateCache = vi.spyOn(userSessionsRevocationProvider, 'invalidateRevokedAtCache');
+            const spyMarkTokensRevoked = vi.spyOn(userSessionsRevocationProvider, 'markTokensRevokedInCache');
 
             await expect(authenticationService.refresh(rawToken, IP, USER_AGENT)).rejects.toMatchObject({
                 statusCode: 401,
@@ -852,7 +853,7 @@ describe('AuthenticationService', () => {
             expect(spySetRevokedAt).toHaveBeenCalledWith('user-1', expect.any(Date), undefined);
             expect(spyRevokeAll).toHaveBeenCalledWith('user-1', undefined, undefined);
             expect(spyRevokeTrusted).toHaveBeenCalledWith('user-1', undefined, undefined);
-            expect(spyInvalidateCache).toHaveBeenCalledWith('user-1');
+            expect(spyMarkTokensRevoked).toHaveBeenCalledWith('user-1', expect.any(Date));
         });
 
         it('GRACE PERIOD (FAIL-CLOSED): deve bloquear com 401 e NÃO emitir novo accessToken quando não houver rotação em cache no Redis', async () => {
@@ -1220,7 +1221,7 @@ describe('AuthenticationService', () => {
             expect(tokenProvider.verifyPasswordResetToken).toHaveBeenCalledWith('reset-token', 'any-password', createdUser.lastLoginAt, createdUser.email, revokedAt);
         });
 
-        it('deve atualizar a senha e revogar todas as sessões, refresh tokens e dispositivos confiáveis em transação, invalidando o cache após o commit', async () => {
+        it('deve atualizar a senha e revogar todas as sessões, refresh tokens e dispositivos confiáveis em transação, gravando revogação ativa no cache pós-commit', async () => {
             const createdUser = await usersRepository.create(makeCreateUser({ isEmailConfirmed: true }));
             await usersRepository.updateLastLogin(createdUser.id, new Date('2026-02-01T00:00:00.000Z'));
 
@@ -1240,7 +1241,7 @@ describe('AuthenticationService', () => {
             expect(spySetRevokedAt).toHaveBeenCalledWith(createdUser.id, expect.any(Date), undefined);
             expect(spyRevokeRefresh).toHaveBeenCalledWith(createdUser.id, undefined, undefined);
             expect(spyRevokeTrustedDevices).toHaveBeenCalledWith(createdUser.id, undefined, undefined);
-            expect(userSessionsRevocationProvider.invalidateRevokedAtCache).toHaveBeenCalledWith(createdUser.id);
+            expect(userSessionsRevocationProvider.markTokensRevokedInCache).toHaveBeenCalledWith(createdUser.id, expect.any(Date));
             expect(userEmailConfirmationProvider.invalidate).not.toHaveBeenCalled();
         });
 
@@ -1344,7 +1345,7 @@ describe('AuthenticationService', () => {
             expect(spyUsersRepository).toHaveBeenCalledWith(createdUser.id, 'new-hashed-password', undefined, undefined);
             expect(spySetRevokedAt).toHaveBeenCalledWith(createdUser.id, expect.any(Date), undefined);
             expect(spyRefreshTokensRepository).toHaveBeenCalledWith(createdUser.id, hashToken(currentRawToken), undefined);
-            expect(userSessionsRevocationProvider.invalidateRevokedAtCache).toHaveBeenCalledWith(createdUser.id);
+            expect(userSessionsRevocationProvider.markTokensRevokedInCache).toHaveBeenCalledWith(createdUser.id, expect.any(Date));
             expect(spyTokenProvider).toHaveBeenCalledWith(createdUser.id, currentSessionId);
             expect(result.accessToken).toBe('new-access-token-after-change');
             expect(result.user.id).toBe(createdUser.id);
@@ -1381,6 +1382,51 @@ describe('AuthenticationService', () => {
             expect(spyRefreshTokensRepository).toHaveBeenCalledWith(createdUser.id, undefined, undefined);
             expect(tokenProvider.generate).not.toHaveBeenCalled();
             expect(result.accessToken).toBeNull();
+        });
+
+        it('SEGURANÇA (TOCTOU de sessão): deve revogar todas as sessões e retornar accessToken null se outra aba rotacionar currentRefreshToken durante o cálculo do Argon2', async () => {
+            const createdUser = await usersRepository.create(makeCreateUser({ isEmailConfirmed: true }));
+            const currentRawToken = 'session-rotated-during-argon2';
+            const currentSessionId = await refreshTokensRepository.create(
+                createdUser.id,
+                hashToken(currentRawToken),
+                new Date(Date.now() + 60_000),
+                IP,
+                null,
+                null,
+                null,
+                null,
+                null,
+            );
+
+            vi.spyOn(hashProvider, 'compare').mockResolvedValue(true);
+            const spyRevokeAll = vi.spyOn(refreshTokensRepository, 'revokeAllTokensByUser');
+
+            // Simula outra aba rotacionando o cookie enquanto o hash Argon2 está rodando
+            let replacementSessionId = '';
+            vi.spyOn(hashProvider, 'hash').mockImplementationOnce(async () => {
+                await refreshTokensRepository.revokeToken(currentSessionId);
+                replacementSessionId = await refreshTokensRepository.create(
+                    createdUser.id,
+                    hashToken('rt2-created-in-parallel-tab'),
+                    new Date(Date.now() + 60_000),
+                    IP,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                );
+                return 'new-hashed-password';
+            });
+
+            const result = await authenticationService.changeAuthenticatedUserPassword(createdUser.id, 'NewPass@123', currentRawToken, 'old-pass');
+
+            expect(spyRevokeAll).toHaveBeenCalledWith(createdUser.id, undefined, undefined);
+            expect((await refreshTokensRepository.findById(replacementSessionId))?.revokedAt).not.toBeNull();
+            expect(tokenProvider.generate).not.toHaveBeenCalled();
+            expect(result.accessToken).toBeNull();
+            expect(auditLogsRepository.items[0]?.metadata).toEqual({ keptCurrentSession: false });
         });
 
         it('SEGURANÇA (TOCTOU): deve retornar 409 se a senha mudar concorrentemente durante o hash Argon2', async () => {
@@ -1477,7 +1523,88 @@ describe('AuthenticationService', () => {
             expect(spyRevokeAllTokensByUser).not.toHaveBeenCalled();
         });
 
-        it('deve revogar todas as sessões do usuário em transação, invalidar cache e lançar 401 quando o reuso ocorre além do grace period', async () => {
+        it('REGRESSÃO (anti falso-positivo): logout com token já encerrado explicitamente (expiresAt < now) após grace period NÃO deve derrubar outras sessões nem trusted devices', async () => {
+            const now = new Date('2026-07-01T09:00:00.000Z');
+            vi.useFakeTimers();
+            vi.setSystemTime(now);
+
+            const oldRawToken = 'raw-token-already-logged-out';
+            const activeOtherRawToken = 'raw-token-other-device-active';
+
+            const oldTokenId = await refreshTokensRepository.create('user-1', hashToken(oldRawToken), new Date(now.getTime() + 60_000), IP, null, null, null, null, null);
+            const otherSessionId = await refreshTokensRepository.create(
+                'user-1',
+                hashToken(activeOtherRawToken),
+                new Date(now.getTime() + 600_000),
+                IP,
+                null,
+                null,
+                null,
+                null,
+                null,
+            );
+            await trustedDevicesRepository.create({
+                userId: 'user-1',
+                tokenHash: hashToken('trusted-device-1'),
+                expiresAt: new Date(now.getTime() + 600_000),
+                ipAddress: IP,
+                browser: 'Chrome',
+                os: 'Windows',
+                deviceType: 'desktop',
+            });
+
+            // Simula logout anterior ou revogação remota (expireImmediately = true) há 5 minutos
+            await refreshTokensRepository.revokeToken(oldTokenId, undefined, true);
+            vi.setSystemTime(new Date(now.getTime() + 5 * 60_000));
+
+            const spySetRevokedAt = vi.spyOn(usersRepository, 'setTokensRevokedAt');
+            const spyRevokeAll = vi.spyOn(refreshTokensRepository, 'revokeAllTokensByUser');
+            const spyRevokeTrusted = vi.spyOn(trustedDevicesRepository, 'revokeAllByUser');
+
+            await expect(authenticationService.revokeByRawToken(oldRawToken, 'user-1')).resolves.toBeUndefined();
+
+            expect(spySetRevokedAt).not.toHaveBeenCalled();
+            expect(spyRevokeAll).not.toHaveBeenCalled();
+            expect(spyRevokeTrusted).not.toHaveBeenCalled();
+            expect(userSessionsRevocationProvider.markTokensRevokedInCache).not.toHaveBeenCalled();
+            expect((await refreshTokensRepository.findById(otherSessionId))?.revokedAt).toBeNull();
+            expect(trustedDevicesRepository.items[0].revokedAt).toBeNull();
+            expect(auditLogsRepository.items).toHaveLength(0);
+        });
+
+        it('REGRESSÃO (anti falso-positivo): logout com token marcado em isSessionRevoked ou anterior a tokensRevokedAt NÃO deve acionar reuse detection', async () => {
+            const now = new Date('2026-07-01T09:00:00.000Z');
+            vi.useFakeTimers();
+            vi.setSystemTime(now);
+
+            const revokedBeforeGlobalRaw = 'raw-token-revoked-before-global';
+            const revokedSidRaw = 'raw-token-revoked-sid';
+
+            await refreshTokensRepository.create('user-1', hashToken(revokedBeforeGlobalRaw), new Date(now.getTime() + 600_000), IP, null, null, null, null, null);
+            refreshTokensRepository.items[0].revokedAt = new Date(now.getTime() - (env.GRACE_PERIOD_SECONDS + 30) * 1000);
+
+            const sidTokenId = await refreshTokensRepository.create('user-1', hashToken(revokedSidRaw), new Date(now.getTime() + 600_000), IP, null, null, null, null, null);
+            refreshTokensRepository.items[1].revokedAt = new Date(now.getTime() - (env.GRACE_PERIOD_SECONDS + 30) * 1000);
+
+            const spySetRevokedAt = vi.spyOn(usersRepository, 'setTokensRevokedAt');
+            const spyRevokeAll = vi.spyOn(refreshTokensRepository, 'revokeAllTokensByUser');
+
+            // Caso 1: token revogado antes do corte global `tokensRevokedAt`
+            vi.mocked(userSessionsRevocationProvider.getRevokedAt).mockResolvedValueOnce(new Date(now.getTime() - 10_000));
+            await expect(authenticationService.revokeByRawToken(revokedBeforeGlobalRaw, 'user-1')).resolves.toBeUndefined();
+            expect(refreshGraceCacheProvider.del).toHaveBeenCalledWith(hashToken(revokedBeforeGlobalRaw));
+
+            // Caso 2: sessão marcada como explicitamente revogada no Redis (`isSessionRevoked = true`)
+            vi.mocked(userSessionsRevocationProvider.isSessionRevoked).mockImplementationOnce(async (id) => id === sidTokenId);
+            await expect(authenticationService.revokeByRawToken(revokedSidRaw, 'user-1')).resolves.toBeUndefined();
+            expect(refreshGraceCacheProvider.del).toHaveBeenCalledWith(hashToken(revokedSidRaw));
+
+            expect(spySetRevokedAt).not.toHaveBeenCalled();
+            expect(spyRevokeAll).not.toHaveBeenCalled();
+            expect(auditLogsRepository.items).toHaveLength(0);
+        });
+
+        it('deve revogar todas as sessões do usuário em transação, gravar revogação ativa no cache e lançar 401 quando o reuso ocorre além do grace period', async () => {
             const now = new Date('2026-07-01T09:00:00.000Z');
             vi.useFakeTimers();
             vi.setSystemTime(now);
@@ -1491,7 +1618,7 @@ describe('AuthenticationService', () => {
             const spyRevokeToken = vi.spyOn(refreshTokensRepository, 'revokeToken');
             const spySetRevokedAt = vi.spyOn(usersRepository, 'setTokensRevokedAt');
             const spyRevokeAllTokensByUser = vi.spyOn(refreshTokensRepository, 'revokeAllTokensByUser');
-            const spyInvalidateCache = vi.spyOn(userSessionsRevocationProvider, 'invalidateRevokedAtCache');
+            const spyMarkTokensRevoked = vi.spyOn(userSessionsRevocationProvider, 'markTokensRevokedInCache');
             const spyRevokeTrustedDevices = vi.spyOn(trustedDevicesRepository, 'revokeAllByUser');
 
             await expect(authenticationService.revokeByRawToken(rawToken)).rejects.toMatchObject({
@@ -1501,7 +1628,7 @@ describe('AuthenticationService', () => {
 
             expect(spySetRevokedAt).toHaveBeenCalledWith('user-stolen', expect.any(Date), undefined);
             expect(spyRevokeAllTokensByUser).toHaveBeenCalledWith('user-stolen', undefined, undefined);
-            expect(spyInvalidateCache).toHaveBeenCalledWith('user-stolen');
+            expect(spyMarkTokensRevoked).toHaveBeenCalledWith('user-stolen', expect.any(Date));
             expect(spyRevokeTrustedDevices).toHaveBeenCalledWith('user-stolen', undefined, undefined);
             expect(spyRevokeToken).not.toHaveBeenCalled();
         });
@@ -1539,13 +1666,13 @@ describe('AuthenticationService', () => {
     });
 
     describe('revokeSessionsService', () => {
-        it('deve sempre gravar tokensRevokedAt em transação e invalidar o cache no Redis', async () => {
+        it('deve sempre gravar tokensRevokedAt em transação e persistir revogação ativa no cache Redis', async () => {
             const spySetRevokedAt = vi.spyOn(usersRepository, 'setTokensRevokedAt');
 
             await authenticationService.revokeSessionsService('user-1', false);
 
             expect(spySetRevokedAt).toHaveBeenCalledWith('user-1', expect.any(Date), undefined);
-            expect(userSessionsRevocationProvider.invalidateRevokedAtCache).toHaveBeenCalledWith('user-1');
+            expect(userSessionsRevocationProvider.markTokensRevokedInCache).toHaveBeenCalledWith('user-1', expect.any(Date));
         });
 
         it('deve manter apenas a sessão e o trustedDevice atuais vivos quando keepCurrentSession=true e a sessão pertencer ao usuário', async () => {

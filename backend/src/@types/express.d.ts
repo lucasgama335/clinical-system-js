@@ -7,6 +7,7 @@ declare namespace Express {
             id: string;
             sessionId?: string;
             isEmailConfirmed?: boolean;
+            isConsentsCompliant?: boolean;
         };
     }
 }

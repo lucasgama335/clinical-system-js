@@ -17,7 +17,7 @@ const pool = new Pool({
               ...(databaseSslCa ? { ca: databaseSslCa } : {}),
           }
         : false,
-    max: 20,
+    max: env.DATABASE_POOL_MAX,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 5_000,
     statement_timeout: 15_000,

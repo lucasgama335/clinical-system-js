@@ -56,7 +56,7 @@ describe('[UNIT TEST]: Middleware - Ensure Authenticated', () => {
         },
     );
 
-    it('deve aceitar o esquema "bearer" de forma case-insensitive (RFC 9110) e propagar isEmailConfirmed e sessionId em req.user', async () => {
+    it('deve aceitar o esquema "bearer" de forma case-insensitive (RFC 9110) e propagar isEmailConfirmed, isConsentsCompliant e sessionId em req.user', async () => {
         mockReq.headers = { authorization: '  bearer   token-valido  ' };
         const iatDate = new Date('2026-01-05T10:00:00.000Z');
         mockTokenProvider.verify.mockReturnValue({ sub: 'user-123', sid: 'session-abc', iat: Math.floor(iatDate.getTime() / 1000) });
@@ -65,6 +65,7 @@ describe('[UNIT TEST]: Middleware - Ensure Authenticated', () => {
             revokedAt: null,
             sessionRevoked: false,
             isEmailConfirmed: false,
+            isConsentsCompliant: true,
         });
 
         const middleware = ensureAuthenticatedMiddleware(mockTokenProvider, mockSessionRevocationService);
@@ -73,8 +74,36 @@ describe('[UNIT TEST]: Middleware - Ensure Authenticated', () => {
 
         expect(mockTokenProvider.verify).toHaveBeenCalledWith('token-valido');
         expect(mockSessionRevocationService.getSessionValidationState).toHaveBeenCalledWith('user-123', 'session-abc');
-        expect(mockReq.user).toEqual({ id: 'user-123', sessionId: 'session-abc', isEmailConfirmed: false });
+        expect(mockReq.user).toEqual({
+            id: 'user-123',
+            sessionId: 'session-abc',
+            isEmailConfirmed: false,
+            isConsentsCompliant: true,
+        });
         expect(nextFunction).toHaveBeenCalledOnce();
+    });
+
+    it('deve propagar isConsentsCompliant=false quando pré-carregado pelo MGET e omitir o campo quando undefined', async () => {
+        mockReq.headers = { authorization: 'Bearer token-valido' };
+        const iatDate = new Date('2026-01-05T10:00:00.000Z');
+        mockTokenProvider.verify.mockReturnValue({ sub: 'user-123', iat: Math.floor(iatDate.getTime() / 1000) });
+        mockSessionRevocationService.getSessionValidationState.mockResolvedValueOnce({
+            isActive: true,
+            revokedAt: null,
+            sessionRevoked: false,
+            isEmailConfirmed: true,
+            isConsentsCompliant: false,
+        });
+
+        const middleware = ensureAuthenticatedMiddleware(mockTokenProvider, mockSessionRevocationService);
+        await middleware(mockReq as Request, mockRes as Response, nextFunction);
+
+        expect(mockReq.user).toEqual({
+            id: 'user-123',
+            isEmailConfirmed: true,
+            isConsentsCompliant: false,
+        });
+        expect(nextFunction).toHaveBeenCalledTimes(1);
     });
 
     it('deve lançar AppError 401 se o token for inválido ou estiver expirado (falha no verify)', async () => {

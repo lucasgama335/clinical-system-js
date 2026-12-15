@@ -31,23 +31,31 @@ export class InMemoryUserDepartmentsRepository implements IUserDepartmentsReposi
         return [...this.userDepartmentsMap.entries()].filter(([, deptIds]) => deptIds.includes(departmentId)).map(([userId]) => userId);
     }
 
-    async setDepartment(userId: string, departmentId: string, _grantedById?: string, _db?: TransactionClient): Promise<void> {
+    async setDepartment(userId: string, departmentId: string, _grantedById?: string, _db?: TransactionClient): Promise<boolean> {
         const current = this.userDepartmentsMap.get(userId) || [];
-        if (!current.includes(departmentId)) {
-            this.userDepartmentsMap.set(userId, [...current, departmentId]);
+        if (current.includes(departmentId)) {
+            return false;
         }
+
+        this.userDepartmentsMap.set(userId, [...current, departmentId]);
+        return true;
     }
 
     async setDepartments(userId: string, departmentIds: string[], _grantedById?: string, _db?: TransactionClient): Promise<void> {
         this.userDepartmentsMap.set(userId, [...new Set(departmentIds)]);
     }
 
-    async removeDepartment(userId: string, departmentId: string, _db?: TransactionClient): Promise<void> {
+    async removeDepartment(userId: string, departmentId: string, _db?: TransactionClient): Promise<boolean> {
         const current = this.userDepartmentsMap.get(userId) || [];
+        if (!current.includes(departmentId)) {
+            return false;
+        }
+
         this.userDepartmentsMap.set(
             userId,
             current.filter((id) => id !== departmentId),
         );
+        return true;
     }
 
     async removeAllDepartments(userId: string, _db?: TransactionClient): Promise<void> {

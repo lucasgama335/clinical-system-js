@@ -39,6 +39,17 @@ export class UserService {
         }
     }
 
+    private async persistGlobalRevocationInCache(userId: string, revokedAt: Date): Promise<void> {
+        if (!this.userSessionRevocationProvider) {
+            return;
+        }
+        if (this.userSessionRevocationProvider.markTokensRevokedInCache) {
+            await this.userSessionRevocationProvider.markTokensRevokedInCache(userId, revokedAt);
+            return;
+        }
+        await this.userSessionRevocationProvider.invalidateRevokedAtCache(userId);
+    }
+
     private async assertCanManageTargetUser(targetUser: User, actorId: string, action: 'update' | 'delete'): Promise<void> {
         this.assertActorId(actorId);
 
@@ -299,15 +310,17 @@ export class UserService {
         }
 
         let updatedUser: User | null;
+        let revokedAt: Date | null = null;
         if (emailChanged) {
-            const revokedAt = new Date();
+            revokedAt = new Date();
+            const currentRevokedAt = revokedAt;
             updatedUser = await this.userRepository.transaction(async (tx) => {
                 const savedUser = await this.userRepository.update(id, updatePayload, tx);
                 if (!savedUser) {
                     return null;
                 }
                 if (this.userSessionRevocationProvider) {
-                    await this.userRepository.setTokensRevokedAt(id, revokedAt, tx);
+                    await this.userRepository.setTokensRevokedAt(id, currentRevokedAt, tx);
                 }
                 if (this.refreshTokenRepository) {
                     await this.refreshTokenRepository.revokeAllTokensByUser(id, undefined, tx);
@@ -375,12 +388,10 @@ export class UserService {
         }
 
         // Efeitos externos (Redis + wakeUp do worker) somente após o COMMIT da transação SQL
-        if (this.userEmailConfirmationProvider) {
-            await this.userEmailConfirmationProvider.invalidate(id);
-        }
-        if (this.userSessionRevocationProvider) {
-            await this.userSessionRevocationProvider.invalidateRevokedAtCache(id);
-        }
+        await Promise.all([
+            this.userEmailConfirmationProvider ? this.userEmailConfirmationProvider.invalidate(id) : Promise.resolve(),
+            revokedAt ? this.persistGlobalRevocationInCache(id, revokedAt) : Promise.resolve(),
+        ]);
         this.mailProvider.notifyEnqueued?.();
 
         return { ...toSafeUser(updatedUser) };
@@ -420,13 +431,11 @@ export class UserService {
         });
 
         // Efeitos externos (Redis) somente após o COMMIT da transação SQL
-        await this.userPermissionsProvider.invalidatePermissions(id);
-        if (this.userEmailConfirmationProvider) {
-            await this.userEmailConfirmationProvider.invalidate(id);
-        }
-        if (this.userSessionRevocationProvider) {
-            await this.userSessionRevocationProvider.markUserRevokedInCache(id);
-        }
+        await Promise.all([
+            this.userPermissionsProvider.invalidatePermissions(id),
+            this.userEmailConfirmationProvider ? this.userEmailConfirmationProvider.invalidate(id) : Promise.resolve(),
+            this.userSessionRevocationProvider ? this.userSessionRevocationProvider.markUserRevokedInCache(id) : Promise.resolve(),
+        ]);
     }
 
     async confirmEmail(confirmEmailToken: string): Promise<void> {
@@ -602,8 +611,6 @@ export class UserService {
             );
         });
 
-        if (this.userSessionRevocationProvider) {
-            await this.userSessionRevocationProvider.invalidateRevokedAtCache(id);
-        }
+        await this.persistGlobalRevocationInCache(id, revokedAt);
     }
 }

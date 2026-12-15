@@ -2,11 +2,13 @@ import { IMailProvider } from '@/common/infra/providers/mail.provider';
 import { logger } from '@/common/utils/logger';
 import { sanitizeSensitiveErrorText } from '@/common/utils/sanitize-sentry-event';
 import * as Sentry from '@sentry/node';
+import crypto from 'node:crypto';
 import os from 'node:os';
 import { IMailOutboxRepository, MailOutboxRecord } from './mail-outbox.repository';
 import { decryptMailPayload } from './mail-payload.crypto';
 
 const DEFAULT_MARK_SENT_RETRY_DELAY_MS = 200;
+const MAX_WORKER_ID_LENGTH = 120;
 
 export interface MailOutboxWorkerOptions {
     pollIntervalMs?: number;
@@ -38,6 +40,14 @@ const DEFAULT_STALE_LOCK_MS = 5 * 60 * 1000; // 5 min (bem acima do socketTimeou
 const DEFAULT_STALE_RECOVERY_INTERVAL_MS = 60_000; // Recupera locks presos no máximo 1x por minuto
 const DEFAULT_BASE_BACKOFF_MS = 5_000;
 const REPORT_INTERVAL_MS = 60_000;
+
+function buildDefaultWorkerId(): string {
+    // Sufixo aleatório por boot garante fencing token único mesmo em containers com PID 1 e hostname fixo
+    const suffix = `${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
+    const maxHostLength = Math.max(1, MAX_WORKER_ID_LENGTH - suffix.length - 1);
+    const safeHost = os.hostname().slice(0, maxHostLength);
+    return `${safeHost}-${suffix}`;
+}
 
 export function calculateBackoffDelayMs(attemptNumber: number, baseDelayMs = DEFAULT_BASE_BACKOFF_MS): number {
     // 1ª falha: 5s, 2ª: 15s, 3ª: 45s, 4ª: 135s...
@@ -103,7 +113,7 @@ export function startMailOutboxWorker(mailOutboxRepository: IMailOutboxRepositor
     const staleLockMs = options.staleLockMs ?? DEFAULT_STALE_LOCK_MS;
     const staleRecoveryIntervalMs = options.staleRecoveryIntervalMs ?? DEFAULT_STALE_RECOVERY_INTERVAL_MS;
     const baseBackoffMs = options.baseBackoffMs ?? DEFAULT_BASE_BACKOFF_MS;
-    const workerId = options.workerId ?? `${os.hostname()}-${process.pid}`;
+    const workerId = (options.workerId ?? buildDefaultWorkerId()).slice(0, MAX_WORKER_ID_LENGTH);
 
     let stopped = false;
     let pollTimer: NodeJS.Timeout | null = null;

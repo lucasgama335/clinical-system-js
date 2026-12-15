@@ -191,7 +191,7 @@ async function bootstrap() {
 
         const forceExitTimer = setTimeout(async () => {
             logger.error('Tempo limite de encerramento atingido. Forçando saída.');
-            await flushLogger();
+            await Promise.allSettled([Sentry.flush(2_000), flushLogger()]);
             process.exit(1);
         }, SHUTDOWN_TIMEOUT_MS);
         forceExitTimer.unref();
@@ -216,7 +216,7 @@ async function bootstrap() {
 
             clearTimeout(forceExitTimer);
             logger.info('Servidor encerrado com segurança.');
-            await flushLogger();
+            await Promise.allSettled([Sentry.flush(2_000), flushLogger()]);
             process.exit(0);
         });
     };

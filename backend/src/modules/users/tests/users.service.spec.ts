@@ -78,6 +78,7 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
             getRevokedAt: vi.fn().mockResolvedValue(null),
             revokeAllTokens: vi.fn().mockResolvedValue(undefined),
             invalidateRevokedAtCache: vi.fn().mockResolvedValue(undefined),
+            markTokensRevokedInCache: vi.fn().mockResolvedValue(undefined),
             markUserRevokedInCache: vi.fn().mockResolvedValue(undefined),
             revokeSession: vi.fn().mockResolvedValue(undefined),
             isSessionRevoked: vi.fn().mockResolvedValue(false),
@@ -327,7 +328,7 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
             });
         });
 
-        it('deve desconfirmar e-mail, revogar sessões em transação, invalidar caches pós-commit, gerar novo token vinculado ao novo e-mail e enfileirar e-mail de confirmação quando o e-mail é alterado', async () => {
+        it('deve desconfirmar e-mail, revogar sessões em transação, gravar revogação ativa e invalidar cache pós-commit, gerar novo token vinculado ao novo e-mail e enfileirar e-mail de confirmação quando o e-mail é alterado', async () => {
             const user = await usersRepository.create(makeCreateUser({ email: 'old@example.com', isEmailConfirmed: true }));
             const spyToken = vi.spyOn(tokenProvider, 'generateEmailConfirmationToken');
             const spySetRevokedAt = vi.spyOn(usersRepository, 'setTokensRevokedAt');
@@ -340,7 +341,8 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
             expect(spySetRevokedAt).toHaveBeenCalledWith(user.id, expect.any(Date), undefined);
             expect(spyRevokeRefresh).toHaveBeenCalledWith(user.id, undefined, undefined);
             expect(userEmailConfirmationProvider.invalidate).toHaveBeenCalledWith(user.id);
-            expect(userSessionRevocationProvider.invalidateRevokedAtCache).toHaveBeenCalledWith(user.id);
+            expect(userSessionRevocationProvider.markTokensRevokedInCache).toHaveBeenCalledWith(user.id, expect.any(Date));
+            expect(userSessionRevocationProvider.invalidateRevokedAtCache).not.toHaveBeenCalled();
             expect(spyToken).toHaveBeenCalledWith(user.id, 'new@example.com', false);
             expect(mailProvider.sendMail).toHaveBeenCalledWith('new@example.com', 'Confirmação de E-mail', expect.any(String));
             expect(mailProvider.notifyEnqueued).toHaveBeenCalledOnce();

@@ -13,6 +13,11 @@ export interface GrantConsentInput {
     userAgent: string | null;
 }
 
+export interface GrantConsentResult {
+    consent: UserConsent;
+    created: boolean;
+}
+
 export interface UserConsentsOverview {
     active: UserConsent[];
     history: UserConsent[];

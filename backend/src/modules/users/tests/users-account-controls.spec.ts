@@ -280,6 +280,7 @@ describe('[UNIT TEST]: Bloco 2 - UserService (Suspensão, Revogação Administra
             getRevokedAt: vi.fn().mockResolvedValue(null),
             revokeAllTokens: vi.fn().mockResolvedValue(undefined),
             invalidateRevokedAtCache: vi.fn().mockResolvedValue(undefined),
+            markTokensRevokedInCache: vi.fn().mockResolvedValue(undefined),
             markUserRevokedInCache: vi.fn().mockResolvedValue(undefined),
             revokeSession: vi.fn().mockResolvedValue(undefined),
             isSessionRevoked: vi.fn().mockResolvedValue(false),
@@ -387,7 +388,7 @@ describe('[UNIT TEST]: Bloco 2 - UserService (Suspensão, Revogação Administra
         expect(refreshTokenRepository.revokeAllTokensByUser).not.toHaveBeenCalled();
         expect(trustedDevicesRepository.revokeAllByUser).not.toHaveBeenCalled();
 
-        // Concedendo users:change-email -> troca de e-mail revoga sessões + trusted devices + envia e-mails + audita
+        // Concedendo users:change-email -> troca de e-mail revoga sessões + trusted devices + envia e-mails + grava revogação ativa no Redis + audita
         vi.mocked(userPermissionsProvider.getPermissions).mockImplementation(async (userId) => {
             if (userId === actor.id) return ['users:update', 'users:show', 'users:change-email'];
             return ['users:show'];
@@ -401,7 +402,8 @@ describe('[UNIT TEST]: Bloco 2 - UserService (Suspensão, Revogação Administra
         expect(mailProvider.sendMail).toHaveBeenCalledTimes(2);
         expect(mailProvider.notifyEnqueued).toHaveBeenCalledTimes(1);
         expect(userEmailConfirmationProvider.invalidate).toHaveBeenCalledWith(target.id);
-        expect(userSessionRevocationProvider.invalidateRevokedAtCache).toHaveBeenCalledWith(target.id);
+        expect(userSessionRevocationProvider.markTokensRevokedInCache).toHaveBeenCalledWith(target.id, expect.any(Date));
+        expect(userSessionRevocationProvider.invalidateRevokedAtCache).not.toHaveBeenCalled();
         expect(auditRecords.some((r) => r.action === AUDIT_ACTIONS.USER_EMAIL_CHANGED && r.subjectId === target.id)).toBe(true);
     });
 
@@ -457,7 +459,7 @@ describe('[UNIT TEST]: Bloco 2 - UserService (Suspensão, Revogação Administra
         await expect(userService.revokeUserSessions(superAdmin.id, operator.id)).rejects.toMatchObject({ statusCode: 403 });
     });
 
-    it('revokeUserSessions: deve derrubar sessões e dispositivos confiáveis do alvo, invalidar cache e registrar auditoria', async () => {
+    it('revokeUserSessions: deve derrubar sessões e dispositivos confiáveis do alvo, gravar revogação ativa no cache e registrar auditoria', async () => {
         const admin = await usersRepository.create(makeUserInput({ isSuperUser: true }));
         const target = await usersRepository.create(makeUserInput({ isSuperUser: false }));
         vi.mocked(userPermissionsProvider.getPermissions).mockResolvedValue(['*']);
@@ -467,7 +469,8 @@ describe('[UNIT TEST]: Bloco 2 - UserService (Suspensão, Revogação Administra
         expect(await usersRepository.getTokensRevokedAt(target.id)).not.toBeNull();
         expect(refreshTokenRepository.revokeAllTokensByUser).toHaveBeenCalledWith(target.id, undefined, undefined);
         expect(trustedDevicesRepository.revokeAllByUser).toHaveBeenCalledWith(target.id, undefined, undefined);
-        expect(userSessionRevocationProvider.invalidateRevokedAtCache).toHaveBeenCalledWith(target.id);
+        expect(userSessionRevocationProvider.markTokensRevokedInCache).toHaveBeenCalledWith(target.id, expect.any(Date));
+        expect(userSessionRevocationProvider.invalidateRevokedAtCache).not.toHaveBeenCalled();
         expect(auditRecords.some((r) => r.action === AUDIT_ACTIONS.USER_SESSIONS_REVOKED_BY_ADMIN && r.actorId === admin.id && r.subjectId === target.id)).toBe(true);
     });
 

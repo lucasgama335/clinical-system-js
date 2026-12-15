@@ -32,6 +32,28 @@ describe('[UNIT TEST]: Middleware - Ensure Consents Accepted', () => {
         expect(mockComplianceProvider.isCompliant).not.toHaveBeenCalled();
     });
 
+    it('PERFORMANCE: deve reaproveitar req.user.isConsentsCompliant=true preenchido pelo MGET sem consultar Redis/DB', async () => {
+        mockReq.user = { id: 'user-123', isConsentsCompliant: true };
+        const middleware = ensureConsentsAcceptedMiddleware(mockComplianceProvider as unknown as IUserConsentsComplianceProvider);
+
+        await middleware(mockReq as Request, mockRes as Response, nextFunction);
+
+        expect(mockComplianceProvider.isCompliant).not.toHaveBeenCalled();
+        expect(nextFunction).toHaveBeenCalledOnce();
+    });
+
+    it('PERFORMANCE / SEGURANÇA: deve bloquear com 403 sem consultar Redis/DB quando req.user.isConsentsCompliant=false', async () => {
+        mockReq.user = { id: 'user-123', isConsentsCompliant: false };
+        const middleware = ensureConsentsAcceptedMiddleware(mockComplianceProvider as unknown as IUserConsentsComplianceProvider);
+
+        await expect(middleware(mockReq as Request, mockRes as Response, nextFunction)).rejects.toMatchObject({
+            statusCode: 403,
+            message: 'Acesso negado. É necessário aceitar os termos e políticas obrigatórias vigentes para continuar.',
+        });
+        expect(mockComplianceProvider.isCompliant).not.toHaveBeenCalled();
+        expect(nextFunction).not.toHaveBeenCalled();
+    });
+
     it('deve lançar AppError 403 se o usuário não tiver aceito todos os termos obrigatórios vigentes', async () => {
         mockComplianceProvider.isCompliant.mockResolvedValue(false);
         const middleware = ensureConsentsAcceptedMiddleware(mockComplianceProvider as unknown as IUserConsentsComplianceProvider);
