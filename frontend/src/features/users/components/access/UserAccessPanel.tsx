@@ -66,7 +66,9 @@ export function UserAccessPanel({ userId }: UserAccessPanelProps) {
         (!isTargetSuperAdmin || isActorSuperAdmin);
 
     const restrictionReason = !can('user-access:manage')
-        ? 'Visualização somente leitura. Você precisa da permissão user-access:manage para alterar vínculos e exceções.'
+        ? isTargetSuperAdmin
+            ? 'Visualização somente leitura. Você precisa da permissão user-access:manage para alterar os departamentos vinculados.'
+            : 'Visualização somente leitura. Você precisa da permissão user-access:manage para alterar vínculos e exceções.'
         : isSelf && !isActorSuperAdmin
           ? 'Por segurança, você não pode alterar seus próprios departamentos ou permissões.'
           : isTargetSuperAdmin && !isActorSuperAdmin
@@ -81,7 +83,8 @@ export function UserAccessPanel({ userId }: UserAccessPanelProps) {
                     <span>
                         Esta conta possui privilégio de <strong>Super Administrador (*)</strong> e
                         tem acesso irrestrito a todas as rotas, independentemente de departamentos
-                        ou bloqueios individuais.
+                        ou bloqueios individuais. Por isso, o controle de permissões individuais não
+                        se aplica a este perfil.
                     </span>
                 </div>
             )}
@@ -100,14 +103,16 @@ export function UserAccessPanel({ userId }: UserAccessPanelProps) {
                 canViewDepartments={canViewDepartments}
             />
 
-            <UserPermissionOverridesCard
-                userId={userId}
-                access={access}
-                canManageTarget={canManageTarget}
-                canViewPermissions={canViewPermissions}
-                isTargetSuperAdmin={isTargetSuperAdmin}
-                can={can}
-            />
+            {!isTargetSuperAdmin && (
+                <UserPermissionOverridesCard
+                    userId={userId}
+                    access={access}
+                    canManageTarget={canManageTarget}
+                    canViewPermissions={canViewPermissions}
+                    isTargetSuperAdmin={isTargetSuperAdmin}
+                    can={can}
+                />
+            )}
         </div>
     );
 }

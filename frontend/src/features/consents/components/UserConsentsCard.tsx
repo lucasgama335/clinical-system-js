@@ -10,9 +10,10 @@ import { ConsentStatusText } from './ConsentStatusText';
 
 interface UserConsentsCardProps {
     userId: string;
+    sectionNumber?: string;
 }
 
-export function UserConsentsCard({ userId }: UserConsentsCardProps) {
+export function UserConsentsCard({ userId, sectionNumber = '04' }: UserConsentsCardProps) {
     const { can } = useMyPermissions();
     const canView = can('users:show');
 
@@ -45,7 +46,7 @@ export function UserConsentsCard({ userId }: UserConsentsCardProps) {
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
-                            04. Consentimentos e conformidade (LGPD)
+                            {sectionNumber}. Consentimentos e conformidade (LGPD)
                         </h2>
                         <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                             Visualização somente leitura dos aceites e revogações desta conta. A

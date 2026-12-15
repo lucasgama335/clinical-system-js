@@ -121,6 +121,7 @@ export function UserFormPage() {
                     isEditingSelf={isEditingSelf}
                     canEditTargetProfile={canEditTargetProfile}
                     canChangeUserEmail={canChangeUserEmail}
+                    canViewAccess={canViewAccess}
                 />
             ) : (
                 <CreateUserView key="create-user" canViewDepartments={canViewDepartments} />

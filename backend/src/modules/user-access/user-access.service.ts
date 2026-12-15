@@ -73,6 +73,12 @@ export class UserAccessService {
         await assertActorCoversTargetUserPermissions(actorId, targetUser.id, this.userPermissionsProvider, this.usersRepository);
     }
 
+    private assertTargetAcceptsPermissionOverrides(targetUser: User): void {
+        if (targetUser.isSuperUser) {
+            throw new AppError('Não é permitido gerenciar permissões individuais ou bloqueios para um Super Administrador, pois ele já possui acesso irrestrito.', 400);
+        }
+    }
+
     private async assertActorHasPermissions(permissionIds: string[], actorId: string): Promise<void> {
         this.assertActorId(actorId);
 
@@ -119,21 +125,37 @@ export class UserAccessService {
             throw new AppError('Usuário não encontrado na base de dados', 404);
         }
 
+        // Super Admin possui acesso irrestrito (*): dispensa consultas de exceções individuais/negadas
+        if (user.isSuperUser) {
+            const [departments, effectivePermissions] = await Promise.all([
+                this.userDepartmentsRepository ? this.userDepartmentsRepository.getDepartmentsByUserId(id) : Promise.resolve([]),
+                this.userPermissionsRepository.getPermissionsByUserId(id),
+            ]);
+
+            return {
+                user: toSafeUser(user),
+                isSuperUser: true,
+                departments,
+                directPermissions: [],
+                departmentPermissions: [],
+                deniedPermissions: [],
+                effectivePermissions,
+            };
+        }
+
         // Para usuários comuns, calcula effectivePermissions em memória a partir das 3 listas já buscadas
-        // (elimina 3 queries redundantes no PostgreSQL). Para Super Admin, carrega o catálogo completo.
-        const [departments, directPermissions, departmentPermissions, deniedPermissions, superUserPermissions] = await Promise.all([
+        const [departments, directPermissions, departmentPermissions, deniedPermissions] = await Promise.all([
             this.userDepartmentsRepository ? this.userDepartmentsRepository.getDepartmentsByUserId(id) : Promise.resolve([]),
             this.userPermissionsRepository.getDirectPermissionsByUserId(id),
             this.userPermissionsRepository.getDepartmentPermissionsByUserId(id),
             this.userDeniedPermissionsRepository.getRawDeniedPermissions(id),
-            user.isSuperUser ? this.userPermissionsRepository.getPermissionsByUserId(id) : Promise.resolve<Permission[] | null>(null),
         ]);
 
-        const effectivePermissions = superUserPermissions ?? computeEffectivePermissions(directPermissions, departmentPermissions, deniedPermissions);
+        const effectivePermissions = computeEffectivePermissions(directPermissions, departmentPermissions, deniedPermissions);
 
         return {
             user: toSafeUser(user),
-            isSuperUser: user.isSuperUser,
+            isSuperUser: false,
             departments,
             directPermissions,
             departmentPermissions,
@@ -151,6 +173,7 @@ export class UserAccessService {
         }
 
         await this.assertCanManageTarget(user, grantedById);
+        this.assertTargetAcceptsPermissionOverrides(user);
 
         const uniqueIncoming = [...new Set(permissions)];
         if (uniqueIncoming.length > 0) {
@@ -206,6 +229,7 @@ export class UserAccessService {
         }
 
         await this.assertCanManageTarget(user, grantedById);
+        this.assertTargetAcceptsPermissionOverrides(user);
 
         const exists = await this.userPermissionsRepository.checkPermissionsExist([permissionId]);
         if (!exists) {
@@ -249,6 +273,7 @@ export class UserAccessService {
         }
 
         await this.assertCanManageTarget(user, actorId);
+        this.assertTargetAcceptsPermissionOverrides(user);
         await this.assertActorHasPermissions([permissionId], actorId);
 
         const removed = await this.usersRepository.transaction(async (tx) => {
@@ -286,6 +311,7 @@ export class UserAccessService {
         }
 
         await this.assertCanManageTarget(user, deniedById);
+        this.assertTargetAcceptsPermissionOverrides(user);
 
         const uniqueIncoming = [...new Set(permissions)];
         if (uniqueIncoming.length > 0) {
@@ -337,6 +363,7 @@ export class UserAccessService {
         }
 
         await this.assertCanManageTarget(user, deniedById);
+        this.assertTargetAcceptsPermissionOverrides(user);
 
         const exists = await this.userDeniedPermissionsRepository.checkPermissionsExist([permissionId]);
         if (!exists) {
@@ -380,6 +407,7 @@ export class UserAccessService {
         }
 
         await this.assertCanManageTarget(user, actorId);
+        this.assertTargetAcceptsPermissionOverrides(user);
         await this.assertActorHasPermissions([permissionId], actorId);
 
         const removed = await this.usersRepository.transaction(async (tx) => {

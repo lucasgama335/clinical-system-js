@@ -21,6 +21,7 @@ interface EditUserViewProps {
     isEditingSelf: boolean;
     canEditTargetProfile: boolean;
     canChangeUserEmail: boolean;
+    canViewAccess: boolean;
 }
 
 function EditUserSummary({
@@ -81,11 +82,13 @@ export function EditUserView({
     isEditingSelf,
     canEditTargetProfile,
     canChangeUserEmail,
+    canViewAccess,
 }: EditUserViewProps) {
     const addToast = useAppStore((s) => s.addToast);
     const updateMutation = useUpdateUser();
 
     const canEditEmail = canEditTargetProfile && canChangeUserEmail && !isEditingSelf;
+    const consentsSectionNumber = !canViewAccess ? '02' : userDetail.isSuperUser ? '03' : '04';
 
     const serverValues = useMemo<UpdateUserFormValues>(
         () => ({
@@ -298,7 +301,11 @@ export function EditUserView({
                 </form>
 
                 <UserAccessPanel key={userDetail.id} userId={userDetail.id} />
-                <UserConsentsCard key={`consents-${userDetail.id}`} userId={userDetail.id} />
+                <UserConsentsCard
+                    key={`consents-${userDetail.id}`}
+                    userId={userDetail.id}
+                    sectionNumber={consentsSectionNumber}
+                />
             </div>
 
             <EditUserSummary control={form.control} userDetail={userDetail} />

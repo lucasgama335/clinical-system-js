@@ -106,6 +106,38 @@ describe('[UNIT TEST]: Módulo de User Access - Service', () => {
             expect(overview.effectivePermissions.map((p) => p.id)).toEqual(['perm-1', 'perm-2']);
             expect(spyGetPermissionsByUserId).not.toHaveBeenCalled();
         });
+
+        it('deve retornar listas vazias de exceções sem consultar overrides e carregar departamentos e catálogo completo para Super Admin', async () => {
+            const superAdmin = await usersRepository.create(makeCreateUser({ isSuperUser: true }));
+            userPermissionsRepository.users.push(superAdmin as any);
+
+            const perm1 = { id: 'perm-1', code: 'users:show', description: 'Ver', createdAt: new Date(), updatedAt: new Date() };
+            const perm2 = { id: 'perm-2', code: 'patients:delete', description: 'Excluir', createdAt: new Date(), updatedAt: new Date() };
+            userPermissionsRepository.permissions.push(perm1, perm2);
+            userDeniedPermissionsRepository.permissions.push(perm1, perm2);
+
+            // Mesmo se existirem registros legados de overrides no banco, eles são ignorados para Super Admin
+            userPermissionsRepository.userPermissionsMap.set(superAdmin.id, ['perm-1']);
+            userDeniedPermissionsRepository.userDeniedPermissionsMap.set(superAdmin.id, ['perm-2']);
+            userDepartmentsRepository.userDepartmentsMap.set(superAdmin.id, ['dep-cardio']);
+
+            const spyDirect = vi.spyOn(userPermissionsRepository, 'getDirectPermissionsByUserId');
+            const spyDeptPerms = vi.spyOn(userPermissionsRepository, 'getDepartmentPermissionsByUserId');
+            const spyDenied = vi.spyOn(userDeniedPermissionsRepository, 'getRawDeniedPermissions');
+
+            const overview = await userAccessService.getUserAccess(superAdmin.id);
+
+            expect(overview.user).not.toHaveProperty('passwordHash');
+            expect(overview.isSuperUser).toBe(true);
+            expect(overview.departments.map((d) => d.id)).toEqual(['dep-cardio']);
+            expect(overview.directPermissions).toEqual([]);
+            expect(overview.departmentPermissions).toEqual([]);
+            expect(overview.deniedPermissions).toEqual([]);
+            expect(overview.effectivePermissions.map((p) => p.id)).toEqual(['perm-1', 'perm-2']);
+            expect(spyDirect).not.toHaveBeenCalled();
+            expect(spyDeptPerms).not.toHaveBeenCalled();
+            expect(spyDenied).not.toHaveBeenCalled();
+        });
     });
 
     describe('[method]: #setUserPermissions', () => {
@@ -385,6 +417,79 @@ describe('[UNIT TEST]: Módulo de User Access - Service', () => {
             await expect(userAccessService.setUserDepartments(target.id, ['dep-admin'], actor.id)).rejects.toMatchObject({
                 statusCode: 403,
             });
+        });
+    });
+
+    describe('[super-admin]: bloqueio de permissões individuais/negadas e liberação de departamentos', () => {
+        const SUPER_ADMIN_OVERRIDE_ERROR = {
+            statusCode: 400,
+            message: 'Não é permitido gerenciar permissões individuais ou bloqueios para um Super Administrador, pois ele já possui acesso irrestrito.',
+        };
+
+        it('deve rejeitar com 400 todas as mutações de permissões diretas e bloqueadas em Super Admin (mesmo com ator Super Admin), sem persistir, invalidar cache ou auditar', async () => {
+            const actorSuperAdmin = await usersRepository.create(makeCreateUser({ isSuperUser: true }));
+            const targetSuperAdmin = await usersRepository.create(makeCreateUser({ isSuperUser: true }));
+            const perm = { id: 'perm-1', code: 'patients:delete', description: 'Excluir', createdAt: new Date(), updatedAt: new Date() };
+            userPermissionsRepository.permissions.push(perm);
+            userDeniedPermissionsRepository.permissions.push(perm);
+
+            await expect(userAccessService.setUserPermissions(targetSuperAdmin.id, [perm.id], actorSuperAdmin.id)).rejects.toMatchObject(SUPER_ADMIN_OVERRIDE_ERROR);
+            await expect(userAccessService.addUserPermission(targetSuperAdmin.id, perm.id, actorSuperAdmin.id)).rejects.toMatchObject(SUPER_ADMIN_OVERRIDE_ERROR);
+            await expect(userAccessService.removeUserPermission(targetSuperAdmin.id, perm.id, actorSuperAdmin.id)).rejects.toMatchObject(SUPER_ADMIN_OVERRIDE_ERROR);
+            await expect(userAccessService.setUserDeniedPermissions(targetSuperAdmin.id, [perm.id], actorSuperAdmin.id)).rejects.toMatchObject(SUPER_ADMIN_OVERRIDE_ERROR);
+            await expect(userAccessService.addUserDeniedPermission(targetSuperAdmin.id, perm.id, actorSuperAdmin.id)).rejects.toMatchObject(SUPER_ADMIN_OVERRIDE_ERROR);
+            await expect(userAccessService.removeUserDeniedPermission(targetSuperAdmin.id, perm.id, actorSuperAdmin.id)).rejects.toMatchObject(SUPER_ADMIN_OVERRIDE_ERROR);
+
+            // Auto-operação de Super Admin também é rejeitada com 400
+            await expect(userAccessService.addUserDeniedPermission(actorSuperAdmin.id, perm.id, actorSuperAdmin.id)).rejects.toMatchObject(SUPER_ADMIN_OVERRIDE_ERROR);
+
+            expect(userPermissionsRepository.userPermissionsMap.size).toBe(0);
+            expect(userDeniedPermissionsRepository.userDeniedPermissionsMap.size).toBe(0);
+            expect(auditLogsRepository.items).toHaveLength(0);
+            expect(mockUserPermissionsProvider.invalidatePermissions).not.toHaveBeenCalled();
+        });
+
+        it('SEGURANÇA (ordem 403 antes de 400): ator não-Super-Admin tentando alterar permissões diretas ou bloqueios de um Super Admin deve continuar recebendo 403', async () => {
+            const regularActor = await usersRepository.create(makeCreateUser({ isSuperUser: false }));
+            const targetSuperAdmin = await usersRepository.create(makeCreateUser({ isSuperUser: true }));
+            const perm = { id: 'perm-1', code: 'patients:delete', description: 'Excluir', createdAt: new Date(), updatedAt: new Date() };
+            userPermissionsRepository.permissions.push(perm);
+            userDeniedPermissionsRepository.permissions.push(perm);
+
+            const expectedForbidden = {
+                statusCode: 403,
+                message: 'Acesso negado. Apenas Super Admins podem gerenciar acessos de um Super Admin.',
+            };
+
+            await expect(userAccessService.setUserPermissions(targetSuperAdmin.id, [perm.id], regularActor.id)).rejects.toMatchObject(expectedForbidden);
+            await expect(userAccessService.addUserPermission(targetSuperAdmin.id, perm.id, regularActor.id)).rejects.toMatchObject(expectedForbidden);
+            await expect(userAccessService.removeUserPermission(targetSuperAdmin.id, perm.id, regularActor.id)).rejects.toMatchObject(expectedForbidden);
+            await expect(userAccessService.setUserDeniedPermissions(targetSuperAdmin.id, [perm.id], regularActor.id)).rejects.toMatchObject(expectedForbidden);
+            await expect(userAccessService.addUserDeniedPermission(targetSuperAdmin.id, perm.id, regularActor.id)).rejects.toMatchObject(expectedForbidden);
+            await expect(userAccessService.removeUserDeniedPermission(targetSuperAdmin.id, perm.id, regularActor.id)).rejects.toMatchObject(expectedForbidden);
+        });
+
+        it('deve continuar permitindo setUserDepartments, addUserDepartment e removeUserDepartment em Super Admin quando o ator também for Super Admin', async () => {
+            const actorSuperAdmin = await usersRepository.create(makeCreateUser({ isSuperUser: true }));
+            const targetSuperAdmin = await usersRepository.create(makeCreateUser({ isSuperUser: true }));
+            userPermissionsRepository.users.push(targetSuperAdmin as any);
+            usersRepository.validDepartmentIds = new Set(['dep-cardio', 'dep-clinica']);
+
+            const setRes = await userAccessService.setUserDepartments(targetSuperAdmin.id, ['dep-cardio'], actorSuperAdmin.id);
+            expect(setRes.departments.map((d) => d.id)).toEqual(['dep-cardio']);
+
+            const addRes = await userAccessService.addUserDepartment(targetSuperAdmin.id, 'dep-clinica', actorSuperAdmin.id);
+            expect(addRes.departments.map((d) => d.id)).toEqual(['dep-cardio', 'dep-clinica']);
+
+            const removeRes = await userAccessService.removeUserDepartment(targetSuperAdmin.id, 'dep-cardio', actorSuperAdmin.id);
+            expect(removeRes.departments.map((d) => d.id)).toEqual(['dep-clinica']);
+
+            expect(mockUserPermissionsProvider.invalidatePermissions).toHaveBeenCalledTimes(3);
+            expect(auditLogsRepository.items.map((item) => item.action)).toEqual([
+                AUDIT_ACTIONS.USER_ACCESS_DEPARTMENTS_SET,
+                AUDIT_ACTIONS.USER_ACCESS_DEPARTMENT_ADDED,
+                AUDIT_ACTIONS.USER_ACCESS_DEPARTMENT_REMOVED,
+            ]);
         });
     });
 
