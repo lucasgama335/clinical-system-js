@@ -1,3 +1,4 @@
+import { capitalizeWords } from '@/utils/capitalizeWords';
 import { z } from 'zod';
 
 const emailField = (emptyMessage: string) =>
@@ -116,13 +117,18 @@ export type TwoFactorBackupValues = z.infer<typeof twoFactorBackupSchema>;
 export const departmentSchema = z.object({
     name: z
         .string()
-        .trim()
-        .min(2, 'O nome do departamento deve ter no mínimo 2 caracteres.')
-        .max(100, 'O nome do departamento deve ter no máximo 100 caracteres.'),
-    description: z.string().trim().max(500, 'A descrição deve ter no máximo 500 caracteres.'),
-    permissions: z
-        .array(z.uuid('Cada ID de permissão deve ser um UUID válido.'))
-        .max(100, 'Selecione no máximo 100 permissões por departamento.'),
+        .transform((val) => capitalizeWords(val))
+        .pipe(
+            z
+                .string()
+                .min(2, 'O nome do departamento deve ter no mínimo 2 caracteres.')
+                .max(100, 'O nome do departamento deve ter no máximo 100 caracteres.'),
+        ),
+    description: z
+        .string()
+        .transform((val) => capitalizeWords(val))
+        .pipe(z.string().max(500, 'A descrição deve ter no máximo 500 caracteres.')),
+    permissions: z.array(z.uuid('Cada ID de permissão deve ser um UUID válido.')),
 });
 
 export type DepartmentFormValues = z.infer<typeof departmentSchema>;
@@ -156,9 +162,7 @@ export const createUserSchema = z
         phone: optionalPhoneField,
         password: strongPasswordSchema,
         passwordConfirmation: z.string().min(1, 'Confirme a senha.'),
-        departments: z
-            .array(z.uuid('Cada departamento deve ter um ID válido.'))
-            .max(100, 'Selecione no máximo 100 departamentos.'),
+        departments: z.array(z.uuid('Cada departamento deve ter um ID válido.')),
     })
     .refine((data) => data.password === data.passwordConfirmation, {
         message: 'As senhas informadas não coincidem.',

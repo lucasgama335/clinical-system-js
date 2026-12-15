@@ -8,6 +8,7 @@ import { usePermissionOptions, type ApiPermission } from '@/hooks/usePermissions
 import { getApiErrorMessage } from '@/lib/api';
 import { departmentSchema, type DepartmentFormValues } from '@/lib/validation';
 import { useAppStore } from '@/store/useAppStore';
+import { capitalizeWords } from '@/utils/capitalizeWords';
 import { zodResolver } from '@hookform/resolvers/zod';
 import axios from 'axios';
 import {
@@ -21,7 +22,7 @@ import {
     ShieldAlert,
     ShieldCheck,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FocusEvent } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '../../components/ui/Button';
@@ -98,6 +99,9 @@ export function DepartmentFormPage() {
     const watchedDescription = useWatch({ control: form.control, name: 'description' });
     const watchedPermissions = useWatch({ control: form.control, name: 'permissions' });
 
+    const formattedPreviewName = capitalizeWords(watchedName ?? '');
+    const formattedPreviewDescription = capitalizeWords(watchedDescription ?? '');
+
     const selectedPermissionIds = useMemo(() => watchedPermissions ?? [], [watchedPermissions]);
     const selectedSet = useMemo(() => new Set(selectedPermissionIds), [selectedPermissionIds]);
 
@@ -139,6 +143,29 @@ export function DepartmentFormPage() {
         return Array.from(counts.entries()).sort(([a], [b]) => a.localeCompare(b));
     }, [selectedPermissionIds, knownPermissionsById]);
 
+    const { onBlur: handleNameBlur, ...nameField } = form.register('name');
+    const { onBlur: handleDescriptionBlur, ...descriptionField } = form.register('description');
+
+    const handleCapitalizeOnBlur = (
+        fieldName: 'name' | 'description',
+        rhfOnBlur: (
+            event: FocusEvent<HTMLInputElement | HTMLTextAreaElement>,
+        ) => Promise<boolean | void>,
+    ) => {
+        return (event: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+            const formatted = capitalizeWords(event.target.value);
+            if (formatted !== event.target.value) {
+                form.setValue(fieldName, formatted, {
+                    shouldDirty: true,
+                    shouldTouch: true,
+                    shouldValidate:
+                        form.formState.isSubmitted || Boolean(form.formState.errors[fieldName]),
+                });
+            }
+            void rhfOnBlur(event);
+        };
+    };
+
     const togglePermissionId = (permId: string) => {
         const next = new Set(form.getValues('permissions'));
         if (next.has(permId)) {
@@ -171,14 +198,14 @@ export function DepartmentFormPage() {
     };
 
     const onSubmit = async (values: DepartmentFormValues) => {
-        const normalizedDescription = values.description.trim() ? values.description.trim() : null;
+        const normalizedDescription = values.description ? values.description : null;
 
         try {
             if (isEditing && departmentId) {
                 await updateMutation.mutateAsync({
                     id: departmentId,
                     payload: {
-                        name: values.name.trim(),
+                        name: values.name,
                         description: normalizedDescription,
                         ...(canViewPermissions ? { permissions: values.permissions } : {}),
                     },
@@ -190,7 +217,7 @@ export function DepartmentFormPage() {
                 });
             } else {
                 await createMutation.mutateAsync({
-                    name: values.name.trim(),
+                    name: values.name,
                     description: normalizedDescription,
                     ...(canViewPermissions ? { permissions: values.permissions } : {}),
                 });
@@ -321,7 +348,8 @@ export function DepartmentFormPage() {
                             placeholder="Ex.: Engenharia, Financeiro, Suporte"
                             requiredMark
                             error={form.formState.errors.name?.message}
-                            {...form.register('name')}
+                            {...nameField}
+                            onBlur={handleCapitalizeOnBlur('name', handleNameBlur)}
                         />
 
                         <Textarea
@@ -329,7 +357,8 @@ export function DepartmentFormPage() {
                             placeholder="Descreva brevemente o escopo de atuação da área (opcional)..."
                             rows={3}
                             error={form.formState.errors.description?.message}
-                            {...form.register('description')}
+                            {...descriptionField}
+                            onBlur={handleCapitalizeOnBlur('description', handleDescriptionBlur)}
                         />
                     </div>
 
@@ -534,10 +563,10 @@ export function DepartmentFormPage() {
                         </div>
                         <div className="min-w-0">
                             <p className="font-display text-sm font-semibold text-slate-900 dark:text-white truncate">
-                                {watchedName?.trim() || 'Nome do departamento'}
+                                {formattedPreviewName || 'Nome do departamento'}
                             </p>
                             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 line-clamp-3">
-                                {watchedDescription?.trim() ||
+                                {formattedPreviewDescription ||
                                     'Sem descrição informada até o momento.'}
                             </p>
                         </div>

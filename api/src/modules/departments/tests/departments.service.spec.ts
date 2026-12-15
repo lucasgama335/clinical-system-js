@@ -385,6 +385,35 @@ describe('[UNIT TEST]: Módulo de Departamentos - Service', () => {
             });
         });
 
+        it('REGRESSÃO: deve permitir atualizar descrição e capitalização do próprio nome sem lançar 409, mantendo bloqueio 409 contra outro departamento com nome equivalente em caixa diferente', async () => {
+            const ownDepartment = await departmentsRepository.create({
+                name: 'recursos humanos',
+                description: 'descrição inicial',
+            });
+            await departmentsRepository.create({
+                name: 'Financeiro',
+                description: 'área financeira',
+            });
+
+            const updated = await departmentsService.update(
+                ownDepartment.id,
+                {
+                    name: 'Recursos Humanos',
+                    description: 'Descrição Atualizada',
+                },
+                SUPER_ADMIN_ID,
+            );
+
+            expect(updated.id).toBe(ownDepartment.id);
+            expect(updated.name).toBe('Recursos Humanos');
+            expect(updated.description).toBe('Descrição Atualizada');
+
+            await expect(departmentsService.update(ownDepartment.id, { name: 'financeiro' }, SUPER_ADMIN_ID)).rejects.toMatchObject({
+                statusCode: 409,
+                message: 'Já existe outro departamento vinculado a esse nome.',
+            });
+        });
+
         it('deve verificar se o método invalidatePermissionsByDepartment foi chamado para invalidar as permissões globais após atualizar um departamento somente se houver alteração de permissões', async () => {
             const createdDepartment = await departmentsRepository.create({
                 name: 'departamento-3',

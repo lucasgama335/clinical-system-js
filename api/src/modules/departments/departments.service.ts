@@ -166,7 +166,7 @@ export class DepartmentsService {
 
         if (data.name && data.name !== department.name) {
             const nameExists = await this.departmentsRepository.findByName(data.name);
-            if (nameExists) {
+            if (nameExists && nameExists.id !== id) {
                 throw new AppError('Já existe outro departamento vinculado a esse nome.', 409);
             }
         }
