@@ -16,6 +16,18 @@ const currentPasswordField = z
 
 const RECOVERY_CODE_REGEX = /^[A-Za-z0-9]{3,4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{2,4}$/;
 
+const userFirstNameField = (minMessage = 'O nome deve ter no mínimo 2 caracteres.') =>
+    z
+        .string()
+        .transform((val) => capitalizeWords(val))
+        .pipe(z.string().min(2, minMessage).max(100, 'Use no máximo 100 caracteres.'));
+
+const userLastNameField = (minMessage = 'O sobrenome deve ter no mínimo 2 caracteres.') =>
+    z
+        .string()
+        .transform((val) => capitalizeWords(val))
+        .pipe(z.string().min(2, minMessage).max(100, 'Use no máximo 100 caracteres.'));
+
 export const loginSchema = z.object({
     email: emailField('Informe seu e-mail corporativo.'),
     password: z
@@ -143,16 +155,8 @@ const optionalPhoneField = z
 
 export const createUserSchema = z
     .object({
-        firstName: z
-            .string()
-            .trim()
-            .min(2, 'O nome deve ter no mínimo 2 caracteres.')
-            .max(100, 'Use no máximo 100 caracteres.'),
-        lastName: z
-            .string()
-            .trim()
-            .min(2, 'O sobrenome deve ter no mínimo 2 caracteres.')
-            .max(100, 'Use no máximo 100 caracteres.'),
+        firstName: userFirstNameField(),
+        lastName: userLastNameField(),
         email: z
             .string()
             .trim()
@@ -172,16 +176,8 @@ export const createUserSchema = z
 export type CreateUserFormValues = z.infer<typeof createUserSchema>;
 
 export const updateUserSchema = z.object({
-    firstName: z
-        .string()
-        .trim()
-        .min(2, 'O nome deve ter no mínimo 2 caracteres.')
-        .max(100, 'Use no máximo 100 caracteres.'),
-    lastName: z
-        .string()
-        .trim()
-        .min(2, 'O sobrenome deve ter no mínimo 2 caracteres.')
-        .max(100, 'Use no máximo 100 caracteres.'),
+    firstName: userFirstNameField(),
+    lastName: userLastNameField(),
     email: z
         .string()
         .trim()
@@ -217,16 +213,8 @@ export const roleSchema = z.object({
 export type RoleFormValues = z.infer<typeof roleSchema>;
 
 export const profileSchema = z.object({
-    firstName: z
-        .string()
-        .trim()
-        .min(2, 'Informe seu primeiro nome (mínimo 2 caracteres).')
-        .max(100, 'Use no máximo 100 caracteres.'),
-    lastName: z
-        .string()
-        .trim()
-        .min(2, 'Informe seu último nome (mínimo 2 caracteres).')
-        .max(100, 'Use no máximo 100 caracteres.'),
+    firstName: userFirstNameField('Informe seu primeiro nome (mínimo 2 caracteres).'),
+    lastName: userLastNameField('Informe seu último nome (mínimo 2 caracteres).'),
     phone: z
         .string()
         .trim()

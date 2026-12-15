@@ -8,6 +8,7 @@ import {
     type ApiSession,
 } from '@/hooks/useAuthQueries';
 import { getApiErrorMessage } from '@/lib/api';
+import { capitalizeWords } from '@/utils/capitalizeWords';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
     Calendar,
@@ -24,7 +25,7 @@ import {
     Sun,
     User,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type FocusEvent } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { ConsentsPrivacyPanel } from '../../components/profile/ConsentsPrivacyPanel';
 import { TrustedDevicesCard } from '../../components/profile/TrustedDevicesCard';
@@ -154,11 +155,33 @@ export function ProfilePage() {
         useWatch({ control: passwordForm.control, name: 'newPassword' }) || '';
     const strength = evaluatePasswordStrength(watchedNewPassword);
 
+    const { onBlur: handleFirstNameBlur, ...firstNameField } = profileForm.register('firstName');
+    const { onBlur: handleLastNameBlur, ...lastNameField } = profileForm.register('lastName');
+
+    const handleProfileCapitalizeOnBlur = (
+        fieldName: 'firstName' | 'lastName',
+        rhfOnBlur: (event: FocusEvent<HTMLInputElement>) => Promise<boolean | void>,
+    ) => {
+        return (event: FocusEvent<HTMLInputElement>) => {
+            const formatted = capitalizeWords(event.target.value);
+            if (formatted !== event.target.value) {
+                profileForm.setValue(fieldName, formatted, {
+                    shouldDirty: true,
+                    shouldTouch: true,
+                    shouldValidate:
+                        profileForm.formState.isSubmitted ||
+                        Boolean(profileForm.formState.errors[fieldName]),
+                });
+            }
+            void rhfOnBlur(event);
+        };
+    };
+
     const onSaveProfile = async (values: ProfileFormValues) => {
         try {
             await updateProfileMutation.mutateAsync({
-                firstName: values.firstName.trim(),
-                lastName: values.lastName.trim(),
+                firstName: values.firstName,
+                lastName: values.lastName,
                 phone: values.phone.trim() ? values.phone.trim() : null,
             });
             addToast({
@@ -177,23 +200,12 @@ export function ProfilePage() {
 
     const onSavePassword = async (values: ChangePasswordFormValues) => {
         try {
-            const response = await changePasswordMutation.mutateAsync({
+            await changePasswordMutation.mutateAsync({
                 oldPassword: values.currentPassword,
                 newPassword: values.newPassword,
                 passwordConfirmation: values.confirmPassword,
             });
             passwordForm.reset();
-
-            if (!response.accessToken) {
-                addToast({
-                    variant: 'info',
-                    title: 'Senha alterada — faça login novamente',
-                    description:
-                        'Por segurança, todas as sessões foram encerradas. Entre novamente com sua nova senha.',
-                });
-                return;
-            }
-
             addToast({
                 variant: 'success',
                 title: 'Senha alterada',
@@ -373,14 +385,22 @@ export function ProfilePage() {
                                 autoComplete="given-name"
                                 requiredMark
                                 error={profileForm.formState.errors.firstName?.message}
-                                {...profileForm.register('firstName')}
+                                {...firstNameField}
+                                onBlur={handleProfileCapitalizeOnBlur(
+                                    'firstName',
+                                    handleFirstNameBlur,
+                                )}
                             />
                             <Input
                                 label="Último Nome"
                                 autoComplete="family-name"
                                 requiredMark
                                 error={profileForm.formState.errors.lastName?.message}
-                                {...profileForm.register('lastName')}
+                                {...lastNameField}
+                                onBlur={handleProfileCapitalizeOnBlur(
+                                    'lastName',
+                                    handleLastNameBlur,
+                                )}
                             />
                         </div>
 

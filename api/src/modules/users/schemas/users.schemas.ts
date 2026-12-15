@@ -1,7 +1,16 @@
 import { createJwtTokenSchema, createPaginationSchema, emailSchema, strongPasswordSchema } from '@/common/schemas/common.schemas';
+import { capitalizeWords } from '@/common/utils/capitalize-words';
 import z from 'zod';
 
-const capitalize = (val: string) => val.charAt(0).toUpperCase() + val.slice(1);
+const firstNameSchema = z
+    .string()
+    .transform((val) => capitalizeWords(val))
+    .pipe(z.string().min(2, 'O nome deve ter no mínimo 2 caracteres').max(100, 'O nome deve ter no máximo 100 caracteres'));
+
+const lastNameSchema = z
+    .string()
+    .transform((val) => capitalizeWords(val))
+    .pipe(z.string().min(2, 'O sobrenome deve ter no mínimo 2 caracteres').max(100, 'O sobrenome deve ter no máximo 100 caracteres'));
 
 const validPhoneString = z
     .string()
@@ -22,8 +31,8 @@ const optionalPhoneSchema = z
 
 export const registerUserSchema = z
     .object({
-        firstName: z.string().trim().min(2, 'O nome deve ter no mínimo 2 caracteres').max(100, 'O nome deve ter no máximo 100 caracteres').transform(capitalize),
-        lastName: z.string().trim().min(2, 'O sobrenome deve ter no mínimo 2 caracteres').max(100, 'O sobrenome deve ter no máximo 100 caracteres').transform(capitalize),
+        firstName: firstNameSchema,
+        lastName: lastNameSchema,
         phone: optionalPhoneSchema,
 
         email: emailSchema.nonoptional(),
@@ -42,14 +51,14 @@ export const registerUserSchema = z
     });
 
 export const updateOwnProfileSchema = z.object({
-    firstName: z.string().trim().min(2, 'O nome deve ter no mínimo 2 caracteres').max(100, 'O nome deve ter no máximo 100 caracteres').transform(capitalize).optional(),
-    lastName: z.string().trim().min(2, 'O sobrenome deve ter no mínimo 2 caracteres').max(100, 'O sobrenome deve ter no máximo 100 caracteres').transform(capitalize).optional(),
+    firstName: firstNameSchema.optional(),
+    lastName: lastNameSchema.optional(),
     phone: optionalPhoneSchema,
 });
 
 export const updateUserSchema = z.object({
-    firstName: z.string().trim().min(2, 'O nome deve ter no mínimo 2 caracteres').max(100, 'O nome deve ter no máximo 100 caracteres').transform(capitalize).optional(),
-    lastName: z.string().trim().min(2, 'O sobrenome deve ter no mínimo 2 caracteres').max(100, 'O sobrenome deve ter no máximo 100 caracteres').transform(capitalize).optional(),
+    firstName: firstNameSchema.optional(),
+    lastName: lastNameSchema.optional(),
     email: emailSchema.optional(),
     phone: optionalPhoneSchema,
 });

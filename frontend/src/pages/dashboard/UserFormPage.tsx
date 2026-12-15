@@ -14,6 +14,7 @@ import {
     type UpdateUserFormValues,
 } from '@/lib/validation';
 import { useAppStore } from '@/store/useAppStore';
+import { capitalizeWords } from '@/utils/capitalizeWords';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
@@ -32,7 +33,7 @@ import {
     ShieldCheck,
     User as UserIcon,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FocusEvent } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Avatar } from '../../components/ui/Avatar';
@@ -133,6 +134,52 @@ export function UserFormPage() {
     const watchedEdit = useWatch({ control: editForm.control });
     const passwordStrength = evaluatePasswordStrength(watchedCreate.password || '');
 
+    const { onBlur: handleCreateFirstNameBlur, ...createFirstNameField } =
+        createForm.register('firstName');
+    const { onBlur: handleCreateLastNameBlur, ...createLastNameField } =
+        createForm.register('lastName');
+    const { onBlur: handleEditFirstNameBlur, ...editFirstNameField } =
+        editForm.register('firstName');
+    const { onBlur: handleEditLastNameBlur, ...editLastNameField } = editForm.register('lastName');
+
+    const handleCreateCapitalizeOnBlur = (
+        fieldName: 'firstName' | 'lastName',
+        rhfOnBlur: (event: FocusEvent<HTMLInputElement>) => Promise<boolean | void>,
+    ) => {
+        return (event: FocusEvent<HTMLInputElement>) => {
+            const formatted = capitalizeWords(event.target.value);
+            if (formatted !== event.target.value) {
+                createForm.setValue(fieldName, formatted, {
+                    shouldDirty: true,
+                    shouldTouch: true,
+                    shouldValidate:
+                        createForm.formState.isSubmitted ||
+                        Boolean(createForm.formState.errors[fieldName]),
+                });
+            }
+            void rhfOnBlur(event);
+        };
+    };
+
+    const handleEditCapitalizeOnBlur = (
+        fieldName: 'firstName' | 'lastName',
+        rhfOnBlur: (event: FocusEvent<HTMLInputElement>) => Promise<boolean | void>,
+    ) => {
+        return (event: FocusEvent<HTMLInputElement>) => {
+            const formatted = capitalizeWords(event.target.value);
+            if (formatted !== event.target.value) {
+                editForm.setValue(fieldName, formatted, {
+                    shouldDirty: true,
+                    shouldTouch: true,
+                    shouldValidate:
+                        editForm.formState.isSubmitted ||
+                        Boolean(editForm.formState.errors[fieldName]),
+                });
+            }
+            void rhfOnBlur(event);
+        };
+    };
+
     const selectedCreateDeptSet = useMemo(
         () =>
             new Set(
@@ -203,8 +250,8 @@ export function UserFormPage() {
     const onCreateSubmit = async (values: CreateUserFormValues) => {
         try {
             const created = await registerMutation.mutateAsync({
-                firstName: values.firstName.trim(),
-                lastName: values.lastName.trim(),
+                firstName: values.firstName,
+                lastName: values.lastName,
                 email: values.email.trim().toLowerCase(),
                 phone: values.phone.trim() ? values.phone.trim() : null,
                 password: values.password,
@@ -245,8 +292,8 @@ export function UserFormPage() {
             await updateMutation.mutateAsync({
                 id: userId,
                 payload: {
-                    firstName: values.firstName.trim(),
-                    lastName: values.lastName.trim(),
+                    firstName: values.firstName,
+                    lastName: values.lastName,
                     ...(emailChanged ? { email: normalizedEmail } : {}),
                     phone: values.phone.trim() ? values.phone.trim() : null,
                 },
@@ -332,8 +379,9 @@ export function UserFormPage() {
     const canEditEmail = canEditTargetProfile && canChangeUserEmail && !isEditingSelf;
 
     const previewName = isEditing
-        ? `${watchedEdit.firstName || ''} ${watchedEdit.lastName || ''}`.trim() || 'Usuário'
-        : `${watchedCreate.firstName || ''} ${watchedCreate.lastName || ''}`.trim() ||
+        ? `${capitalizeWords(watchedEdit.firstName || '')} ${capitalizeWords(watchedEdit.lastName || '')}`.trim() ||
+          'Usuário'
+        : `${capitalizeWords(watchedCreate.firstName || '')} ${capitalizeWords(watchedCreate.lastName || '')}`.trim() ||
           'Novo usuário';
     const previewEmail = isEditing ? watchedEdit.email : watchedCreate.email;
     const previewPhone = isEditing ? watchedEdit.phone : watchedCreate.phone;
@@ -393,14 +441,22 @@ export function UserFormPage() {
                                         placeholder="Ex.: Mariana"
                                         requiredMark
                                         error={createForm.formState.errors.firstName?.message}
-                                        {...createForm.register('firstName')}
+                                        {...createFirstNameField}
+                                        onBlur={handleCreateCapitalizeOnBlur(
+                                            'firstName',
+                                            handleCreateFirstNameBlur,
+                                        )}
                                     />
                                     <Input
                                         label="Último nome"
                                         placeholder="Ex.: Silva"
                                         requiredMark
                                         error={createForm.formState.errors.lastName?.message}
-                                        {...createForm.register('lastName')}
+                                        {...createLastNameField}
+                                        onBlur={handleCreateCapitalizeOnBlur(
+                                            'lastName',
+                                            handleCreateLastNameBlur,
+                                        )}
                                     />
                                 </div>
 
@@ -619,14 +675,22 @@ export function UserFormPage() {
                                             requiredMark
                                             disabled={!canEditTargetProfile}
                                             error={editForm.formState.errors.firstName?.message}
-                                            {...editForm.register('firstName')}
+                                            {...editFirstNameField}
+                                            onBlur={handleEditCapitalizeOnBlur(
+                                                'firstName',
+                                                handleEditFirstNameBlur,
+                                            )}
                                         />
                                         <Input
                                             label="Último nome"
                                             requiredMark
                                             disabled={!canEditTargetProfile}
                                             error={editForm.formState.errors.lastName?.message}
-                                            {...editForm.register('lastName')}
+                                            {...editLastNameField}
+                                            onBlur={handleEditCapitalizeOnBlur(
+                                                'lastName',
+                                                handleEditLastNameBlur,
+                                            )}
                                         />
                                     </div>
 
