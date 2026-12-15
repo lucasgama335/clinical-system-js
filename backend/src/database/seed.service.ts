@@ -1,13 +1,18 @@
 import { ARGON2_HASH_OPTIONS } from '@/common/infra/providers/hash.provider';
 import { emailSchema, strongPasswordSchema } from '@/common/schemas/common.schemas';
 import { DatabaseType } from '@/database';
-import { permissions, users } from '@/database/schema';
+import { departments, permissions, users } from '@/database/schema';
 import argon2 from 'argon2';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 
 export interface RequiredPermissionDefinition {
     code: string;
+    description: string;
+}
+
+export interface RequiredDepartmentDefinition {
+    name: string;
     description: string;
 }
 
@@ -25,6 +30,38 @@ export const REQUIRED_PERMISSIONS: readonly RequiredPermissionDefinition[] = [
     { code: 'user-access:show', description: 'Visualizar acessos, permissões e departamentos de um usuário' },
     { code: 'user-access:manage', description: 'Gerenciar permissões concedidas, negadas e departamentos de usuários' },
     { code: 'audit-logs:show', description: 'Consultar registros da trilha de auditoria LGPD' },
+] as const;
+
+export const REQUIRED_DEPARTMENTS: readonly RequiredDepartmentDefinition[] = [
+    { name: 'Angiologia', description: 'Departamento De Angiologia' },
+    { name: 'Cardiologia', description: 'Departamento De Cardiologia' },
+    { name: 'Clínica Médica', description: 'Departamento De Clínica Médica' },
+    { name: 'Clínico Generalista', description: 'Departamento De Clínico Generalista' },
+    { name: 'Dermatologia', description: 'Departamento De Dermatologia' },
+    { name: 'Endocrinologia', description: 'Departamento De Endocrinologia' },
+    { name: 'Enfermagem', description: 'Departamento De Enfermagem' },
+    { name: 'Gastroenterologia', description: 'Departamento De Gastroenterologia' },
+    { name: 'Geriatria', description: 'Departamento De Geriatria' },
+    { name: 'Ginecologia E Obstetrícia', description: 'Departamento De Ginecologia E Obstetrícia' },
+    { name: 'Hematologia', description: 'Departamento De Hematologia' },
+    { name: 'Medicina Do Esporte', description: 'Departamento De Medicina Do Esporte' },
+    { name: 'Nefrologia', description: 'Departamento De Nefrologia' },
+    { name: 'Neurologia', description: 'Departamento De Neurologia' },
+    { name: 'Nutrição', description: 'Departamento De Nutrição' },
+    { name: 'Odontologia', description: 'Departamento De Odontologia' },
+    { name: 'Oftalmologia', description: 'Departamento De Oftalmologia' },
+    { name: 'Oncologia', description: 'Departamento De Oncologia' },
+    { name: 'Ortopedia', description: 'Departamento De Ortopedia' },
+    { name: 'Otorrinolaringologia', description: 'Departamento De Otorrinolaringologia' },
+    { name: 'Pediatria', description: 'Departamento De Pediatria' },
+    { name: 'Pneumologia', description: 'Departamento De Pneumologia' },
+    { name: 'Proctologia', description: 'Departamento De Proctologia' },
+    { name: 'Psicologia', description: 'Departamento De Psicologia' },
+    { name: 'Psicopedagogia', description: 'Departamento De Psicopedagogia' },
+    { name: 'Psiquiatria', description: 'Departamento De Psiquiatria' },
+    { name: 'Radiologia', description: 'Departamento De Radiologia' },
+    { name: 'Reumatologia', description: 'Departamento De Reumatologia' },
+    { name: 'Urologia', description: 'Departamento De Urologia' },
 ] as const;
 
 const emptyToUndefined = <T extends z.ZodTypeAny>(schema: T) => z.preprocess((val) => (typeof val === 'string' && val.trim() === '' ? undefined : val), schema);
@@ -75,6 +112,7 @@ export type SeedEnv = z.infer<typeof seedEnvSchema>;
 
 export interface ISeedStore {
     insertPermissionsIdempotent(items: readonly RequiredPermissionDefinition[]): Promise<string[]>;
+    insertDepartmentsIdempotent(items: readonly RequiredDepartmentDefinition[], createdById?: string | null): Promise<string[]>;
     findUserByEmail(email: string): Promise<{ id: string; isSuperUser: boolean } | null>;
     insertSuperAdminIdempotent(data: { firstName: string; lastName: string; email: string; passwordHash: string }): Promise<string | null>;
 }
@@ -94,6 +132,27 @@ export class DrizzleSeedStore implements ISeedStore {
             .returning({ code: permissions.code });
 
         return inserted.map((row) => row.code);
+    }
+
+    async insertDepartmentsIdempotent(items: readonly RequiredDepartmentDefinition[], createdById: string | null = null): Promise<string[]> {
+        if (items.length === 0) {
+            return [];
+        }
+
+        // Sem `target` explícito para respeitar o índice único funcional `departments_name_lower_uidx` (`lower(name)`)
+        const inserted = await this.db
+            .insert(departments)
+            .values(
+                items.map((item) => ({
+                    name: item.name,
+                    description: item.description,
+                    createdById,
+                })),
+            )
+            .onConflictDoNothing()
+            .returning({ name: departments.name });
+
+        return inserted.map((row) => row.name);
     }
 
     async findUserByEmail(email: string): Promise<{ id: string; isSuperUser: boolean } | null> {
@@ -127,6 +186,9 @@ export interface SeedResult {
     permissionsTotal: number;
     permissionsInserted: number;
     insertedPermissionCodes: string[];
+    departmentsTotal: number;
+    departmentsInserted: number;
+    insertedDepartmentNames: string[];
     superAdmin: {
         status: SuperAdminSeedStatus;
         userId?: string;
@@ -138,36 +200,20 @@ export interface RunSeedDependencies {
     hashPassword?: (plainText: string) => Promise<string>;
 }
 
-export async function runSeed(
-    rawEnv: Record<string, string | undefined>,
-    { store, hashPassword = (plain) => argon2.hash(plain, ARGON2_HASH_OPTIONS) }: RunSeedDependencies,
-): Promise<SeedResult> {
-    const parsedEnv = seedEnvSchema.parse(rawEnv);
-
-    // 1. Insere as 13 permissões obrigatórias de forma idempotente (ON CONFLICT DO NOTHING)
-    const insertedPermissionCodes = await store.insertPermissionsIdempotent(REQUIRED_PERMISSIONS);
-
-    // 2. Super Admin é opcional se nenhuma credencial de seed for informada (ex.: re-execução em deploy apenas para sincronizar permissões)
+async function seedSuperAdmin(
+    parsedEnv: SeedEnv,
+    store: ISeedStore,
+    hashPassword: (plainText: string) => Promise<string>,
+): Promise<SeedResult['superAdmin']> {
     if (!parsedEnv.SEED_SUPER_ADMIN_EMAIL || !parsedEnv.SEED_SUPER_ADMIN_PASSWORD) {
-        return {
-            permissionsTotal: REQUIRED_PERMISSIONS.length,
-            permissionsInserted: insertedPermissionCodes.length,
-            insertedPermissionCodes,
-            superAdmin: { status: 'skipped_no_credentials' },
-        };
+        return { status: 'skipped_no_credentials' };
     }
 
-    // 3. Verifica se já existe antes de gastar CPU com Argon2 ou arriscar sobrescrever senha/privilégios
     const existingUser = await store.findUserByEmail(parsedEnv.SEED_SUPER_ADMIN_EMAIL);
     if (existingUser) {
         return {
-            permissionsTotal: REQUIRED_PERMISSIONS.length,
-            permissionsInserted: insertedPermissionCodes.length,
-            insertedPermissionCodes,
-            superAdmin: {
-                status: existingUser.isSuperUser ? 'already_exists' : 'conflict_existing_non_super_admin',
-                userId: existingUser.id,
-            },
+            status: existingUser.isSuperUser ? 'already_exists' : 'conflict_existing_non_super_admin',
+            userId: existingUser.id,
         };
     }
 
@@ -184,23 +230,40 @@ export async function runSeed(
         // Outra instância concorrente criou o usuário entre o SELECT e o INSERT
         const concurrentUser = await store.findUserByEmail(parsedEnv.SEED_SUPER_ADMIN_EMAIL);
         return {
-            permissionsTotal: REQUIRED_PERMISSIONS.length,
-            permissionsInserted: insertedPermissionCodes.length,
-            insertedPermissionCodes,
-            superAdmin: {
-                status: concurrentUser && !concurrentUser.isSuperUser ? 'conflict_existing_non_super_admin' : 'already_exists',
-                userId: concurrentUser?.id,
-            },
+            status: concurrentUser && !concurrentUser.isSuperUser ? 'conflict_existing_non_super_admin' : 'already_exists',
+            userId: concurrentUser?.id,
         };
     }
+
+    return {
+        status: 'created',
+        userId: createdId,
+    };
+}
+
+export async function runSeed(
+    rawEnv: Record<string, string | undefined>,
+    { store, hashPassword = (plain) => argon2.hash(plain, ARGON2_HASH_OPTIONS) }: RunSeedDependencies,
+): Promise<SeedResult> {
+    const parsedEnv = seedEnvSchema.parse(rawEnv);
+
+    // 1. Insere as 13 permissões obrigatórias de forma idempotente (ON CONFLICT DO NOTHING)
+    const insertedPermissionCodes = await store.insertPermissionsIdempotent(REQUIRED_PERMISSIONS);
+
+    // 2. Cria/localiza o Super Admin antes dos departamentos para poder preencher `createdById` quando disponível
+    const superAdmin = await seedSuperAdmin(parsedEnv, store, hashPassword);
+
+    // 3. Insere os 29 departamentos padrão de forma idempotente (respeitando unicidade case-insensitive por nome)
+    const departmentCreatorId = superAdmin.status === 'created' || superAdmin.status === 'already_exists' ? (superAdmin.userId ?? null) : null;
+    const insertedDepartmentNames = await store.insertDepartmentsIdempotent(REQUIRED_DEPARTMENTS, departmentCreatorId);
 
     return {
         permissionsTotal: REQUIRED_PERMISSIONS.length,
         permissionsInserted: insertedPermissionCodes.length,
         insertedPermissionCodes,
-        superAdmin: {
-            status: 'created',
-            userId: createdId,
-        },
+        departmentsTotal: REQUIRED_DEPARTMENTS.length,
+        departmentsInserted: insertedDepartmentNames.length,
+        insertedDepartmentNames,
+        superAdmin,
     };
 }

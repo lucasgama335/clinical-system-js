@@ -29,6 +29,8 @@ async function main() {
             {
                 permissionsTotal: result.permissionsTotal,
                 permissionsInserted: result.permissionsInserted,
+                departmentsTotal: result.departmentsTotal,
+                departmentsInserted: result.departmentsInserted,
                 superAdminStatus: result.superAdmin.status,
                 superAdminId: result.superAdmin.userId,
             },
