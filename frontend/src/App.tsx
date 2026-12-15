@@ -20,8 +20,6 @@ import { useCurrentUser, useMyPermissions } from './hooks/useAuthQueries';
 import { useMyConsents } from './hooks/useConsentsQueries';
 import { queryClient } from './lib/queryClient';
 import { LoginPage } from './pages/auth/LoginPage';
-import { CalendarPage } from './pages/dashboard/CalendarPage';
-import { CashierPage } from './pages/dashboard/CashierPage';
 import { PatientsPage } from './pages/dashboard/PatientsPage';
 import { ErrorPage } from './pages/errors/ErrorPage';
 import { useAppStore } from './store/useAppStore';
@@ -288,12 +286,6 @@ export default function App() {
 
                                     {/* Pacientes */}
                                     <Route path="patients" element={<PatientsPage />} />
-
-                                    {/* Calendar */}
-                                    <Route path="calendar" element={<CalendarPage />} />
-
-                                    {/* Cashier */}
-                                    <Route path="cashier" element={<CashierPage />} />
 
                                     {/* Departamentos */}
                                     <Route

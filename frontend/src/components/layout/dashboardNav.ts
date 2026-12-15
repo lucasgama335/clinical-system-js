@@ -1,12 +1,10 @@
 import {
     Building2,
-    Calendar,
-    DollarSign,
     LayoutDashboard,
     ScrollText,
     ShieldCheck,
     Users,
-    UsersIcon,
+    UsersIcon
 } from 'lucide-react';
 import type { ComponentType, SVGProps } from 'react';
 
@@ -67,8 +65,6 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
         items: [
             { to: '/app', label: 'Início', icon: LayoutDashboard, end: true },
             { to: '/app/patients', label: 'Pacientes', icon: UsersIcon, end: false },
-            { to: '/app/calendar', label: 'Agendamentos', icon: Calendar, end: false },
-            { to: '/app/cashier', label: 'Caixa', icon: DollarSign, end: false },
         ],
     },
     {
