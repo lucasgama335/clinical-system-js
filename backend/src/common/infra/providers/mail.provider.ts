@@ -102,7 +102,7 @@ export class MailProvider implements IMailProvider {
             }
         } catch (error) {
             if (env.NODE_ENV === 'development') console.error('Erro ao enviar email:', error);
-            logger.error({ err: error }, 'Erro ao enviar e-mail via SMTP.');
+            // O erro é propagado para o MailOutboxWorker, que aplica sanitizeSensitiveErrorText antes de logar/reportar.
             throw error;
         }
     }

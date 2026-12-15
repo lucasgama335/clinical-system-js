@@ -198,9 +198,7 @@ export function errorHandler(err: Error, req: Request, res: Response, _next: Nex
             });
         }
 
-        const safeBody = sanitizeBody(req.body);
-        const safeQuery = sanitizeBody(req.query);
-        const sentryExtra = env.NODE_ENV === 'production' ? { params: req.params, query: safeQuery } : { body: safeBody, params: req.params, query: safeQuery };
+        const sentryExtra = env.NODE_ENV === 'production' ? { params: req.params } : { body: sanitizeBody(req.body), params: req.params, query: sanitizeBody(req.query) };
 
         Sentry.captureException(toSafePostgresSentryError(pgError), {
             extra: sentryExtra,
@@ -216,9 +214,8 @@ export function errorHandler(err: Error, req: Request, res: Response, _next: Nex
 
     // 7. Erros não tratados (Bugs inesperados de código, falha no banco, etc.)
     const safeError = toSafeUnhandledError(err);
-    const safeBody = sanitizeBody(req.body);
-    const safeQuery = sanitizeBody(req.query);
-    const sentryExtra = env.NODE_ENV === 'production' ? { params: req.params, query: safeQuery } : { body: safeBody, params: req.params, query: safeQuery };
+    const safeBody = env.NODE_ENV === 'production' ? undefined : sanitizeBody(req.body);
+    const sentryExtra = env.NODE_ENV === 'production' ? { params: req.params } : { body: safeBody, params: req.params, query: sanitizeBody(req.query) };
 
     Sentry.captureException(safeError, {
         extra: sentryExtra,
