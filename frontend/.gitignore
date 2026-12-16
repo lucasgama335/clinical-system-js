@@ -11,4 +11,5 @@ context-frontend.md
 frontend-01-core-shared.xml
 frontend-02-auth-compliance.xml
 frontend-03-patients.xml
-frontend-04-rbac-admin.xml
+frontend-04-patients.xml
+frontend-05-rbac-admin.xml

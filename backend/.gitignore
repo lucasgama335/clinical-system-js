@@ -15,6 +15,7 @@ context.md
 backend-01-core-infra.xml
 backend-02-auth-compliance.xml
 backend-03-domains-rbac.xml
-backend-04-tests.xml
+backend-04-domains-rbac.xml
+backend-05-tests.xml
 
 test.md
