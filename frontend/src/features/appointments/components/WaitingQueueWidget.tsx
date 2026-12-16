@@ -17,6 +17,7 @@ import {
 } from '../api/appointmentsApi';
 import type { ApiAppointment } from '../types';
 import { APPOINTMENT_TYPE_LABELS, formatClinicTimeFromIso } from '../utils/scheduleUtils';
+import { StartAttendanceConfirmDialog } from './StartAttendanceConfirmDialog';
 
 function formatWaitMinutesLabel(waitingSinceMs: number, nowMs: number): string {
     const diffMinutes = Math.max(0, Math.floor((nowMs - waitingSinceMs) / 60000));
@@ -73,6 +74,7 @@ export function WaitingQueueWidget() {
     const [open, setOpen] = useState(false);
     const [selectedProfFilter, setSelectedProfFilter] = useState<string>('all');
     const [startingId, setStartingId] = useState<string | null>(null);
+    const [pendingStartItem, setPendingStartItem] = useState<ApiAppointment | null>(null);
 
     const items = useMemo(() => data?.items ?? [], [data?.items]);
     const isMultiSchedule = Boolean(data?.isMultiSchedule);
@@ -129,7 +131,7 @@ export function WaitingQueueWidget() {
         };
     }, [open]);
 
-    if (items.length === 0) {
+    if (items.length === 0 && !pendingStartItem) {
         return null;
     }
 
@@ -175,7 +177,9 @@ export function WaitingQueueWidget() {
     };
 
     return (
-        <div ref={containerRef} className="relative">
+        <>
+            {items.length > 0 && (
+                <div ref={containerRef} className="relative">
             <button
                 type="button"
                 onClick={() => setOpen((prev) => !prev)}
@@ -356,7 +360,10 @@ export function WaitingQueueWidget() {
                                                             aria-hidden="true"
                                                         />
                                                     }
-                                                    onClick={() => void handleStartAttendance(item)}
+                                                    onClick={() => {
+                                                        setOpen(false);
+                                                        setPendingStartItem(item);
+                                                    }}
                                                     className="min-h-8 rounded-lg px-2.5 text-[11px]"
                                                 >
                                                     Iniciar
@@ -370,6 +377,20 @@ export function WaitingQueueWidget() {
                     </ul>
                 </div>
             )}
-        </div>
+                </div>
+            )}
+
+            <StartAttendanceConfirmDialog
+                appointment={pendingStartItem}
+                loading={pendingStartItem !== null && startingId === pendingStartItem.id}
+                onClose={() => setPendingStartItem(null)}
+                onConfirm={async () => {
+                    if (!pendingStartItem) return;
+                    const item = pendingStartItem;
+                    await handleStartAttendance(item);
+                    setPendingStartItem(null);
+                }}
+            />
+        </>
     );
 }

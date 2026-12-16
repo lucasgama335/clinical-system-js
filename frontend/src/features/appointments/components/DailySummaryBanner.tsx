@@ -50,18 +50,18 @@ export function DailySummaryBanner({
             valueClass: 'text-slate-950 dark:text-white',
         },
         {
-            id: 'waiting_room',
-            label: 'Aguardando',
-            value: metrics.waitingRoomCount,
-            valueClass: 'text-violet-700 dark:text-violet-400',
-            dotClass: 'bg-violet-500',
-        },
-        {
             id: 'confirmed',
             label: 'Confirmados',
             value: metrics.confirmedCount,
             valueClass: 'text-emerald-700 dark:text-emerald-400',
             dotClass: 'bg-emerald-500',
+        },
+        {
+            id: 'waiting_room',
+            label: 'Aguardando',
+            value: metrics.waitingRoomCount,
+            valueClass: 'text-violet-700 dark:text-violet-400',
+            dotClass: 'bg-violet-500',
         },
         {
             id: 'in_progress',

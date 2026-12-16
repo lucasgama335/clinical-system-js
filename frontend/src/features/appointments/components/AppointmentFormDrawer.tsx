@@ -72,6 +72,7 @@ import {
     getDurationMinutes,
     getTodayIsoDate,
 } from '../utils/scheduleUtils';
+import { StartAttendanceConfirmDialog } from './StartAttendanceConfirmDialog';
 
 interface AppointmentFormDrawerProps {
     open: boolean;
@@ -151,6 +152,9 @@ function AppointmentFormDrawerContent({
     const [pendingDiscardAction, setPendingDiscardAction] = useState<'close' | 'new-patient' | null>(
         null,
     );
+    const [pendingStartValues, setPendingStartValues] = useState<AppointmentFormValues | null>(
+        null,
+    );
 
     const [patientQuery, setPatientQuery] = useState<string>(() =>
         editingAppointment && !editingAppointment.patientId ? editingAppointment.patientName : '',
@@ -226,7 +230,13 @@ function AppointmentFormDrawerContent({
 
     useEffect(() => {
         const handleKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape' && !isSubmitting && !isReloadingLatest) {
+            if (
+                event.key === 'Escape' &&
+                !isSubmitting &&
+                !isReloadingLatest &&
+                !pendingDiscardAction &&
+                !pendingStartValues
+            ) {
                 if (isDirty) {
                     setPendingDiscardAction('close');
                 } else {
@@ -241,7 +251,14 @@ function AppointmentFormDrawerContent({
             document.removeEventListener('keydown', handleKeyDown);
             document.body.style.overflow = prevOverflow;
         };
-    }, [isDirty, isReloadingLatest, isSubmitting, onClose]);
+    }, [
+        isDirty,
+        isReloadingLatest,
+        isSubmitting,
+        pendingDiscardAction,
+        pendingStartValues,
+        onClose,
+    ]);
 
     const {
         data: patientsData,
@@ -368,7 +385,7 @@ function AppointmentFormDrawerContent({
         }
     };
 
-    const onSubmit = async (values: AppointmentFormValues) => {
+    const executeSubmit = async (values: AppointmentFormValues) => {
         const isOverbookingAllowed = confirmOverbooking || values.type === 'overbooking';
         try {
             if (activeEditing) {
@@ -433,6 +450,18 @@ function AppointmentFormDrawerContent({
                 description: getApiErrorMessage(err),
             });
         }
+    };
+
+    const onSubmit = async (values: AppointmentFormValues) => {
+        if (
+            activeEditing &&
+            values.status === 'in_progress' &&
+            activeEditing.status !== 'in_progress'
+        ) {
+            setPendingStartValues(values);
+            return;
+        }
+        await executeSubmit(values);
     };
 
     const statusOptions = activeEditing ? ALL_APPOINTMENT_STATUSES : CREATE_STATUS_OPTIONS;
@@ -1011,6 +1040,28 @@ function AppointmentFormDrawerContent({
             confirmLabel="Descartar"
             cancelLabel="Continuar editando"
             variant="danger"
+        />
+
+        <StartAttendanceConfirmDialog
+            appointment={
+                pendingStartValues && activeEditing
+                    ? {
+                          patientName:
+                              pendingStartValues.patientName.trim() || activeEditing.patientName,
+                          startTime: pendingStartValues.startTime,
+                          endTime: pendingStartValues.endTime,
+                          attendanceDurationSeconds: activeEditing.attendanceDurationSeconds,
+                      }
+                    : null
+            }
+            loading={isSubmitting}
+            onClose={() => setPendingStartValues(null)}
+            onConfirm={async () => {
+                if (!pendingStartValues) return;
+                const vals = pendingStartValues;
+                await executeSubmit(vals);
+                setPendingStartValues(null);
+            }}
         />
     </>
     );

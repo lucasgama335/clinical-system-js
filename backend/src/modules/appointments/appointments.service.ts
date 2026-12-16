@@ -103,12 +103,14 @@ function resolveAttendanceTimestamps(
     completedAt: Date | null;
     attendanceDurationSeconds: number | null;
 } {
+    const hasSavedAttendance = existing !== null && existing.attendanceDurationSeconds !== null;
+
     if (nextStatus === 'waiting_room') {
         return {
             waitingRoomAt: existing?.status === 'waiting_room' ? (existing.waitingRoomAt ?? now) : now,
-            inProgressAt: null,
-            completedAt: null,
-            attendanceDurationSeconds: null,
+            inProgressAt: hasSavedAttendance ? existing.inProgressAt : null,
+            completedAt: hasSavedAttendance ? existing.completedAt : null,
+            attendanceDurationSeconds: hasSavedAttendance ? existing.attendanceDurationSeconds : null,
         };
     }
 
@@ -141,6 +143,15 @@ function resolveAttendanceTimestamps(
             };
         }
 
+        if (hasSavedAttendance) {
+            return {
+                waitingRoomAt: existing.waitingRoomAt ?? null,
+                inProgressAt: existing.inProgressAt,
+                completedAt: existing.completedAt ?? now,
+                attendanceDurationSeconds: existing.attendanceDurationSeconds,
+            };
+        }
+
         return {
             waitingRoomAt: existing?.waitingRoomAt ?? null,
             inProgressAt: null,
@@ -151,9 +162,9 @@ function resolveAttendanceTimestamps(
 
     return {
         waitingRoomAt: null,
-        inProgressAt: null,
-        completedAt: null,
-        attendanceDurationSeconds: null,
+        inProgressAt: hasSavedAttendance ? existing.inProgressAt : null,
+        completedAt: hasSavedAttendance ? existing.completedAt : null,
+        attendanceDurationSeconds: hasSavedAttendance ? existing.attendanceDurationSeconds : null,
     };
 }
 

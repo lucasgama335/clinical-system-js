@@ -404,6 +404,66 @@ describe('[UNIT TEST]: Módulo de Agendamentos - AppointmentsService', () => {
             expect(editedAfter.completedAt?.toISOString()).toBe('2026-12-16T14:20:30.000Z');
             expect(editedAfter.attendanceDurationSeconds).toBe(930);
         });
+
+        it('TEMPO PRESERVADO: deve manter tempo salvo ao alterar status acidentalmente e resetar apenas ao iniciar novo atendimento', async () => {
+            vi.useFakeTimers();
+            vi.setSystemTime(new Date('2026-12-16T14:00:00.000Z'));
+
+            const apt = await service.create(
+                makeCreateDto({
+                    patientId: PATIENT_A_ID,
+                    patientName: null,
+                    professionalId: DOCTOR_A_ID,
+                    status: 'waiting_room',
+                }),
+                RECEPTION_ID,
+            );
+
+            vi.setSystemTime(new Date('2026-12-16T14:05:00.000Z'));
+            await service.updateStatus(apt.id, { status: 'in_progress', allowOverbooking: false }, DOCTOR_A_ID);
+
+            vi.setSystemTime(new Date('2026-12-16T14:20:30.000Z'));
+            const completed = await service.updateStatus(apt.id, { status: 'completed', allowOverbooking: false }, DOCTOR_A_ID);
+            expect(completed.attendanceDurationSeconds).toBe(930);
+
+            // Muda acidentalmente para confirmed, depois waiting_room e depois cancelled -> preserva tempo salvo
+            vi.setSystemTime(new Date('2026-12-16T14:25:00.000Z'));
+            const asConfirmed = await service.updateStatus(completed.id, { status: 'confirmed', allowOverbooking: false }, DOCTOR_A_ID);
+            expect(asConfirmed.inProgressAt?.toISOString()).toBe('2026-12-16T14:05:00.000Z');
+            expect(asConfirmed.completedAt?.toISOString()).toBe('2026-12-16T14:20:30.000Z');
+            expect(asConfirmed.attendanceDurationSeconds).toBe(930);
+
+            vi.setSystemTime(new Date('2026-12-16T14:26:00.000Z'));
+            const asWaiting = await service.updateStatus(asConfirmed.id, { status: 'waiting_room', allowOverbooking: false }, DOCTOR_A_ID);
+            expect(asWaiting.inProgressAt?.toISOString()).toBe('2026-12-16T14:05:00.000Z');
+            expect(asWaiting.completedAt?.toISOString()).toBe('2026-12-16T14:20:30.000Z');
+            expect(asWaiting.attendanceDurationSeconds).toBe(930);
+
+            vi.setSystemTime(new Date('2026-12-16T14:27:00.000Z'));
+            const asCancelled = await service.updateStatus(asWaiting.id, { status: 'cancelled', allowOverbooking: false }, DOCTOR_A_ID);
+            expect(asCancelled.inProgressAt?.toISOString()).toBe('2026-12-16T14:05:00.000Z');
+            expect(asCancelled.completedAt?.toISOString()).toBe('2026-12-16T14:20:30.000Z');
+            expect(asCancelled.attendanceDurationSeconds).toBe(930);
+
+            // Volta para completed sem iniciar novo atendimento -> mantém tempo original
+            vi.setSystemTime(new Date('2026-12-16T14:30:00.000Z'));
+            const restoredCompleted = await service.updateStatus(asCancelled.id, { status: 'completed', allowOverbooking: false }, DOCTOR_A_ID);
+            expect(restoredCompleted.inProgressAt?.toISOString()).toBe('2026-12-16T14:05:00.000Z');
+            expect(restoredCompleted.completedAt?.toISOString()).toBe('2026-12-16T14:20:30.000Z');
+            expect(restoredCompleted.attendanceDurationSeconds).toBe(930);
+
+            // Inicia um NOVO atendimento às 15:00 -> reseta tempo anterior
+            vi.setSystemTime(new Date('2026-12-16T15:00:00.000Z'));
+            const restarted = await service.updateStatus(restoredCompleted.id, { status: 'in_progress', allowOverbooking: false }, DOCTOR_A_ID);
+            expect(restarted.inProgressAt?.toISOString()).toBe('2026-12-16T15:00:00.000Z');
+            expect(restarted.completedAt).toBeNull();
+            expect(restarted.attendanceDurationSeconds).toBeNull();
+
+            // Conclui o novo atendimento às 15:10 (10 min = 600s)
+            vi.setSystemTime(new Date('2026-12-16T15:10:00.000Z'));
+            const recompleted = await service.updateStatus(restarted.id, { status: 'completed', allowOverbooking: false }, DOCTOR_A_ID);
+            expect(recompleted.attendanceDurationSeconds).toBe(600);
+        });
     });
 
     describe('getActiveAttendance, getWaitingQueue e getSummary (Próximo Atendimento)', () => {

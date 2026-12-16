@@ -43,6 +43,7 @@ import { AppointmentGrantsModal } from '../components/AppointmentGrantsModal';
 import { DailySummaryBanner } from '../components/DailySummaryBanner';
 import { MiniCalendar } from '../components/MiniCalendar';
 import { ProfessionalSelector } from '../components/ProfessionalSelector';
+import { StartAttendanceConfirmDialog } from '../components/StartAttendanceConfirmDialog';
 import {
     DayAgendaListView,
     MonthAgendaListView,
@@ -151,6 +152,9 @@ export function SchedulePage() {
     const [draftStartTime, setDraftStartTime] = useState<string>('09:00');
     const [inspectedId, setInspectedId] = useState<string | null>(null);
     const [mutatingAppointmentId, setMutatingAppointmentId] = useState<string | null>(null);
+    const [pendingStartAppointment, setPendingStartAppointment] = useState<ApiAppointment | null>(
+        null,
+    );
     const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
 
     const debouncedSearch = useDebounce(searchQuery.trim(), 300);
@@ -514,6 +518,20 @@ export function SchedulePage() {
         } finally {
             setMutatingAppointmentId(null);
         }
+    };
+
+    const handleRequestStatusChange = (appointment: ApiAppointment, status: AppointmentStatus) => {
+        if (
+            !canUpdateForProfessional(appointment.professionalId) ||
+            mutatingAppointmentId !== null
+        ) {
+            return;
+        }
+        if (status === 'in_progress' && appointment.status !== 'in_progress') {
+            setPendingStartAppointment(appointment);
+            return;
+        }
+        void handleChangeStatus(appointment, status);
     };
 
     const handleDeleteAppointment = async (appointment: ApiAppointment) => {
@@ -945,9 +963,7 @@ export function SchedulePage() {
                                     mutatingAppointmentId={mutatingAppointmentId}
                                     onSelectAppointment={(apt) => setInspectedId(apt.id)}
                                     onQuickCreate={handleOpenCreate}
-                                    onQuickStatusChange={(apt, st) =>
-                                        void handleChangeStatus(apt, st)
-                                    }
+                                    onQuickStatusChange={handleRequestStatusChange}
                                 />
                             )}
 
@@ -971,9 +987,7 @@ export function SchedulePage() {
                                     }}
                                     onSelectAppointment={(apt) => setInspectedId(apt.id)}
                                     onQuickCreate={handleOpenCreate}
-                                    onQuickStatusChange={(apt, st) =>
-                                        void handleChangeStatus(apt, st)
-                                    }
+                                    onQuickStatusChange={handleRequestStatusChange}
                                 />
                             )}
 
@@ -996,9 +1010,7 @@ export function SchedulePage() {
                                     }}
                                     onSelectAppointment={(apt) => setInspectedId(apt.id)}
                                     onQuickCreate={handleOpenCreate}
-                                    onQuickStatusChange={(apt, st) =>
-                                        void handleChangeStatus(apt, st)
-                                    }
+                                    onQuickStatusChange={handleRequestStatusChange}
                                 />
                             )}
                         </>
@@ -1075,10 +1087,26 @@ export function SchedulePage() {
                 canViewPatients={canViewPatients}
                 isUpdatingStatus={updateStatusMutation.isPending}
                 isDeleting={deleteMutation.isPending}
+                disableEscapeClose={pendingStartAppointment !== null}
                 onClose={() => setInspectedId(null)}
-                onChangeStatus={(apt, st) => void handleChangeStatus(apt, st)}
+                onChangeStatus={handleRequestStatusChange}
                 onEdit={handleOpenEdit}
                 onDelete={(apt) => void handleDeleteAppointment(apt)}
+            />
+
+            <StartAttendanceConfirmDialog
+                appointment={pendingStartAppointment}
+                loading={
+                    pendingStartAppointment !== null &&
+                    mutatingAppointmentId === pendingStartAppointment.id
+                }
+                onClose={() => setPendingStartAppointment(null)}
+                onConfirm={async () => {
+                    if (!pendingStartAppointment) return;
+                    const apt = pendingStartAppointment;
+                    await handleChangeStatus(apt, 'in_progress');
+                    setPendingStartAppointment(null);
+                }}
             />
         </div>
     );

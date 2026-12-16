@@ -47,6 +47,7 @@ interface AppointmentDetailDrawerProps {
     canViewPatients: boolean;
     isUpdatingStatus: boolean;
     isDeleting: boolean;
+    disableEscapeClose?: boolean;
     onClose: () => void;
     onChangeStatus: (appointment: ApiAppointment, status: AppointmentStatus) => void;
     onEdit: (appointment: ApiAppointment) => void;
@@ -104,6 +105,7 @@ export function AppointmentDetailDrawer({
     canViewPatients,
     isUpdatingStatus,
     isDeleting,
+    disableEscapeClose = false,
     onClose,
     onChangeStatus,
     onEdit,
@@ -134,7 +136,7 @@ export function AppointmentDetailDrawer({
     useEffect(() => {
         if (!isOpen) return;
         const handleKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape' && !isBusy) {
+            if (event.key === 'Escape' && !isBusy && !disableEscapeClose) {
                 setConfirmingDeleteId(null);
                 onClose();
             }
@@ -146,7 +148,7 @@ export function AppointmentDetailDrawer({
             document.removeEventListener('keydown', handleKeyDown);
             document.body.style.overflow = prevOverflow;
         };
-    }, [isOpen, isBusy, onClose]);
+    }, [isOpen, isBusy, disableEscapeClose, onClose]);
 
     if (!isOpen || !appointment) return null;
 
