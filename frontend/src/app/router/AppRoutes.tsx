@@ -64,6 +64,21 @@ const PatientFormPage = lazy(() =>
         default: m.PatientFormPage,
     })),
 );
+const PatientRecordLayout = lazy(() =>
+    import('@/features/patients/pages/PatientRecordLayout').then((m) => ({
+        default: m.PatientRecordLayout,
+    })),
+);
+const PatientTimelineTab = lazy(() =>
+    import('@/features/patients/pages/PatientTimelineTab').then((m) => ({
+        default: m.PatientTimelineTab,
+    })),
+);
+const PatientRegistrationTab = lazy(() =>
+    import('@/features/patients/pages/PatientRegistrationTab').then((m) => ({
+        default: m.PatientRegistrationTab,
+    })),
+);
 
 function RouteErrorBoundary({ children }: { children: ReactNode }) {
     const location = useLocation();
@@ -131,6 +146,17 @@ export function AppRoutes() {
                                 </PermissionRoute>
                             }
                         />
+                        <Route
+                            path="patients/:patientId/prontuario"
+                            element={
+                                <PermissionRoute requiredPermissions={['patients:show']}>
+                                    <PatientRecordLayout />
+                                </PermissionRoute>
+                            }
+                        >
+                            <Route index element={<PatientTimelineTab />} />
+                            <Route path="cadastro" element={<PatientRegistrationTab />} />
+                        </Route>
 
                         {/* Departamentos */}
                         <Route

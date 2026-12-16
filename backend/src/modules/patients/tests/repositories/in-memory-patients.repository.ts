@@ -179,8 +179,16 @@ export class InMemoryPatientsRepository implements IPatientsRepository {
     }
 
     async transaction<T>(fn: (db: TransactionClient) => Promise<T>): Promise<T> {
-        // Serializa transações concorrentes em memória, simulando o efeito do row lock `FOR UPDATE`
-        const run = this.txQueue.then(() => fn({} as TransactionClient));
+        // Serializa transações concorrentes em memória e aplica rollback em caso de erro (espelhando o PostgreSQL)
+        const run = this.txQueue.then(async () => {
+            const snapshot = this.items.map((item) => ({ ...item }));
+            try {
+                return await fn({} as TransactionClient);
+            } catch (error) {
+                this.items = snapshot;
+                throw error;
+            }
+        });
         this.txQueue = run.catch(() => undefined);
         return run;
     }

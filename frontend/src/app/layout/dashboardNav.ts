@@ -189,6 +189,18 @@ const BREADCRUMB_RULES: readonly {
         match: (p) => /^\/app\/patients\/[^/]+\/editar$/.test(p),
         segments: [{ label: 'Pacientes', to: '/app/patients' }, { label: 'Editar paciente' }],
     },
+    {
+        match: (p) => /^\/app\/patients\/[^/]+\/prontuario\/cadastro$/.test(p),
+        segments: [
+            { label: 'Pacientes', to: '/app/patients' },
+            { label: 'Prontuário' },
+            { label: 'Dados cadastrais' },
+        ],
+    },
+    {
+        match: (p) => /^\/app\/patients\/[^/]+\/prontuario$/.test(p),
+        segments: [{ label: 'Pacientes', to: '/app/patients' }, { label: 'Prontuário' }],
+    },
     { match: (p) => p.startsWith('/app/departamentos'), segments: [{ label: 'Departamentos' }] },
     { match: (p) => p.startsWith('/app/permissoes'), segments: [{ label: 'Permissões' }] },
     { match: (p) => p.startsWith('/app/usuarios'), segments: [{ label: 'Usuários' }] },
@@ -229,4 +241,19 @@ export function getBreadcrumbs(pathname: string): BreadcrumbSegment[] {
 
     const allNavItems = SIDEBAR_NAV_GROUPS.flatMap((group) => group.items);
     return findNavBreadcrumb(allNavItems, pathname) ?? [{ label: 'Página Inicial' }];
+}
+
+const PATIENT_RECORD_BASE_REGEX = /^(\/app\/patients\/[^/]+\/prontuario)(?:\/.*)?$/;
+
+/**
+ * Estabiliza a chave de transição do DashboardLayout para sub-rotas do Hub do Prontuário,
+ * impedindo que o cabeçalho persistente de `PatientRecordLayout` desmonte ao trocar de aba.
+ */
+export function getLayoutTransitionKey(pathname: string): string {
+    const recordMatch = PATIENT_RECORD_BASE_REGEX.exec(pathname);
+    if (recordMatch) {
+        return recordMatch[1];
+    }
+
+    return pathname;
 }

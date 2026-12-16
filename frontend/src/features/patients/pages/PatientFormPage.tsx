@@ -8,6 +8,7 @@ import axios from 'axios';
 import {
     AlertTriangle,
     ArrowLeft,
+    ClipboardList,
     HeartPulse,
     Loader2,
     RefreshCw,
@@ -15,7 +16,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import { useForm, type FieldErrors } from 'react-hook-form';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useCreatePatient, usePatientDetail, useUpdatePatient } from '../api/patientsQueries';
 import { ContactStep } from '../components/form/ContactStep';
 import { CoverageStep } from '../components/form/CoverageStep';
@@ -51,6 +52,28 @@ interface BackendErrorResponse {
     errors?: BackendValidationErrorItem[];
 }
 
+interface PatientFormNavigationState {
+    returnTo?: unknown;
+}
+
+function resolveSafeReturnPath(state: unknown): string {
+    if (!state || typeof state !== 'object') {
+        return '/app/patients';
+    }
+
+    const { returnTo } = state as PatientFormNavigationState;
+    if (
+        typeof returnTo === 'string' &&
+        returnTo.startsWith('/app/patients/') &&
+        !returnTo.includes('..') &&
+        !returnTo.includes('//')
+    ) {
+        return returnTo;
+    }
+
+    return '/app/patients';
+}
+
 interface PatientFormContentProps {
     patientId?: string;
     existingPatient: ApiPatient | null;
@@ -65,8 +88,12 @@ function PatientFormContent({
     onReloadLatest,
 }: PatientFormContentProps) {
     const navigate = useNavigate();
+    const location = useLocation();
     const addToast = useAppStore((s) => s.addToast);
     const isEditing = Boolean(patientId);
+
+    const returnTo = isEditing ? resolveSafeReturnPath(location.state) : '/app/patients';
+    const isReturningToRecord = returnTo.includes('/prontuario');
 
     const createMutation = useCreatePatient();
     const updateMutation = useUpdatePatient();
@@ -210,7 +237,7 @@ function PatientFormContent({
                         title: 'Nenhuma alteração detectada',
                         description: 'Os dados do paciente já estão atualizados.',
                     });
-                    navigate('/app/patients');
+                    navigate(returnTo);
                     return;
                 }
 
@@ -223,6 +250,7 @@ function PatientFormContent({
                     title: 'Paciente atualizado',
                     description: `Os dados de ${getPatientDisplayName(updated)} foram salvos com sucesso.`,
                 });
+                navigate(returnTo);
             } else {
                 const payload = toPatientApiPayload(values);
                 const created = await createMutation.mutateAsync(payload);
@@ -231,9 +259,8 @@ function PatientFormContent({
                     title: 'Paciente cadastrado',
                     description: `${getPatientDisplayName(created)} foi registrado com sucesso.`,
                 });
+                navigate('/app/patients');
             }
-
-            navigate('/app/patients');
         } catch (err) {
             if (isEditing && axios.isAxiosError(err) && err.response?.status === 409) {
                 const message = getApiErrorMessage(
@@ -270,29 +297,49 @@ function PatientFormContent({
     };
 
     const handleCancel = () => {
-        navigate('/app/patients');
+        navigate(returnTo);
     };
 
     return (
         <div className="mx-auto space-y-4">
             <section className="space-y-1.5">
                 <Link
-                    to="/app/patients"
+                    to={returnTo}
                     className="inline-flex min-h-10 items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors"
                 >
                     <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                    <span>Voltar para Pacientes</span>
+                    <span>
+                        {isReturningToRecord ? 'Voltar para o prontuário' : 'Voltar para Pacientes'}
+                    </span>
                 </Link>
 
-                <div>
-                    <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-                        {isEditing ? 'Editar cadastro do paciente' : 'Novo paciente'}
-                    </h1>
-                    <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                        {isEditing
-                            ? 'Navegue livremente entre as etapas para ajustar os dados cadastrais.'
-                            : 'Cadastro guiado e objetivo. CPF, telefone e CEP são formatados automaticamente enquanto você digita.'}
-                    </p>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                    <div>
+                        <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+                            {isEditing ? 'Editar cadastro do paciente' : 'Novo paciente'}
+                        </h1>
+                        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                            {isEditing
+                                ? 'Navegue livremente entre as etapas para ajustar os dados cadastrais.'
+                                : 'Cadastro guiado e objetivo. CPF, telefone e CEP são formatados automaticamente enquanto você digita.'}
+                        </p>
+                    </div>
+
+                    {isEditing && patientId && (
+                        <Link
+                            to={`/app/patients/${patientId}/prontuario`}
+                            className="self-start sm:self-auto"
+                        >
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                leftIcon={<ClipboardList className="h-4 w-4" aria-hidden="true" />}
+                            >
+                                Abrir prontuário
+                            </Button>
+                        </Link>
+                    )}
                 </div>
             </section>
 

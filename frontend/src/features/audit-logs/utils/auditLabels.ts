@@ -16,6 +16,7 @@ const ENTITY_LABEL_MAP: Record<string, string> = Object.fromEntries(
 const ACTION_LABEL_MAP: Record<string, string> = {
     'patient.created': 'Paciente cadastrado',
     'patient.viewed': 'Cadastro de paciente visualizado',
+    'patient.clinical_timeline_viewed': 'Timeline clínica do paciente visualizada',
     'patient.updated': 'Paciente atualizado',
     'patient.deleted': 'Paciente excluído',
 

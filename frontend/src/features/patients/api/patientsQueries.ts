@@ -1,20 +1,77 @@
 import { apiClient } from '@/shared/api/httpClient';
 import { useAuthStore } from '@/shared/stores/authStore';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+    keepPreviousData,
+    useInfiniteQuery,
+    useMutation,
+    useQuery,
+    useQueryClient,
+} from '@tanstack/react-query';
+import { useEffect } from 'react';
 import type {
     ApiPatient,
     CreatePatientPayload,
+    CursorPaginatedPatientTimelineResponse,
     PaginatedPatientsResponse,
     PatientsListParams,
+    PatientTimelineFilterParams,
     UpdatePatientPayload,
 } from '../types';
+
+export const PATIENT_TIMELINE_DEFAULT_LIMIT = 20;
+
+const TIMELINE_STALE_TIME_MS = 30 * 1000;
 
 export const patientKeys = {
     all: ['patients'] as const,
     lists: () => [...patientKeys.all, 'list'] as const,
     list: (params: PatientsListParams) => [...patientKeys.lists(), params] as const,
     detail: (id: string) => [...patientKeys.all, 'detail', id] as const,
+    timelines: (id: string) => [...patientKeys.all, 'timeline', id] as const,
+    timeline: (id: string, params: PatientTimelineFilterParams) =>
+        [...patientKeys.timelines(id), params] as const,
 };
+
+function normalizeTimelineParams(params: PatientTimelineFilterParams): PatientTimelineFilterParams {
+    const limit = params.limit ?? PATIENT_TIMELINE_DEFAULT_LIMIT;
+    const category = params.category || undefined;
+    const startDate = params.startDate || undefined;
+    const endDate = params.endDate || undefined;
+
+    return {
+        limit,
+        ...(category ? { category } : {}),
+        ...(startDate ? { startDate } : {}),
+        ...(endDate ? { endDate } : {}),
+    };
+}
+
+function buildPatientTimelineInfiniteQueryOptions(
+    patientId: string,
+    params: PatientTimelineFilterParams,
+) {
+    const normalizedFilters = normalizeTimelineParams(params);
+
+    return {
+        queryKey: patientKeys.timeline(patientId, normalizedFilters),
+        initialPageParam: undefined as string | undefined,
+        queryFn: async ({ pageParam }: { pageParam: string | undefined }) => {
+            const { data } = await apiClient.get<CursorPaginatedPatientTimelineResponse>(
+                `/patients/${patientId}/timeline`,
+                {
+                    params: {
+                        ...normalizedFilters,
+                        ...(pageParam ? { cursor: pageParam } : {}),
+                    },
+                },
+            );
+            return data;
+        },
+        getNextPageParam: (lastPage: CursorPaginatedPatientTimelineResponse) =>
+            lastPage.meta.hasMore ? (lastPage.meta.nextCursor ?? undefined) : undefined,
+        staleTime: TIMELINE_STALE_TIME_MS,
+    };
+}
 
 export function usePatientsList(params: PatientsListParams, enabled = true) {
     const status = useAuthStore((s) => s.status);
@@ -57,6 +114,41 @@ export function usePatientDetail(id: string | undefined, enabled = true) {
     });
 }
 
+export function usePatientTimelineInfinite(
+    patientId: string | undefined,
+    params: PatientTimelineFilterParams,
+    enabled = true,
+) {
+    const status = useAuthStore((s) => s.status);
+
+    return useInfiniteQuery({
+        ...buildPatientTimelineInfiniteQueryOptions(patientId ?? '', params),
+        enabled: status === 'authenticated' && Boolean(patientId) && enabled,
+    });
+}
+
+/**
+ * Inicia a busca da primeira página da timeline em paralelo ao carregamento do detalhe do paciente,
+ * eliminando o waterfall pai -> filho sem inscrever o layout nas mudanças de estado da lista.
+ */
+export function usePrefetchPatientTimeline(patientId: string | undefined, enabled: boolean) {
+    const status = useAuthStore((s) => s.status);
+    const queryClient = useQueryClient();
+
+    useEffect(() => {
+        if (status !== 'authenticated' || !patientId || !enabled) {
+            return;
+        }
+
+        void queryClient.prefetchInfiniteQuery({
+            ...buildPatientTimelineInfiniteQueryOptions(patientId, {
+                limit: PATIENT_TIMELINE_DEFAULT_LIMIT,
+            }),
+            pages: 1,
+        });
+    }, [status, patientId, enabled, queryClient]);
+}
+
 export function useCreatePatient() {
     const queryClient = useQueryClient();
 
@@ -86,6 +178,7 @@ export function useUpdatePatient() {
         onSuccess: (updatedPatient, variables) => {
             queryClient.setQueryData(patientKeys.detail(variables.id), updatedPatient);
             void queryClient.invalidateQueries({ queryKey: patientKeys.lists() });
+            void queryClient.invalidateQueries({ queryKey: patientKeys.timelines(variables.id) });
         },
     });
 }
@@ -99,6 +192,7 @@ export function useDeletePatient() {
         },
         onSuccess: (_, id) => {
             queryClient.removeQueries({ queryKey: patientKeys.detail(id) });
+            queryClient.removeQueries({ queryKey: patientKeys.timelines(id) });
             void queryClient.invalidateQueries({ queryKey: patientKeys.lists() });
         },
     });

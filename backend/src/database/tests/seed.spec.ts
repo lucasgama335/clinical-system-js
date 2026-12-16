@@ -93,11 +93,11 @@ describe('[UNIT TEST]: Database Seed Service', () => {
         mockHashPassword = vi.fn(async (plain: string) => `hashed:${plain}`);
     });
 
-    it('deve garantir que REQUIRED_PERMISSIONS não contém códigos duplicados e inclui as 4 permissões de pacientes', () => {
+    it('deve garantir que REQUIRED_PERMISSIONS não contém códigos duplicados e inclui as permissões de pacientes e prontuário', () => {
         const codes = REQUIRED_PERMISSIONS.map((perm) => perm.code);
 
         expect(new Set(codes).size).toBe(REQUIRED_PERMISSIONS.length);
-        expect(codes).toEqual(expect.arrayContaining(['patients:show', 'patients:create', 'patients:update', 'patients:delete']));
+        expect(codes).toEqual(expect.arrayContaining(['patients:show', 'patients:create', 'patients:update', 'patients:delete', 'medical-records:show']));
     });
 
     it('deve garantir que REQUIRED_DEPARTMENTS não contém duplicatas case-insensitive e inclui Dermatologia corrigido', () => {

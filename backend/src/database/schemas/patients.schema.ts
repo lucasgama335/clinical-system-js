@@ -1,4 +1,4 @@
-import { boolean, date, index, pgEnum, pgTable, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
+import { boolean, date, index, jsonb, pgEnum, pgTable, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
 import { users } from './auth.schema';
 
 // Enums de Pacientes (Clínica Médica Geral)
@@ -14,6 +14,10 @@ export const patientGenderIdentity = pgEnum('patient_gender_identity', [
 ]);
 export const patientMaritalStatus = pgEnum('patient_marital_status', ['single', 'married', 'common_law_marriage', 'divorced', 'widowed', 'separated', 'not_informed']);
 export const patientCoverageType = pgEnum('patient_coverage_type', ['particular', 'convenio']);
+
+// Enums da Timeline do Prontuário
+export const patientTimelineCategory = pgEnum('patient_timeline_category', ['registration', 'appointment', 'clinical', 'document', 'financial']);
+export const patientTimelineVisibility = pgEnum('patient_timeline_visibility', ['administrative', 'clinical']);
 
 // Tabela de Pacientes
 export const patients = pgTable(
@@ -87,5 +91,35 @@ export const patients = pgTable(
         index('patients_email_trgm_idx').using('gin', table.email.op('gin_trgm_ops')),
         index('patients_insurance_name_trgm_idx').using('gin', table.insuranceName.op('gin_trgm_ops')),
         index('patients_created_at_id_idx').on(table.createdAt, table.id),
+    ],
+);
+
+// Tabela de Timeline do Prontuário (append-only por paciente, alimentada por todos os módulos)
+export const patientTimelineEvents = pgTable(
+    'patient_timeline_events',
+    {
+        id: uuid('id').defaultRandom().primaryKey(),
+        patientId: uuid('patient_id')
+            .notNull()
+            .references(() => patients.id, { onDelete: 'cascade' }),
+        actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
+        // Snapshot histórico do nome do operador para preservar autoria caso a conta seja removida
+        actorName: varchar('actor_name', { length: 200 }),
+        category: patientTimelineCategory('category').notNull(),
+        visibility: patientTimelineVisibility('visibility').default('administrative').notNull(),
+        action: varchar('action', { length: 100 }).notNull(),
+        title: varchar('title', { length: 180 }).notNull(),
+        summary: varchar('summary', { length: 500 }),
+        entityType: varchar('entity_type', { length: 60 }).notNull(),
+        entityId: uuid('entity_id'),
+        metadata: jsonb('metadata').$type<Record<string, unknown>>(),
+        occurredAt: timestamp('occurred_at', { withTimezone: true }).defaultNow().notNull(),
+        createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    },
+    (table) => [
+        index('patient_timeline_events_patient_occurred_id_idx').on(table.patientId, table.occurredAt, table.id),
+        index('patient_timeline_events_patient_vis_occurred_id_idx').on(table.patientId, table.visibility, table.occurredAt, table.id),
+        index('patient_timeline_events_patient_cat_occurred_id_idx').on(table.patientId, table.category, table.occurredAt, table.id),
+        index('patient_timeline_events_entity_idx').on(table.entityType, table.entityId),
     ],
 );

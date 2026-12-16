@@ -8,6 +8,7 @@ import { Suspense, useCallback, useState } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { DashboardSidebar } from './DashboardSidebar';
 import { DashboardTopbar } from './DashboardTopbar';
+import { getLayoutTransitionKey } from './dashboardNav';
 
 export function DashboardLayout() {
     const location = useLocation();
@@ -16,6 +17,8 @@ export function DashboardLayout() {
 
     const [mobileSidebarOpenPath, setMobileSidebarOpenPath] = useState<string | null>(null);
     const mobileSidebarOpen = mobileSidebarOpenPath === location.pathname;
+
+    const transitionKey = getLayoutTransitionKey(location.pathname);
 
     const openMobileSidebar = () => setMobileSidebarOpenPath(location.pathname);
     const closeMobileSidebar = useCallback(() => setMobileSidebarOpenPath(null), []);
@@ -53,16 +56,13 @@ export function DashboardLayout() {
                     className="flex-1 px-4 pt-6 pb-6 sm:px-6 lg:px-6 lg:pt-6 lg:pb-10"
                 >
                     <motion.div
-                        key={location.pathname}
+                        key={transitionKey}
                         initial={{ opacity: 0, y: 8 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
                         className="mx-auto w-full max-w-[1600px]"
                     >
-                        <ErrorBoundary
-                            resetKey={location.pathname}
-                            fallback={<ErrorPage code="500" />}
-                        >
+                        <ErrorBoundary resetKey={transitionKey} fallback={<ErrorPage code="500" />}>
                             <Suspense
                                 fallback={
                                     <div

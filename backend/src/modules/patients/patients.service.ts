@@ -2,8 +2,10 @@ import { AppError } from '@/common/exceptions/AppError';
 import { maskCpfForList } from '@/common/utils/cpf';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
+import { IPatientTimelineRecorder, noopPatientTimelineRecorder } from './patient-timeline.service';
 import { IPatientsRepository } from './repositories/patients.repository';
 import { CreatePatientDTO, isMinorFromIsoDate, UpdatePatientDTO } from './schemas/patients.schemas';
+import { PATIENT_TIMELINE_ACTIONS } from './types/patient-timeline.types';
 import { CreatePatientPersistenceInput, PaginatedPatientsResponse, Patient, PatientsFilters, UpdatePatientPersistenceInput } from './types/patients.types';
 
 export interface IPatientViewDedupeCache {
@@ -11,6 +13,54 @@ export interface IPatientViewDedupeCache {
 }
 
 const PATIENT_VIEW_DEDUPE_TTL_SECONDS = 30;
+
+const PATIENT_FIELD_LABELS: Record<string, string> = {
+    fullName: 'Nome completo',
+    socialName: 'Nome social',
+    cpf: 'CPF',
+    birthDate: 'Data de nascimento',
+    biologicalSex: 'Sexo biológico',
+    genderIdentity: 'Identidade de gênero',
+    genderIdentityOther: 'Especificação de gênero',
+    maritalStatus: 'Estado civil',
+    isIncapable: 'Incapacidade civil/cognitiva',
+    phone: 'Telefone principal',
+    email: 'E-mail',
+    emergencyContactName: 'Contato de emergência',
+    emergencyContactPhone: 'Telefone de emergência',
+    zipCode: 'CEP',
+    street: 'Logradouro',
+    streetNumber: 'Número',
+    neighborhood: 'Bairro',
+    city: 'Cidade',
+    state: 'Estado (UF)',
+    coverageType: 'Tipo de atendimento',
+    insuranceName: 'Convênio',
+    insuranceCardNumber: 'Carteirinha do convênio',
+    insurancePlan: 'Plano do convênio',
+    occupation: 'Ocupação',
+    workplace: 'Local de trabalho',
+    administrativeNotes: 'Observações administrativas',
+    spouseName: 'Nome do cônjuge',
+    spouseCpf: 'CPF do cônjuge',
+    spouseBirthDate: 'Nascimento do cônjuge',
+    spousePhone: 'Telefone do cônjuge',
+    legalGuardianName: 'Responsável legal',
+    legalGuardianRelationship: 'Vínculo do responsável',
+    legalGuardianCpf: 'CPF do responsável',
+    legalGuardianBirthDate: 'Nascimento do responsável',
+    legalGuardianPhone: 'Telefone do responsável',
+};
+
+function buildUpdatedFieldsSummary(changedFields: readonly string[]): string {
+    const labels = changedFields.map((field) => PATIENT_FIELD_LABELS[field] ?? field);
+    if (labels.length <= 4) {
+        return `Campos atualizados: ${labels.join(', ')}.`;
+    }
+
+    const remaining = labels.length - 4;
+    return `Campos atualizados: ${labels.slice(0, 4).join(', ')} e mais ${remaining} ${remaining === 1 ? 'campo' : 'campos'}.`;
+}
 
 interface PatientDomainInvariantState {
     birthDate: string;
@@ -28,6 +78,7 @@ export class PatientsService {
         private readonly patientsRepository: IPatientsRepository,
         private readonly auditLogger: IAuditLogger = noopAuditLogger,
         private readonly viewDedupeCache?: IPatientViewDedupeCache,
+        private readonly timelineRecorder: IPatientTimelineRecorder = noopPatientTimelineRecorder,
     ) {}
 
     private assertActorId(actorId: string): void {
@@ -179,6 +230,31 @@ export class PatientsService {
         return this.patientsRepository.transaction(async (tx) => {
             const created = await this.patientsRepository.create(persistencePayload, tx);
 
+            const coverageDescription =
+                created.coverageType === 'convenio' ? `atendimento por convênio${created.insuranceName ? ` (${created.insuranceName})` : ''}` : 'atendimento particular';
+            const guardianSuffix = created.legalGuardianName ? ' · com responsável legal' : '';
+
+            await this.timelineRecorder.record(
+                {
+                    patientId: created.id,
+                    actorId,
+                    category: 'registration',
+                    visibility: 'administrative',
+                    action: PATIENT_TIMELINE_ACTIONS.PATIENT_CREATED,
+                    title: 'Cadastro do paciente realizado',
+                    summary: `Ficha aberta com ${coverageDescription}${guardianSuffix}.`,
+                    entityType: 'patient',
+                    entityId: created.id,
+                    metadata: {
+                        coverageType: created.coverageType,
+                        hasLegalGuardian: Boolean(created.legalGuardianName),
+                        hasSpouse: Boolean(created.spouseName),
+                    },
+                    occurredAt: created.createdAt,
+                },
+                tx,
+            );
+
             await this.auditLogger.record(
                 {
                     actorId,
@@ -264,6 +340,23 @@ export class PatientsService {
             if (!updated) {
                 throw new AppError('Paciente não encontrado.', 404);
             }
+
+            await this.timelineRecorder.record(
+                {
+                    patientId: id,
+                    actorId,
+                    category: 'registration',
+                    visibility: 'administrative',
+                    action: PATIENT_TIMELINE_ACTIONS.PATIENT_UPDATED,
+                    title: 'Dados cadastrais atualizados',
+                    summary: buildUpdatedFieldsSummary(changedFields),
+                    entityType: 'patient',
+                    entityId: id,
+                    metadata: { changedFields },
+                    occurredAt: updated.updatedAt,
+                },
+                tx,
+            );
 
             await this.auditLogger.record(
                 {

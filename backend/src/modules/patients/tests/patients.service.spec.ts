@@ -2,10 +2,14 @@ import { AppError } from '@/common/exceptions/AppError';
 import { AuditLogsService } from '@/modules/audit-logs/audit-logs.service';
 import { InMemoryAuditLogsRepository } from '@/modules/audit-logs/tests/repositories/in-memory-audit-logs.repository';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
+import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
 import crypto from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PatientTimelineService } from '../patient-timeline.service';
 import { IPatientViewDedupeCache, PatientsService } from '../patients.service';
+import { PATIENT_TIMELINE_ACTIONS } from '../types/patient-timeline.types';
 import { makeCreatePatientDTO, VALID_CPF_1, VALID_CPF_2, VALID_CPF_3 } from './factories/patients.factory';
+import { InMemoryPatientTimelineRepository } from './repositories/in-memory-patient-timeline.repository';
 import { InMemoryPatientsRepository } from './repositories/in-memory-patients.repository';
 
 const ACTOR_ID = '11111111-1111-4111-8111-111111111111';
@@ -13,15 +17,31 @@ const OTHER_ACTOR_ID = '22222222-2222-4222-8222-222222222222';
 
 describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
     let patientsRepository: InMemoryPatientsRepository;
+    let timelineRepository: InMemoryPatientTimelineRepository;
     let auditLogsRepository: InMemoryAuditLogsRepository;
     let auditLogsService: AuditLogsService;
+    let timelineService: PatientTimelineService;
     let patientsService: PatientsService;
 
     beforeEach(() => {
         patientsRepository = new InMemoryPatientsRepository();
+        timelineRepository = new InMemoryPatientTimelineRepository();
         auditLogsRepository = new InMemoryAuditLogsRepository();
         auditLogsService = new AuditLogsService(auditLogsRepository);
-        patientsService = new PatientsService(patientsRepository, auditLogsService);
+
+        const mockPermissionsProvider: IUserPermissionsProvider = {
+            getPermissions: vi.fn().mockResolvedValue(['patients:show']),
+            invalidatePermissions: vi.fn(),
+            invalidatePermissionsForUsers: vi.fn(),
+            getAffectedUserIdsByDepartment: vi.fn(),
+            getAffectedUserIdsByPermission: vi.fn(),
+            invalidatePermissionsByDepartment: vi.fn(),
+            invalidatePermissionsByPermission: vi.fn(),
+        };
+
+        timelineService = new PatientTimelineService(timelineRepository, patientsRepository, mockPermissionsProvider, auditLogsService);
+
+        patientsService = new PatientsService(patientsRepository, auditLogsService, undefined, timelineService);
     });
 
     afterEach(() => {
@@ -216,25 +236,21 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
                 }),
             };
 
-            const serviceWithDedupe = new PatientsService(patientsRepository, auditLogsService, dedupeCache);
+            const serviceWithDedupe = new PatientsService(patientsRepository, auditLogsService, dedupeCache, timelineService);
             const created = await serviceWithDedupe.create(makeCreatePatientDTO(), ACTOR_ID);
             auditLogsRepository.items = [];
 
-            // 1ª leitura pelo ACTOR_ID -> grava auditoria
             await serviceWithDedupe.show(created.id, ACTOR_ID);
             expect(dedupeCache.set).toHaveBeenCalledWith(`audit:patient-viewed:${ACTOR_ID}:${created.id}`, '1', 'EX', 30, 'NX');
             expect(auditLogsRepository.items).toHaveLength(1);
 
-            // 2ª leitura dentro da janela de 30s pelo mesmo ator -> suprime duplicata mantendo retorno completo
             const secondRead = await serviceWithDedupe.show(created.id, ACTOR_ID);
             expect(secondRead.id).toBe(created.id);
             expect(auditLogsRepository.items).toHaveLength(1);
 
-            // Leitura por outro ator no mesmo paciente -> grava normalmente
             await serviceWithDedupe.show(created.id, OTHER_ACTOR_ID);
             expect(auditLogsRepository.items).toHaveLength(2);
 
-            // Fail-open: erro no Redis não impede resposta nem suprime auditoria
             vi.mocked(dedupeCache.set).mockRejectedValueOnce(new Error('Redis offline'));
             const failOpenRead = await serviceWithDedupe.show(created.id, ACTOR_ID);
             expect(failOpenRead.id).toBe(created.id);
@@ -243,7 +259,7 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
     });
 
     describe('[method]: #create', () => {
-        it('deve criar paciente particular limpando campos de convênio e genderIdentityOther quando inaplicáveis, e registrar auditoria sem PII', async () => {
+        it('deve criar paciente particular limpando campos inaplicáveis, gravar evento patient.created na timeline e registrar auditoria sem PII', async () => {
             const created = await patientsService.create(
                 makeCreatePatientDTO({
                     coverageType: 'particular',
@@ -264,6 +280,24 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
             expect(created.insuranceCardNumber).toBeNull();
             expect(created.insurancePlan).toBeNull();
             expect(created.genderIdentityOther).toBeNull();
+
+            expect(timelineRepository.items).toHaveLength(1);
+            expect(timelineRepository.items[0]).toMatchObject({
+                patientId: created.id,
+                actorId: ACTOR_ID,
+                category: 'registration',
+                visibility: 'administrative',
+                action: PATIENT_TIMELINE_ACTIONS.PATIENT_CREATED,
+                title: 'Cadastro do paciente realizado',
+                summary: 'Ficha aberta com atendimento particular.',
+                entityType: 'patient',
+                entityId: created.id,
+                metadata: {
+                    coverageType: 'particular',
+                    hasLegalGuardian: false,
+                    hasSpouse: true,
+                },
+            });
 
             expect(auditLogsRepository.items).toHaveLength(1);
             expect(auditLogsRepository.items[0]).toMatchObject({
@@ -303,7 +337,7 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
             expect(patientsRepository.items).toHaveLength(2);
         });
 
-        it('deve criar paciente por convênio e lançar 400 se faltar insuranceName ou insuranceCardNumber', async () => {
+        it('deve criar paciente por convênio registrando operadora na timeline e lançar 400 se faltar insuranceName ou insuranceCardNumber', async () => {
             await expect(
                 patientsService.create(
                     makeCreatePatientDTO({
@@ -346,9 +380,10 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
             expect(created.insuranceName).toBe('SUS');
             expect(created.insuranceCardNumber).toBe('700000000000000');
             expect(created.insurancePlan).toBe('Nacional');
+            expect(timelineRepository.items.at(-1)?.summary).toBe('Ficha aberta com atendimento por convênio (SUS).');
         });
 
-        it('deve exigir responsável legal para menor de 18 anos ou paciente incapaz e registrar hasLegalGuardian na auditoria', async () => {
+        it('deve exigir responsável legal para menor de 18 anos ou paciente incapaz e registrar indicador na timeline e na auditoria', async () => {
             vi.useFakeTimers();
             vi.setSystemTime(new Date('2026-12-15T15:00:00.000Z'));
 
@@ -382,6 +417,7 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
             );
 
             expect(createdMinor.legalGuardianName).toBe('Fernanda Souza');
+            expect(timelineRepository.items.at(-1)?.summary).toBe('Ficha aberta com atendimento particular · com responsável legal.');
             expect(auditLogsRepository.items.at(-1)?.metadata).toEqual({
                 coverageType: 'particular',
                 hasLegalGuardian: true,
@@ -389,14 +425,42 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
             });
         });
 
-        it('AUDITORIA TRANSACIONAL: deve propagar erro se auditLogger.record falhar ao criar paciente', async () => {
+        it('TRANSACIONALIDADE: deve propagar erro se timelineRecorder.record ou auditLogger.record falhar ao criar paciente', async () => {
+            const failingTimelineRecorder = {
+                record: vi.fn().mockRejectedValue(new Error('Timeline write failed')),
+            };
+            const serviceWithFailingTimeline = new PatientsService(patientsRepository, auditLogsService, undefined, failingTimelineRecorder);
+
+            await expect(serviceWithFailingTimeline.create(makeCreatePatientDTO(), ACTOR_ID)).rejects.toThrow('Timeline write failed');
+
             const failingAuditLogger = {
                 record: vi.fn().mockRejectedValue(new Error('Audit write failed')),
                 recordBestEffort: vi.fn(),
             };
-            const serviceWithFailingAudit = new PatientsService(patientsRepository, failingAuditLogger);
+            const serviceWithFailingAudit = new PatientsService(patientsRepository, failingAuditLogger, undefined, timelineService);
 
             await expect(serviceWithFailingAudit.create(makeCreatePatientDTO(), ACTOR_ID)).rejects.toThrow('Audit write failed');
+        });
+
+        it('TRANSACIONALIDADE: deve propagar erro e reverter alteração se auditLogger.record ou timelineRecorder.record falhar ao atualizar paciente', async () => {
+            const created = await patientsService.create(makeCreatePatientDTO(), ACTOR_ID);
+
+            const failingTimelineRecorder = {
+                record: vi.fn().mockRejectedValue(new Error('Timeline update failure')),
+            };
+            const serviceWithFailingTimeline = new PatientsService(patientsRepository, auditLogsService, undefined, failingTimelineRecorder);
+
+            await expect(serviceWithFailingTimeline.update(created.id, { city: 'Aracaju' }, ACTOR_ID)).rejects.toThrow('Timeline update failure');
+            expect((await patientsRepository.findById(created.id))?.city).toBeNull();
+
+            const failingAuditLogger = {
+                record: vi.fn().mockRejectedValue(new Error('Audit update failure')),
+                recordBestEffort: vi.fn(),
+            };
+            const serviceWithFailingAudit = new PatientsService(patientsRepository, failingAuditLogger, undefined, timelineService);
+
+            await expect(serviceWithFailingAudit.update(created.id, { city: 'Lagarto' }, ACTOR_ID)).rejects.toThrow('Audit update failure');
+            expect((await patientsRepository.findById(created.id))?.city).toBeNull();
         });
     });
 
@@ -418,7 +482,7 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
             });
         });
 
-        it('IDEMPOTÊNCIA: não deve chamar update do repositório nem gravar auditoria quando nenhum valor efetivamente mudar', async () => {
+        it('IDEMPOTÊNCIA: não deve chamar update do repositório nem gravar auditoria ou timeline quando nenhum valor efetivamente mudar', async () => {
             const created = await patientsService.create(
                 makeCreatePatientDTO({
                     fullName: 'Maria Clara Souza',
@@ -427,6 +491,7 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
                 ACTOR_ID,
             );
             auditLogsRepository.items = [];
+            timelineRepository.items = [];
             const spyRepoUpdate = vi.spyOn(patientsRepository, 'update');
 
             const result = await patientsService.update(
@@ -441,11 +506,13 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
             expect(result.id).toBe(created.id);
             expect(spyRepoUpdate).not.toHaveBeenCalled();
             expect(auditLogsRepository.items).toHaveLength(0);
+            expect(timelineRepository.items).toHaveLength(0);
         });
 
-        it('deve adquirir lock via findByIdForUpdate dentro da transação, gravar updatedById e auditar apenas os campos alterados (sem expectedUpdatedAt e sem PII)', async () => {
+        it('deve adquirir lock via findByIdForUpdate, gravar updatedById, registrar evento legível na timeline e auditar apenas os campos alterados', async () => {
             const created = await patientsService.create(makeCreatePatientDTO({ city: 'Estância', phone: '79995688563' }), ACTOR_ID);
             auditLogsRepository.items = [];
+            timelineRepository.items = [];
             const spyFindForUpdate = vi.spyOn(patientsRepository, 'findByIdForUpdate');
 
             const updated = await patientsService.update(
@@ -463,6 +530,20 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
             expect(updated.phone).toBe('79991110000');
             expect(updated.updatedById).toBe(OTHER_ACTOR_ID);
 
+            expect(timelineRepository.items).toHaveLength(1);
+            expect(timelineRepository.items[0]).toMatchObject({
+                patientId: created.id,
+                actorId: OTHER_ACTOR_ID,
+                category: 'registration',
+                visibility: 'administrative',
+                action: PATIENT_TIMELINE_ACTIONS.PATIENT_UPDATED,
+                title: 'Dados cadastrais atualizados',
+                summary: 'Campos atualizados: Cidade, Telefone principal.',
+                metadata: {
+                    changedFields: ['city', 'phone'],
+                },
+            });
+
             expect(auditLogsRepository.items).toHaveLength(1);
             expect(auditLogsRepository.items[0]).toMatchObject({
                 actorId: OTHER_ACTOR_ID,
@@ -476,14 +557,36 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
             });
         });
 
-        it('CONCORRÊNCIA OTIMISTA (anti-Lost Update): deve retornar 409 Conflict se expectedUpdatedAt estiver defasado sem sobrescrever o registro nem auditar', async () => {
+        it('TIMELINE: deve resumir alterações acima de 4 campos com contagem restante sem expor valores PII', async () => {
+            const created = await patientsService.create(makeCreatePatientDTO(), ACTOR_ID);
+            timelineRepository.items = [];
+
+            await patientsService.update(
+                created.id,
+                {
+                    city: 'Aracaju',
+                    neighborhood: 'Jardins',
+                    street: 'Avenida Beira Mar',
+                    streetNumber: '500',
+                    occupation: 'Enfermeira',
+                    workplace: 'Hospital Regional',
+                },
+                OTHER_ACTOR_ID,
+            );
+
+            expect(timelineRepository.items).toHaveLength(1);
+            expect(timelineRepository.items[0].summary).toBe('Campos atualizados: Cidade, Bairro, Logradouro, Número e mais 2 campos.');
+            expect(timelineRepository.items[0].summary).not.toContain('Aracaju');
+            expect(timelineRepository.items[0].summary).not.toContain('Hospital Regional');
+        });
+
+        it('CONCORRÊNCIA OTIMISTA (anti-Lost Update): deve retornar 409 Conflict se expectedUpdatedAt estiver defasado sem sobrescrever o registro, auditar ou gravar timeline', async () => {
             vi.useFakeTimers();
             vi.setSystemTime(new Date('2026-12-15T15:00:00.000Z'));
 
             const created = await patientsService.create(makeCreatePatientDTO({ city: 'Estância' }), ACTOR_ID);
             const staleUpdatedAt = new Date(created.updatedAt);
 
-            // Operador 1 atualiza o paciente 5 segundos depois
             vi.setSystemTime(new Date('2026-12-15T15:00:05.000Z'));
             const firstUpdate = await patientsService.update(
                 created.id,
@@ -496,9 +599,9 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
             expect(firstUpdate.city).toBe('Aracaju');
 
             auditLogsRepository.items = [];
+            timelineRepository.items = [];
             const spyRepoUpdate = vi.spyOn(patientsRepository, 'update');
 
-            // Operador 2 tenta salvar usando o updatedAt antigo -> 409 Conflict
             await expect(
                 patientsService.update(
                     created.id,
@@ -515,6 +618,7 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
 
             expect(spyRepoUpdate).not.toHaveBeenCalled();
             expect(auditLogsRepository.items).toHaveLength(0);
+            expect(timelineRepository.items).toHaveLength(0);
             expect((await patientsRepository.findById(created.id))?.city).toBe('Aracaju');
         });
 
@@ -532,8 +636,6 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
                 ACTOR_ID,
             );
 
-            // Transação A muda birthDate para menor (válido enquanto há responsável)
-            // Transação B tenta limpar legalGuardianPhone (seria válido só se ainda fosse adulto)
             const [resA, resB] = await Promise.allSettled([
                 patientsService.update(adultWithGuardian.id, { birthDate: '2015-01-10' }, ACTOR_ID),
                 patientsService.update(adultWithGuardian.id, { legalGuardianPhone: null }, OTHER_ACTOR_ID),
@@ -638,13 +740,21 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
             });
         });
 
-        it('AUDITORIA TRANSACIONAL: deve propagar erro se auditLogger.record falhar ao atualizar paciente', async () => {
+        it('TRANSACIONALIDADE: deve propagar erro se auditLogger.record ou timelineRecorder.record falhar ao atualizar paciente', async () => {
             const created = await patientsService.create(makeCreatePatientDTO(), ACTOR_ID);
+
+            const failingTimelineRecorder = {
+                record: vi.fn().mockRejectedValue(new Error('Timeline update failure')),
+            };
+            const serviceWithFailingTimeline = new PatientsService(patientsRepository, auditLogsService, undefined, failingTimelineRecorder);
+
+            await expect(serviceWithFailingTimeline.update(created.id, { city: 'Aracaju' }, ACTOR_ID)).rejects.toThrow('Timeline update failure');
+
             const failingAuditLogger = {
                 record: vi.fn().mockRejectedValue(new Error('Audit update failure')),
                 recordBestEffort: vi.fn(),
             };
-            const serviceWithFailingAudit = new PatientsService(patientsRepository, failingAuditLogger);
+            const serviceWithFailingAudit = new PatientsService(patientsRepository, failingAuditLogger, undefined, timelineService);
 
             await expect(serviceWithFailingAudit.update(created.id, { city: 'Aracaju' }, ACTOR_ID)).rejects.toThrow('Audit update failure');
         });

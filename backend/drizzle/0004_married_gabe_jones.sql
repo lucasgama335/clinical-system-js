@@ -1,0 +1,1 @@
+ALTER TABLE "patient_timeline_events" ADD COLUMN "actor_name" varchar(200);

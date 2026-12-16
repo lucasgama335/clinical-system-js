@@ -11,7 +11,15 @@ import { useAppStore } from '@/shared/stores/appStore';
 import { cn } from '@/shared/utils/cn';
 import { formatDate, formatDateBr } from '@/shared/utils/date';
 import { formatCpfDisplay, formatPhoneMask } from '@/shared/utils/masks';
-import { HeartPulse, Loader2, Pencil, Plus, ShieldAlert, Trash2 } from 'lucide-react';
+import {
+    ClipboardList,
+    HeartPulse,
+    Loader2,
+    Pencil,
+    Plus,
+    ShieldAlert,
+    Trash2,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useDeletePatient, usePatientsList } from '../api/patientsQueries';
@@ -37,7 +45,6 @@ export function PatientsPage() {
     const canCreate = can('patients:create');
     const canUpdate = can('patients:update');
     const canDelete = can('patients:delete');
-    const hasRowActions = canUpdate || canDelete;
 
     const [page, setPage] = useState(1);
     const [searchInput, setSearchInput] = useState('');
@@ -127,8 +134,8 @@ export function PatientsPage() {
                         Pacientes
                     </h1>
                     <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                        Busque cadastros, registre novos pacientes e mantenha os dados de contato e
-                        convênio atualizados.
+                        Busque cadastros, registre novos pacientes e acesse o prontuário completo de
+                        cada paciente.
                     </p>
                 </div>
 
@@ -278,14 +285,12 @@ export function PatientsPage() {
                                     >
                                         Cadastrado em
                                     </th>
-                                    {hasRowActions && (
-                                        <th
-                                            scope="col"
-                                            className="px-4 py-3 text-right text-xs font-semibold text-slate-600 dark:text-slate-400 whitespace-nowrap"
-                                        >
-                                            Ações
-                                        </th>
-                                    )}
+                                    <th
+                                        scope="col"
+                                        className="px-4 py-3 text-right text-xs font-semibold text-slate-600 dark:text-slate-400 whitespace-nowrap"
+                                    >
+                                        Ações
+                                    </th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
@@ -303,18 +308,12 @@ export function PatientsPage() {
                                                 <div className="flex items-center gap-3 min-w-0">
                                                     <Avatar name={displayName} size="sm" />
                                                     <div className="min-w-0">
-                                                        {canUpdate ? (
-                                                            <Link
-                                                                to={`/app/patients/${patient.id}/editar`}
-                                                                className="font-medium text-slate-900 hover:text-brand-700 dark:text-white dark:hover:text-brand-400 truncate block transition-colors"
-                                                            >
-                                                                {displayName}
-                                                            </Link>
-                                                        ) : (
-                                                            <p className="font-medium text-slate-900 dark:text-white truncate">
-                                                                {displayName}
-                                                            </p>
-                                                        )}
+                                                        <Link
+                                                            to={`/app/patients/${patient.id}/prontuario`}
+                                                            className="font-medium text-slate-900 hover:text-brand-700 dark:text-white dark:hover:text-brand-400 truncate block transition-colors"
+                                                        >
+                                                            {displayName}
+                                                        </Link>
                                                         <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
                                                             {formatCpfDisplay(patient.cpf)}
                                                             {age !== null
@@ -351,39 +350,47 @@ export function PatientsPage() {
                                             <td className="px-4 py-3.5 align-middle font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
                                                 {formatDate(patient.createdAt)}
                                             </td>
-                                            {hasRowActions && (
-                                                <td className="px-4 py-3.5 align-middle">
-                                                    <div className="flex items-center justify-end gap-1">
-                                                        {canUpdate && (
-                                                            <Link
-                                                                to={`/app/patients/${patient.id}/editar`}
-                                                                aria-label={`Editar paciente ${displayName}`}
-                                                                className="flex min-h-9.5 min-w-9.5 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white transition-colors"
-                                                            >
-                                                                <Pencil
-                                                                    className="h-4 w-4"
-                                                                    aria-hidden="true"
-                                                                />
-                                                            </Link>
-                                                        )}
-                                                        {canDelete && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() =>
-                                                                    setDeletingPatient(patient)
-                                                                }
-                                                                aria-label={`Excluir paciente ${displayName}`}
-                                                                className="flex min-h-9.5 min-w-9.5 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-700 dark:text-slate-400 dark:hover:bg-red-950/40 dark:hover:text-red-400 cursor-pointer transition-colors"
-                                                            >
-                                                                <Trash2
-                                                                    className="h-4 w-4"
-                                                                    aria-hidden="true"
-                                                                />
-                                                            </button>
-                                                        )}
-                                                    </div>
-                                                </td>
-                                            )}
+                                            <td className="px-4 py-3.5 align-middle">
+                                                <div className="flex items-center justify-end gap-1">
+                                                    <Link
+                                                        to={`/app/patients/${patient.id}/prontuario`}
+                                                        className="inline-flex min-h-9.5 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-brand-700 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-brand-500/15 whitespace-nowrap transition-colors"
+                                                    >
+                                                        <ClipboardList
+                                                            className="h-3.5 w-3.5 shrink-0"
+                                                            aria-hidden="true"
+                                                        />
+                                                        <span>Prontuário</span>
+                                                    </Link>
+                                                    {canUpdate && (
+                                                        <Link
+                                                            to={`/app/patients/${patient.id}/editar`}
+                                                            aria-label={`Editar cadastro de ${displayName}`}
+                                                            className="flex min-h-9.5 min-w-9.5 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white transition-colors"
+                                                        >
+                                                            <Pencil
+                                                                className="h-4 w-4"
+                                                                aria-hidden="true"
+                                                            />
+                                                        </Link>
+                                                    )}
+                                                    {canDelete && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                setDeletingPatient(patient)
+                                                            }
+                                                            aria-label={`Excluir paciente ${displayName}`}
+                                                            className="flex min-h-9.5 min-w-9.5 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-700 dark:text-slate-400 dark:hover:bg-red-950/40 dark:hover:text-red-400 cursor-pointer transition-colors"
+                                                        >
+                                                            <Trash2
+                                                                className="h-4 w-4"
+                                                                aria-hidden="true"
+                                                            />
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </td>
                                         </tr>
                                     );
                                 })}
@@ -410,18 +417,12 @@ export function PatientsPage() {
                                         <div className="flex items-center gap-3 min-w-0">
                                             <Avatar name={displayName} size="md" />
                                             <div className="min-w-0">
-                                                {canUpdate ? (
-                                                    <Link
-                                                        to={`/app/patients/${patient.id}/editar`}
-                                                        className="font-display text-sm font-semibold text-slate-900 hover:text-brand-700 dark:text-white dark:hover:text-brand-400 truncate block"
-                                                    >
-                                                        {displayName}
-                                                    </Link>
-                                                ) : (
-                                                    <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white truncate">
-                                                        {displayName}
-                                                    </h2>
-                                                )}
+                                                <Link
+                                                    to={`/app/patients/${patient.id}/prontuario`}
+                                                    className="font-display text-sm font-semibold text-slate-900 hover:text-brand-700 dark:text-white dark:hover:text-brand-400 truncate block"
+                                                >
+                                                    {displayName}
+                                                </Link>
                                                 <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
                                                     {formatCpfDisplay(patient.cpf)}
                                                     {age !== null
@@ -445,12 +446,23 @@ export function PatientsPage() {
                                         </p>
                                     </div>
 
-                                    {hasRowActions && (
-                                        <div className="mt-3.5 flex items-center justify-end gap-1 pt-3 border-t border-slate-100 dark:border-slate-800">
+                                    <div className="mt-3.5 flex items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                                        <Link
+                                            to={`/app/patients/${patient.id}/prontuario`}
+                                            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-brand-700 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-brand-500/15"
+                                        >
+                                            <ClipboardList
+                                                className="h-4 w-4 shrink-0"
+                                                aria-hidden="true"
+                                            />
+                                            <span>Abrir prontuário</span>
+                                        </Link>
+
+                                        <div className="flex items-center gap-1">
                                             {canUpdate && (
                                                 <Link
                                                     to={`/app/patients/${patient.id}/editar`}
-                                                    aria-label={`Editar paciente ${displayName}`}
+                                                    aria-label={`Editar cadastro de ${displayName}`}
                                                     className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
                                                 >
                                                     <Pencil
@@ -473,7 +485,7 @@ export function PatientsPage() {
                                                 </button>
                                             )}
                                         </div>
-                                    )}
+                                    </div>
                                 </article>
                             );
                         })}

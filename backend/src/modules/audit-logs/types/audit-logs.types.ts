@@ -56,9 +56,10 @@ export const AUDIT_ACTIONS = {
     CONSENT_REVOKED: 'consent.revoked',
     CONSENT_VIEWED_BY_ADMIN: 'consent.viewed_by_admin',
 
-    // Pacientes
+    // Pacientes e Prontuário
     PATIENT_CREATED: 'patient.created',
     PATIENT_VIEWED: 'patient.viewed',
+    PATIENT_CLINICAL_TIMELINE_VIEWED: 'patient.clinical_timeline_viewed',
     PATIENT_UPDATED: 'patient.updated',
     PATIENT_DELETED: 'patient.deleted',
 
