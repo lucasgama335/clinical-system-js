@@ -1,6 +1,6 @@
 import { DatabaseType, TransactionClient } from '@/database';
-import { patientClinicalEvolutions, patientTimelineEvents, patientTimelineVisibility, users } from '@/database/schema';
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, or, SQL, sql } from 'drizzle-orm';
+import { clinicalEvolutionAccessGrants, patientClinicalEvolutions, patientTimelineEvents, patientTimelineVisibility, users } from '@/database/schema';
+import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, ne, or, SQL, sql } from 'drizzle-orm';
 import {
     CreatePatientTimelineEventInput,
     PatientTimelineClinicalAccessPolicy,
@@ -27,39 +27,59 @@ export interface IPatientTimelineRepository {
     ): Promise<PatientTimelineFindManyResponse>;
 }
 
-function buildEvolutionTimelineCondition(policy: PatientTimelineClinicalAccessPolicy): SQL | undefined {
+function buildEvolutionTimelineCondition(policy: PatientTimelineClinicalAccessPolicy, now: Date): SQL | undefined {
     if (policy.evolutionScope === 'all') {
         return eq(patientTimelineEvents.entityType, CLINICAL_EVOLUTION_ENTITY_TYPE);
     }
-    if (policy.evolutionScope === 'none') {
-        return undefined;
-    }
 
-    // Quando a evolução ainda existe, usa authorId/departmentId atuais para evitar vazamento após troca de departamento.
-    // Quando a evolução já foi excluída (LEFT JOIN nulo), cai para o snapshot imutável gravado em metadata.
+    const grantedCondition = and(
+        eq(clinicalEvolutionAccessGrants.granteeUserId, policy.actorId),
+        or(isNull(clinicalEvolutionAccessGrants.patientId), eq(clinicalEvolutionAccessGrants.patientId, patientClinicalEvolutions.patientId)),
+        or(isNull(clinicalEvolutionAccessGrants.expiresAt), gt(clinicalEvolutionAccessGrants.expiresAt, now)),
+        or(
+            and(eq(clinicalEvolutionAccessGrants.targetType, 'author'), eq(clinicalEvolutionAccessGrants.targetAuthorId, patientClinicalEvolutions.authorId)),
+            and(eq(clinicalEvolutionAccessGrants.targetType, 'department'), eq(clinicalEvolutionAccessGrants.targetDepartmentId, patientClinicalEvolutions.departmentId)),
+        ),
+    );
+
     const uniqueDepartmentIds = [...new Set(policy.departmentIds)];
-    const liveOwnCondition = eq(patientClinicalEvolutions.authorId, policy.actorId);
-    const deletedOwnCondition = or(eq(patientTimelineEvents.actorId, policy.actorId), sql`${patientTimelineEvents.metadata}->>'authorId' = ${policy.actorId}`);
+    const liveOwnCondition =
+        policy.evolutionScope === 'none'
+            ? sql`false`
+            : policy.evolutionScope === 'department' && uniqueDepartmentIds.length > 0
+              ? or(eq(patientClinicalEvolutions.authorId, policy.actorId), inArray(patientClinicalEvolutions.departmentId, uniqueDepartmentIds))!
+              : eq(patientClinicalEvolutions.authorId, policy.actorId);
 
-    if (policy.evolutionScope === 'own' || uniqueDepartmentIds.length === 0) {
-        return and(
-            eq(patientTimelineEvents.entityType, CLINICAL_EVOLUTION_ENTITY_TYPE),
-            or(and(isNotNull(patientClinicalEvolutions.id), liveOwnCondition), and(isNull(patientClinicalEvolutions.id), deletedOwnCondition)),
+    const liveAllowedCondition = or(liveOwnCondition, grantedCondition)!;
+
+    const fallbackAuthorIds = new Set<string>([...(policy.evolutionScope === 'none' ? [] : [policy.actorId]), ...(policy.grantedAuthorIds ?? [])]);
+    const fallbackDepartmentIds = new Set<string>([...(policy.evolutionScope === 'department' ? uniqueDepartmentIds : []), ...(policy.grantedDepartmentIds ?? [])]);
+
+    const deletedBranches: SQL[] = [];
+    if (fallbackAuthorIds.size > 0) {
+        deletedBranches.push(
+            sql`${patientTimelineEvents.metadata}->>'authorId' IN (${sql.join(
+                [...fallbackAuthorIds].map((id) => sql`${id}`),
+                sql`, `,
+            )})`,
+        );
+    }
+    if (fallbackDepartmentIds.size > 0) {
+        deletedBranches.push(
+            sql`${patientTimelineEvents.metadata}->>'departmentId' IN (${sql.join(
+                [...fallbackDepartmentIds].map((id) => sql`${id}`),
+                sql`, `,
+            )})`,
         );
     }
 
-    const liveDepartmentCondition = or(liveOwnCondition, inArray(patientClinicalEvolutions.departmentId, uniqueDepartmentIds));
-    const deletedDepartmentCondition = or(
-        deletedOwnCondition,
-        sql`${patientTimelineEvents.metadata}->>'departmentId' IN (${sql.join(
-            uniqueDepartmentIds.map((deptId) => sql`${deptId}`),
-            sql`, `,
-        )})`,
-    );
+    if (deletedBranches.length === 0) {
+        return and(eq(patientTimelineEvents.entityType, CLINICAL_EVOLUTION_ENTITY_TYPE), isNotNull(patientClinicalEvolutions.id), liveAllowedCondition);
+    }
 
     return and(
         eq(patientTimelineEvents.entityType, CLINICAL_EVOLUTION_ENTITY_TYPE),
-        or(and(isNotNull(patientClinicalEvolutions.id), liveDepartmentCondition), and(isNull(patientClinicalEvolutions.id), deletedDepartmentCondition)),
+        or(and(isNotNull(patientClinicalEvolutions.id), liveAllowedCondition), and(isNull(patientClinicalEvolutions.id), or(...deletedBranches)!)),
     );
 }
 
@@ -81,7 +101,7 @@ function buildVisibilityCondition(allowedVisibilities: readonly PatientTimelineV
     if (clinicalAccessPolicy.canViewGeneralClinical) {
         clinicalBranches.push(ne(patientTimelineEvents.entityType, CLINICAL_EVOLUTION_ENTITY_TYPE));
     }
-    const evolutionBranch = buildEvolutionTimelineCondition(clinicalAccessPolicy);
+    const evolutionBranch = buildEvolutionTimelineCondition(clinicalAccessPolicy, new Date());
     if (evolutionBranch) {
         clinicalBranches.push(evolutionBranch);
     }
@@ -154,7 +174,7 @@ export class DrizzlePatientTimelineRepository implements IPatientTimelineReposit
             conditions.push(sql`(${patientTimelineEvents.occurredAt}, ${patientTimelineEvents.id}) < (${cursor.occurredAtRaw}::timestamptz, ${cursor.id}::uuid)`);
         }
 
-        const needsEvolutionJoin = Boolean(clinicalAccessPolicy) && (clinicalAccessPolicy?.evolutionScope === 'own' || clinicalAccessPolicy?.evolutionScope === 'department');
+        const needsEvolutionJoin = Boolean(clinicalAccessPolicy) && clinicalAccessPolicy?.evolutionScope !== 'all';
 
         const baseQuery = this.db
             .select({
@@ -179,14 +199,32 @@ export class DrizzlePatientTimelineRepository implements IPatientTimelineReposit
             .from(patientTimelineEvents)
             .leftJoin(users, eq(patientTimelineEvents.actorId, users.id));
 
-        const queryWithOptionalEvolutionJoin = needsEvolutionJoin
+        const queryWithEvolutionJoin = needsEvolutionJoin
             ? baseQuery.leftJoin(
                   patientClinicalEvolutions,
                   and(eq(patientTimelineEvents.entityType, CLINICAL_EVOLUTION_ENTITY_TYPE), eq(patientTimelineEvents.entityId, patientClinicalEvolutions.id)),
               )
             : baseQuery;
 
-        const rows = await queryWithOptionalEvolutionJoin
+        const queryWithGrantsJoin =
+            needsEvolutionJoin && clinicalAccessPolicy && clinicalAccessPolicy.evolutionScope !== 'all'
+                ? queryWithEvolutionJoin.leftJoin(
+                      clinicalEvolutionAccessGrants,
+                      and(
+                          eq(clinicalEvolutionAccessGrants.granteeUserId, clinicalAccessPolicy.actorId),
+                          or(isNull(clinicalEvolutionAccessGrants.patientId), eq(clinicalEvolutionAccessGrants.patientId, patientClinicalEvolutions.patientId)),
+                          or(
+                              and(eq(clinicalEvolutionAccessGrants.targetType, 'author'), eq(clinicalEvolutionAccessGrants.targetAuthorId, patientClinicalEvolutions.authorId)),
+                              and(
+                                  eq(clinicalEvolutionAccessGrants.targetType, 'department'),
+                                  eq(clinicalEvolutionAccessGrants.targetDepartmentId, patientClinicalEvolutions.departmentId),
+                              ),
+                          ),
+                      ),
+                  )
+                : queryWithEvolutionJoin;
+
+        const rows = await queryWithGrantsJoin
             .where(and(...conditions))
             .orderBy(desc(patientTimelineEvents.occurredAt), desc(patientTimelineEvents.id))
             .limit(limit + 1);

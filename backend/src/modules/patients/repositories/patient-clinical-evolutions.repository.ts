@@ -42,14 +42,15 @@ function buildScopeCondition(accessPolicy: PatientClinicalEvolutionAccessPolicy)
     if (accessPolicy.scope === 'all') {
         return undefined;
     }
-    if (accessPolicy.scope === 'own') {
-        return eq(patientClinicalEvolutions.authorId, accessPolicy.actorId);
+
+    const allowedAuthorIds = new Set<string>([accessPolicy.actorId, ...(accessPolicy.grantedAuthorIds ?? [])]);
+    const allowedDepartmentIds = new Set<string>([...(accessPolicy.scope === 'department' ? accessPolicy.departmentIds : []), ...(accessPolicy.grantedDepartmentIds ?? [])]);
+
+    const branches: SQL[] = [inArray(patientClinicalEvolutions.authorId, [...allowedAuthorIds])];
+    if (allowedDepartmentIds.size > 0) {
+        branches.push(inArray(patientClinicalEvolutions.departmentId, [...allowedDepartmentIds]));
     }
-    const uniqueDepartmentIds = [...new Set(accessPolicy.departmentIds)];
-    if (uniqueDepartmentIds.length === 0) {
-        return eq(patientClinicalEvolutions.authorId, accessPolicy.actorId);
-    }
-    return or(eq(patientClinicalEvolutions.authorId, accessPolicy.actorId), inArray(patientClinicalEvolutions.departmentId, uniqueDepartmentIds));
+    return branches.length === 1 ? branches[0] : or(...branches);
 }
 
 export class DrizzlePatientClinicalEvolutionsRepository implements IPatientClinicalEvolutionsRepository {

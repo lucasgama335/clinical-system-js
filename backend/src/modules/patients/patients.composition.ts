@@ -2,6 +2,7 @@ import { auditLogsService, userPermissionsProvider } from '@/common/composition-
 import { redisClient } from '@/common/infra/redis-client.provider';
 import {
     departmentsRepository,
+    patientClinicalEvolutionGrantsRepository,
     patientClinicalEvolutionsRepository,
     patientClinicalProfileRepository,
     patientsRepository,
@@ -26,6 +27,7 @@ export const patientTimelineService = new PatientTimelineService(
     redisClient,
     userRepository,
     userDepartmentsRepository,
+    patientClinicalEvolutionGrantsRepository,
 );
 
 const patientsService = new PatientsService(patientsRepository, auditLogsService, redisClient, patientTimelineService);
@@ -49,6 +51,7 @@ const patientClinicalEvolutionsService = new PatientClinicalEvolutionsService(
     redisClient,
     patientTimelineService,
     userRepository,
+    patientClinicalEvolutionGrantsRepository,
 );
 
 export const patientsController = new PatientsController(patientsService);

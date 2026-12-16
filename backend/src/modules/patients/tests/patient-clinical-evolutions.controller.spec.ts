@@ -6,6 +6,9 @@ import { PatientClinicalEvolutionsService } from '../patient-clinical-evolutions
 describe('[UNIT TEST]: Módulo de Pacientes - Evoluções Clínicas (Controller)', () => {
     let controller: PatientClinicalEvolutionsController;
     let mockService: {
+        createGrant: ReturnType<typeof vi.fn>;
+        listGrants: ReturnType<typeof vi.fn>;
+        revokeGrant: ReturnType<typeof vi.fn>;
         listAvailableDepartments: ReturnType<typeof vi.fn>;
         listByPatient: ReturnType<typeof vi.fn>;
         show: ReturnType<typeof vi.fn>;
@@ -22,6 +25,9 @@ describe('[UNIT TEST]: Módulo de Pacientes - Evoluções Clínicas (Controller)
 
     beforeEach(() => {
         mockService = {
+            createGrant: vi.fn(),
+            listGrants: vi.fn(),
+            revokeGrant: vi.fn(),
             listAvailableDepartments: vi.fn(),
             listByPatient: vi.fn(),
             show: vi.fn(),
@@ -36,6 +42,53 @@ describe('[UNIT TEST]: Módulo de Pacientes - Evoluções Clínicas (Controller)
             json: vi.fn().mockReturnThis(),
             send: vi.fn().mockReturnThis(),
         };
+    });
+
+    it('createGrant: deve delegar payload com actorId, definir Cache-Control: no-store e retornar 201', async () => {
+        const grant = { id: 'grant-1', scopeType: 'global', targetType: 'author' };
+        const body = {
+            granteeUserId: 'user-2',
+            patientId: null,
+            targetType: 'author',
+            targetAuthorId: 'user-1',
+            targetDepartmentId: null,
+            expiresAt: null,
+            reason: 'Interconsulta',
+        };
+        mockService.createGrant.mockResolvedValue(grant);
+        const req = { body, user: { id: 'admin-1' } } as unknown as Request;
+
+        await controller.createGrant(req, mockRes as unknown as Response);
+
+        expect(mockService.createGrant).toHaveBeenCalledWith(body, 'admin-1');
+        expect(mockRes.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+        expect(mockRes.status).toHaveBeenCalledWith(201);
+        expect(mockRes.json).toHaveBeenCalledWith({ grant });
+    });
+
+    it('listGrants: deve delegar query e actorId, definir Cache-Control: no-store e retornar 200', async () => {
+        const grants = [{ id: 'grant-1' }];
+        mockService.listGrants.mockResolvedValue(grants);
+        const query = { granteeUserId: 'user-2', includeExpired: false };
+        const req = { query, user: { id: 'admin-1' } } as unknown as Request;
+
+        await controller.listGrants(req, mockRes as unknown as Response);
+
+        expect(mockService.listGrants).toHaveBeenCalledWith(query, 'admin-1');
+        expect(mockRes.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+        expect(mockRes.status).toHaveBeenCalledWith(200);
+        expect(mockRes.json).toHaveBeenCalledWith({ grants });
+    });
+
+    it('revokeGrant: deve delegar grantId e actorId e retornar 204', async () => {
+        mockService.revokeGrant.mockResolvedValue(undefined);
+        const req = { params: { grantId: 'grant-1' }, user: { id: 'admin-1' } } as unknown as Request;
+
+        await controller.revokeGrant(req, mockRes as unknown as Response);
+
+        expect(mockService.revokeGrant).toHaveBeenCalledWith('grant-1', 'admin-1');
+        expect(mockRes.status).toHaveBeenCalledWith(204);
+        expect(mockRes.send).toHaveBeenCalledOnce();
     });
 
     it('listDepartments: deve delegar com req.user.id, definir Cache-Control: no-store e retornar 200', async () => {
@@ -54,7 +107,7 @@ describe('[UNIT TEST]: Módulo de Pacientes - Evoluções Clínicas (Controller)
     it('list: deve repassar filtros e cursor, definir Cache-Control: no-store e retornar 200', async () => {
         const listResult = {
             evolutions: [],
-            meta: { limit: 20, hasMore: false, nextCursor: null, visibilityScope: 'own' },
+            meta: { limit: 20, hasMore: false, nextCursor: null, visibilityScope: 'own', hasActiveGrants: false },
         };
         mockService.listByPatient.mockResolvedValue(listResult);
         const startDate = new Date('2026-12-01T00:00:00.000Z');

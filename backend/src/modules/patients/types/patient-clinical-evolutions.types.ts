@@ -49,6 +49,8 @@ export interface PatientClinicalEvolutionAccessPolicy {
     actorId: string;
     scope: ClinicalEvolutionVisibilityScope;
     departmentIds: readonly string[];
+    grantedAuthorIds?: readonly string[];
+    grantedDepartmentIds?: readonly string[];
 }
 
 export interface PatientClinicalEvolutionsFilters {
@@ -72,6 +74,7 @@ export interface CursorPaginatedPatientClinicalEvolutionsResponse {
         hasMore: boolean;
         nextCursor: string | null;
         visibilityScope: ClinicalEvolutionVisibilityScope;
+        hasActiveGrants?: boolean;
     };
 }
 

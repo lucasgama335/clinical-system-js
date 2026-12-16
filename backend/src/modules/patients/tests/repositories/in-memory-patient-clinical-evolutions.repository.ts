@@ -54,10 +54,16 @@ export class InMemoryPatientClinicalEvolutionsRepository implements IPatientClin
         if (policy.scope === 'all') {
             return true;
         }
-        if (item.authorId === policy.actorId) {
+        if (item.authorId !== null && item.authorId === policy.actorId) {
             return true;
         }
         if (policy.scope === 'department' && item.departmentId !== null && policy.departmentIds.includes(item.departmentId)) {
+            return true;
+        }
+        if (item.authorId !== null && policy.grantedAuthorIds?.includes(item.authorId)) {
+            return true;
+        }
+        if (item.departmentId !== null && policy.grantedDepartmentIds?.includes(item.departmentId)) {
             return true;
         }
         return false;

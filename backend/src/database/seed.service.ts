@@ -44,6 +44,10 @@ export const REQUIRED_PERMISSIONS: readonly RequiredPermissionDefinition[] = [
     { code: 'clinical-evolutions:update-all', description: 'Editar evoluções clínicas de qualquer profissional no prontuário' },
     { code: 'clinical-evolutions:delete', description: 'Excluir evoluções clínicas de própria autoria do prontuário' },
     { code: 'clinical-evolutions:delete-all', description: 'Excluir evoluções clínicas de qualquer profissional do prontuário' },
+    {
+        code: 'clinical-evolutions:grants-manage',
+        description: 'Conceder e revogar autorizações pontuais de leitura de evoluções clínicas (por autor ou departamento, global ou por paciente)',
+    },
 ] as const;
 
 export const REQUIRED_DEPARTMENTS: readonly RequiredDepartmentDefinition[] = [

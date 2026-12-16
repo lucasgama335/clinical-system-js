@@ -61,11 +61,13 @@ export function PatientRecordLayout() {
     const canUpdate = can('patients:update');
     const canViewClinical = can('medical-records:show');
     const canUpdateClinical = can('medical-records:update');
-    const canViewEvolutions = canAny([
-        'clinical-evolutions:show',
-        'clinical-evolutions:show-department',
-        'clinical-evolutions:show-all',
-    ]);
+    const canManageEvolutionGrants = can('clinical-evolutions:grants-manage');
+    const canViewEvolutions =
+        canAny([
+            'clinical-evolutions:show',
+            'clinical-evolutions:show-department',
+            'clinical-evolutions:show-all',
+        ]) || canManageEvolutionGrants;
     const canCreateEvolution = can('clinical-evolutions:create');
     const canUpdateOwnEvolution = can('clinical-evolutions:update');
     const canUpdateAllEvolutions = can('clinical-evolutions:update-all');
@@ -78,7 +80,7 @@ export function PatientRecordLayout() {
         ? 'all'
         : can('clinical-evolutions:show-department')
           ? 'department'
-          : can('clinical-evolutions:show')
+          : can('clinical-evolutions:show') || canManageEvolutionGrants
             ? 'own'
             : null;
 
@@ -218,6 +220,7 @@ export function PatientRecordLayout() {
         canUpdateAllEvolutions,
         canDeleteOwnEvolution,
         canDeleteAllEvolutions,
+        canManageEvolutionGrants,
         evolutionVisibilityScope,
     };
 

@@ -14,6 +14,7 @@ import {
     ClipboardPlus,
     Eye,
     Filter,
+    KeyRound,
     Loader2,
     Plus,
     RefreshCw,
@@ -30,11 +31,13 @@ import {
 } from '../api/patientsQueries';
 import { ClinicalEvolutionCard } from '../components/clinical-evolutions/ClinicalEvolutionCard';
 import { ClinicalEvolutionForm } from '../components/clinical-evolutions/ClinicalEvolutionForm';
+import { EvolutionGrantsModal } from '../components/clinical-evolutions/EvolutionGrantsModal';
 import type {
     ApiClinicalEvolutionDepartmentOption,
     ApiPatientClinicalEvolution,
     PatientConsultationType,
 } from '../types';
+import { getPatientDisplayName } from '../utils/clinical';
 import {
     CONSULTATION_TYPE_LABELS,
     CONSULTATION_TYPE_OPTIONS,
@@ -71,6 +74,7 @@ export function PatientClinicalEvolutionsTab() {
         canUpdateAllEvolutions,
         canDeleteOwnEvolution,
         canDeleteAllEvolutions,
+        canManageEvolutionGrants,
         evolutionVisibilityScope,
     } = usePatientRecordContext();
 
@@ -79,13 +83,14 @@ export function PatientClinicalEvolutionsTab() {
     const { data: currentUser } = useCurrentUser();
 
     const { data: evolutionDepartments = [] } = useClinicalEvolutionDepartments(
-        canViewEvolutions || canCreateEvolution,
+        canViewEvolutions || canCreateEvolution || canManageEvolutionGrants,
     );
     const { data: myDepartments = [] } = useMyDepartments(
         !canUpdateAllEvolutions && (canCreateEvolution || canUpdateOwnEvolution),
     );
 
     const [viewMode, setViewMode] = useState<EvolutionViewMode>('list');
+    const [grantsModalOpen, setGrantsModalOpen] = useState(false);
     const [editingEvolution, setEditingEvolution] = useState<ApiPatientClinicalEvolution | null>(
         null,
     );
@@ -149,8 +154,8 @@ export function PatientClinicalEvolutionsTab() {
 
     const effectiveScope =
         data?.pages[0]?.meta.visibilityScope ?? evolutionVisibilityScope ?? 'own';
+    const hasActiveGrants = Boolean(data?.pages[0]?.meta.hasActiveGrants);
 
-    // Sem update-all, o backend restringe criação/edição aos departamentos dos quais o profissional é membro
     const formDepartments: ApiClinicalEvolutionDepartmentOption[] = canUpdateAllEvolutions
         ? evolutionDepartments
         : myDepartments.map((dept) => ({ id: dept.id, name: dept.name }));
@@ -320,6 +325,7 @@ export function PatientClinicalEvolutionsTab() {
     }
 
     const scopeCopy = VISIBILITY_SCOPE_LABELS[effectiveScope];
+    const showExtendedFilters = effectiveScope !== 'own' || hasActiveGrants;
     const isDeletingThirdParty = Boolean(
         deletingEvolution &&
         currentUser?.id &&
@@ -339,7 +345,7 @@ export function PatientClinicalEvolutionsTab() {
                         sigilo clínico.
                     </p>
                 </div>
-                <div className="flex items-center gap-2 self-start sm:self-auto">
+                <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
                     <Button
                         type="button"
                         variant="secondary"
@@ -350,6 +356,17 @@ export function PatientClinicalEvolutionsTab() {
                     >
                         Atualizar
                     </Button>
+                    {canManageEvolutionGrants && (
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setGrantsModalOpen(true)}
+                            leftIcon={<KeyRound className="h-3.5 w-3.5" aria-hidden="true" />}
+                        >
+                            Autorizações de leitura
+                        </Button>
+                    )}
                     {canCreateEvolution && (
                         <Button
                             type="button"
@@ -370,9 +387,13 @@ export function PatientClinicalEvolutionsTab() {
                 />
                 <p>
                     <strong className="font-semibold text-slate-900 dark:text-white">
-                        Escopo de visualização ({scopeCopy.label}):
+                        Escopo de visualização ({scopeCopy.label}
+                        {hasActiveGrants ? ' + concessões ativas' : ''}):
                     </strong>{' '}
                     {scopeCopy.description}
+                    {hasActiveGrants
+                        ? ' Você também possui autorizações pontuais de leitura concedidas por um administrador (somente leitura).'
+                        : ''}
                 </p>
             </div>
 
@@ -409,7 +430,7 @@ export function PatientClinicalEvolutionsTab() {
                             ))}
                         </select>
 
-                        {effectiveScope !== 'own' && filterDepartments.length > 0 && (
+                        {showExtendedFilters && filterDepartments.length > 0 && (
                             <select
                                 value={filters.departmentId}
                                 onChange={(e) =>
@@ -430,7 +451,7 @@ export function PatientClinicalEvolutionsTab() {
                             </select>
                         )}
 
-                        {effectiveScope !== 'own' && (
+                        {showExtendedFilters && (
                             <button
                                 type="button"
                                 aria-pressed={filters.onlyMine}
@@ -633,6 +654,14 @@ export function PatientClinicalEvolutionsTab() {
                     </div>
                 </>
             )}
+
+            <EvolutionGrantsModal
+                open={grantsModalOpen}
+                patientId={patient.id}
+                patientDisplayName={getPatientDisplayName(patient)}
+                departments={evolutionDepartments}
+                onClose={() => setGrantsModalOpen(false)}
+            />
 
             <ConfirmDialog
                 open={Boolean(deletingEvolution)}

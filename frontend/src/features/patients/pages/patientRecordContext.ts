@@ -12,6 +12,7 @@ export interface PatientRecordOutletContext {
     canUpdateAllEvolutions: boolean;
     canDeleteOwnEvolution: boolean;
     canDeleteAllEvolutions: boolean;
+    canManageEvolutionGrants: boolean;
     evolutionVisibilityScope: ClinicalEvolutionVisibilityScope | null;
 }
 

@@ -1,9 +1,30 @@
 import { Request, Response } from 'express';
 import { PatientClinicalEvolutionsService } from './patient-clinical-evolutions.service';
+import { CreateClinicalEvolutionGrantDTO, ListClinicalEvolutionGrantsQuery } from './schemas/patient-clinical-evolution-grants.schemas';
 import { CreatePatientClinicalEvolutionDTO, PatientClinicalEvolutionsListQuery, UpdatePatientClinicalEvolutionDTO } from './schemas/patient-clinical-evolutions.schemas';
 
 export class PatientClinicalEvolutionsController {
     constructor(private readonly evolutionsService: PatientClinicalEvolutionsService) {}
+
+    createGrant = async (req: Request, res: Response): Promise<Response> => {
+        const payload = req.body as CreateClinicalEvolutionGrantDTO;
+        const grant = await this.evolutionsService.createGrant(payload, req.user.id);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(201).json({ grant });
+    };
+
+    listGrants = async (req: Request, res: Response): Promise<Response> => {
+        const query = req.query as unknown as ListClinicalEvolutionGrantsQuery;
+        const grants = await this.evolutionsService.listGrants(query, req.user.id);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).json({ grants });
+    };
+
+    revokeGrant = async (req: Request, res: Response): Promise<Response> => {
+        const { grantId } = req.params as { grantId: string };
+        await this.evolutionsService.revokeGrant(grantId, req.user.id);
+        return res.status(204).send();
+    };
 
     listDepartments = async (req: Request, res: Response): Promise<Response> => {
         const departments = await this.evolutionsService.listAvailableDepartments(req.user.id);

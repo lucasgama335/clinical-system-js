@@ -54,6 +54,8 @@ export const AUDIT_ACTIONS = {
     PATIENT_CLINICAL_EVOLUTION_CREATED: 'patient.clinical_evolution_created',
     PATIENT_CLINICAL_EVOLUTION_UPDATED: 'patient.clinical_evolution_updated',
     PATIENT_CLINICAL_EVOLUTION_DELETED: 'patient.clinical_evolution_deleted',
+    CLINICAL_EVOLUTION_GRANT_CREATED: 'clinical_evolution_grant.created',
+    CLINICAL_EVOLUTION_GRANT_REVOKED: 'clinical_evolution_grant.revoked',
     PATIENT_UPDATED: 'patient.updated',
     PATIENT_DELETED: 'patient.deleted',
     ACCESS_DENIED: 'access.denied',

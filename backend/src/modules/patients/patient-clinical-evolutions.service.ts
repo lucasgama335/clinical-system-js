@@ -8,9 +8,12 @@ import { IUsersRepository } from '@/modules/users/repositories/users.repository'
 import { isDeepStrictEqual } from 'node:util';
 import { IPatientTimelineRecorder, noopPatientTimelineRecorder } from './patient-timeline.service';
 import { IPatientViewDedupeCache } from './patients.service';
+import { IPatientClinicalEvolutionGrantsRepository } from './repositories/patient-clinical-evolution-grants.repository';
 import { IPatientClinicalEvolutionsRepository } from './repositories/patient-clinical-evolutions.repository';
 import { IPatientsRepository } from './repositories/patients.repository';
+import { CreateClinicalEvolutionGrantDTO, ListClinicalEvolutionGrantsQuery } from './schemas/patient-clinical-evolution-grants.schemas';
 import { CreatePatientClinicalEvolutionDTO, UpdatePatientClinicalEvolutionDTO } from './schemas/patient-clinical-evolutions.schemas';
+import { ClinicalEvolutionGrantView } from './types/patient-clinical-evolution-grants.types';
 import {
     ClinicalEvolutionVisibilityScope,
     CursorPaginatedPatientClinicalEvolutionsResponse,
@@ -145,11 +148,27 @@ export class PatientClinicalEvolutionsService {
         private readonly viewDedupeCache?: IPatientViewDedupeCache,
         private readonly timelineRecorder: IPatientTimelineRecorder = noopPatientTimelineRecorder,
         private readonly usersRepository?: Pick<IUsersRepository, 'findById'>,
+        private readonly grantsRepository?: IPatientClinicalEvolutionGrantsRepository,
     ) {}
 
     private assertActorId(actorId: string): void {
         if (!actorId || actorId.trim().length === 0) {
             throw new AppError('Usuário não autenticado.', 401);
+        }
+    }
+
+    private async assertCanManageGrants(actorId: string): Promise<void> {
+        this.assertActorId(actorId);
+        const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
+        if (!actorPermissions.includes('*') && !actorPermissions.includes('clinical-evolutions:grants-manage')) {
+            await this.auditLogger.recordBestEffort({
+                actorId,
+                action: AUDIT_ACTIONS.ACCESS_DENIED,
+                status: 'failure',
+                entityType: 'clinical_evolution_grant',
+                metadata: { reason: 'missing_clinical_evolutions_grants_manage' },
+            });
+            throw new AppError('Acesso negado. Você não possui permissão para gerenciar concessões de leitura de evoluções clínicas.', 403);
         }
     }
 
@@ -165,25 +184,54 @@ export class PatientClinicalEvolutionsService {
         return fullName ? truncateActorName(fullName) : null;
     }
 
-    private async resolveReadPolicy(actorId: string, actionLabel: string): Promise<PatientClinicalEvolutionAccessPolicy> {
+    private async resolveReadPolicy(
+        actorId: string,
+        patientId: string,
+        actionLabel: string,
+    ): Promise<{
+        policy: PatientClinicalEvolutionAccessPolicy;
+        hasActiveGrants: boolean;
+    }> {
         this.assertActorId(actorId);
         const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
         const scope = resolveEvolutionVisibilityScope(actorPermissions);
-        if (!scope) {
+
+        const granted =
+            scope !== 'all' && this.grantsRepository
+                ? await this.grantsRepository.findActiveAuthorAndDepartmentIds({ granteeUserId: actorId, patientId })
+                : { authorIds: [], departmentIds: [] };
+
+        const hasActiveGrants = granted.authorIds.length > 0 || granted.departmentIds.length > 0;
+
+        if (!scope && !hasActiveGrants) {
             await this.auditLogger.recordBestEffort({
                 actorId,
                 action: AUDIT_ACTIONS.ACCESS_DENIED,
                 status: 'failure',
                 entityType: 'patient_clinical_evolution',
+                entityId: patientId,
+                subjectId: patientId,
                 metadata: {
-                    reason: 'missing_clinical_evolution_view_scope',
+                    reason: 'missing_clinical_evolution_view_scope_and_grants',
                     attemptedOperation: actionLabel,
                 },
             });
             throw new AppError('Acesso negado. Você não possui permissão para visualizar evoluções clínicas.', 403);
         }
-        const departmentIds = scope === 'department' ? await this.userDepartmentsRepository.getDepartmentsIdsByUserId(actorId) : [];
-        return { actorId, scope, departmentIds };
+
+        const effectiveScope: ClinicalEvolutionVisibilityScope = scope ?? 'own';
+        const departmentIds = effectiveScope === 'department' ? await this.userDepartmentsRepository.getDepartmentsIdsByUserId(actorId) : [];
+
+        return {
+            policy: {
+                actorId,
+                scope: effectiveScope,
+                departmentIds,
+                grantedAuthorIds: granted.authorIds,
+                grantedDepartmentIds: granted.departmentIds,
+            },
+            hasActiveGrants,
+        };
     }
 
     private canReadEvolution(evolution: { authorId: string | null; departmentId: string | null }, policy: PatientClinicalEvolutionAccessPolicy): boolean {
@@ -194,6 +242,12 @@ export class PatientClinicalEvolutionsService {
             return true;
         }
         if (policy.scope === 'department' && evolution.departmentId !== null && policy.departmentIds.includes(evolution.departmentId)) {
+            return true;
+        }
+        if (evolution.authorId !== null && policy.grantedAuthorIds?.includes(evolution.authorId)) {
+            return true;
+        }
+        if (evolution.departmentId !== null && policy.grantedDepartmentIds?.includes(evolution.departmentId)) {
             return true;
         }
         return false;
@@ -228,6 +282,131 @@ export class PatientClinicalEvolutionsService {
             }
         }
         return { id: department.id, name: department.name };
+    }
+
+    async createGrant(data: CreateClinicalEvolutionGrantDTO, actorId: string): Promise<ClinicalEvolutionGrantView> {
+        await this.assertCanManageGrants(actorId);
+        if (!this.grantsRepository) {
+            throw new AppError('Repositório de concessões de evoluções clínicas não configurado.', 500);
+        }
+
+        const granteeUser = this.usersRepository ? await this.usersRepository.findById(data.granteeUserId) : null;
+        if (this.usersRepository && !granteeUser) {
+            throw new AppError('Usuário beneficiário não encontrado.', 404);
+        }
+
+        if (data.patientId) {
+            const patient = await this.patientsRepository.findById(data.patientId);
+            if (!patient) {
+                throw new AppError('Paciente não encontrado.', 404);
+            }
+        }
+
+        if (data.targetType === 'author' && data.targetAuthorId) {
+            const targetAuthor = this.usersRepository ? await this.usersRepository.findById(data.targetAuthorId) : null;
+            if (this.usersRepository && !targetAuthor) {
+                throw new AppError('Profissional autor alvo não encontrado.', 404);
+            }
+        }
+
+        if (data.targetType === 'department' && data.targetDepartmentId) {
+            const targetDepartment = await this.departmentsRepository.findById(data.targetDepartmentId);
+            if (!targetDepartment) {
+                throw new AppError('Departamento alvo não encontrado.', 404);
+            }
+        }
+
+        const created = await this.grantsRepository.create({
+            granteeUserId: data.granteeUserId,
+            patientId: data.patientId ?? null,
+            targetType: data.targetType,
+            targetAuthorId: data.targetType === 'author' ? (data.targetAuthorId ?? null) : null,
+            targetDepartmentId: data.targetType === 'department' ? (data.targetDepartmentId ?? null) : null,
+            expiresAt: data.expiresAt ?? null,
+            reason: data.reason ?? null,
+            grantedById: actorId,
+        });
+
+        await this.auditLogger.recordBestEffort({
+            actorId,
+            action: AUDIT_ACTIONS.CLINICAL_EVOLUTION_GRANT_CREATED,
+            entityType: 'clinical_evolution_grant',
+            entityId: created.id,
+            subjectId: created.patientId ?? created.granteeUserId,
+            metadata: {
+                granteeUserId: created.granteeUserId,
+                scopeType: created.patientId ? 'patient' : 'global',
+                patientId: created.patientId,
+                targetType: created.targetType,
+                targetAuthorId: created.targetAuthorId,
+                targetDepartmentId: created.targetDepartmentId,
+                hasExpiration: Boolean(created.expiresAt),
+                expiresAt: created.expiresAt ? created.expiresAt.toISOString() : null,
+            },
+        });
+
+        const views = await this.grantsRepository.listGrants({
+            granteeUserId: created.granteeUserId,
+            includeExpired: true,
+        });
+        const matched = views.find((v) => v.id === created.id);
+        if (matched) {
+            return matched;
+        }
+
+        return {
+            id: created.id,
+            scopeType: created.patientId ? 'patient' : 'global',
+            targetType: created.targetType,
+            grantee: { id: created.granteeUserId, name: 'Profissional' },
+            patient: created.patientId ? { id: created.patientId, displayName: 'Paciente' } : null,
+            targetAuthor: created.targetAuthorId ? { id: created.targetAuthorId, name: 'Profissional' } : null,
+            targetDepartment: created.targetDepartmentId ? { id: created.targetDepartmentId, name: 'Departamento' } : null,
+            expiresAt: created.expiresAt,
+            reason: created.reason,
+            grantedBy: { id: actorId, name: 'Administrador' },
+            createdAt: created.createdAt,
+        };
+    }
+
+    async listGrants(filters: ListClinicalEvolutionGrantsQuery, actorId: string): Promise<ClinicalEvolutionGrantView[]> {
+        await this.assertCanManageGrants(actorId);
+        if (!this.grantsRepository) {
+            throw new AppError('Repositório de concessões de evoluções clínicas não configurado.', 500);
+        }
+        return this.grantsRepository.listGrants({
+            granteeUserId: filters.granteeUserId,
+            patientId: filters.patientId,
+            includeExpired: filters.includeExpired,
+        });
+    }
+
+    async revokeGrant(grantId: string, actorId: string): Promise<void> {
+        await this.assertCanManageGrants(actorId);
+        if (!this.grantsRepository) {
+            throw new AppError('Repositório de concessões de evoluções clínicas não configurado.', 500);
+        }
+
+        const revoked = await this.grantsRepository.deleteById(grantId);
+        if (!revoked) {
+            throw new AppError('Concessão de leitura não encontrada.', 404);
+        }
+
+        await this.auditLogger.recordBestEffort({
+            actorId,
+            action: AUDIT_ACTIONS.CLINICAL_EVOLUTION_GRANT_REVOKED,
+            entityType: 'clinical_evolution_grant',
+            entityId: revoked.id,
+            subjectId: revoked.patientId ?? revoked.granteeUserId,
+            metadata: {
+                granteeUserId: revoked.granteeUserId,
+                scopeType: revoked.patientId ? 'patient' : 'global',
+                patientId: revoked.patientId,
+                targetType: revoked.targetType,
+                targetAuthorId: revoked.targetAuthorId,
+                targetDepartmentId: revoked.targetDepartmentId,
+            },
+        });
     }
 
     async listAvailableDepartments(actorId: string): Promise<DepartmentSummary[]> {
@@ -273,10 +452,10 @@ export class PatientClinicalEvolutionsService {
         if (!patient) {
             throw new AppError('Paciente não encontrado.', 404);
         }
-        const policy = await this.resolveReadPolicy(actorId, 'list');
+        const { policy, hasActiveGrants } = await this.resolveReadPolicy(actorId, patient.id, 'list');
         let shouldRecordAudit = true;
         if (this.viewDedupeCache) {
-            const dedupeKey = `audit:patient-evolutions-listed:${actorId}:${patient.id}:${policy.scope}`;
+            const dedupeKey = `audit:patient-evolutions-listed:${actorId}:${patient.id}:${policy.scope}:${hasActiveGrants ? 'granted' : 'base'}`;
             try {
                 const acquired = await this.viewDedupeCache.set(dedupeKey, '1', 'EX', EVOLUTION_VIEW_DEDUPE_TTL_SECONDS, 'NX');
                 shouldRecordAudit = acquired === 'OK';
@@ -293,6 +472,7 @@ export class PatientClinicalEvolutionsService {
                 subjectId: patient.id,
                 metadata: {
                     visibilityScope: policy.scope,
+                    hasActiveGrants,
                     onlyMine: Boolean(filters?.onlyMine),
                     hasSearch: Boolean(filters?.search?.trim()),
                 },
@@ -316,6 +496,7 @@ export class PatientClinicalEvolutionsService {
                 hasMore,
                 nextCursor,
                 visibilityScope: policy.scope,
+                hasActiveGrants,
             },
         };
     }
@@ -326,7 +507,7 @@ export class PatientClinicalEvolutionsService {
         if (!patient) {
             throw new AppError('Paciente não encontrado.', 404);
         }
-        const policy = await this.resolveReadPolicy(actorId, 'show');
+        const { policy, hasActiveGrants } = await this.resolveReadPolicy(actorId, patient.id, 'show');
         const evolution = await this.evolutionsRepository.findByIdAndPatientId(evolutionId, patient.id);
         if (!evolution) {
             throw new AppError('Evolução clínica não encontrada.', 404);
@@ -342,6 +523,7 @@ export class PatientClinicalEvolutionsService {
                 metadata: {
                     reason: 'clinical_evolution_scope_denied',
                     visibilityScope: policy.scope,
+                    hasActiveGrants,
                 },
             });
             throw new AppError('Acesso negado. Você não possui permissão para visualizar esta evolução clínica.', 403);
@@ -363,7 +545,7 @@ export class PatientClinicalEvolutionsService {
                 entityType: 'patient_clinical_evolution',
                 entityId: evolution.id,
                 subjectId: patient.id,
-                metadata: { visibilityScope: policy.scope },
+                metadata: { visibilityScope: policy.scope, hasActiveGrants },
             });
         }
         return evolution;
@@ -474,7 +656,6 @@ export class PatientClinicalEvolutionsService {
             throw new AppError('Acesso negado. Você não possui permissão para editar evoluções clínicas.', 403);
         }
 
-        // Pré-carregamos todas as consultas auxiliares ANTES da transação para nunca re-entrar no pool segurando row locks.
         const needsActorDepartments = readScope === 'department' || (!canUpdateAll && typeof rawFields.departmentId === 'string');
         const [actorDisplayName, actorDepartmentIds, preloadedDepartment] = await Promise.all([
             this.resolveActorDisplayName(actorId),
@@ -486,6 +667,7 @@ export class PatientClinicalEvolutionsService {
             throw new AppError('Departamento ou especialidade informado não encontrado.', 400);
         }
 
+        // Concessões de leitura delegada não concedem permissão de edição.
         const readPolicy: PatientClinicalEvolutionAccessPolicy = {
             actorId,
             scope: readScope,

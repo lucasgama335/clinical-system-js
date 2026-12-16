@@ -52,6 +52,8 @@ export interface PatientTimelineClinicalAccessPolicy {
     evolutionScope: ClinicalEvolutionVisibilityScope | 'none';
     actorId: string;
     departmentIds: readonly string[];
+    grantedAuthorIds?: readonly string[];
+    grantedDepartmentIds?: readonly string[];
 }
 
 export interface CreatePatientTimelineEventInput {

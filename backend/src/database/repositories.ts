@@ -8,6 +8,7 @@ import { DrizzleConsentsRepository } from '@/modules/consents/repositories/conse
 import { DrizzleDepartmentPermissionsRepository } from '@/modules/departments/repositories/department-permissions.repository';
 import { DrizzleDepartmentsRepository } from '@/modules/departments/repositories/departments.repository';
 import { DrizzleUserDepartmentsRepository } from '@/modules/departments/repositories/user-departments.repository';
+import { DrizzlePatientClinicalEvolutionGrantsRepository } from '@/modules/patients/repositories/patient-clinical-evolution-grants.repository';
 import { DrizzlePatientClinicalEvolutionsRepository } from '@/modules/patients/repositories/patient-clinical-evolutions.repository';
 import { DrizzlePatientClinicalProfileRepository } from '@/modules/patients/repositories/patient-clinical-profile.repository';
 import { DrizzlePatientTimelineRepository } from '@/modules/patients/repositories/patient-timeline.repository';
@@ -36,3 +37,4 @@ export const patientsRepository = new DrizzlePatientsRepository(databaseInstance
 export const patientTimelineRepository = new DrizzlePatientTimelineRepository(databaseInstance);
 export const patientClinicalProfileRepository = new DrizzlePatientClinicalProfileRepository(databaseInstance);
 export const patientClinicalEvolutionsRepository = new DrizzlePatientClinicalEvolutionsRepository(databaseInstance);
+export const patientClinicalEvolutionGrantsRepository = new DrizzlePatientClinicalEvolutionGrantsRepository(databaseInstance);

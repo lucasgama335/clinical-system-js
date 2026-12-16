@@ -10,13 +10,16 @@ import {
 import { useEffect } from 'react';
 import type {
     ApiClinicalEvolutionDepartmentOption,
+    ApiClinicalEvolutionGrant,
     ApiPatient,
     ApiPatientClinicalEvolution,
     ApiPatientClinicalProfile,
+    CreateClinicalEvolutionGrantPayload,
     CreatePatientClinicalEvolutionPayload,
     CreatePatientPayload,
     CursorPaginatedPatientClinicalEvolutionsResponse,
     CursorPaginatedPatientTimelineResponse,
+    ListClinicalEvolutionGrantsParams,
     PaginatedPatientsResponse,
     PatientClinicalEvolutionsFilterParams,
     PatientsListParams,
@@ -41,6 +44,9 @@ export const patientKeys = {
         [...patientKeys.timelines(id), params] as const,
     clinicalProfile: (id: string) => [...patientKeys.all, 'clinical-profile', id] as const,
     evolutionDepartments: () => [...patientKeys.all, 'evolutions', 'departments'] as const,
+    evolutionGrantsAll: () => [...patientKeys.all, 'evolutions', 'grants'] as const,
+    evolutionGrants: (params: ListClinicalEvolutionGrantsParams) =>
+        [...patientKeys.evolutionGrantsAll(), params] as const,
     evolutions: (id: string) => [...patientKeys.all, 'evolutions', id] as const,
     evolutionList: (id: string, params: PatientClinicalEvolutionsFilterParams) =>
         [...patientKeys.evolutions(id), 'list', params] as const,
@@ -79,6 +85,19 @@ function normalizeEvolutionsParams(
         ...(search ? { search } : {}),
         ...(startDate ? { startDate } : {}),
         ...(endDate ? { endDate } : {}),
+    };
+}
+
+function normalizeGrantsParams(
+    params: ListClinicalEvolutionGrantsParams,
+): ListClinicalEvolutionGrantsParams {
+    const granteeUserId = params.granteeUserId?.trim() || undefined;
+    const patientId = params.patientId?.trim() || undefined;
+    const includeExpired = params.includeExpired ? true : undefined;
+    return {
+        ...(granteeUserId ? { granteeUserId } : {}),
+        ...(patientId ? { patientId } : {}),
+        ...(includeExpired ? { includeExpired } : {}),
     };
 }
 
@@ -224,6 +243,79 @@ export function useClinicalEvolutionDepartments(enabled = true) {
         },
         enabled: status === 'authenticated' && enabled,
         staleTime: 60 * 1000,
+    });
+}
+
+export function useClinicalEvolutionGrants(
+    params: ListClinicalEvolutionGrantsParams,
+    enabled = true,
+) {
+    const status = useAuthStore((s) => s.status);
+    const normalized = normalizeGrantsParams(params);
+    return useQuery({
+        queryKey: patientKeys.evolutionGrants(normalized),
+        queryFn: async () => {
+            const { data } = await apiClient.get<{ grants: ApiClinicalEvolutionGrant[] }>(
+                '/patients/evolutions/grants',
+                {
+                    params: {
+                        ...normalized,
+                        ...(normalized.includeExpired ? { includeExpired: 'true' } : {}),
+                    },
+                },
+            );
+            return data.grants;
+        },
+        enabled: status === 'authenticated' && enabled,
+        staleTime: 15 * 1000,
+    });
+}
+
+export function useCreateClinicalEvolutionGrant(patientIdForContext?: string) {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async (payload: CreateClinicalEvolutionGrantPayload) => {
+            const { data } = await apiClient.post<{ grant: ApiClinicalEvolutionGrant }>(
+                '/patients/evolutions/grants',
+                payload,
+            );
+            return data.grant;
+        },
+        onSuccess: (created) => {
+            void queryClient.invalidateQueries({ queryKey: patientKeys.evolutionGrantsAll() });
+            const targetPatientId = created.patient?.id ?? patientIdForContext;
+            if (targetPatientId) {
+                void queryClient.invalidateQueries({
+                    queryKey: patientKeys.evolutions(targetPatientId),
+                });
+                void queryClient.invalidateQueries({
+                    queryKey: patientKeys.timelines(targetPatientId),
+                });
+            }
+        },
+    });
+}
+
+export function useRevokeClinicalEvolutionGrant(patientIdForContext?: string) {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async (grantId: string) => {
+            await apiClient.delete(`/patients/evolutions/grants/${grantId}`);
+        },
+        onSuccess: (_, __, context) => {
+            void queryClient.invalidateQueries({ queryKey: patientKeys.evolutionGrantsAll() });
+            const revokedPatientId =
+                (context as { revokedPatientId?: string | null } | undefined)?.revokedPatientId ??
+                patientIdForContext;
+            if (revokedPatientId) {
+                void queryClient.invalidateQueries({
+                    queryKey: patientKeys.evolutions(revokedPatientId),
+                });
+                void queryClient.invalidateQueries({
+                    queryKey: patientKeys.timelines(revokedPatientId),
+                });
+            }
+        },
     });
 }
 

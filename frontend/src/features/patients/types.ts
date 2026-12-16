@@ -306,6 +306,7 @@ export interface CursorPaginatedPatientClinicalEvolutionsResponse {
     evolutions: ApiPatientClinicalEvolution[];
     meta: CursorPaginationMeta & {
         visibilityScope: ClinicalEvolutionVisibilityScope;
+        hasActiveGrants?: boolean;
     };
 }
 
@@ -326,3 +327,36 @@ export type UpdatePatientClinicalEvolutionPayload =
     Partial<CreatePatientClinicalEvolutionPayload> & {
         expectedUpdatedAt: string;
     };
+
+export type ClinicalEvolutionGrantTargetType = 'author' | 'department';
+export type ClinicalEvolutionGrantScopeType = 'global' | 'patient';
+
+export interface ApiClinicalEvolutionGrant {
+    id: string;
+    scopeType: ClinicalEvolutionGrantScopeType;
+    targetType: ClinicalEvolutionGrantTargetType;
+    grantee: { id: string; name: string };
+    patient: { id: string; displayName: string } | null;
+    targetAuthor: { id: string; name: string } | null;
+    targetDepartment: { id: string; name: string } | null;
+    expiresAt: string | null;
+    reason: string | null;
+    grantedBy: { id: string; name: string } | null;
+    createdAt: string;
+}
+
+export interface CreateClinicalEvolutionGrantPayload {
+    granteeUserId: string;
+    patientId: string | null;
+    targetType: ClinicalEvolutionGrantTargetType;
+    targetAuthorId: string | null;
+    targetDepartmentId: string | null;
+    expiresAt: string | null;
+    reason: string | null;
+}
+
+export interface ListClinicalEvolutionGrantsParams {
+    granteeUserId?: string;
+    patientId?: string;
+    includeExpired?: boolean;
+}

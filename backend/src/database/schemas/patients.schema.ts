@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { boolean, date, index, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
 import { departments } from './access.schema';
 import { users } from './auth.schema';
@@ -21,6 +22,7 @@ export const patientSmokingStatus = pgEnum('patient_smoking_status', ['never', '
 export const patientAlcoholUse = pgEnum('patient_alcohol_use', ['none', 'occasional', 'regular', 'heavy', 'not_informed']);
 export const patientPhysicalActivity = pgEnum('patient_physical_activity', ['sedentary', 'light', 'moderate', 'active', 'not_informed']);
 export const patientConsultationType = pgEnum('patient_consultation_type', ['consultation', 'follow_up', 'urgent', 'procedure', 'telemedicine']);
+export const clinicalEvolutionGrantTargetType = pgEnum('clinical_evolution_grant_target_type', ['author', 'department']);
 
 export interface PatientClinicalAllergyJson {
     substance: string;
@@ -209,5 +211,43 @@ export const patientClinicalEvolutions = pgTable(
         index('patient_clinical_evolutions_patient_dept_occurred_id_idx').on(table.patientId, table.departmentId, table.occurredAt, table.id),
         index('patient_clinical_evolutions_author_id_idx').on(table.authorId),
         index('patient_clinical_evolutions_department_id_idx').on(table.departmentId),
+    ],
+);
+
+// Concessões de leitura delegada (somente leitura):
+// - patientId === null: escopo global (todos os pacientes)
+// - patientId !== null: escopo restrito ao paciente informado
+export const clinicalEvolutionAccessGrants = pgTable(
+    'clinical_evolution_access_grants',
+    {
+        id: uuid('id').defaultRandom().primaryKey(),
+        granteeUserId: uuid('grantee_user_id')
+            .notNull()
+            .references(() => users.id, { onDelete: 'cascade' }),
+        patientId: uuid('patient_id').references(() => patients.id, { onDelete: 'cascade' }),
+        targetType: clinicalEvolutionGrantTargetType('target_type').notNull(),
+        targetAuthorId: uuid('target_author_id').references(() => users.id, { onDelete: 'cascade' }),
+        targetDepartmentId: uuid('target_department_id').references(() => departments.id, { onDelete: 'cascade' }),
+        expiresAt: timestamp('expires_at', { withTimezone: true }),
+        reason: varchar('reason', { length: 300 }),
+        grantedById: uuid('granted_by_id').references(() => users.id, { onDelete: 'set null' }),
+        createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    },
+    (table) => [
+        index('evolution_grants_grantee_patient_idx').on(table.granteeUserId, table.patientId, table.expiresAt),
+        index('evolution_grants_grantee_target_author_idx').on(table.granteeUserId, table.targetAuthorId),
+        index('evolution_grants_grantee_target_dept_idx').on(table.granteeUserId, table.targetDepartmentId),
+        uniqueIndex('evolution_grants_global_author_uidx')
+            .on(table.granteeUserId, table.targetAuthorId)
+            .where(sql`${table.patientId} IS NULL AND ${table.targetType} = 'author'`),
+        uniqueIndex('evolution_grants_global_dept_uidx')
+            .on(table.granteeUserId, table.targetDepartmentId)
+            .where(sql`${table.patientId} IS NULL AND ${table.targetType} = 'department'`),
+        uniqueIndex('evolution_grants_patient_author_uidx')
+            .on(table.granteeUserId, table.patientId, table.targetAuthorId)
+            .where(sql`${table.patientId} IS NOT NULL AND ${table.targetType} = 'author'`),
+        uniqueIndex('evolution_grants_patient_dept_uidx')
+            .on(table.granteeUserId, table.patientId, table.targetDepartmentId)
+            .where(sql`${table.patientId} IS NOT NULL AND ${table.targetType} = 'department'`),
     ],
 );

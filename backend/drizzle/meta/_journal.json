@@ -57,6 +57,13 @@
       "when": 1797425238464,
       "tag": "0007_loud_fantastic_four",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797429705777,
+      "tag": "0008_amused_fat_cobra",
+      "breakpoints": true
     }
   ]
 }

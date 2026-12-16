@@ -6,6 +6,7 @@ import { idParamSchema } from '@/common/schemas/common.schemas';
 import { Router } from 'express';
 import { patientClinicalEvolutionsController, patientClinicalProfileController, patientsController, patientTimelineController } from './patients.composition';
 import { patientsLimiters } from './patients.limiters';
+import { createClinicalEvolutionGrantSchema, grantIdParamSchema, listClinicalEvolutionGrantsQuerySchema } from './schemas/patient-clinical-evolution-grants.schemas';
 import {
     createPatientClinicalEvolutionSchema,
     patientClinicalEvolutionParamsSchema,
@@ -30,6 +31,27 @@ patientsRoutes.get(
     authorizeAny(EVOLUTION_DEPARTMENT_CATALOG_PERMISSIONS),
     patientsLimiters.readClinicalEvolutionsUser.middleware,
     patientClinicalEvolutionsController.listDepartments,
+);
+patientsRoutes.get(
+    '/evolutions/grants',
+    authorize(['clinical-evolutions:grants-manage']),
+    patientsLimiters.readClinicalEvolutionsUser.middleware,
+    validateQueryMiddleware(listClinicalEvolutionGrantsQuerySchema),
+    patientClinicalEvolutionsController.listGrants,
+);
+patientsRoutes.post(
+    '/evolutions/grants',
+    authorize(['clinical-evolutions:grants-manage']),
+    patientsLimiters.writeUser.middleware,
+    validateDataMiddleware(createClinicalEvolutionGrantSchema),
+    patientClinicalEvolutionsController.createGrant,
+);
+patientsRoutes.delete(
+    '/evolutions/grants/:grantId',
+    authorize(['clinical-evolutions:grants-manage']),
+    patientsLimiters.deleteUser.middleware,
+    validateParamsMiddleware(grantIdParamSchema),
+    patientClinicalEvolutionsController.revokeGrant,
 );
 patientsRoutes.get(
     '/:id/timeline',

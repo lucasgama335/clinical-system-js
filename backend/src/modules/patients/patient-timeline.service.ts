@@ -9,6 +9,7 @@ import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-a
 import { IUsersRepository } from '@/modules/users/repositories/users.repository';
 import { resolveEvolutionVisibilityScope } from './patient-clinical-evolutions.service';
 import { IPatientViewDedupeCache } from './patients.service';
+import { IPatientClinicalEvolutionGrantsRepository } from './repositories/patient-clinical-evolution-grants.repository';
 import { IPatientTimelineRepository } from './repositories/patient-timeline.repository';
 import { IPatientsRepository } from './repositories/patients.repository';
 import {
@@ -57,6 +58,7 @@ export class PatientTimelineService implements IPatientTimelineRecorder {
         private readonly viewDedupeCache?: IPatientViewDedupeCache,
         private readonly usersRepository?: Pick<IUsersRepository, 'findById'>,
         private readonly userDepartmentsRepository?: Pick<IUserDepartmentsRepository, 'getDepartmentsIdsByUserId'>,
+        private readonly grantsRepository?: Pick<IPatientClinicalEvolutionGrantsRepository, 'findActiveAuthorAndDepartmentIds'>,
     ) {}
 
     private assertActorId(actorId: string): void {
@@ -122,7 +124,14 @@ export class PatientTimelineService implements IPatientTimelineRecorder {
         const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
         const canViewGeneralClinical = actorPermissions.includes('*') || actorPermissions.includes(CLINICAL_VIEW_PERMISSION);
         const evolutionScope = resolveEvolutionVisibilityScope(actorPermissions) ?? 'none';
-        const canViewClinical = canViewGeneralClinical || evolutionScope !== 'none';
+
+        const granted =
+            evolutionScope !== 'all' && this.grantsRepository
+                ? await this.grantsRepository.findActiveAuthorAndDepartmentIds({ granteeUserId: actorId, patientId: patient.id })
+                : { authorIds: [], departmentIds: [] };
+        const hasActiveGrants = granted.authorIds.length > 0 || granted.departmentIds.length > 0;
+
+        const canViewClinical = canViewGeneralClinical || evolutionScope !== 'none' || hasActiveGrants;
         if (!canViewClinical && filters?.category === 'clinical') {
             return {
                 events: [],
@@ -162,6 +171,8 @@ export class PatientTimelineService implements IPatientTimelineRecorder {
                   evolutionScope,
                   actorId,
                   departmentIds,
+                  grantedAuthorIds: granted.authorIds,
+                  grantedDepartmentIds: granted.departmentIds,
               }
             : undefined;
         const { events: rows, hasMore } = await this.patientTimelineRepository.findManyByPatient(
