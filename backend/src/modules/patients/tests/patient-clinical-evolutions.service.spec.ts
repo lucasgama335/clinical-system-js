@@ -534,4 +534,68 @@ describe('[UNIT TEST]: Módulo de Pacientes - PatientClinicalEvolutionsService',
         expect(renewed.id).not.toBe(firstGrant.id);
         expect(grantsRepo.items).toHaveLength(1);
     });
+
+    describe('Regra de atendimento em andamento (in_progress) e bypass fora do atendimento', () => {
+        it('deve bloquear criação de evolução (403 EVOLUTION_REQUIRES_IN_PROGRESS_ATTENDANCE) sem atendimento in_progress e sem bypass', async () => {
+            const attendanceChecker = {
+                hasInProgressForPatientAndProfessional: vi.fn().mockResolvedValue(false),
+            };
+            const guardedService = new PatientClinicalEvolutionsService(
+                evolutionsRepo,
+                {
+                    findById: vi.fn(async (id: string) => patientsById.get(id) ?? null),
+                    findByIdForUpdate: vi.fn(async (id: string) => patientsById.get(id) ?? null),
+                } as unknown as IPatientsRepository,
+                { getPermissions: vi.fn(async (userId: string) => permissionsByUser.get(userId) ?? []) } as unknown as IUserPermissionsProvider,
+                {
+                    getDepartmentsIdsByUserId: vi.fn(async (userId: string) => departmentIdsByUser.get(userId) ?? []),
+                    getDepartmentsByUserId: vi.fn(async () => []),
+                },
+                { findById: vi.fn(async (id: string) => departmentsById.get(id) ?? null), listSummary: vi.fn(async () => []) } as unknown as Pick<
+                    IDepartmentsRepository,
+                    'findById' | 'listSummary'
+                >,
+                auditLogsService,
+                viewDedupeCache,
+                timelineRecorder as unknown as IPatientTimelineRecorder,
+                undefined,
+                grantsRepo,
+                undefined,
+                undefined,
+                attendanceChecker,
+            );
+
+            await expect(guardedService.create(PATIENT_A_ID, makeCreateDto(), DOCTOR_A_ID)).rejects.toMatchObject({
+                statusCode: 403,
+                code: 'EVOLUTION_REQUIRES_IN_PROGRESS_ATTENDANCE',
+            });
+            expect(auditLogsRepo.items.some((a) => a.action === AUDIT_ACTIONS.ACCESS_DENIED && a.metadata?.reason === 'patient_not_in_progress_attendance')).toBe(true);
+            expect(await guardedService.getAttendanceStatus(PATIENT_A_ID, DOCTOR_A_ID)).toEqual({
+                isInProgress: false,
+                canCreateOutsideAttendance: false,
+                canCreateNow: false,
+            });
+
+            // Quando o paciente entra Em Atendimento para aquele profissional -> permitido
+            attendanceChecker.hasInProgressForPatientAndProfessional.mockResolvedValue(true);
+            expect(await guardedService.getAttendanceStatus(PATIENT_A_ID, DOCTOR_A_ID)).toEqual({
+                isInProgress: true,
+                canCreateOutsideAttendance: false,
+                canCreateNow: true,
+            });
+            const created = await guardedService.create(PATIENT_A_ID, makeCreateDto(), DOCTOR_A_ID);
+            expect(created.id).toBeDefined();
+
+            // Com permissão clinical-evolutions:create-outside-attendance -> permitido mesmo sem atendimento in_progress
+            attendanceChecker.hasInProgressForPatientAndProfessional.mockResolvedValue(false);
+            permissionsByUser.set(DOCTOR_B_ID, ['patients:show', 'clinical-evolutions:create', 'clinical-evolutions:create-outside-attendance']);
+            expect(await guardedService.getAttendanceStatus(PATIENT_A_ID, DOCTOR_B_ID)).toEqual({
+                isInProgress: false,
+                canCreateOutsideAttendance: true,
+                canCreateNow: true,
+            });
+            const bypassCreated = await guardedService.create(PATIENT_A_ID, makeCreateDto({ departmentId: DEPT_NEURO_ID }), DOCTOR_B_ID);
+            expect(bypassCreated.author?.id).toBe(DOCTOR_B_ID);
+        });
+    });
 });

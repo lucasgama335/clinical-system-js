@@ -1,6 +1,6 @@
 import { TransactionClient } from '@/database';
 import { IUsersRepository, UserAuthSecurityState } from '../../repositories/users.repository';
-import { CreateUserDTO, UpdateUserDTO, User, UsersFilters, UsersFindManyResponse } from '../../types/users.types';
+import { CreateUserDTO, toSafeUser, UpdateUserDTO, User, UsersFilters, UsersFindManyResponse } from '../../types/users.types';
 
 export class InMemoryUsersRepository implements IUsersRepository {
     public items: User[] = [];
@@ -43,7 +43,10 @@ export class InMemoryUsersRepository implements IUsersRepository {
 
         const offset = (page - 1) * limit;
         return {
-            users: filtered.slice(offset, offset + limit),
+            users: filtered.slice(offset, offset + limit).map((u) => ({
+                ...toSafeUser(u),
+                departments: (u.departments ?? []).map((d) => ({ id: d.id, name: d.name })),
+            })),
             total: filtered.length,
         };
     }

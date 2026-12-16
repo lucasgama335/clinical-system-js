@@ -161,5 +161,6 @@ npx repomix --style xml --remove-comments --remove-empty-lines --include "src/@t
 npx repomix --style xml --remove-comments --remove-empty-lines --include "src/modules/authentication/**,src/modules/consents/**,src/modules/audit-logs/**" --ignore "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts" -o backend-02-auth-compliance.xml
 npx repomix --style xml --remove-comments --remove-empty-lines --include "src/modules/patients/**" --ignore "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts" -o backend-03-domains-rbac.xml
 npx repomix --style xml --remove-comments --remove-empty-lines --include "src/modules/departments/**,src/modules/permissions/**,src/modules/user-access/**,src/modules/users/**" --ignore "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts" -o backend-04-domains-rbac.xml
+
 npx repomix --style xml --remove-comments --remove-empty-lines --include "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts,vitest.config.*" -o backend-05-tests.xml
 ```

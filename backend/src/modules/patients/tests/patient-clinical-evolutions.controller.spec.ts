@@ -11,6 +11,7 @@ describe('[UNIT TEST]: Módulo de Pacientes - Evoluções Clínicas (Controller)
         revokeGrant: ReturnType<typeof vi.fn>;
         listAvailableDepartments: ReturnType<typeof vi.fn>;
         listByPatient: ReturnType<typeof vi.fn>;
+        getAttendanceStatus: ReturnType<typeof vi.fn>;
         show: ReturnType<typeof vi.fn>;
         create: ReturnType<typeof vi.fn>;
         update: ReturnType<typeof vi.fn>;
@@ -30,6 +31,7 @@ describe('[UNIT TEST]: Módulo de Pacientes - Evoluções Clínicas (Controller)
             revokeGrant: vi.fn(),
             listAvailableDepartments: vi.fn(),
             listByPatient: vi.fn(),
+            getAttendanceStatus: vi.fn(),
             show: vi.fn(),
             create: vi.fn(),
             update: vi.fn(),
@@ -196,6 +198,22 @@ describe('[UNIT TEST]: Módulo de Pacientes - Evoluções Clínicas (Controller)
         expect(mockRes.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
         expect(mockRes.status).toHaveBeenCalledWith(200);
         expect(mockRes.json).toHaveBeenCalledWith({ evolution: updated });
+    });
+
+    it('attendanceStatus: deve delegar patientId e actorId, definir no-store e retornar 200', async () => {
+        const status = { isInProgress: false, canCreateOutsideAttendance: true, canCreateNow: true };
+        mockService.getAttendanceStatus.mockResolvedValue(status);
+        const req = {
+            params: { id: 'patient-1' },
+            user: { id: 'actor-1' },
+        } as unknown as Request;
+
+        await controller.attendanceStatus(req, mockRes as unknown as Response);
+
+        expect(mockService.getAttendanceStatus).toHaveBeenCalledWith('patient-1', 'actor-1');
+        expect(mockRes.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+        expect(mockRes.status).toHaveBeenCalledWith(200);
+        expect(mockRes.json).toHaveBeenCalledWith(status);
     });
 
     it('delete: deve delegar exclusão e retornar 204 sem corpo', async () => {

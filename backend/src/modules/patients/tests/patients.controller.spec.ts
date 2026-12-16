@@ -5,6 +5,7 @@ import { PatientsService } from '../registration/patients.service';
 
 describe('[UNIT TEST]: Módulo de Pacientes - Controller', () => {
     let mockPatientsService: {
+        getAccessSummary: ReturnType<typeof vi.fn>;
         list: ReturnType<typeof vi.fn>;
         show: ReturnType<typeof vi.fn>;
         create: ReturnType<typeof vi.fn>;
@@ -17,6 +18,7 @@ describe('[UNIT TEST]: Módulo de Pacientes - Controller', () => {
 
     beforeEach(() => {
         mockPatientsService = {
+            getAccessSummary: vi.fn(),
             list: vi.fn(),
             show: vi.fn(),
             create: vi.fn(),
@@ -34,10 +36,25 @@ describe('[UNIT TEST]: Módulo de Pacientes - Controller', () => {
         };
 
         mockRes = {
+            setHeader: vi.fn(),
             status: vi.fn().mockReturnThis(),
             json: vi.fn().mockReturnThis(),
             send: vi.fn().mockReturnThis(),
         };
+    });
+
+    describe('[method]: #access', () => {
+        it('deve retornar resumo de acesso ao módulo de pacientes com Cache-Control: no-store', async () => {
+            const summary = { canAccess: true, visibilityScope: 'scoped', hasActiveGrants: false, hasLinkedPatients: true };
+            mockPatientsService.getAccessSummary.mockResolvedValue(summary);
+
+            await patientsController.access(mockReq as Request, mockRes as Response);
+
+            expect(mockPatientsService.getAccessSummary).toHaveBeenCalledWith('actor-123');
+            expect(mockRes.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+            expect(mockRes.status).toHaveBeenCalledWith(200);
+            expect(mockRes.json).toHaveBeenCalledWith(summary);
+        });
     });
 
     describe('[method]: #list', () => {
@@ -61,12 +78,17 @@ describe('[UNIT TEST]: Módulo de Pacientes - Controller', () => {
 
             await patientsController.list(mockReq as Request, mockRes as Response);
 
-            expect(mockPatientsService.list).toHaveBeenCalledWith(2, 15, {
-                search: 'Maria',
-                coverageType: 'convenio',
-                startDate,
-                endDate,
-            });
+            expect(mockPatientsService.list).toHaveBeenCalledWith(
+                2,
+                15,
+                {
+                    search: 'Maria',
+                    coverageType: 'convenio',
+                    startDate,
+                    endDate,
+                },
+                'actor-123',
+            );
             expect(mockRes.status).toHaveBeenCalledWith(200);
             expect(mockRes.json).toHaveBeenCalledWith(fakeResponse);
         });

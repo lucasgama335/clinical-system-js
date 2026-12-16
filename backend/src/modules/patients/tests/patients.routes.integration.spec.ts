@@ -41,11 +41,17 @@ const authState = vi.hoisted(() => ({
 
 const controllerMocks = vi.hoisted(() => ({
     patients: {
+        access: vi.fn((_req, res) => res.status(200).json({ canAccess: true, visibilityScope: 'all', hasActiveGrants: false, hasLinkedPatients: true })),
         list: vi.fn((_req, res) => res.status(200).json({ patients: [], meta: {} })),
         show: vi.fn((_req, res) => res.status(200).json({ patient: { id: 'ok' } })),
         create: vi.fn((_req, res) => res.status(201).json({ patient: { id: 'created' } })),
         update: vi.fn((_req, res) => res.status(200).json({ patient: { id: 'updated' } })),
         delete: vi.fn((_req, res) => res.status(204).send()),
+    },
+    accessGrants: {
+        list: vi.fn((_req, res) => res.status(200).json({ grants: [] })),
+        create: vi.fn((_req, res) => res.status(201).json({ grant: {} })),
+        revoke: vi.fn((_req, res) => res.status(204).send()),
     },
     timeline: {
         list: vi.fn((_req, res) => res.status(200).json({ events: [], meta: {} })),
@@ -60,6 +66,7 @@ const controllerMocks = vi.hoisted(() => ({
         createGrant: vi.fn((_req, res) => res.status(201).json({ grant: {} })),
         revokeGrant: vi.fn((_req, res) => res.status(204).send()),
         list: vi.fn((_req, res) => res.status(200).json({ evolutions: [], meta: {} })),
+        attendanceStatus: vi.fn((_req, res) => res.status(200).json({ isInProgress: true, canCreateOutsideAttendance: false, canCreateNow: true })),
         show: vi.fn((_req, res) => res.status(200).json({ evolution: {} })),
         create: vi.fn((_req, res) => res.status(201).json({ evolution: {} })),
         update: vi.fn((_req, res) => res.status(200).json({ evolution: {} })),
@@ -95,6 +102,7 @@ vi.mock('@/common/composition-root', async () => {
 
 vi.mock('../patients.composition', () => ({
     patientsController: controllerMocks.patients,
+    patientAccessGrantsController: controllerMocks.accessGrants,
     patientTimelineController: controllerMocks.timeline,
     patientClinicalProfileController: controllerMocks.clinicalProfile,
     patientClinicalEvolutionsController: controllerMocks.evolutions,
@@ -135,8 +143,18 @@ describe('[INTEGRATION TEST]: Patients Routes - Ordenação de Rotas, RBAC, Vali
         authState.permissions = [];
     });
 
-    it('ORDENAÇÃO DE ROTAS: /evolutions/departments e /evolutions/grants não devem ser capturadas por /:id', async () => {
-        authState.permissions = ['patients:show', 'clinical-evolutions:grants-manage'];
+    it('ORDENAÇÃO DE ROTAS: /access, /access-grants, /evolutions/departments, /evolutions/grants e /evolutions/attendance-status não devem ser capturadas por rotas parametrizadas', async () => {
+        authState.permissions = ['patients:show', 'patients:grants-manage', 'clinical-evolutions:grants-manage', 'clinical-evolutions:create'];
+
+        const accessRes = await request(server).get('/api/patients/access');
+        expect(accessRes.status).toBe(200);
+        expect(controllerMocks.patients.access).toHaveBeenCalledOnce();
+        expect(controllerMocks.patients.show).not.toHaveBeenCalled();
+
+        const accessGrantsRes = await request(server).get('/api/patients/access-grants');
+        expect(accessGrantsRes.status).toBe(200);
+        expect(controllerMocks.accessGrants.list).toHaveBeenCalledOnce();
+        expect(controllerMocks.patients.show).not.toHaveBeenCalled();
 
         const deptRes = await request(server).get('/api/patients/evolutions/departments');
         expect(deptRes.status).toBe(200);
@@ -147,15 +165,33 @@ describe('[INTEGRATION TEST]: Patients Routes - Ordenação de Rotas, RBAC, Vali
         expect(grantsRes.status).toBe(200);
         expect(controllerMocks.evolutions.listGrants).toHaveBeenCalledOnce();
         expect(controllerMocks.patients.show).not.toHaveBeenCalled();
+
+        const attendanceRes = await request(server).get(`/api/patients/${PATIENT_UUID}/evolutions/attendance-status`);
+        expect(attendanceRes.status).toBe(200);
+        expect(controllerMocks.evolutions.attendanceStatus).toHaveBeenCalledOnce();
+        expect(controllerMocks.evolutions.show).not.toHaveBeenCalled();
     });
 
-    it('RBAC PATCH /:id: deve exigir patients:show além de patients:update', async () => {
-        authState.permissions = ['patients:update'];
+    it('RBAC Access Grants & Attendance Status: deve exigir patients:grants-manage em /access-grants e clinical-evolutions:create em /attendance-status', async () => {
+        authState.permissions = ['patients:show'];
+
+        expect((await request(server).get('/api/patients/access-grants')).status).toBe(403);
+        expect((await request(server).post('/api/patients/access-grants').send({ granteeUserId: USER_UUID_B, patientId: PATIENT_UUID })).status).toBe(403);
+        expect((await request(server).delete(`/api/patients/access-grants/${GRANT_UUID}`)).status).toBe(403);
+        expect((await request(server).get(`/api/patients/${PATIENT_UUID}/evolutions/attendance-status`)).status).toBe(403);
+
+        authState.permissions = ['patients:grants-manage'];
+        expect((await request(server).post('/api/patients/access-grants').send({ granteeUserId: USER_UUID_B, patientId: PATIENT_UUID })).status).toBe(201);
+        expect((await request(server).delete(`/api/patients/access-grants/${GRANT_UUID}`)).status).toBe(204);
+    });
+
+    it('RBAC PATCH /:id: deve exigir patients:update', async () => {
+        authState.permissions = ['patients:show'];
         const deniedRes = await request(server).patch(`/api/patients/${PATIENT_UUID}`).send({ city: 'Aracaju' });
         expect(deniedRes.status).toBe(403);
         expect(controllerMocks.patients.update).not.toHaveBeenCalled();
 
-        authState.permissions = ['patients:show', 'patients:update'];
+        authState.permissions = ['patients:update'];
         const allowedRes = await request(server).patch(`/api/patients/${PATIENT_UUID}`).send({ city: 'Aracaju' });
         expect(allowedRes.status).toBe(200);
         expect(controllerMocks.patients.update).toHaveBeenCalledOnce();

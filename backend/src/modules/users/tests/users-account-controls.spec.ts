@@ -14,7 +14,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { IUserEmailConfirmationProvider } from '../providers/email-confirmation-cache.provider';
 import { IUsersRepository } from '../repositories/users.repository';
 import { changeUserEmailSchema, updateUserStatusSchema, usersListQuerySchema } from '../schemas/users.schemas';
-import { CreateUserDTO, UpdateUserDTO, User, UsersFilters, UsersFindManyResponse } from '../types/users.types';
+import { CreateUserDTO, toSafeUser, UpdateUserDTO, User, UsersFilters, UsersFindManyResponse } from '../types/users.types';
 import { UserService } from '../users.service';
 
 class InMemoryUsersRepo implements IUsersRepository {
@@ -44,7 +44,10 @@ class InMemoryUsersRepo implements IUsersRepository {
 
         const start = (page - 1) * limit;
         return {
-            users: filtered.slice(start, start + limit),
+            users: filtered.slice(start, start + limit).map((u) => ({
+                ...toSafeUser(u),
+                departments: (u.departments ?? []).map((d) => ({ id: d.id, name: d.name })),
+            })),
             total: filtered.length,
         };
     }

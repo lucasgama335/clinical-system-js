@@ -239,7 +239,7 @@ describe('[UNIT TEST]: Módulo de Pacientes - Evoluções Clínicas (Schemas & C
             const parsed = patientClinicalEvolutionsListQuerySchema.parse({
                 limit: '30',
                 cursor,
-                consultationType: 'telemedicine',
+                consultationType: 'evaluation',
                 departmentId: VALID_UUID_A,
                 onlyMine: 'true',
                 search: '  cefaleia  ',
@@ -250,13 +250,19 @@ describe('[UNIT TEST]: Módulo de Pacientes - Evoluções Clínicas (Schemas & C
             expect(parsed).toEqual({
                 limit: 30,
                 cursor,
-                consultationType: 'telemedicine',
+                consultationType: 'evaluation',
                 departmentId: VALID_UUID_A,
                 onlyMine: true,
                 search: 'cefaleia',
                 startDate: new Date('2026-12-01T00:00:00.000Z'),
                 endDate: new Date('2026-12-16T23:59:59.999Z'),
             });
+
+            for (const type of ['consultation', 'follow_up', 'evaluation', 'procedure', 'exam', 'overbooking', 'authorized_follow_up'] as const) {
+                expect(patientClinicalEvolutionsListQuerySchema.safeParse({ consultationType: type }).success).toBe(true);
+            }
+            expect(patientClinicalEvolutionsListQuerySchema.safeParse({ consultationType: 'telemedicine' }).success).toBe(false);
+            expect(patientClinicalEvolutionsListQuerySchema.safeParse({ consultationType: 'urgent' }).success).toBe(false);
         });
 
         it.each([{ limit: 0 }, { limit: 51 }, { onlyMine: 'yes' }, { departmentId: '123' }, { cursor: 'invalido' }, { search: 'a'.repeat(101) }])(
