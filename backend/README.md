@@ -152,4 +152,13 @@ set GITHUB_TOKEN=TOKEN_HERE
 
 npx dumpall https://github.com/lucasgama335/boilerplate_api_node -o context-backend.xml --format xml
 npx dumpall https://github.com/lucasgama335/boilerplate_api_node -o context-backend.xml --format xml -e "**/*.md" -e "**/*.spec.ts" -e "**/*.test.ts" -e "**/tests/**"
+
+npx repomix --style xml --remove-comments --remove-empty-lines --ignore "**/*.spec.ts,**/tests/**,drizzle/meta/**,drizzle/*.sql" -o codebase-backend.xml
+npx repomix --style xml --remove-comments --remove-empty-lines --include "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts,vitest.config.*,jest.config.*" -o context-backend-tests.xml
+
+# Por Partes
+npx repomix --style xml --remove-comments --remove-empty-lines --include "src/@types/**,src/common/**,src/database/**,src/env/**,src/instrument.ts,src/routes.ts,src/server.ts,src/worker.ts" --ignore "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts" -o backend-01-core-infra.xml
+npx repomix --style xml --remove-comments --remove-empty-lines --include "src/modules/authentication/**,src/modules/consents/**,src/modules/audit-logs/**" --ignore "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts" -o backend-02-auth-compliance.xml
+npx repomix --style xml --remove-comments --remove-empty-lines --include "src/modules/patients/**,src/modules/departments/**,src/modules/permissions/**,src/modules/user-access/**,src/modules/users/**" --ignore "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts" -o backend-03-domains-rbac.xml
+npx repomix --style xml --remove-comments --remove-empty-lines --include "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts,vitest.config.*" -o backend-04-tests.xml
 ```

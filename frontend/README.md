@@ -32,4 +32,12 @@ $env:GITHUB_TOKEN="TOKEN_HERE"
 set GITHUB_TOKEN=TOKEN_HERE
 
 npx dumpall GITHBUB_LINK
+
+npx repomix --style xml --remove-comments --remove-empty-lines --ignore "**/*.spec.*,**/*.test.*,**/tests/**,**/__tests__/**,src/features/seasonal/**,src/assets/**" -o context-frontend.xml
+
+#Por Partes
+npx repomix --style xml --remove-comments --remove-empty-lines --include "src/main.tsx,src/index.css,index.html,src/app/**,src/shared/**,package.json,tsconfig*.json,vite.config.ts" --ignore "**/*.spec.*,**/*.test.*,**/tests/**,**/__tests__/**" -o frontend-01-core-shared.xml
+npx repomix --style xml --remove-comments --remove-empty-lines --include "src/features/auth/**,src/features/consents/**,src/features/profile/**,src/features/audit-logs/**,src/features/dashboard/**" --ignore "**/*.spec.*,**/*.test.*,**/tests/**,**/__tests__/**" -o frontend-02-auth-compliance.xml
+npx repomix --style xml --remove-comments --remove-empty-lines --include "src/features/patients/**" --ignore "**/*.spec.*,**/*.test.*,**/tests/**,**/__tests__/**" -o frontend-03-patients.xml
+npx repomix --style xml --remove-comments --remove-empty-lines --include "src/features/users/**,src/features/departments/**,src/features/permissions/**" --ignore "**/*.spec.*,**/*.test.*,**/tests/**,**/__tests__/**" -o frontend-04-rbac-admin.xml
 ```
