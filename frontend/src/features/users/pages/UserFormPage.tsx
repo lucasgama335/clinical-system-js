@@ -3,6 +3,7 @@ import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
+import { PERMISSIONS } from '@/shared/constants/permissions';
 import { ArrowLeft, Loader2, ShieldAlert, User as UserIcon } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 import { useUserDetail } from '../api/usersQueries';
@@ -16,13 +17,13 @@ export function UserFormPage() {
     const { data: currentUser } = useCurrentUser();
     const { data: myPermissions, isLoading: loadingMyPermissions, can } = useMyPermissions();
 
-    const isActorSuperAdmin = Boolean(myPermissions?.isSuperUser || can('*'));
-    const canViewUser = can('users:show');
-    const canCreateUser = can('users:create');
-    const canUpdateUser = can('users:update');
-    const canChangeUserEmail = can('users:change-email');
-    const canViewAccess = can('user-access:show');
-    const canViewDepartments = can('departments:show');
+    const isActorSuperAdmin = Boolean(myPermissions?.isSuperUser || can(PERMISSIONS.ALL));
+    const canViewUser = can(PERMISSIONS.USERS_SHOW);
+    const canCreateUser = can(PERMISSIONS.USERS_CREATE);
+    const canUpdateUser = can(PERMISSIONS.USERS_UPDATE);
+    const canChangeUserEmail = can(PERMISSIONS.USERS_CHANGE_EMAIL);
+    const canViewAccess = can(PERMISSIONS.USER_ACCESS_SHOW);
+    const canViewDepartments = can(PERMISSIONS.DEPARTMENTS_SHOW);
 
     const canAccessPage = isEditing
         ? canViewUser && (canUpdateUser || canViewAccess)

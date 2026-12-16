@@ -3,19 +3,18 @@ import { useCurrentUser } from '@/features/auth/api/authQueries';
 import { apiClient } from '@/shared/api/httpClient';
 import { useAuthStore } from '@/shared/stores/authStore';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+    apiUserConsentSchema,
+    userConsentsOverviewSchema,
+} from '../schemas/consentResponseSchemas';
 import type {
-    ApiUserConsent,
     ConsentType,
     RegisterConsentPayload,
     RegisterConsentsBatchPayload,
-    UserConsentsOverview,
 } from '../types';
+import { consentKeys } from './consentKeys';
 
-export const consentKeys = {
-    all: ['consents'] as const,
-    me: () => [...consentKeys.all, 'me'] as const,
-    byUser: (userId: string) => [...consentKeys.all, 'user', userId] as const,
-};
+export { consentKeys };
 
 export function useMyConsents(enabled = true) {
     const authStatus = useAuthStore((s) => s.status);
@@ -24,8 +23,8 @@ export function useMyConsents(enabled = true) {
     return useQuery({
         queryKey: consentKeys.me(),
         queryFn: async () => {
-            const { data } = await apiClient.get<UserConsentsOverview>('/consents/me');
-            return data;
+            const { data } = await apiClient.get<unknown>('/consents/me');
+            return userConsentsOverviewSchema.parse(data);
         },
         enabled:
             authStatus === 'authenticated' && currentUser?.isEmailConfirmed === true && enabled,
@@ -38,8 +37,8 @@ export function useRegisterConsent() {
 
     return useMutation({
         mutationFn: async (payload: RegisterConsentPayload) => {
-            const { data } = await apiClient.post<ApiUserConsent>('/consents/me', payload);
-            return data;
+            const { data } = await apiClient.post<unknown>('/consents/me', payload);
+            return apiUserConsentSchema.parse(data);
         },
         onSuccess: () => {
             void queryClient.invalidateQueries({ queryKey: consentKeys.me() });
@@ -53,11 +52,8 @@ export function useRegisterConsentsBatch() {
 
     return useMutation({
         mutationFn: async (payload: RegisterConsentsBatchPayload) => {
-            const { data } = await apiClient.post<UserConsentsOverview>(
-                '/consents/me/batch',
-                payload,
-            );
-            return data;
+            const { data } = await apiClient.post<unknown>('/consents/me/batch', payload);
+            return userConsentsOverviewSchema.parse(data);
         },
         onSuccess: (updatedOverview) => {
             queryClient.setQueryData(consentKeys.me(), updatedOverview);
@@ -71,8 +67,8 @@ export function useRevokeConsent() {
 
     return useMutation({
         mutationFn: async (type: ConsentType) => {
-            const { data } = await apiClient.delete<ApiUserConsent>(`/consents/me/${type}`);
-            return data;
+            const { data } = await apiClient.delete<unknown>(`/consents/me/${type}`);
+            return apiUserConsentSchema.parse(data);
         },
         onSuccess: () => {
             void queryClient.invalidateQueries({ queryKey: consentKeys.me() });
@@ -87,8 +83,8 @@ export function useUserConsents(userId: string | undefined, enabled = false) {
     return useQuery({
         queryKey: consentKeys.byUser(userId ?? ''),
         queryFn: async () => {
-            const { data } = await apiClient.get<UserConsentsOverview>(`/consents/users/${userId}`);
-            return data;
+            const { data } = await apiClient.get<unknown>(`/consents/users/${userId}`);
+            return userConsentsOverviewSchema.parse(data);
         },
         enabled: authStatus === 'authenticated' && Boolean(userId) && enabled,
         staleTime: 30 * 1000,

@@ -1,7 +1,5 @@
-import {
-    departmentKeys,
-    useDepartmentOptions,
-} from '@/features/departments/api/departmentsQueries';
+import { departmentKeys } from '@/features/departments/api/departmentKeys';
+import { useDepartmentOptions } from '@/features/departments/api/departmentsQueries';
 import type { ApiDepartment } from '@/features/departments/types';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
@@ -13,8 +11,8 @@ import { cn } from '@/shared/utils/cn';
 import { useQueryClient } from '@tanstack/react-query';
 import { Building2, Loader2, RotateCcw, Save } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { useSetUserDepartments } from '../../api/usersQueries';
-import { stringSetsAreEqual } from '../../utils/userHelpers';
+import { useSetUserDepartments } from '@/features/users/api/usersQueries';
+import { stringSetsAreEqual } from '@/features/users/utils/userHelpers';
 
 interface UserDepartmentsCardProps {
     userId: string;

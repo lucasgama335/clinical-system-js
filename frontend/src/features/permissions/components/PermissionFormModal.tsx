@@ -1,10 +1,9 @@
-import { getApiErrorMessage } from '@/shared/api/httpClient';
+import { getApiErrorMessage, isApiErrorStatus } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { Input, Textarea } from '@/shared/components/ui/FormFields';
 import { Modal } from '@/shared/components/ui/Modal';
 import { useAppStore } from '@/shared/stores/appStore';
 import { zodResolver } from '@hookform/resolvers/zod';
-import axios from 'axios';
 import { useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { useCreatePermission, useUpdatePermission } from '../api/permissionsQueries';
@@ -86,7 +85,7 @@ export function PermissionFormModal({
             onClose();
         } catch (err) {
             const message = getApiErrorMessage(err);
-            if (axios.isAxiosError(err) && err.response?.status === 409) {
+            if (isApiErrorStatus(err, 409)) {
                 setError('code', { message });
                 return;
             }

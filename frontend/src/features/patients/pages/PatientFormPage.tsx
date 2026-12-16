@@ -1,12 +1,17 @@
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
-import { getApiErrorMessage } from '@/shared/api/httpClient';
+import {
+    getApiErrorMessage,
+    getApiErrorStatus,
+    getApiValidationErrors,
+    isApiErrorStatus,
+} from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { buttonVariants } from '@/shared/components/ui/buttonVariants';
 import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
+import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useAppStore } from '@/shared/stores/appStore';
 import { zodResolver } from '@hookform/resolvers/zod';
-import axios from 'axios';
 import {
     AlertTriangle,
     ArrowLeft,
@@ -19,7 +24,11 @@ import {
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useForm, type FieldErrors } from 'react-hook-form';
 import { Link, useBlocker, useLocation, useNavigate, useParams } from 'react-router';
-import { useCreatePatient, usePatientDetail, useUpdatePatient } from '../api/patientsQueries';
+import {
+    useCreatePatient,
+    usePatientDetail,
+    useUpdatePatient,
+} from '@/features/patients/api/patientsApi';
 import { ContactStep } from '../components/form/ContactStep';
 import { CoverageStep } from '../components/form/CoverageStep';
 import { FamilyStep } from '../components/form/FamilyStep';
@@ -43,16 +52,6 @@ import {
 } from '../schemas/patientSchemas';
 import type { ApiPatient } from '../types';
 import { getPatientDisplayName, resolveHealthPlanOption } from '../utils/clinical';
-
-interface BackendValidationErrorItem {
-    field?: string;
-    message?: string;
-}
-
-interface BackendErrorResponse {
-    message?: string;
-    errors?: BackendValidationErrorItem[];
-}
 
 interface PatientFormNavigationState {
     returnTo?: unknown;
@@ -231,9 +230,8 @@ function PatientFormContent({
     };
 
     const applyBackendValidationErrors = (error: unknown): string | null => {
-        if (!axios.isAxiosError<BackendErrorResponse>(error)) return null;
-        const fieldErrors = error.response?.data?.errors;
-        if (!Array.isArray(fieldErrors) || fieldErrors.length === 0) return null;
+        const fieldErrors = getApiValidationErrors(error);
+        if (fieldErrors.length === 0) return null;
 
         let firstStep: IntakeStep | null = null;
         let mappedAny = false;
@@ -305,7 +303,7 @@ function PatientFormContent({
                 );
             }
         } catch (err) {
-            if (isEditing && axios.isAxiosError(err) && err.response?.status === 409) {
+            if (isEditing && isApiErrorStatus(err, 409)) {
                 const message = getApiErrorMessage(
                     err,
                     'Este cadastro foi alterado por outro usuário enquanto você editava. Recarregue os dados e tente novamente.',
@@ -512,10 +510,10 @@ export function PatientFormPage() {
 
     const addToast = useAppStore((s) => s.addToast);
     const { isLoading: loadingMyPermissions, can } = useMyPermissions();
-    const canViewPatients = can('patients:show');
+    const canViewPatients = can(PERMISSIONS.PATIENTS_SHOW);
     const canAccessForm = isEditing
-        ? canViewPatients && can('patients:update')
-        : can('patients:create');
+        ? canViewPatients && can(PERMISSIONS.PATIENTS_UPDATE)
+        : can(PERMISSIONS.PATIENTS_CREATE);
 
     const [reloadVersion, setReloadVersion] = useState(0);
     const [isReloadingLatest, setIsReloadingLatest] = useState(false);
@@ -598,9 +596,7 @@ export function PatientFormPage() {
     }
 
     if (isEditing && (detailError || !patientDetail)) {
-        const status = axios.isAxiosError(detailErrorObj)
-            ? detailErrorObj.response?.status
-            : undefined;
+        const status = getApiErrorStatus(detailErrorObj);
         const isNotFound = status === 404;
         const isForbidden = status === 403;
 

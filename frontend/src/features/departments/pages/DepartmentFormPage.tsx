@@ -5,16 +5,16 @@ import {
 } from '@/features/permissions/api/permissionsQueries';
 import type { ApiPermission } from '@/features/permissions/types';
 import { extractPermissionResource } from '@/features/permissions/utils/permissionUtils';
-import { getApiErrorMessage } from '@/shared/api/httpClient';
+import { getApiErrorMessage, isApiErrorStatus } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { Input, Textarea } from '@/shared/components/ui/FormFields';
+import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useDebounce } from '@/shared/hooks/useDebounce';
 import { useAppStore } from '@/shared/stores/appStore';
 import { capitalizeWords } from '@/shared/utils/capitalizeWords';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
-import axios from 'axios';
 import { ArrowLeft, Building2, Check, Loader2, Plus, ShieldAlert } from 'lucide-react';
 import { useMemo, useState, type FocusEvent } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
@@ -204,7 +204,7 @@ function DepartmentFormContent({
             navigate('/app/departamentos');
         } catch (err) {
             const message = getApiErrorMessage(err);
-            if (axios.isAxiosError(err) && err.response?.status === 409) {
+            if (isApiErrorStatus(err, 409)) {
                 form.setError('name', { message });
                 return;
             }
@@ -341,9 +341,9 @@ export function DepartmentFormPage() {
 
     const { isLoading: loadingMyPermissions, can } = useMyPermissions();
     const canAccessForm = isEditing
-        ? can('departments:show') && can('departments:update')
-        : can('departments:create');
-    const canViewPermissions = can('permissions:show');
+        ? can(PERMISSIONS.DEPARTMENTS_SHOW) && can(PERMISSIONS.DEPARTMENTS_UPDATE)
+        : can(PERMISSIONS.DEPARTMENTS_CREATE);
+    const canViewPermissions = can(PERMISSIONS.PERMISSIONS_SHOW);
 
     const {
         data: departmentDetail,

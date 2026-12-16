@@ -1,7 +1,6 @@
 import { toLocalDayBoundaryIso } from '@/shared/utils/date';
+import { isValidUuid, UUID_REGEX } from '@/shared/validations/primitives';
 import type { AuditLogsFilterParams, AuditLogStatus } from '../types';
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface AuditLogsFilterState {
     action: string;
@@ -25,9 +24,7 @@ export const INITIAL_AUDIT_FILTERS: AuditLogsFilterState = {
     entityId: '',
 };
 
-export function isValidUuid(value: string): boolean {
-    return UUID_REGEX.test(value.trim());
-}
+export { isValidUuid };
 
 export function isInvalidUuidInput(value: string): boolean {
     const trimmed = value.trim();

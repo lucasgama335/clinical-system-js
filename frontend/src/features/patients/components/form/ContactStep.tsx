@@ -3,8 +3,8 @@ import { formatPhoneMask, formatZipCodeMask } from '@/shared/utils/masks';
 import { HeartHandshake, MapPin } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useWatch, type UseFormReturn } from 'react-hook-form';
-import type { PatientFormValues } from '../../schemas/patientSchemas';
-import { BRAZILIAN_STATES } from '../../utils/clinical';
+import type { PatientFormValues } from '@/features/patients/schemas/patientSchemas';
+import { BRAZILIAN_STATES } from '@/features/patients/utils/clinical';
 import { createCapitalizedFieldProps, createMaskedFieldProps } from './patientFormHelpers';
 
 interface ContactStepProps {

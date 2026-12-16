@@ -1,4 +1,5 @@
-import { apiClient, invalidateLocalSession } from '@/shared/api/httpClient';
+import { logoutRequest } from '@/features/auth/api/authQueries';
+import { invalidateLocalSession } from '@/shared/api/httpClient';
 import { useAppStore } from '@/shared/stores/appStore';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -19,7 +20,7 @@ export function useLogout() {
         setIsLoggingOut(true);
 
         try {
-            await apiClient.post('/auth/logout');
+            await logoutRequest();
         } catch {
             // Mesmo em falha de rede ou erro no servidor, encerramos a sessão local com segurança
         } finally {

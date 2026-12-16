@@ -1,7 +1,5 @@
-import {
-    permissionKeys,
-    usePermissionOptions,
-} from '@/features/permissions/api/permissionsQueries';
+import { permissionKeys } from '@/features/permissions/api/permissionKeys';
+import { usePermissionOptions } from '@/features/permissions/api/permissionsQueries';
 import type { ApiPermission } from '@/features/permissions/types';
 import { groupPermissionsByResource } from '@/features/permissions/utils/permissionUtils';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
@@ -13,9 +11,12 @@ import { cn } from '@/shared/utils/cn';
 import { useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Loader2, RotateCcw, Save, ShieldOff } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { useSetUserDeniedPermissions, useSetUserDirectPermissions } from '../../api/usersQueries';
-import type { UserAccessOverview } from '../../types';
-import { stringSetsAreEqual } from '../../utils/userHelpers';
+import {
+    useSetUserDeniedPermissions,
+    useSetUserDirectPermissions,
+} from '@/features/users/api/usersQueries';
+import type { UserAccessOverview } from '@/features/users/types';
+import { stringSetsAreEqual } from '@/features/users/utils/userHelpers';
 
 type PermissionOverrideMode = 'inherit' | 'grant' | 'deny';
 

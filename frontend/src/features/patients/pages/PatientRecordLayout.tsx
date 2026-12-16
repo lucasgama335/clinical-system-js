@@ -1,15 +1,16 @@
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
-import { getApiErrorMessage } from '@/shared/api/httpClient';
+import { getApiErrorMessage, getApiErrorStatus } from '@/shared/api/httpClient';
 import { ErrorPage } from '@/shared/components/errors/ErrorPage';
 import { ErrorBoundary } from '@/shared/components/feedback/ErrorBoundary';
 import { Avatar } from '@/shared/components/ui/Avatar';
 import { Button } from '@/shared/components/ui/Button';
 import { buttonVariants } from '@/shared/components/ui/buttonVariants';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
+import { PERMISSIONS } from '@/shared/constants/permissions';
 import { cn } from '@/shared/utils/cn';
 import { formatDateBr } from '@/shared/utils/date';
 import { formatCpfDisplay, formatPhoneMask } from '@/shared/utils/masks';
-import axios from 'axios';
+import { isValidUuid } from '@/shared/validations/primitives';
 import {
     AlertTriangle,
     ArrowLeft,
@@ -31,13 +32,13 @@ import {
 import { motion } from 'motion/react';
 import { Suspense, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useMatch, useParams } from 'react-router';
+import { usePatientClinicalProfile } from '@/features/patients/api/clinicalProfileApi';
+import { patientKeys } from '@/features/patients/api/patientKeys';
+import { usePatientDetail } from '@/features/patients/api/patientsApi';
 import {
     PATIENT_TIMELINE_DEFAULT_LIMIT,
-    patientKeys,
-    usePatientClinicalProfile,
-    usePatientDetail,
     usePrefetchPatientTimeline,
-} from '../api/patientsQueries';
+} from '@/features/patients/api/patientTimelineApi';
 import type {
     ClinicalEvolutionVisibilityScope,
     CursorPaginatedPatientTimelineResponse,
@@ -57,41 +58,39 @@ import {
 } from '../utils/clinicalProfile';
 import type { PatientRecordOutletContext } from './patientRecordContext';
 
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export function PatientRecordLayout() {
     const { patientId } = useParams<{ patientId: string }>();
     const location = useLocation();
     const queryClient = useQueryClient();
     const [referenceDate] = useState(() => new Date());
-    const isValidPatientId = Boolean(patientId && UUID_REGEX.test(patientId));
+    const isValidPatientId = Boolean(patientId && isValidUuid(patientId));
     const isTimelineRoute = Boolean(
         useMatch({ path: '/app/patients/:patientId/prontuario', end: true }),
     );
     const { isLoading: loadingMyPermissions, can, canAny } = useMyPermissions();
-    const canView = can('patients:show');
-    const canUpdate = can('patients:update');
-    const canViewClinical = can('medical-records:show');
-    const canUpdateClinical = can('medical-records:update');
-    const canManageEvolutionGrants = can('clinical-evolutions:grants-manage');
+    const canView = can(PERMISSIONS.PATIENTS_SHOW);
+    const canUpdate = can(PERMISSIONS.PATIENTS_UPDATE);
+    const canViewClinical = can(PERMISSIONS.MEDICAL_RECORDS_SHOW);
+    const canUpdateClinical = can(PERMISSIONS.MEDICAL_RECORDS_UPDATE);
+    const canManageEvolutionGrants = can(PERMISSIONS.CLINICAL_EVOLUTIONS_GRANTS_MANAGE);
     const canViewEvolutions = canAny([
-        'clinical-evolutions:show',
-        'clinical-evolutions:show-department',
-        'clinical-evolutions:show-all',
+        PERMISSIONS.CLINICAL_EVOLUTIONS_SHOW,
+        PERMISSIONS.CLINICAL_EVOLUTIONS_SHOW_DEPARTMENT,
+        PERMISSIONS.CLINICAL_EVOLUTIONS_SHOW_ALL,
     ]);
-    const canCreateEvolution = can('clinical-evolutions:create');
-    const canUpdateOwnEvolution = can('clinical-evolutions:update');
-    const canUpdateAllEvolutions = can('clinical-evolutions:update-all');
-    const canDeleteOwnEvolution = can('clinical-evolutions:delete');
-    const canDeleteAllEvolutions = can('clinical-evolutions:delete-all');
+    const canCreateEvolution = can(PERMISSIONS.CLINICAL_EVOLUTIONS_CREATE);
+    const canUpdateOwnEvolution = can(PERMISSIONS.CLINICAL_EVOLUTIONS_UPDATE);
+    const canUpdateAllEvolutions = can(PERMISSIONS.CLINICAL_EVOLUTIONS_UPDATE_ALL);
+    const canDeleteOwnEvolution = can(PERMISSIONS.CLINICAL_EVOLUTIONS_DELETE);
+    const canDeleteAllEvolutions = can(PERMISSIONS.CLINICAL_EVOLUTIONS_DELETE_ALL);
 
     const evolutionVisibilityScope: ClinicalEvolutionVisibilityScope | null = can(
-        'clinical-evolutions:show-all',
+        PERMISSIONS.CLINICAL_EVOLUTIONS_SHOW_ALL,
     )
         ? 'all'
-        : can('clinical-evolutions:show-department')
+        : can(PERMISSIONS.CLINICAL_EVOLUTIONS_SHOW_DEPARTMENT)
           ? 'department'
-          : can('clinical-evolutions:show')
+          : can(PERMISSIONS.CLINICAL_EVOLUTIONS_SHOW)
             ? 'own'
             : null;
 
@@ -155,7 +154,7 @@ export function PatientRecordLayout() {
     }
 
     if (!isValidPatientId || isError || !patient) {
-        const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+        const status = getApiErrorStatus(error);
         const isNotFound = !isValidPatientId || status === 404;
         const isForbidden = status === 403;
         return (

@@ -6,12 +6,12 @@ import { formatCpfMask, formatPhoneMask } from '@/shared/utils/masks';
 import { ShieldAlert } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useWatch, type UseFormReturn } from 'react-hook-form';
-import type { PatientFormValues } from '../../schemas/patientSchemas';
+import type { PatientFormValues } from '@/features/patients/schemas/patientSchemas';
 import {
     COMMON_RELATIONSHIPS,
     getGuardianRequirementReason,
     isPatientMinor,
-} from '../../utils/clinical';
+} from '@/features/patients/utils/clinical';
 import { createCapitalizedFieldProps, createMaskedFieldProps } from './patientFormHelpers';
 
 interface FamilyStepProps {

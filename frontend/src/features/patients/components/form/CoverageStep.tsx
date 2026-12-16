@@ -3,8 +3,8 @@ import { cn } from '@/shared/utils/cn';
 import { ShieldCheck, Wallet } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useWatch, type UseFormReturn } from 'react-hook-form';
-import type { PatientFormValues } from '../../schemas/patientSchemas';
-import { COMMON_HEALTH_PLANS, OTHER_HEALTH_PLAN_VALUE } from '../../utils/clinical';
+import type { PatientFormValues } from '@/features/patients/schemas/patientSchemas';
+import { COMMON_HEALTH_PLANS, OTHER_HEALTH_PLAN_VALUE } from '@/features/patients/utils/clinical';
 import { createCapitalizedFieldProps } from './patientFormHelpers';
 
 interface CoverageStepProps {

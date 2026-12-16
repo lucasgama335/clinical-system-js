@@ -1,11 +1,10 @@
-import { getApiErrorMessage } from '@/shared/api/httpClient';
+import { getApiErrorMessage, getApiErrorStatus } from '@/shared/api/httpClient';
 import { AuthLayout } from '@/shared/components/layout/AuthLayout';
 import { Button } from '@/shared/components/ui/Button';
 import { Input } from '@/shared/components/ui/FormFields';
 import { useAppStore } from '@/shared/stores/appStore';
 import { cn } from '@/shared/utils/cn';
 import { zodResolver } from '@hookform/resolvers/zod';
-import axios from 'axios';
 import { AlertCircle, ArrowLeft, KeyRound, Smartphone } from 'lucide-react';
 import { useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react';
 import { useForm } from 'react-hook-form';
@@ -125,22 +124,20 @@ export function TwoFactorPage() {
                 'Não foi possível validar o código. Tente novamente.',
             );
 
-            if (axios.isAxiosError(error)) {
-                const status = error.response?.status;
-                if (status === 401 || status === 403 || status === 429) {
-                    addToast({
-                        variant: 'error',
-                        title:
-                            status === 403
-                                ? 'Conta suspensa'
-                                : status === 429
-                                  ? 'Verificação bloqueada'
-                                  : 'Verificação expirada',
-                        description: message,
-                    });
-                    navigate('/login', { replace: true });
-                    return;
-                }
+            const status = getApiErrorStatus(error);
+            if (status === 401 || status === 403 || status === 429) {
+                addToast({
+                    variant: 'error',
+                    title:
+                        status === 403
+                            ? 'Conta suspensa'
+                            : status === 429
+                              ? 'Verificação bloqueada'
+                              : 'Verificação expirada',
+                    description: message,
+                });
+                navigate('/login', { replace: true });
+                return;
             }
 
             if ('code' in payload) {

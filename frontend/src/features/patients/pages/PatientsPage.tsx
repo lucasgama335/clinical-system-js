@@ -1,5 +1,5 @@
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
-import { getApiErrorMessage } from '@/shared/api/httpClient';
+import { getApiErrorMessage, isApiErrorStatus } from '@/shared/api/httpClient';
 import { Avatar } from '@/shared/components/ui/Avatar';
 import { Button } from '@/shared/components/ui/Button';
 import { buttonVariants } from '@/shared/components/ui/buttonVariants';
@@ -7,13 +7,13 @@ import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { Pagination } from '@/shared/components/ui/Pagination';
 import { SearchInput } from '@/shared/components/ui/SearchInput';
+import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useDebounce } from '@/shared/hooks/useDebounce';
 import { useAppStore } from '@/shared/stores/appStore';
 import { cn } from '@/shared/utils/cn';
 import { formatDate } from '@/shared/utils/date';
 import { formatCpfDisplay, formatPhoneMask } from '@/shared/utils/masks';
 import { useQueryClient } from '@tanstack/react-query';
-import axios from 'axios';
 import {
     ClipboardList,
     HeartPulse,
@@ -25,7 +25,8 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { patientKeys, useDeletePatient, usePatientsList } from '../api/patientsQueries';
+import { patientKeys } from '@/features/patients/api/patientKeys';
+import { useDeletePatient, usePatientsList } from '@/features/patients/api/patientsApi';
 import type { ApiPatientListItem, CoverageType } from '../types';
 import { calculateAge, getPatientDisplayName } from '../utils/clinical';
 
@@ -46,10 +47,10 @@ export function PatientsPage() {
     const { isLoading: loadingMyPermissions, can } = useMyPermissions();
     const [referenceDate] = useState(() => new Date());
 
-    const canView = can('patients:show');
-    const canCreate = can('patients:create');
-    const canUpdate = can('patients:update');
-    const canDelete = can('patients:delete');
+    const canView = can(PERMISSIONS.PATIENTS_SHOW);
+    const canCreate = can(PERMISSIONS.PATIENTS_CREATE);
+    const canUpdate = can(PERMISSIONS.PATIENTS_UPDATE);
+    const canDelete = can(PERMISSIONS.PATIENTS_DELETE);
 
     const [page, setPage] = useState(1);
     const [searchInput, setSearchInput] = useState('');
@@ -98,7 +99,7 @@ export function PatientsPage() {
             });
             setDeletingPatient(null);
         } catch (err) {
-            if (axios.isAxiosError(err) && err.response?.status === 404) {
+            if (isApiErrorStatus(err, 404)) {
                 void queryClient.invalidateQueries({ queryKey: patientKeys.lists() });
                 setDeletingPatient(null);
             }
@@ -226,7 +227,7 @@ export function PatientsPage() {
                     title="Não foi possível carregar os pacientes"
                     description={getApiErrorMessage(error)}
                     action={
-                        !(axios.isAxiosError(error) && error.response?.status === 403) ? (
+                        !isApiErrorStatus(error, 403) ? (
                             <Button variant="secondary" size="sm" onClick={() => void refetch()}>
                                 Tentar novamente
                             </Button>

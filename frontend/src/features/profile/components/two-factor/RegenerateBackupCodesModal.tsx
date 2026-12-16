@@ -1,8 +1,8 @@
-import { useRegenerateBackupCodes } from '@/features/auth/api/authQueries';
+import { useRegenerateBackupCodes } from '../../api/profileQueries';
 import {
     regenerateBackupCodesSchema,
     type RegenerateBackupCodesValues,
-} from '@/features/auth/schemas/authSchemas';
+} from '../../schemas/profileSecuritySchemas';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { Input } from '@/shared/components/ui/FormFields';

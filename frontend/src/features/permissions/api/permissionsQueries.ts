@@ -2,20 +2,14 @@ import { authKeys } from '@/features/auth/api/authKeys';
 import { apiClient } from '@/shared/api/httpClient';
 import { useAuthStore } from '@/shared/stores/authStore';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type {
-    ApiPermission,
-    PaginatedPermissionsResponse,
-    PermissionMutationPayload,
-    PermissionsListParams,
-} from '../types';
+import {
+    paginatedPermissionsResponseSchema,
+    permissionDetailResponseSchema,
+} from '../schemas/permissionResponseSchemas';
+import type { PermissionMutationPayload, PermissionsListParams } from '../types';
+import { permissionKeys } from './permissionKeys';
 
-export const permissionKeys = {
-    all: ['permissions'] as const,
-    lists: () => [...permissionKeys.all, 'list'] as const,
-    list: (params: PermissionsListParams) => [...permissionKeys.lists(), params] as const,
-    detail: (id: string) => [...permissionKeys.all, 'detail', id] as const,
-    options: (code?: string) => [...permissionKeys.all, 'options', { code }] as const,
-};
+export { permissionKeys };
 
 export function usePermissionsList(params: PermissionsListParams, enabled = true) {
     const status = useAuthStore((s) => s.status);
@@ -26,14 +20,14 @@ export function usePermissionsList(params: PermissionsListParams, enabled = true
     return useQuery({
         queryKey: permissionKeys.list({ page, limit, code }),
         queryFn: async () => {
-            const { data } = await apiClient.get<PaginatedPermissionsResponse>('/permissions', {
+            const { data } = await apiClient.get<unknown>('/permissions', {
                 params: {
                     page,
                     limit,
                     ...(code ? { code } : {}),
                 },
             });
-            return data;
+            return paginatedPermissionsResponseSchema.parse(data);
         },
         enabled: status === 'authenticated' && enabled,
         placeholderData: keepPreviousData,
@@ -48,14 +42,14 @@ export function usePermissionOptions(search = '', enabled = true) {
     return useQuery({
         queryKey: permissionKeys.options(code),
         queryFn: async () => {
-            const { data } = await apiClient.get<PaginatedPermissionsResponse>('/permissions', {
+            const { data } = await apiClient.get<unknown>('/permissions', {
                 params: {
                     page: 1,
                     limit: 30,
                     ...(code ? { code } : {}),
                 },
             });
-            return data.permissions;
+            return paginatedPermissionsResponseSchema.parse(data).permissions;
         },
         enabled: status === 'authenticated' && enabled,
         placeholderData: keepPreviousData,
@@ -68,11 +62,8 @@ export function useCreatePermission() {
 
     return useMutation({
         mutationFn: async (payload: PermissionMutationPayload) => {
-            const { data } = await apiClient.post<{ permission: ApiPermission }>(
-                '/permissions',
-                payload,
-            );
-            return data.permission;
+            const { data } = await apiClient.post<unknown>('/permissions', payload);
+            return permissionDetailResponseSchema.parse(data).permission;
         },
         onSuccess: () => {
             void queryClient.invalidateQueries({ queryKey: permissionKeys.all });
@@ -91,11 +82,8 @@ export function useUpdatePermission() {
             id: string;
             payload: Partial<PermissionMutationPayload>;
         }) => {
-            const { data } = await apiClient.patch<{ permission: ApiPermission }>(
-                `/permissions/${id}`,
-                payload,
-            );
-            return data.permission;
+            const { data } = await apiClient.patch<unknown>(`/permissions/${id}`, payload);
+            return permissionDetailResponseSchema.parse(data).permission;
         },
         onSuccess: () => {
             void queryClient.invalidateQueries({ queryKey: permissionKeys.all });

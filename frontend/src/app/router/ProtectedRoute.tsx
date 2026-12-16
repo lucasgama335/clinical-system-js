@@ -1,8 +1,8 @@
 import { useCurrentUser } from '@/features/auth/api/authQueries';
 import { useMyConsents } from '@/features/consents/api/consentsQueries';
+import { getApiErrorStatus } from '@/shared/api/httpClient';
 import { FullScreenSpinner } from '@/shared/components/feedback/FullScreenSpinner';
 import { useAuthStore } from '@/shared/stores/authStore';
-import axios from 'axios';
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
 
@@ -23,7 +23,7 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
     }
     if (isLoading) return <FullScreenSpinner />;
     if (isError || !currentUser) {
-        const httpStatus = axios.isAxiosError(error) ? error.response?.status : undefined;
+        const httpStatus = getApiErrorStatus(error);
         if (httpStatus === 401) {
             return <Navigate to="/login" replace state={{ from: location }} />;
         }
@@ -34,9 +34,7 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
     }
     if (isLoadingConsents) return <FullScreenSpinner />;
     if (isConsentsError || !myConsents) {
-        const httpStatus = axios.isAxiosError(consentsError)
-            ? consentsError.response?.status
-            : undefined;
+        const httpStatus = getApiErrorStatus(consentsError);
         if (httpStatus === 401) {
             return <Navigate to="/login" replace state={{ from: location }} />;
         }

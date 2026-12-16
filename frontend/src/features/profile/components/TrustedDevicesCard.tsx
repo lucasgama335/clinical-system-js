@@ -2,8 +2,8 @@ import {
     useRevokeAllTrustedDevices,
     useRevokeTrustedDevice,
     useTrustedDevices,
-} from '@/features/auth/api/authQueries';
-import type { ApiTrustedDevice } from '@/features/auth/types';
+} from '../api/profileQueries';
+import type { ApiTrustedDevice } from '../types';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { useAppStore } from '@/shared/stores/appStore';

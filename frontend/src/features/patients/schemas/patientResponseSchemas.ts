@@ -1,3 +1,7 @@
+import {
+    cursorPaginationMetaSchema,
+    paginationMetaSchema,
+} from '@/shared/validations/apiSchemas';
 import { z } from 'zod';
 
 const biologicalSexSchema = z.enum(['male', 'female', 'intersex']);
@@ -69,12 +73,7 @@ export const apiPatientSchema = apiPatientListItemSchema.extend({
 
 export const paginatedPatientsResponseSchema = z.object({
     patients: z.array(apiPatientListItemSchema),
-    meta: z.object({
-        page: z.number(),
-        limit: z.number(),
-        total: z.number(),
-        totalPages: z.number(),
-    }),
+    meta: paginationMetaSchema,
 });
 
 export const patientDetailResponseSchema = z.object({
@@ -99,10 +98,7 @@ export const apiPatientTimelineEventSchema = z.object({
 
 export const cursorPaginatedPatientTimelineResponseSchema = z.object({
     events: z.array(apiPatientTimelineEventSchema),
-    meta: z.object({
-        limit: z.number(),
-        hasMore: z.boolean(),
-        nextCursor: z.string().nullable(),
+    meta: cursorPaginationMetaSchema.extend({
         canViewClinical: z.boolean(),
     }),
 });
@@ -230,10 +226,7 @@ export const apiPatientClinicalEvolutionSchema = z.object({
 
 export const cursorPaginatedPatientClinicalEvolutionsResponseSchema = z.object({
     evolutions: z.array(apiPatientClinicalEvolutionSchema),
-    meta: z.object({
-        limit: z.number(),
-        hasMore: z.boolean(),
-        nextCursor: z.string().nullable(),
+    meta: cursorPaginationMetaSchema.extend({
         visibilityScope: z.enum(['none', 'own', 'department', 'all']),
         hasActiveGrants: z.boolean().optional(),
     }),

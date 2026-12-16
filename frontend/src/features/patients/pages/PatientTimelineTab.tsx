@@ -17,7 +17,10 @@ import {
     Wallet,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { PATIENT_TIMELINE_DEFAULT_LIMIT, usePatientTimelineInfinite } from '../api/patientsQueries';
+import {
+    PATIENT_TIMELINE_DEFAULT_LIMIT,
+    usePatientTimelineInfinite,
+} from '@/features/patients/api/patientTimelineApi';
 import type { ApiPatientTimelineEvent, PatientTimelineCategory } from '../types';
 import { usePatientRecordContext } from './patientRecordContext';
 

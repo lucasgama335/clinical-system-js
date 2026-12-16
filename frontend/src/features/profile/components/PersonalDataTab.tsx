@@ -1,4 +1,4 @@
-import { useCurrentUser, useUpdateOwnProfile } from '@/features/auth/api/authQueries';
+import { useCurrentUser } from '@/features/auth/api/authQueries';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { Input } from '@/shared/components/ui/FormFields';
@@ -8,6 +8,7 @@ import { formatPhoneMask } from '@/shared/utils/masks';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMemo, type FocusEvent } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
+import { useUpdateOwnProfile } from '../api/profileQueries';
 import { profileSchema, type ProfileFormValues } from '../schemas/profileSchemas';
 
 export function PersonalDataTab() {

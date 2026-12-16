@@ -5,6 +5,7 @@ import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { Pagination } from '@/shared/components/ui/Pagination';
 import { SearchInput } from '@/shared/components/ui/SearchInput';
+import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useDebounce } from '@/shared/hooks/useDebounce';
 import { useAppStore } from '@/shared/stores/appStore';
 import { formatDate } from '@/shared/utils/date';
@@ -22,8 +23,8 @@ export function PermissionsPage() {
     const addToast = useAppStore((s) => s.addToast);
     const { data: myPermissions, isLoading: loadingMyPermissions, can } = useMyPermissions();
 
-    const canView = can('permissions:show');
-    const canManage = Boolean(myPermissions?.isSuperUser || can('*'));
+    const canView = can(PERMISSIONS.PERMISSIONS_SHOW);
+    const canManage = Boolean(myPermissions?.isSuperUser || can(PERMISSIONS.ALL));
 
     const [page, setPage] = useState(1);
     const [searchInput, setSearchInput] = useState('');

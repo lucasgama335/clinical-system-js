@@ -1,13 +1,11 @@
 import { apiClient } from '@/shared/api/httpClient';
 import { useAuthStore } from '@/shared/stores/authStore';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import type { AuditLogsFilterParams, CursorPaginatedAuditLogsResponse } from '../types';
+import { cursorPaginatedAuditLogsResponseSchema } from '../schemas/auditLogResponseSchemas';
+import type { AuditLogsFilterParams } from '../types';
+import { auditLogKeys } from './auditLogKeys';
 
-export const auditLogKeys = {
-    all: ['audit-logs'] as const,
-    lists: () => [...auditLogKeys.all, 'list'] as const,
-    list: (params: AuditLogsFilterParams) => [...auditLogKeys.lists(), params] as const,
-};
+export { auditLogKeys };
 
 export function useAuditLogsInfinite(params: AuditLogsFilterParams, enabled = true) {
     const authStatus = useAuthStore((s) => s.status);
@@ -37,13 +35,13 @@ export function useAuditLogsInfinite(params: AuditLogsFilterParams, enabled = tr
         queryKey: auditLogKeys.list(normalizedFilters),
         initialPageParam: undefined as string | undefined,
         queryFn: async ({ pageParam }) => {
-            const { data } = await apiClient.get<CursorPaginatedAuditLogsResponse>('/audit-logs', {
+            const { data } = await apiClient.get<unknown>('/audit-logs', {
                 params: {
                     ...normalizedFilters,
                     ...(pageParam ? { cursor: pageParam } : {}),
                 },
             });
-            return data;
+            return cursorPaginatedAuditLogsResponseSchema.parse(data);
         },
         getNextPageParam: (lastPage) =>
             lastPage.meta.hasMore ? (lastPage.meta.nextCursor ?? undefined) : undefined,

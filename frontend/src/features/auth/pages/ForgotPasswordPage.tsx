@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { useForgotPassword, useResetPassword } from '../api/authQueries';
-import { PasswordStrengthMeter } from '../components/PasswordStrengthMeter';
+import { PasswordStrengthMeter } from '@/shared/components/ui/PasswordStrengthMeter';
 import {
     forgotPasswordSchema,
     resetPasswordSchema,

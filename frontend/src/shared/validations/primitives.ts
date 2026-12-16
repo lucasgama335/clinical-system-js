@@ -2,6 +2,13 @@ import { capitalizeName } from '@/shared/utils/capitalizeWords';
 import { z } from 'zod';
 
 export const SPECIAL_CHAR_REGEX = /[!@#$%^&*(),.?":{}|<>]/;
+export const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const RECOVERY_CODE_REGEX = /^[A-Za-z0-9]{3,4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{2,4}$/;
+export const OTP_CODE_REGEX = /^\d{6}$/;
+
+export function isValidUuid(value: string): boolean {
+    return UUID_REGEX.test(value.trim());
+}
 
 export const emailField = (emptyMessage: string) =>
     z

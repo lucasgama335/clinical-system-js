@@ -2,8 +2,8 @@ import {
     useActiveSessions,
     useLogoutOtherDevices,
     useRevokeSession,
-} from '@/features/auth/api/authQueries';
-import type { ApiSession } from '@/features/auth/types';
+} from '../api/profileQueries';
+import type { ApiSession } from '../types';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { useAppStore } from '@/shared/stores/appStore';

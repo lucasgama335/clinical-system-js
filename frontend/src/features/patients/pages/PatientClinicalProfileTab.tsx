@@ -4,7 +4,7 @@ import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { useAppStore } from '@/shared/stores/appStore';
 import { Loader2, ShieldAlert } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { usePatientClinicalProfile } from '../api/patientsQueries';
+import { usePatientClinicalProfile } from '@/features/patients/api/clinicalProfileApi';
 import { ClinicalProfileEditForm } from '../components/clinical-profile/ClinicalProfileEditForm';
 import { ClinicalProfileView } from '../components/clinical-profile/ClinicalProfileView';
 import type { ApiPatientClinicalProfile } from '../types';

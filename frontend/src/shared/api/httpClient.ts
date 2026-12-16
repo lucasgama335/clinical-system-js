@@ -170,8 +170,33 @@ apiClient.interceptors.response.use(
     },
 );
 
+export interface ApiValidationErrorItem {
+    field?: string;
+    message?: string;
+}
+
 interface ApiErrorPayload {
     message?: string;
+    errors?: ApiValidationErrorItem[];
+}
+
+export function getApiErrorStatus(error: unknown): number | undefined {
+    if (axios.isAxiosError(error)) {
+        return error.response?.status;
+    }
+    return undefined;
+}
+
+export function isApiErrorStatus(error: unknown, status: number): boolean {
+    return getApiErrorStatus(error) === status;
+}
+
+export function getApiValidationErrors(error: unknown): ApiValidationErrorItem[] {
+    if (!axios.isAxiosError<ApiErrorPayload>(error)) {
+        return [];
+    }
+    const errors = error.response?.data?.errors;
+    return Array.isArray(errors) ? errors : [];
 }
 
 export function getApiErrorMessage(

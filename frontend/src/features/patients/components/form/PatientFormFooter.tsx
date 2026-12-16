@@ -1,7 +1,7 @@
 import { Button } from '@/shared/components/ui/Button';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { useWatch, type Control } from 'react-hook-form';
-import type { PatientFormValues } from '../../schemas/patientSchemas';
+import type { PatientFormValues } from '@/features/patients/schemas/patientSchemas';
 import {
     COMPLETION_WATCH_FIELDS,
     evaluatePatientStepsCompletion,

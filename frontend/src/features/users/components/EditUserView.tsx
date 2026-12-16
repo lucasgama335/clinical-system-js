@@ -1,12 +1,11 @@
 import { UserConsentsCard } from '@/features/consents/components/UserConsentsCard';
-import { getApiErrorMessage } from '@/shared/api/httpClient';
+import { getApiErrorMessage, isApiErrorStatus } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { Input } from '@/shared/components/ui/FormFields';
 import { useAppStore } from '@/shared/stores/appStore';
 import { capitalizeName } from '@/shared/utils/capitalizeWords';
 import { formatPhoneMask } from '@/shared/utils/masks';
 import { zodResolver } from '@hookform/resolvers/zod';
-import axios from 'axios';
 import { AlertTriangle, Check } from 'lucide-react';
 import { useMemo, type FocusEvent } from 'react';
 import { Controller, useForm, useWatch, type Control } from 'react-hook-form';
@@ -165,7 +164,7 @@ export function EditUserView({
             });
         } catch (err) {
             const message = getApiErrorMessage(err);
-            if (axios.isAxiosError(err) && err.response?.status === 409) {
+            if (isApiErrorStatus(err, 409)) {
                 form.setError('email', { message });
                 return;
             }

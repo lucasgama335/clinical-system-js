@@ -1,3 +1,5 @@
+import { APP_ROUTES } from '@/app/router/routeMeta';
+import { PERMISSIONS, type PermissionCode } from '@/shared/constants/permissions';
 import {
     Building2,
     HeartPulse,
@@ -16,14 +18,14 @@ export interface SidebarLinkItem {
     label: string;
     icon: SidebarIcon;
     end?: boolean;
-    permission?: string;
+    permission?: PermissionCode;
 }
 
 export interface SidebarDropdownSubItem {
     to: string;
     label: string;
     end?: boolean;
-    permission?: string;
+    permission?: PermissionCode;
 }
 
 export interface SidebarDropdownItem {
@@ -31,7 +33,7 @@ export interface SidebarDropdownItem {
     id: string;
     label: string;
     icon: SidebarIcon;
-    permission?: string;
+    permission?: PermissionCode;
     items: SidebarDropdownSubItem[];
 }
 
@@ -41,7 +43,7 @@ export interface SidebarNavGroup {
     id: string;
     label?: string;
     ariaLabel?: string;
-    permission?: string;
+    permission?: PermissionCode;
     items: SidebarNavItem[];
 }
 
@@ -55,13 +57,13 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
         id: 'general',
         ariaLabel: 'Navegação geral',
         items: [
-            { to: '/app', label: 'Início', icon: LayoutDashboard, end: true },
+            { to: APP_ROUTES.home, label: 'Início', icon: LayoutDashboard, end: true },
             {
-                to: '/app/patients',
+                to: APP_ROUTES.patients,
                 label: 'Pacientes',
                 icon: HeartPulse,
                 end: false,
-                permission: 'patients:show',
+                permission: PERMISSIONS.PATIENTS_SHOW,
             },
         ],
     },
@@ -70,32 +72,32 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
         label: 'Controle de acesso',
         items: [
             {
-                to: '/app/departamentos',
+                to: APP_ROUTES.departments,
                 label: 'Departamentos',
                 icon: Building2,
                 end: false,
-                permission: 'departments:show',
+                permission: PERMISSIONS.DEPARTMENTS_SHOW,
             },
             {
-                to: '/app/permissoes',
+                to: APP_ROUTES.permissions,
                 label: 'Permissões',
                 icon: ShieldCheck,
                 end: false,
-                permission: 'permissions:show',
+                permission: PERMISSIONS.PERMISSIONS_SHOW,
             },
             {
-                to: '/app/usuarios',
+                to: APP_ROUTES.users,
                 label: 'Usuários',
                 icon: Users,
                 end: false,
-                permission: 'users:show',
+                permission: PERMISSIONS.USERS_SHOW,
             },
             {
-                to: '/app/auditoria',
+                to: APP_ROUTES.auditLogs,
                 label: 'Auditoria',
                 icon: ScrollText,
                 end: false,
-                permission: 'audit-logs:show',
+                permission: PERMISSIONS.AUDIT_LOGS_SHOW,
             },
         ],
     },

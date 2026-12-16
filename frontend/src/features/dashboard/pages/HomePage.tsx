@@ -4,6 +4,7 @@ import { useDepartmentsList } from '@/features/departments/api/departmentsQuerie
 import { usePermissionsList } from '@/features/permissions/api/permissionsQueries';
 import { useUsersList } from '@/features/users/api/usersQueries';
 import { Button } from '@/shared/components/ui/Button';
+import { PERMISSIONS } from '@/shared/constants/permissions';
 import { Plus } from 'lucide-react';
 import { Link } from 'react-router';
 import { DashboardKpiStrip } from '../components/DashboardKpiStrip';
@@ -14,13 +15,13 @@ export function HomePage() {
     const { data: currentUser } = useCurrentUser();
     const { data: myPermissions, isLoading: loadingMyPermissions, can } = useMyPermissions();
 
-    const canUsersShow = can('users:show');
-    const canUsersCreate = can('users:create');
-    const canManageUsers = can('users:update') || can('user-access:show');
-    const canDepartmentsShow = can('departments:show');
-    const canDepartmentsCreate = can('departments:create');
-    const canDepartmentsUpdate = can('departments:update');
-    const canPermissionsShow = can('permissions:show');
+    const canUsersShow = can(PERMISSIONS.USERS_SHOW);
+    const canUsersCreate = can(PERMISSIONS.USERS_CREATE);
+    const canManageUsers = can(PERMISSIONS.USERS_UPDATE) || can(PERMISSIONS.USER_ACCESS_SHOW);
+    const canDepartmentsShow = can(PERMISSIONS.DEPARTMENTS_SHOW);
+    const canDepartmentsCreate = can(PERMISSIONS.DEPARTMENTS_CREATE);
+    const canDepartmentsUpdate = can(PERMISSIONS.DEPARTMENTS_UPDATE);
+    const canPermissionsShow = can(PERMISSIONS.PERMISSIONS_SHOW);
 
     const recentUsersQuery = useUsersList(
         { page: 1, limit: 100 },

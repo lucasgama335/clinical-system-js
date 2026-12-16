@@ -1,17 +1,7 @@
 import { getBreadcrumbs } from '@/app/layout/dashboardNav';
+import { PUBLIC_ROUTE_TITLES } from '@/app/router/routeMeta';
 import { useDocumentTitle } from '@/shared/hooks/useDocumentTitle';
 import { useLocation } from 'react-router';
-
-const PUBLIC_ROUTE_TITLES: readonly {
-    match: (pathname: string) => boolean;
-    title: string;
-}[] = [
-    { match: (p) => p === '/login', title: 'Entrar' },
-    { match: (p) => p === '/esqueci-senha' || p === '/forgot-password', title: 'Recuperar senha' },
-    { match: (p) => p === '/redefinir-senha' || p === '/reset-password', title: 'Redefinir senha' },
-    { match: (p) => p === '/confirmar-email' || p === '/verify-email', title: 'Confirmar e-mail' },
-    { match: (p) => p === '/consentimentos', title: 'Termos e consentimentos' },
-];
 
 function resolvePageTitle(pathname: string): string {
     const publicMatch = PUBLIC_ROUTE_TITLES.find((rule) => rule.match(pathname));

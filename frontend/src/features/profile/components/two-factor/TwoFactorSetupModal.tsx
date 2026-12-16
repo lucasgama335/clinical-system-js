@@ -1,9 +1,9 @@
-import { useConfirmTwoFactor } from '@/features/auth/api/authQueries';
+import { useConfirmTwoFactor } from '../../api/profileQueries';
 import {
     confirmTwoFactorSchema,
     type ConfirmTwoFactorValues,
-} from '@/features/auth/schemas/authSchemas';
-import type { TwoFactorSetupResponse } from '@/features/auth/types';
+} from '../../schemas/profileSecuritySchemas';
+import type { TwoFactorSetupResponse } from '../../types';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { Input } from '@/shared/components/ui/FormFields';

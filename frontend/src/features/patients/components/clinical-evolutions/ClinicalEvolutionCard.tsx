@@ -13,12 +13,12 @@ import {
     User,
 } from 'lucide-react';
 import { useId, useState } from 'react';
-import type { ApiPatientClinicalEvolution } from '../../types';
+import type { ApiPatientClinicalEvolution } from '@/features/patients/types';
 import {
     CONSULTATION_TYPE_BADGE_CLASSES,
     CONSULTATION_TYPE_LABELS,
     formatVitalSignsSummary,
-} from '../../utils/clinicalEvolutions';
+} from '@/features/patients/utils/clinicalEvolutions';
 
 interface ClinicalEvolutionCardProps {
     evolution: ApiPatientClinicalEvolution;

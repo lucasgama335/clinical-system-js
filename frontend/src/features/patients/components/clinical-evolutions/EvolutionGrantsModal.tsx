@@ -1,17 +1,17 @@
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { useUsersList } from '@/features/users/api/usersQueries';
-import { getApiErrorMessage } from '@/shared/api/httpClient';
+import { getApiErrorMessage, getApiValidationErrors } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
 import { Input, Select } from '@/shared/components/ui/FormFields';
 import { Modal } from '@/shared/components/ui/Modal';
 import { SearchInput } from '@/shared/components/ui/SearchInput';
+import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useDebounce } from '@/shared/hooks/useDebounce';
 import { useAppStore } from '@/shared/stores/appStore';
 import { cn } from '@/shared/utils/cn';
 import { formatDateTime } from '@/shared/utils/date';
 import { zodResolver } from '@hookform/resolvers/zod';
-import axios from 'axios';
 import { Building2, Clock, Globe, Loader2, Plus, ShieldCheck, Trash2, User } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
@@ -20,14 +20,14 @@ import {
     useClinicalEvolutionGrants,
     useCreateClinicalEvolutionGrant,
     useRevokeClinicalEvolutionGrant,
-} from '../../api/patientsQueries';
+} from '@/features/patients/api/clinicalEvolutionsApi';
 import type {
     ApiClinicalEvolutionDepartmentOption,
     ApiClinicalEvolutionGrant,
     ClinicalEvolutionGrantScopeType,
     ClinicalEvolutionGrantTargetType,
-} from '../../types';
-import { fromDateTimeLocalInputValue } from '../../utils/clinicalEvolutions';
+} from '@/features/patients/types';
+import { fromDateTimeLocalInputValue } from '@/features/patients/utils/clinicalEvolutions';
 
 const grantFormSchema = z
     .object({
@@ -111,10 +111,6 @@ const GRANT_FORM_FIELDS = new Set<keyof GrantFormValues>([
     'reason',
 ]);
 
-interface BackendGrantValidationErrorResponse {
-    errors?: Array<{ field?: string; message?: string }>;
-}
-
 interface EvolutionGrantsModalProps {
     open: boolean;
     patientId: string;
@@ -132,7 +128,7 @@ export function EvolutionGrantsModal({
 }: EvolutionGrantsModalProps) {
     const addToast = useAppStore((s) => s.addToast);
     const { can } = useMyPermissions();
-    const canReadUsers = can('users:show');
+    const canReadUsers = can(PERMISSIONS.USERS_SHOW);
     const [includeExpired, setIncludeExpired] = useState(false);
     const [userSearch, setUserSearch] = useState('');
     const debouncedUserSearch = useDebounce(userSearch.trim(), 300);
@@ -220,16 +216,12 @@ export function EvolutionGrantsModal({
                 description: 'A permissão de visualização foi registrada na auditoria.',
             });
         } catch (err) {
-            if (axios.isAxiosError<BackendGrantValidationErrorResponse>(err)) {
-                const fieldErrors = err.response?.data?.errors;
-                if (Array.isArray(fieldErrors)) {
-                    for (const item of fieldErrors) {
-                        if (!item.field || !item.message) continue;
-                        const fieldName = item.field as keyof GrantFormValues;
-                        if (GRANT_FORM_FIELDS.has(fieldName)) {
-                            form.setError(fieldName, { type: 'server', message: item.message });
-                        }
-                    }
+            const fieldErrors = getApiValidationErrors(err);
+            for (const item of fieldErrors) {
+                if (!item.field || !item.message) continue;
+                const fieldName = item.field as keyof GrantFormValues;
+                if (GRANT_FORM_FIELDS.has(fieldName)) {
+                    form.setError(fieldName, { type: 'server', message: item.message });
                 }
             }
             addToast({

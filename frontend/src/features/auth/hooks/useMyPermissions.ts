@@ -1,9 +1,9 @@
 import { useMyConsents } from '@/features/consents/api/consentsQueries';
-import { apiClient } from '@/shared/api/httpClient';
+import type { PermissionCode } from '@/shared/constants/permissions';
 import { useAuthStore } from '@/shared/stores/authStore';
 import { useQuery } from '@tanstack/react-query';
 import { authKeys } from '../api/authKeys';
-import { useCurrentUser } from '../api/authQueries';
+import { fetchMyPermissions, useCurrentUser } from '../api/authQueries';
 import type { UserPermissionsResponse } from '../types';
 
 export function useMyPermissions() {
@@ -18,17 +18,14 @@ export function useMyPermissions() {
         currentUser?.isEmailConfirmed === true &&
         myConsents?.isCompliant === true;
 
-    const query = useQuery({
+    const query = useQuery<UserPermissionsResponse>({
         queryKey: authKeys.permissions(),
-        queryFn: async () => {
-            const { data } = await apiClient.get<UserPermissionsResponse>('/users/me/permission');
-            return data;
-        },
+        queryFn: fetchMyPermissions,
         enabled: permissionsEnabled,
         staleTime: 60 * 1000,
     });
 
-    const can = (permissionCode: string): boolean => {
+    const can = (permissionCode: PermissionCode | (string & {})): boolean => {
         if (!query.data) return false;
         return (
             query.data.isSuperUser ||
@@ -37,8 +34,10 @@ export function useMyPermissions() {
         );
     };
 
-    const canAll = (codes: string[]): boolean => codes.every((code) => can(code));
-    const canAny = (codes: string[]): boolean => codes.some((code) => can(code));
+    const canAll = (codes: readonly (PermissionCode | (string & {}))[]): boolean =>
+        codes.every((code) => can(code));
+    const canAny = (codes: readonly (PermissionCode | (string & {}))[]): boolean =>
+        codes.some((code) => can(code));
 
     return {
         ...query,

@@ -1,11 +1,13 @@
 import { DashboardLayout } from '@/app/layout/DashboardLayout';
 import { SessionCrossTabRedirector } from '@/app/providers/SessionSynchronizer';
+import { APP_ROUTES } from '@/app/router/routeMeta';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
 import { SeasonalEffects } from '@/features/seasonal/components/SeasonalEffects';
 import { ErrorPage } from '@/shared/components/errors/ErrorPage';
 import { ErrorBoundary } from '@/shared/components/feedback/ErrorBoundary';
 import { FullScreenSpinner } from '@/shared/components/feedback/FullScreenSpinner';
 import { ToastViewport } from '@/shared/components/feedback/ToastViewport';
+import { PERMISSIONS } from '@/shared/constants/permissions';
 import { lazy, Suspense, type ReactNode } from 'react';
 import { createBrowserRouter, Outlet, RouterProvider, useLocation } from 'react-router';
 import { GuestRoute } from './GuestRoute';
@@ -128,15 +130,15 @@ const appRouter = createBrowserRouter([
             {
                 element: <GuestRoute />,
                 children: [
-                    { path: '/login', element: <LoginPage /> },
-                    { path: '/autenticacao-dois-fatores', element: <TwoFactorPage /> },
+                    { path: APP_ROUTES.login, element: <LoginPage /> },
+                    { path: APP_ROUTES.twoFactor, element: <TwoFactorPage /> },
                 ],
             },
-            { path: '/recuperar-senha', element: <ForgotPasswordPage /> },
-            { path: '/confirmar-email', element: <ConfirmEmailPage /> },
-            { path: '/aceitar-termos', element: <AcceptConsentsPage /> },
+            { path: APP_ROUTES.forgotPassword, element: <ForgotPasswordPage /> },
+            { path: APP_ROUTES.confirmEmail, element: <ConfirmEmailPage /> },
+            { path: APP_ROUTES.acceptConsents, element: <AcceptConsentsPage /> },
             {
-                path: '/app',
+                path: APP_ROUTES.home,
                 element: (
                     <ProtectedRoute>
                         <DashboardLayout />
@@ -147,7 +149,7 @@ const appRouter = createBrowserRouter([
                     {
                         path: 'patients',
                         element: (
-                            <PermissionRoute requiredPermissions={['patients:show']}>
+                            <PermissionRoute requiredPermissions={[PERMISSIONS.PATIENTS_SHOW]}>
                                 <PatientsPage />
                             </PermissionRoute>
                         ),
@@ -155,7 +157,7 @@ const appRouter = createBrowserRouter([
                     {
                         path: 'patients/novo',
                         element: (
-                            <PermissionRoute requiredPermissions={['patients:create']}>
+                            <PermissionRoute requiredPermissions={[PERMISSIONS.PATIENTS_CREATE]}>
                                 <PatientFormPage />
                             </PermissionRoute>
                         ),
@@ -164,7 +166,10 @@ const appRouter = createBrowserRouter([
                         path: 'patients/:patientId/editar',
                         element: (
                             <PermissionRoute
-                                requiredPermissions={['patients:show', 'patients:update']}
+                                requiredPermissions={[
+                                    PERMISSIONS.PATIENTS_SHOW,
+                                    PERMISSIONS.PATIENTS_UPDATE,
+                                ]}
                             >
                                 <PatientFormPage />
                             </PermissionRoute>
@@ -173,7 +178,7 @@ const appRouter = createBrowserRouter([
                     {
                         path: 'patients/:patientId/prontuario',
                         element: (
-                            <PermissionRoute requiredPermissions={['patients:show']}>
+                            <PermissionRoute requiredPermissions={[PERMISSIONS.PATIENTS_SHOW]}>
                                 <PatientRecordLayout />
                             </PermissionRoute>
                         ),
@@ -183,7 +188,9 @@ const appRouter = createBrowserRouter([
                             {
                                 path: 'perfil-clinico',
                                 element: (
-                                    <PermissionRoute requiredPermissions={['medical-records:show']}>
+                                    <PermissionRoute
+                                        requiredPermissions={[PERMISSIONS.MEDICAL_RECORDS_SHOW]}
+                                    >
                                         <PatientClinicalProfileTab />
                                     </PermissionRoute>
                                 ),
@@ -197,7 +204,7 @@ const appRouter = createBrowserRouter([
                     {
                         path: 'departamentos',
                         element: (
-                            <PermissionRoute requiredPermissions={['departments:show']}>
+                            <PermissionRoute requiredPermissions={[PERMISSIONS.DEPARTMENTS_SHOW]}>
                                 <DepartmentsPage />
                             </PermissionRoute>
                         ),
@@ -205,7 +212,7 @@ const appRouter = createBrowserRouter([
                     {
                         path: 'departamentos/novo',
                         element: (
-                            <PermissionRoute requiredPermissions={['departments:create']}>
+                            <PermissionRoute requiredPermissions={[PERMISSIONS.DEPARTMENTS_CREATE]}>
                                 <DepartmentFormPage />
                             </PermissionRoute>
                         ),
@@ -214,7 +221,10 @@ const appRouter = createBrowserRouter([
                         path: 'departamentos/:departmentId/editar',
                         element: (
                             <PermissionRoute
-                                requiredPermissions={['departments:show', 'departments:update']}
+                                requiredPermissions={[
+                                    PERMISSIONS.DEPARTMENTS_SHOW,
+                                    PERMISSIONS.DEPARTMENTS_UPDATE,
+                                ]}
                             >
                                 <DepartmentFormPage />
                             </PermissionRoute>
@@ -223,7 +233,7 @@ const appRouter = createBrowserRouter([
                     {
                         path: 'permissoes',
                         element: (
-                            <PermissionRoute requiredPermissions={['permissions:show']}>
+                            <PermissionRoute requiredPermissions={[PERMISSIONS.PERMISSIONS_SHOW]}>
                                 <PermissionsPage />
                             </PermissionRoute>
                         ),
@@ -231,7 +241,7 @@ const appRouter = createBrowserRouter([
                     {
                         path: 'usuarios',
                         element: (
-                            <PermissionRoute requiredPermissions={['users:show']}>
+                            <PermissionRoute requiredPermissions={[PERMISSIONS.USERS_SHOW]}>
                                 <UsersPage />
                             </PermissionRoute>
                         ),
@@ -239,7 +249,7 @@ const appRouter = createBrowserRouter([
                     {
                         path: 'usuarios/novo',
                         element: (
-                            <PermissionRoute requiredPermissions={['users:create']}>
+                            <PermissionRoute requiredPermissions={[PERMISSIONS.USERS_CREATE]}>
                                 <UserFormPage />
                             </PermissionRoute>
                         ),
@@ -247,9 +257,12 @@ const appRouter = createBrowserRouter([
                     {
                         path: 'usuarios/:userId/editar',
                         element: (
-                            <PermissionRoute requiredPermissions={['users:show']}>
+                            <PermissionRoute requiredPermissions={[PERMISSIONS.USERS_SHOW]}>
                                 <PermissionRoute
-                                    requiredPermissions={['users:update', 'user-access:show']}
+                                    requiredPermissions={[
+                                        PERMISSIONS.USERS_UPDATE,
+                                        PERMISSIONS.USER_ACCESS_SHOW,
+                                    ]}
                                     mode="any"
                                 >
                                     <UserFormPage />
@@ -260,7 +273,7 @@ const appRouter = createBrowserRouter([
                     {
                         path: 'auditoria',
                         element: (
-                            <PermissionRoute requiredPermissions={['audit-logs:show']}>
+                            <PermissionRoute requiredPermissions={[PERMISSIONS.AUDIT_LOGS_SHOW]}>
                                 <AuditLogsPage />
                             </PermissionRoute>
                         ),

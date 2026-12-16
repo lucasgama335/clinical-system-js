@@ -3,8 +3,8 @@ import { capitalizeWords } from '@/shared/utils/capitalizeWords';
 import { cn } from '@/shared/utils/cn';
 import { AlertTriangle, Check, CheckCircle2 } from 'lucide-react';
 import { useWatch, type Control } from 'react-hook-form';
-import type { PatientFormValues } from '../../schemas/patientSchemas';
-import { calculateAge } from '../../utils/clinical';
+import type { PatientFormValues } from '@/features/patients/schemas/patientSchemas';
+import { calculateAge } from '@/features/patients/utils/clinical';
 import {
     COMPLETION_WATCH_FIELDS,
     evaluatePatientStepsCompletion,

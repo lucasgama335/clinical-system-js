@@ -7,8 +7,8 @@ import { AlertCircle, Info, ShieldAlert } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useId } from 'react';
 import { useWatch, type UseFormReturn } from 'react-hook-form';
-import type { PatientFormValues } from '../../schemas/patientSchemas';
-import type { GenderIdentity, MaritalStatus } from '../../types';
+import type { PatientFormValues } from '@/features/patients/schemas/patientSchemas';
+import type { GenderIdentity, MaritalStatus } from '@/features/patients/types';
 import {
     BIOLOGICAL_SEX_LABELS,
     BIOLOGICAL_SEX_OPTIONS,
@@ -17,7 +17,7 @@ import {
     getGuardianRequirementReason,
     isPatientMinor,
     MARITAL_STATUS_OPTIONS,
-} from '../../utils/clinical';
+} from '@/features/patients/utils/clinical';
 import { createCapitalizedFieldProps, createMaskedFieldProps } from './patientFormHelpers';
 
 interface IdentificationStepProps {

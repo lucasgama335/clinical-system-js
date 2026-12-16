@@ -1,12 +1,10 @@
+import { getApiErrorStatus } from '@/shared/api/httpClient';
 import { QueryClient } from '@tanstack/react-query';
-import axios from 'axios';
 
 export function shouldRetryQuery(failureCount: number, error: unknown): boolean {
-    if (axios.isAxiosError(error)) {
-        const status = error.response?.status;
-        if (status !== undefined && status >= 400 && status < 500) {
-            return false;
-        }
+    const status = getApiErrorStatus(error);
+    if (status !== undefined && status >= 400 && status < 500) {
+        return false;
     }
     return failureCount < 2;
 }

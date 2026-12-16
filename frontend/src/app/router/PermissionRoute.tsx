@@ -1,11 +1,12 @@
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
+import { getApiErrorStatus } from '@/shared/api/httpClient';
 import { FullScreenSpinner } from '@/shared/components/feedback/FullScreenSpinner';
-import axios from 'axios';
+import type { PermissionCode } from '@/shared/constants/permissions';
 import type { ReactNode } from 'react';
 import { Navigate } from 'react-router';
 
 interface PermissionRouteProps {
-    requiredPermissions: string[];
+    requiredPermissions: readonly PermissionCode[];
     mode?: 'all' | 'any';
     redirectTo?: string;
     children: ReactNode;
@@ -22,7 +23,7 @@ export function PermissionRoute({
     if (isLoading) return <FullScreenSpinner />;
 
     if (isError) {
-        const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+        const status = getApiErrorStatus(error);
         if (status === 403) {
             return <Navigate to={redirectTo} replace />;
         }

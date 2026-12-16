@@ -1,0 +1,44 @@
+import { apiDepartmentSchema } from '@/features/departments/schemas/departmentResponseSchemas';
+import { z } from 'zod';
+
+export const authenticatedUserSchema = z.object({
+    id: z.string(),
+    firstName: z.string(),
+    lastName: z.string(),
+    phone: z.string().nullable(),
+    email: z.string(),
+    isEmailConfirmed: z.boolean(),
+    isSuperUser: z.boolean(),
+    isActive: z.boolean(),
+    isTwoFactorEnabled: z.boolean(),
+    tokensRevokedAt: z.string().nullable(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+    lastLoginAt: z.string().nullable(),
+});
+
+export const loginResponseSchema = z.union([
+    z.object({
+        requiresTwoFactor: z.literal(true),
+        challengeToken: z.string(),
+    }),
+    z.object({
+        requiresTwoFactor: z.literal(false).optional(),
+        user: authenticatedUserSchema,
+        accessToken: z.string(),
+    }),
+]);
+
+export const verifyTwoFactorResponseSchema = z.object({
+    user: authenticatedUserSchema,
+    accessToken: z.string(),
+});
+
+export const userPermissionsResponseSchema = z.object({
+    isSuperUser: z.boolean(),
+    permissions: z.array(z.string()),
+});
+
+export const myDepartmentsResponseSchema = z.object({
+    departments: z.array(apiDepartmentSchema),
+});

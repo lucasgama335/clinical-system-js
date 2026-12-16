@@ -1,6 +1,7 @@
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
+import { PERMISSIONS } from '@/shared/constants/permissions';
 import { Clock, Eye, Loader2, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useUserConsents } from '../api/consentsQueries';
@@ -15,7 +16,7 @@ interface UserConsentsCardProps {
 
 export function UserConsentsCard({ userId, sectionNumber = '04' }: UserConsentsCardProps) {
     const { can } = useMyPermissions();
-    const canView = can('users:show');
+    const canView = can(PERMISSIONS.USERS_SHOW);
 
     // A consulta é disparada sob demanda porque o backend registra a leitura na trilha de auditoria LGPD
     const [revealed, setRevealed] = useState(false);

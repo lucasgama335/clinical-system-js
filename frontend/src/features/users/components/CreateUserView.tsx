@@ -1,12 +1,10 @@
-import { PasswordStrengthMeter } from '@/features/auth/components/PasswordStrengthMeter';
-import {
-    departmentKeys,
-    useDepartmentOptions,
-} from '@/features/departments/api/departmentsQueries';
+import { departmentKeys } from '@/features/departments/api/departmentKeys';
+import { useDepartmentOptions } from '@/features/departments/api/departmentsQueries';
 import type { ApiDepartment } from '@/features/departments/types';
-import { getApiErrorMessage } from '@/shared/api/httpClient';
+import { getApiErrorMessage, isApiErrorStatus } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { Input } from '@/shared/components/ui/FormFields';
+import { PasswordStrengthMeter } from '@/shared/components/ui/PasswordStrengthMeter';
 import { SearchInput } from '@/shared/components/ui/SearchInput';
 import { Switch } from '@/shared/components/ui/Switch';
 import { useDebounce } from '@/shared/hooks/useDebounce';
@@ -15,7 +13,6 @@ import { capitalizeName } from '@/shared/utils/capitalizeWords';
 import { formatPhoneMask } from '@/shared/utils/masks';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
-import axios from 'axios';
 import { Loader2, Plus } from 'lucide-react';
 import { useMemo, useState, type FocusEvent } from 'react';
 import { Controller, useForm, useWatch, type Control } from 'react-hook-form';
@@ -252,7 +249,7 @@ export function CreateUserView({ canViewDepartments }: CreateUserViewProps) {
             navigate('/app/usuarios');
         } catch (err) {
             const message = getApiErrorMessage(err);
-            if (axios.isAxiosError(err) && err.response?.status === 409) {
+            if (isApiErrorStatus(err, 409)) {
                 form.setError('email', { message });
                 return;
             }

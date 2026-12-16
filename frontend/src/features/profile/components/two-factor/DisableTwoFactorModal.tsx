@@ -1,8 +1,8 @@
-import { useDisableTwoFactor } from '@/features/auth/api/authQueries';
+import { useDisableTwoFactor } from '../../api/profileQueries';
 import {
     disableTwoFactorSchema,
     type DisableTwoFactorValues,
-} from '@/features/auth/schemas/authSchemas';
+} from '../../schemas/profileSecuritySchemas';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { Input } from '@/shared/components/ui/FormFields';

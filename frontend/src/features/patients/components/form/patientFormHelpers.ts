@@ -3,8 +3,8 @@ import { isValidCpf, normalizeDigits } from '@/shared/utils/masks';
 import { CreditCard, Phone, User, Users } from 'lucide-react';
 import type { ChangeEvent, FocusEvent } from 'react';
 import type { FieldErrors, UseFormReturn } from 'react-hook-form';
-import type { PatientFormValues } from '../../schemas/patientSchemas';
-import { calculateAge, isPatientMinor } from '../../utils/clinical';
+import type { PatientFormValues } from '@/features/patients/schemas/patientSchemas';
+import { calculateAge, isPatientMinor } from '@/features/patients/utils/clinical';
 
 export type IntakeStep = 0 | 1 | 2 | 3;
 

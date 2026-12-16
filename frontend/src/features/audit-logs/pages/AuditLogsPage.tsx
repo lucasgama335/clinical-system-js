@@ -2,6 +2,7 @@ import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
+import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useDebounce } from '@/shared/hooks/useDebounce';
 import { formatDateTime } from '@/shared/utils/date';
 import { ChevronDown, Eye, Loader2, RefreshCw, ScrollText, ShieldAlert } from 'lucide-react';
@@ -25,8 +26,10 @@ const PAGE_LIMIT = 20;
 export function AuditLogsPage() {
     const { isLoading: loadingMyPermissions, can } = useMyPermissions();
 
-    const canView = can('audit-logs:show');
-    const canViewUsers = can('users:show') && (can('users:update') || can('user-access:show'));
+    const canView = can(PERMISSIONS.AUDIT_LOGS_SHOW);
+    const canViewUsers =
+        can(PERMISSIONS.USERS_SHOW) &&
+        (can(PERMISSIONS.USERS_UPDATE) || can(PERMISSIONS.USER_ACCESS_SHOW));
 
     const [filters, setFilters] = useState<AuditLogsFilterState>(INITIAL_AUDIT_FILTERS);
     const debouncedAction = useDebounce(filters.action.trim(), 300);

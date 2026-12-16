@@ -2,8 +2,9 @@ import { useCurrentUser } from '@/features/auth/api/authQueries';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
+import { PERMISSIONS } from '@/shared/constants/permissions';
 import { Loader2, Lock, ShieldAlert, ShieldCheck } from 'lucide-react';
-import { useUserAccess } from '../../api/usersQueries';
+import { useUserAccess } from '@/features/users/api/usersQueries';
 import { UserDepartmentsCard } from './UserDepartmentsCard';
 import { UserPermissionOverridesCard } from './UserPermissionOverridesCard';
 
@@ -15,10 +16,10 @@ export function UserAccessPanel({ userId }: UserAccessPanelProps) {
     const { data: currentUser } = useCurrentUser();
     const { data: myPermissions, can } = useMyPermissions();
 
-    const isActorSuperAdmin = Boolean(myPermissions?.isSuperUser || can('*'));
-    const canViewAccess = can('user-access:show');
-    const canViewDepartments = can('departments:show');
-    const canViewPermissions = can('permissions:show');
+    const isActorSuperAdmin = Boolean(myPermissions?.isSuperUser || can(PERMISSIONS.ALL));
+    const canViewAccess = can(PERMISSIONS.USER_ACCESS_SHOW);
+    const canViewDepartments = can(PERMISSIONS.DEPARTMENTS_SHOW);
+    const canViewPermissions = can(PERMISSIONS.PERMISSIONS_SHOW);
 
     const {
         data: access,
@@ -61,11 +62,11 @@ export function UserAccessPanel({ userId }: UserAccessPanelProps) {
     const isSelf = currentUser?.id === userId;
     const isTargetSuperAdmin = Boolean(access.isSuperUser);
     const canManageTarget =
-        can('user-access:manage') &&
+        can(PERMISSIONS.USER_ACCESS_MANAGE) &&
         (!isSelf || isActorSuperAdmin) &&
         (!isTargetSuperAdmin || isActorSuperAdmin);
 
-    const restrictionReason = !can('user-access:manage')
+    const restrictionReason = !can(PERMISSIONS.USER_ACCESS_MANAGE)
         ? isTargetSuperAdmin
             ? 'Visualização somente leitura. Você precisa da permissão user-access:manage para alterar os departamentos vinculados.'
             : 'Visualização somente leitura. Você precisa da permissão user-access:manage para alterar vínculos e exceções.'

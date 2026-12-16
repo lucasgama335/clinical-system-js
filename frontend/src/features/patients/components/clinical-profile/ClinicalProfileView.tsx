@@ -15,7 +15,7 @@ import {
     Stethoscope,
     Users,
 } from 'lucide-react';
-import type { ApiPatientClinicalProfile } from '../../types';
+import type { ApiPatientClinicalProfile } from '@/features/patients/types';
 import {
     ALCOHOL_USE_LABELS,
     ALLERGY_CATEGORY_LABELS,
@@ -27,7 +27,7 @@ import {
     PHYSICAL_ACTIVITY_LABELS,
     SMOKING_STATUS_LABELS,
     sortAllergiesBySeverity,
-} from '../../utils/clinicalProfile';
+} from '@/features/patients/utils/clinicalProfile';
 
 interface ClinicalProfileViewProps {
     profile: ApiPatientClinicalProfile;

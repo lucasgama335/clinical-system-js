@@ -5,6 +5,7 @@ import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { Pagination } from '@/shared/components/ui/Pagination';
 import { SearchInput } from '@/shared/components/ui/SearchInput';
+import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useDebounce } from '@/shared/hooks/useDebounce';
 import { useAppStore } from '@/shared/stores/appStore';
 import { formatDate } from '@/shared/utils/date';
@@ -21,10 +22,10 @@ export function DepartmentsPage() {
     const addToast = useAppStore((s) => s.addToast);
     const { isLoading: loadingMyPermissions, can } = useMyPermissions();
 
-    const canView = can('departments:show');
-    const canCreate = can('departments:create');
-    const canUpdate = can('departments:update');
-    const canDelete = can('departments:delete');
+    const canView = can(PERMISSIONS.DEPARTMENTS_SHOW);
+    const canCreate = can(PERMISSIONS.DEPARTMENTS_CREATE);
+    const canUpdate = can(PERMISSIONS.DEPARTMENTS_UPDATE);
+    const canDelete = can(PERMISSIONS.DEPARTMENTS_DELETE);
     const hasRowActions = canUpdate || canDelete;
 
     const [page, setPage] = useState(1);

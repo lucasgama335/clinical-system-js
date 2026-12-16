@@ -1,15 +1,15 @@
-import { useChangePassword } from '@/features/auth/api/authQueries';
-import { PasswordStrengthMeter } from '@/features/auth/components/PasswordStrengthMeter';
-import {
-    changePasswordSchema,
-    type ChangePasswordFormValues,
-} from '@/features/auth/schemas/authSchemas';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { Input } from '@/shared/components/ui/FormFields';
+import { PasswordStrengthMeter } from '@/shared/components/ui/PasswordStrengthMeter';
 import { useAppStore } from '@/shared/stores/appStore';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch } from 'react-hook-form';
+import { useChangePassword } from '../api/profileQueries';
+import {
+    changePasswordSchema,
+    type ChangePasswordFormValues,
+} from '../schemas/profileSecuritySchemas';
 
 export function ChangePasswordCard() {
     const addToast = useAppStore((s) => s.addToast);

@@ -1,0 +1,19 @@
+import { paginationMetaSchema } from '@/shared/validations/apiSchemas';
+import { z } from 'zod';
+
+export const apiPermissionSchema = z.object({
+    id: z.string(),
+    code: z.string(),
+    description: z.string(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+});
+
+export const paginatedPermissionsResponseSchema = z.object({
+    permissions: z.array(apiPermissionSchema),
+    meta: paginationMetaSchema,
+});
+
+export const permissionDetailResponseSchema = z.object({
+    permission: apiPermissionSchema,
+});
