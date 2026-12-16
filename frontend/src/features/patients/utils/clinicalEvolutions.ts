@@ -7,9 +7,11 @@ import type {
 export const CONSULTATION_TYPE_LABELS: Record<PatientConsultationType, string> = {
     consultation: 'Consulta',
     follow_up: 'Retorno',
-    urgent: 'Urgência / Intercorrência',
+    evaluation: 'Avaliação',
     procedure: 'Procedimento',
-    telemedicine: 'Teleconsulta',
+    exam: 'Exame',
+    overbooking: 'Encaixe',
+    authorized_follow_up: 'Retorno Autorizado',
 };
 
 export const CONSULTATION_TYPE_OPTIONS = Object.entries(CONSULTATION_TYPE_LABELS) as [
@@ -22,10 +24,15 @@ export const CONSULTATION_TYPE_BADGE_CLASSES: Record<PatientConsultationType, st
         'bg-brand-50 text-brand-700 border-brand-200 dark:bg-brand-500/20 dark:text-brand-200 dark:border-brand-700/60',
     follow_up:
         'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-950/60 dark:text-sky-200 dark:border-sky-800/70',
-    urgent: 'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-800/70',
+    evaluation:
+        'bg-violet-50 text-violet-800 border-violet-200 dark:bg-violet-950/60 dark:text-violet-200 dark:border-violet-800/70',
     procedure:
         'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-800/70',
-    telemedicine:
+    exam:
+        'bg-teal-50 text-teal-800 border-teal-200 dark:bg-teal-950/60 dark:text-teal-200 dark:border-teal-800/70',
+    overbooking:
+        'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-800/70',
+    authorized_follow_up:
         'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-800/70',
 };
 

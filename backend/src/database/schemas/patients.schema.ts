@@ -21,7 +21,15 @@ export const patientBloodType = pgEnum('patient_blood_type', ['A+', 'A-', 'B+', 
 export const patientSmokingStatus = pgEnum('patient_smoking_status', ['never', 'former', 'current', 'not_informed']);
 export const patientAlcoholUse = pgEnum('patient_alcohol_use', ['none', 'occasional', 'regular', 'heavy', 'not_informed']);
 export const patientPhysicalActivity = pgEnum('patient_physical_activity', ['sedentary', 'light', 'moderate', 'active', 'not_informed']);
-export const patientConsultationType = pgEnum('patient_consultation_type', ['consultation', 'follow_up', 'urgent', 'procedure', 'telemedicine']);
+export const patientConsultationType = pgEnum('patient_consultation_type', [
+    'consultation',
+    'follow_up',
+    'evaluation',
+    'procedure',
+    'exam',
+    'overbooking',
+    'authorized_follow_up',
+]);
 export const clinicalEvolutionGrantTargetType = pgEnum('clinical_evolution_grant_target_type', ['author', 'department']);
 
 export interface PatientClinicalAllergyJson {
@@ -252,5 +260,27 @@ export const clinicalEvolutionAccessGrants = pgTable(
         uniqueIndex('evolution_grants_patient_dept_uidx')
             .on(table.granteeUserId, table.patientId, table.targetDepartmentId)
             .where(sql`${table.patientId} IS NOT NULL AND ${table.targetType} = 'department'`),
+    ],
+);
+
+export const patientAccessGrants = pgTable(
+    'patient_access_grants',
+    {
+        id: uuid('id').defaultRandom().primaryKey(),
+        granteeUserId: uuid('grantee_user_id')
+            .notNull()
+            .references(() => users.id, { onDelete: 'cascade' }),
+        patientId: uuid('patient_id')
+            .notNull()
+            .references(() => patients.id, { onDelete: 'cascade' }),
+        expiresAt: timestamp('expires_at', { withTimezone: true }),
+        reason: varchar('reason', { length: 300 }),
+        grantedById: uuid('granted_by_id').references(() => users.id, { onDelete: 'set null' }),
+        createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    },
+    (table) => [
+        uniqueIndex('patient_access_grants_grantee_patient_uidx').on(table.granteeUserId, table.patientId),
+        index('patient_access_grants_grantee_expires_idx').on(table.granteeUserId, table.expiresAt),
+        index('patient_access_grants_patient_idx').on(table.patientId),
     ],
 );

@@ -1,7 +1,14 @@
 export const PERMISSIONS = {
     ALL: '*',
+    APPOINTMENTS_CREATE: 'appointments:create',
+    APPOINTMENTS_DELETE: 'appointments:delete',
+    APPOINTMENTS_GRANTS_MANAGE: 'appointments:grants-manage',
+    APPOINTMENTS_SHOW: 'appointments:show',
+    APPOINTMENTS_SHOW_ALL: 'appointments:show-all',
+    APPOINTMENTS_UPDATE: 'appointments:update',
     AUDIT_LOGS_SHOW: 'audit-logs:show',
     CLINICAL_EVOLUTIONS_CREATE: 'clinical-evolutions:create',
+    CLINICAL_EVOLUTIONS_CREATE_OUTSIDE_ATTENDANCE: 'clinical-evolutions:create-outside-attendance',
     CLINICAL_EVOLUTIONS_DELETE: 'clinical-evolutions:delete',
     CLINICAL_EVOLUTIONS_DELETE_ALL: 'clinical-evolutions:delete-all',
     CLINICAL_EVOLUTIONS_GRANTS_MANAGE: 'clinical-evolutions:grants-manage',
@@ -18,7 +25,9 @@ export const PERMISSIONS = {
     MEDICAL_RECORDS_UPDATE: 'medical-records:update',
     PATIENTS_CREATE: 'patients:create',
     PATIENTS_DELETE: 'patients:delete',
+    PATIENTS_GRANTS_MANAGE: 'patients:grants-manage',
     PATIENTS_SHOW: 'patients:show',
+    PATIENTS_SHOW_ALL: 'patients:show-all',
     PATIENTS_UPDATE: 'patients:update',
     PERMISSIONS_SHOW: 'permissions:show',
     USER_ACCESS_MANAGE: 'user-access:manage',
@@ -29,5 +38,4 @@ export const PERMISSIONS = {
     USERS_SHOW: 'users:show',
     USERS_UPDATE: 'users:update',
 } as const;
-
 export type PermissionCode = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];

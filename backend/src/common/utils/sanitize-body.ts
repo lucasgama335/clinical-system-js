@@ -21,6 +21,7 @@ const SENSITIVE_KEYS = new Set([
     'lastname',
     'fullname',
     'socialname',
+    'patientname',
     'cpf',
     'cnpj',
     'rg',
@@ -49,6 +50,7 @@ const SENSITIVE_KEYS = new Set([
     'insurancecardnumber',
     'insuranceplan',
     'administrativenotes',
+    'notes',
     'spousename',
     'spousecpf',
     'spousebirthdate',
@@ -77,7 +79,6 @@ const SENSITIVE_KEYS = new Set([
     'diagnoses',
     'vitalsigns',
 ]);
-
 export function sanitizeBody(body: unknown): unknown {
     if (!body || typeof body !== 'object') return body;
     if (Array.isArray(body)) return body.map(sanitizeBody);

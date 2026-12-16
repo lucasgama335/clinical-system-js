@@ -7,6 +7,7 @@ import {
     clinicalEvolutionGrantsListResponseSchema,
     cursorPaginatedPatientClinicalEvolutionsResponseSchema,
     patientClinicalEvolutionResponseSchema,
+    patientEvolutionAttendanceStatusSchema,
 } from '../schemas/patientResponseSchemas';
 import type {
     CreateClinicalEvolutionGrantPayload,
@@ -196,6 +197,25 @@ export function usePatientClinicalEvolutionDetail(
         enabled:
             status === 'authenticated' && Boolean(patientId) && Boolean(evolutionId) && enabled,
         staleTime: EVOLUTIONS_STALE_TIME_MS,
+    });
+}
+
+export function usePatientEvolutionAttendanceStatus(
+    patientId: string | undefined,
+    enabled = true,
+) {
+    const status = useAuthStore((s) => s.status);
+    return useQuery({
+        queryKey: patientKeys.evolutionAttendanceStatus(patientId ?? ''),
+        queryFn: async () => {
+            const { data } = await apiClient.get<unknown>(
+                `/patients/${patientId}/evolutions/attendance-status`,
+            );
+            return patientEvolutionAttendanceStatusSchema.parse(data);
+        },
+        enabled: status === 'authenticated' && Boolean(patientId) && enabled,
+        staleTime: 10 * 1000,
+        refetchOnWindowFocus: true,
     });
 }
 

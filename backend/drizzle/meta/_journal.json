@@ -71,6 +71,62 @@
       "when": 1797434961361,
       "tag": "0009_restrict_clinical_records_delete_and_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797449158753,
+      "tag": "0010_bumpy_blue_blade",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797450697335,
+      "tag": "0011_fuzzy_cloak",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797451488015,
+      "tag": "0012_numerous_zemo",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797454111231,
+      "tag": "0013_patient_access_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797456973839,
+      "tag": "0014_align_evolution_consultation_types",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797457237249,
+      "tag": "0015_add_appointment_in_progress_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797457737744,
+      "tag": "0016_add_appointment_attendance_duration",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797459159312,
+      "tag": "0017_add_appointment_waiting_room_at",
+      "breakpoints": true
     }
   ]
 }

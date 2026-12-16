@@ -69,7 +69,39 @@ export interface ApiPatient extends ApiPatientListItem {
 
 export interface PaginatedPatientsResponse {
     patients: ApiPatientListItem[];
-    meta: PaginationMeta;
+    meta: PaginationMeta & {
+        visibilityScope?: 'all' | 'scoped';
+    };
+}
+
+export interface PatientAccessSummary {
+    canAccess: boolean;
+    visibilityScope: 'all' | 'scoped' | 'none';
+    hasActiveGrants: boolean;
+    hasLinkedPatients: boolean;
+}
+
+export interface ApiPatientAccessGrant {
+    id: string;
+    grantee: { id: string; name: string };
+    patient: { id: string; name: string };
+    expiresAt: string | null;
+    reason: string | null;
+    grantedBy: { id: string; name: string } | null;
+    createdAt: string;
+}
+
+export interface CreatePatientAccessGrantPayload {
+    granteeUserId: string;
+    patientId: string;
+    expiresAt: string | null;
+    reason: string | null;
+}
+
+export interface ListPatientAccessGrantsParams {
+    granteeUserId?: string;
+    patientId?: string;
+    includeExpired?: boolean;
 }
 
 export interface PatientsListParams {

@@ -2,14 +2,18 @@ import type { AuthenticatedUser } from '@/features/auth/types';
 import type { ApiDepartment } from '@/features/departments/types';
 import type { ApiPermission } from '@/features/permissions/types';
 import type { PaginationMeta } from '@/shared/types/pagination';
-
 export type ApiUser = AuthenticatedUser;
-
+export interface ApiUserDepartmentSummary {
+    id: string;
+    name: string;
+}
+export interface ApiUserListItem extends ApiUser {
+    departments: ApiUserDepartmentSummary[];
+}
 export interface PaginatedUsersResponse {
-    users: ApiUser[];
+    users: ApiUserListItem[];
     meta: PaginationMeta;
 }
-
 export interface UsersListParams {
     page?: number;
     limit?: number;
@@ -17,7 +21,6 @@ export interface UsersListParams {
     isEmailConfirmed?: boolean;
     isActive?: boolean;
 }
-
 export interface RegisterUserPayload {
     firstName: string;
     lastName: string;
@@ -27,14 +30,12 @@ export interface RegisterUserPayload {
     passwordConfirmation: string;
     departments?: string[];
 }
-
 export interface UpdateUserPayload {
     firstName?: string;
     lastName?: string;
     email?: string;
     phone?: string | null;
 }
-
 export interface UserAccessOverview {
     user: ApiUser;
     isSuperUser: boolean;

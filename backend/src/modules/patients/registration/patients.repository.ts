@@ -1,9 +1,10 @@
 import { normalizeDigits } from '@/common/utils/cpf';
 import { escapeLikePattern } from '@/common/utils/escape-like';
 import { DatabaseType, TransactionClient } from '@/database';
-import { patientClinicalEvolutions, patientClinicalProfiles, patients } from '@/database/schema';
-import { and, count, desc, eq, gte, ilike, like, lte, or, SQL, sql } from 'drizzle-orm';
-import { CreatePatientPersistenceInput, Patient, PatientsFilters, PatientsFindManyResponse, UpdatePatientPersistenceInput } from './patients.types';
+import { appointments, patientAccessGrants, patientClinicalEvolutions, patientClinicalProfiles, patients } from '@/database/schema';
+import { and, count, desc, eq, exists, gt, gte, ilike, isNotNull, isNull, like, lte, ne, or, SQL, sql } from 'drizzle-orm';
+import { IPatientAccessLinkRepository } from '../shared/patient-access-policy';
+import { CreatePatientPersistenceInput, Patient, PatientListAccessScope, PatientsFilters, PatientsFindManyResponse, UpdatePatientPersistenceInput } from './patients.types';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NUMERIC_SEARCH_REGEX = /^[0-9.\-()\s/]+$/;
@@ -28,7 +29,7 @@ const PATIENT_LIST_COLUMNS = {
 };
 
 export interface IPatientsRepository {
-    findMany(page: number, limit: number, filters?: PatientsFilters): Promise<PatientsFindManyResponse>;
+    findMany(page: number, limit: number, filters?: PatientsFilters, accessScope?: PatientListAccessScope): Promise<PatientsFindManyResponse>;
     findById(id: string): Promise<Patient | null>;
     findByIdForUpdate(id: string, db: TransactionClient): Promise<Patient | null>;
     hasClinicalRecords(patientId: string, db?: TransactionClient): Promise<boolean>;
@@ -38,12 +39,45 @@ export interface IPatientsRepository {
     transaction<T>(fn: (db: TransactionClient) => Promise<T>): Promise<T>;
 }
 
-export class DrizzlePatientsRepository implements IPatientsRepository {
+export class DrizzlePatientsRepository implements IPatientsRepository, IPatientAccessLinkRepository {
     constructor(private readonly db: DatabaseType) {}
 
-    async findMany(page: number, limit: number, filters?: PatientsFilters): Promise<PatientsFindManyResponse> {
+    private buildScopedAccessCondition(actorId: string): SQL {
+        return or(
+            exists(
+                this.db
+                    .select({ id: appointments.id })
+                    .from(appointments)
+                    .where(and(eq(appointments.patientId, patients.id), eq(appointments.professionalId, actorId), ne(appointments.status, 'cancelled'))),
+            ),
+            exists(
+                this.db
+                    .select({ id: patientClinicalEvolutions.id })
+                    .from(patientClinicalEvolutions)
+                    .where(and(eq(patientClinicalEvolutions.patientId, patients.id), eq(patientClinicalEvolutions.authorId, actorId))),
+            ),
+            exists(
+                this.db
+                    .select({ id: patientAccessGrants.id })
+                    .from(patientAccessGrants)
+                    .where(
+                        and(
+                            eq(patientAccessGrants.patientId, patients.id),
+                            eq(patientAccessGrants.granteeUserId, actorId),
+                            or(isNull(patientAccessGrants.expiresAt), gt(patientAccessGrants.expiresAt, sql`now()`)),
+                        ),
+                    ),
+            ),
+        )!;
+    }
+
+    async findMany(page: number, limit: number, filters?: PatientsFilters, accessScope?: PatientListAccessScope): Promise<PatientsFindManyResponse> {
         const offset = (page - 1) * limit;
-        const conditions = [];
+        const conditions: SQL[] = [];
+
+        if (accessScope?.scope === 'scoped') {
+            conditions.push(this.buildScopedAccessCondition(accessScope.actorId));
+        }
 
         if (filters?.search) {
             const rawSearch = filters.search.trim();
@@ -60,7 +94,7 @@ export class DrizzlePatientsRepository implements IPatientsRepository {
                     numericOrConditions.push(like(patients.phone, `%${searchDigits}%`));
                 }
                 if (numericOrConditions.length > 0) {
-                    conditions.push(numericOrConditions.length === 1 ? numericOrConditions[0] : or(...numericOrConditions));
+                    conditions.push(numericOrConditions.length === 1 ? numericOrConditions[0] : or(...numericOrConditions)!);
                 } else {
                     conditions.push(sql`false`);
                 }
@@ -79,7 +113,7 @@ export class DrizzlePatientsRepository implements IPatientsRepository {
                     searchOrConditions.push(like(patients.phone, digitsPattern));
                 }
 
-                conditions.push(or(...searchOrConditions));
+                conditions.push(or(...searchOrConditions)!);
             }
         }
 
@@ -151,6 +185,64 @@ export class DrizzlePatientsRepository implements IPatientsRepository {
             .where(eq(patientClinicalEvolutions.patientId, patientId))
             .limit(1);
         return Boolean(evolution);
+    }
+
+    async hasDirectLinkToPatient(actorId: string, patientId: string): Promise<boolean> {
+        if (!UUID_REGEX.test(actorId) || !UUID_REGEX.test(patientId)) {
+            return false;
+        }
+
+        const [appointmentLink, evolutionLink, grantLink] = await Promise.all([
+            this.db
+                .select({ id: appointments.id })
+                .from(appointments)
+                .where(and(eq(appointments.patientId, patientId), eq(appointments.professionalId, actorId), ne(appointments.status, 'cancelled')))
+                .limit(1),
+            this.db
+                .select({ id: patientClinicalEvolutions.id })
+                .from(patientClinicalEvolutions)
+                .where(and(eq(patientClinicalEvolutions.patientId, patientId), eq(patientClinicalEvolutions.authorId, actorId)))
+                .limit(1),
+            this.db
+                .select({ id: patientAccessGrants.id })
+                .from(patientAccessGrants)
+                .where(
+                    and(
+                        eq(patientAccessGrants.patientId, patientId),
+                        eq(patientAccessGrants.granteeUserId, actorId),
+                        or(isNull(patientAccessGrants.expiresAt), gt(patientAccessGrants.expiresAt, sql`now()`)),
+                    ),
+                )
+                .limit(1),
+        ]);
+
+        return appointmentLink.length > 0 || evolutionLink.length > 0 || grantLink.length > 0;
+    }
+
+    async hasAnyAccessiblePatient(actorId: string): Promise<boolean> {
+        if (!UUID_REGEX.test(actorId)) {
+            return false;
+        }
+
+        const [appointmentLink, evolutionLink, grantLink] = await Promise.all([
+            this.db
+                .select({ id: appointments.id })
+                .from(appointments)
+                .where(and(isNotNull(appointments.patientId), eq(appointments.professionalId, actorId), ne(appointments.status, 'cancelled')))
+                .limit(1),
+            this.db
+                .select({ id: patientClinicalEvolutions.id })
+                .from(patientClinicalEvolutions)
+                .where(eq(patientClinicalEvolutions.authorId, actorId))
+                .limit(1),
+            this.db
+                .select({ id: patientAccessGrants.id })
+                .from(patientAccessGrants)
+                .where(and(eq(patientAccessGrants.granteeUserId, actorId), or(isNull(patientAccessGrants.expiresAt), gt(patientAccessGrants.expiresAt, sql`now()`))))
+                .limit(1),
+        ]);
+
+        return appointmentLink.length > 0 || evolutionLink.length > 0 || grantLink.length > 0;
     }
 
     async create(data: CreatePatientPersistenceInput, db?: TransactionClient): Promise<Patient> {

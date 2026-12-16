@@ -177,7 +177,17 @@ export interface ApiValidationErrorItem {
 
 interface ApiErrorPayload {
     message?: string;
+    code?: string;
     errors?: ApiValidationErrorItem[];
+}
+
+export function getApiErrorCode(error: unknown): string | undefined {
+    if (axios.isAxiosError<ApiErrorPayload>(error)) {
+        return typeof error.response?.data?.code === 'string'
+            ? error.response.data.code
+            : undefined;
+    }
+    return undefined;
 }
 
 export function getApiErrorStatus(error: unknown): number | undefined {

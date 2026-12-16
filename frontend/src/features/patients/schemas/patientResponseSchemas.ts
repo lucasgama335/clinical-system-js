@@ -73,7 +73,34 @@ export const apiPatientSchema = apiPatientListItemSchema.extend({
 
 export const paginatedPatientsResponseSchema = z.object({
     patients: z.array(apiPatientListItemSchema),
-    meta: paginationMetaSchema,
+    meta: paginationMetaSchema.extend({
+        visibilityScope: z.enum(['all', 'scoped']).optional(),
+    }),
+});
+
+export const patientAccessResponseSchema = z.object({
+    canAccess: z.boolean(),
+    visibilityScope: z.enum(['all', 'scoped', 'none']),
+    hasActiveGrants: z.boolean(),
+    hasLinkedPatients: z.boolean(),
+});
+
+export const apiPatientAccessGrantSchema = z.object({
+    id: z.string(),
+    grantee: z.object({ id: z.string(), name: z.string() }),
+    patient: z.object({ id: z.string(), name: z.string() }),
+    expiresAt: z.string().nullable(),
+    reason: z.string().nullable(),
+    grantedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+    createdAt: z.string(),
+});
+
+export const patientAccessGrantsListResponseSchema = z.object({
+    grants: z.array(apiPatientAccessGrantSchema),
+});
+
+export const patientAccessGrantResponseSchema = z.object({
+    grant: apiPatientAccessGrantSchema,
 });
 
 export const patientDetailResponseSchema = z.object({
@@ -190,7 +217,15 @@ export const clinicalEvolutionGrantResponseSchema = z.object({
 export const apiPatientClinicalEvolutionSchema = z.object({
     id: z.string(),
     patientId: z.string(),
-    consultationType: z.enum(['consultation', 'follow_up', 'urgent', 'procedure', 'telemedicine']),
+    consultationType: z.enum([
+        'consultation',
+        'follow_up',
+        'evaluation',
+        'procedure',
+        'exam',
+        'overbooking',
+        'authorized_follow_up',
+    ]),
     occurredAt: z.string(),
     chiefComplaint: z.string().nullable(),
     subjective: z.string(),
@@ -234,4 +269,10 @@ export const cursorPaginatedPatientClinicalEvolutionsResponseSchema = z.object({
 
 export const patientClinicalEvolutionResponseSchema = z.object({
     evolution: apiPatientClinicalEvolutionSchema,
+});
+
+export const patientEvolutionAttendanceStatusSchema = z.object({
+    isInProgress: z.boolean(),
+    canCreateOutsideAttendance: z.boolean(),
+    canCreateNow: z.boolean(),
 });

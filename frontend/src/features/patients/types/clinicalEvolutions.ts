@@ -3,9 +3,11 @@ import type { CursorPaginationMeta } from '@/shared/types/pagination';
 export type PatientConsultationType =
     | 'consultation'
     | 'follow_up'
-    | 'urgent'
+    | 'evaluation'
     | 'procedure'
-    | 'telemedicine';
+    | 'exam'
+    | 'overbooking'
+    | 'authorized_follow_up';
 export type ClinicalEvolutionVisibilityScope = 'none' | 'own' | 'department' | 'all';
 
 export interface ApiEvolutionDiagnosis {
@@ -127,4 +129,10 @@ export interface ListClinicalEvolutionGrantsParams {
     granteeUserId?: string;
     patientId?: string;
     includeExpired?: boolean;
+}
+
+export interface PatientEvolutionAttendanceStatus {
+    isInProgress: boolean;
+    canCreateOutsideAttendance: boolean;
+    canCreateNow: boolean;
 }

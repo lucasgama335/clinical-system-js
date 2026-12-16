@@ -1,0 +1,1085 @@
+import { APP_ROUTES } from '@/app/router/routeMeta';
+import { useCurrentUser } from '@/features/auth/api/authQueries';
+import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
+import {
+    getApiErrorCode,
+    getApiErrorMessage,
+    getApiErrorStatus,
+} from '@/shared/api/httpClient';
+import { Button } from '@/shared/components/ui/Button';
+import { EmptyState } from '@/shared/components/ui/EmptyState';
+import { PERMISSIONS } from '@/shared/constants/permissions';
+import { useDebounce } from '@/shared/hooks/useDebounce';
+import { useAppStore } from '@/shared/stores/appStore';
+import { cn } from '@/shared/utils/cn';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+    AlertTriangle,
+    Calendar as CalendarIcon,
+    ChevronLeft,
+    ChevronRight,
+    KeyRound,
+    Loader2,
+    Plus,
+    RefreshCw,
+    Search,
+    ShieldAlert,
+    SlidersHorizontal,
+    X,
+} from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
+import {
+    appointmentKeys,
+    useAppointmentProfessionals,
+    useAppointmentsList,
+    useAppointmentsSummary,
+    useDeleteAppointment,
+    useUpdateAppointmentStatus,
+} from '../api/appointmentsApi';
+import { AppointmentDetailDrawer } from '../components/AppointmentDetailDrawer';
+import { AppointmentFormDrawer } from '../components/AppointmentFormDrawer';
+import { AppointmentGrantsModal } from '../components/AppointmentGrantsModal';
+import { DailySummaryBanner } from '../components/DailySummaryBanner';
+import { MiniCalendar } from '../components/MiniCalendar';
+import { ProfessionalSelector } from '../components/ProfessionalSelector';
+import {
+    DayAgendaListView,
+    MonthAgendaListView,
+    WeekAgendaListView,
+} from '../components/ScheduleListViews';
+import { APPOINTMENT_STATUS_DOT_STYLES } from '../components/scheduleStyles';
+import type {
+    ApiAppointment,
+    AppointmentsDailySummary,
+    AppointmentStatus,
+    CalendarViewMode,
+} from '../types';
+import {
+    addDaysIso,
+    addMonthsIso,
+    ALL_APPOINTMENT_STATUSES,
+    APPOINTMENT_STATUS_LABELS,
+    formatDayHeading,
+    formatMonthHeading,
+    formatWeekRangeHeading,
+    getMonthCalendarRange,
+    getTodayIsoDate,
+    getWeekDays,
+    parseIsoDate,
+    toIsoDate,
+} from '../utils/scheduleUtils';
+
+const VIEW_MODES: readonly { id: CalendarViewMode; label: string }[] = [
+    { id: 'day', label: 'Dia' },
+    { id: 'week', label: 'Semana' },
+    { id: 'month', label: 'Mês' },
+];
+
+const STATUS_FILTER_OPTIONS: readonly { id: AppointmentStatus | 'all'; label: string }[] = [
+    { id: 'all', label: 'Todas as situações' },
+    ...ALL_APPOINTMENT_STATUSES.map((status) => ({
+        id: status,
+        label: APPOINTMENT_STATUS_LABELS[status],
+    })),
+];
+
+const EMPTY_DAILY_SUMMARY: AppointmentsDailySummary = {
+    totalActive: 0,
+    scheduledCount: 0,
+    rescheduledCount: 0,
+    confirmedCount: 0,
+    waitingRoomCount: 0,
+    inProgressCount: 0,
+    completedCount: 0,
+    noShowCount: 0,
+    waitlistCount: 0,
+    nextPending: null,
+};
+
+const VALID_VIEW_MODES = new Set<CalendarViewMode>(['day', 'week', 'month']);
+const VALID_STATUS_SET = new Set<AppointmentStatus>(ALL_APPOINTMENT_STATUSES);
+
+function parseValidIsoDate(raw: string | null): string | null {
+    if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+    const [y, m, d] = raw.split('-').map(Number);
+    const utc = new Date(Date.UTC(y, m - 1, d));
+    if (
+        utc.getUTCFullYear() !== y ||
+        utc.getUTCMonth() !== m - 1 ||
+        utc.getUTCDate() !== d
+    ) {
+        return null;
+    }
+    return raw;
+}
+
+export function SchedulePage() {
+    const queryClient = useQueryClient();
+    const addToast = useAppStore((s) => s.addToast);
+    const [searchParams, setSearchParams] = useSearchParams();
+    const { data: currentUser } = useCurrentUser();
+    const { isLoading: loadingMyPermissions, can, canAny } = useMyPermissions();
+
+    const isSuperAdmin = can(PERMISSIONS.ALL);
+    const canViewAllSchedules = canAny([PERMISSIONS.ALL, PERMISSIONS.APPOINTMENTS_SHOW_ALL]);
+    const hasOwnViewPermission = can(PERMISSIONS.APPOINTMENTS_SHOW);
+    const canManageGrants = can(PERMISSIONS.APPOINTMENTS_GRANTS_MANAGE);
+    const hasOwnCreatePerm = can(PERMISSIONS.APPOINTMENTS_CREATE);
+    const hasOwnUpdatePerm = can(PERMISSIONS.APPOINTMENTS_UPDATE);
+    const hasOwnDeletePerm = can(PERMISSIONS.APPOINTMENTS_DELETE);
+    const canViewPatients = canAny([PERMISSIONS.PATIENTS_SHOW, PERMISSIONS.PATIENTS_SHOW_ALL]);
+    const canCreatePatients = can(PERMISSIONS.PATIENTS_CREATE);
+
+    const viewParam = searchParams.get('view') as CalendarViewMode | null;
+    const viewMode: CalendarViewMode =
+        viewParam && VALID_VIEW_MODES.has(viewParam) ? viewParam : 'day';
+    const selectedDate = parseValidIsoDate(searchParams.get('date')) ?? getTodayIsoDate();
+    const selectedProfessionalIdOverride = searchParams.get('prof');
+    const statusParam = searchParams.get('status') as AppointmentStatus | null;
+    const selectedStatus: AppointmentStatus | 'all' =
+        statusParam && VALID_STATUS_SET.has(statusParam) ? statusParam : 'all';
+
+    const [browsedMonthIso, setBrowsedMonthIso] = useState<string>(() => selectedDate);
+    const [searchQuery, setSearchQuery] = useState<string>(() => searchParams.get('q') ?? '');
+    const [mobileRailOpen, setMobileRailOpen] = useState<boolean>(false);
+    const [grantsModalOpen, setGrantsModalOpen] = useState<boolean>(false);
+
+    const [formDrawerOpen, setFormDrawerOpen] = useState<boolean>(false);
+    const [editingAppointment, setEditingAppointment] = useState<ApiAppointment | null>(null);
+    const [draftDate, setDraftDate] = useState<string>(() => selectedDate);
+    const [draftStartTime, setDraftStartTime] = useState<string>('09:00');
+    const [inspectedId, setInspectedId] = useState<string | null>(null);
+    const [mutatingAppointmentId, setMutatingAppointmentId] = useState<string | null>(null);
+    const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+
+    const debouncedSearch = useDebounce(searchQuery.trim(), 300);
+
+    const updateSearchParams = (updates: Record<string, string | null>) => {
+        setSearchParams(
+            (prev) => {
+                const next = new URLSearchParams(prev);
+                for (const [key, value] of Object.entries(updates)) {
+                    if (value === null || value === '') {
+                        next.delete(key);
+                    } else {
+                        next.set(key, value);
+                    }
+                }
+                return next;
+            },
+            { replace: true },
+        );
+    };
+
+    const setViewMode = (mode: CalendarViewMode) => {
+        updateSearchParams({ view: mode === 'day' ? null : mode });
+    };
+
+    const setSelectedStatus = (status: AppointmentStatus | 'all') => {
+        updateSearchParams({ status: status === 'all' ? null : status });
+    };
+
+    const setSelectedProfessionalIdOverride = (profId: string | null) => {
+        updateSearchParams({ prof: profId });
+    };
+
+    const {
+        data: professionals = [],
+        isLoading: isLoadingProfessionals,
+        isError: isProfessionalsError,
+        error: professionalsError,
+        refetch: refetchProfessionals,
+    } = useAppointmentProfessionals(!loadingMyPermissions);
+
+    const isProfessionalsForbidden =
+        isProfessionalsError && getApiErrorStatus(professionalsError) === 403;
+    const hasGrantedAgendaAccess = professionals.some((prof) => prof.id !== currentUser?.id);
+    const queriesEnabled =
+        !loadingMyPermissions &&
+        !isLoadingProfessionals &&
+        !isProfessionalsForbidden &&
+        (canViewAllSchedules || hasOwnViewPermission || hasGrantedAgendaAccess);
+
+    // Sem acesso global a todas as agendas, o padrão é a própria agenda do usuário (quando permitida)
+    // ou a primeira agenda concedida caso ele não tenha agenda própria.
+    const defaultProfessionalId = useMemo(() => {
+        if (canViewAllSchedules) {
+            return 'all';
+        }
+        if (hasOwnViewPermission && currentUser?.id) {
+            return currentUser.id;
+        }
+        return professionals[0]?.id ?? 'all';
+    }, [canViewAllSchedules, hasOwnViewPermission, currentUser?.id, professionals]);
+
+    const selectedProfessionalId =
+        selectedProfessionalIdOverride !== null &&
+        (selectedProfessionalIdOverride === 'all' ||
+            professionals.some((p) => p.id === selectedProfessionalIdOverride))
+            ? selectedProfessionalIdOverride
+            : defaultProfessionalId;
+
+    const dateRange = useMemo(() => {
+        if (viewMode === 'day') {
+            return { startDate: selectedDate, endDate: selectedDate };
+        }
+        if (viewMode === 'week') {
+            const week = getWeekDays(selectedDate);
+            return { startDate: week[0].iso, endDate: week[6].iso };
+        }
+        const anchor = parseIsoDate(selectedDate);
+        const firstOfMonth = new Date(anchor.getFullYear(), anchor.getMonth(), 1, 12, 0, 0, 0);
+        const lastOfMonth = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0, 12, 0, 0, 0);
+        return { startDate: toIsoDate(firstOfMonth), endDate: toIsoDate(lastOfMonth) };
+    }, [viewMode, selectedDate]);
+
+    const calendarRange = useMemo(() => getMonthCalendarRange(browsedMonthIso), [browsedMonthIso]);
+    const professionalFilterParam =
+        selectedProfessionalId === 'all' ? undefined : selectedProfessionalId;
+    const statusFilterParam = selectedStatus === 'all' ? undefined : selectedStatus;
+
+    const {
+        data: listData,
+        isLoading: isLoadingList,
+        isFetching: isFetchingList,
+        isError: isListError,
+        error: listError,
+        refetch: refetchList,
+    } = useAppointmentsList(
+        {
+            startDate: dateRange.startDate,
+            endDate: dateRange.endDate,
+            professionalId: professionalFilterParam,
+            status: statusFilterParam,
+            search: debouncedSearch || undefined,
+        },
+        queriesEnabled,
+    );
+
+    const {
+        data: summaryData,
+        isError: isSummaryError,
+        error: summaryError,
+        refetch: refetchSummary,
+    } = useAppointmentsSummary(
+        {
+            startDate: dateRange.startDate,
+            endDate: dateRange.endDate,
+            calendarStartDate: calendarRange.startDate,
+            calendarEndDate: calendarRange.endDate,
+            selectedDate,
+            professionalId: professionalFilterParam,
+        },
+        queriesEnabled,
+    );
+
+    const updateStatusMutation = useUpdateAppointmentStatus();
+    const deleteMutation = useDeleteAppointment();
+
+    useEffect(() => {
+        setSearchParams(
+            (prev) => {
+                const currentQ = prev.get('q') ?? '';
+                if (currentQ === debouncedSearch) return prev;
+                const next = new URLSearchParams(prev);
+                if (debouncedSearch) {
+                    next.set('q', debouncedSearch);
+                } else {
+                    next.delete('q');
+                }
+                return next;
+            },
+            { replace: true },
+        );
+    }, [debouncedSearch, setSearchParams]);
+
+    useEffect(() => {
+        if (!mobileRailOpen) return;
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setMobileRailOpen(false);
+            }
+        };
+        document.addEventListener('keydown', handleKeyDown);
+        return () => document.removeEventListener('keydown', handleKeyDown);
+    }, [mobileRailOpen]);
+
+    const visibleAppointments = useMemo(() => listData?.appointments ?? [], [listData]);
+    const visibilityScope =
+        listData?.meta.visibilityScope ?? summaryData?.meta.visibilityScope ?? 'own';
+    const countByDate = summaryData?.countByDate ?? {};
+    const countByProfessional = summaryData?.countByProfessional ?? { all: 0 };
+    const countByStatus = summaryData?.countByStatus;
+    const dailySummaryMetrics = summaryData?.dailySummary ?? EMPTY_DAILY_SUMMARY;
+
+    const professionalsById = useMemo(
+        () => new Map(professionals.map((prof) => [prof.id, prof])),
+        [professionals],
+    );
+
+    const canCreateForProfessional = (professionalId: string | null | undefined): boolean => {
+        if (!professionalId) {
+            return isSuperAdmin || (canViewAllSchedules && hasOwnCreatePerm);
+        }
+        const profOption = professionalsById.get(professionalId);
+        if (profOption) {
+            return profOption.canCreate;
+        }
+        return (
+            isSuperAdmin ||
+            (canViewAllSchedules && hasOwnCreatePerm) ||
+            (professionalId === currentUser?.id && hasOwnCreatePerm)
+        );
+    };
+
+    const canUpdateForProfessional = (professionalId: string | null | undefined): boolean => {
+        if (!professionalId) {
+            return isSuperAdmin || (canViewAllSchedules && hasOwnUpdatePerm);
+        }
+        const profOption = professionalsById.get(professionalId);
+        if (profOption) {
+            return profOption.canUpdate;
+        }
+        return (
+            isSuperAdmin ||
+            (canViewAllSchedules && hasOwnUpdatePerm) ||
+            (professionalId === currentUser?.id && hasOwnUpdatePerm)
+        );
+    };
+
+    const canStartForProfessional = (professionalId: string | null | undefined): boolean =>
+        Boolean(currentUser?.id && professionalId && professionalId === currentUser.id);
+
+    const canDeleteForProfessional = (professionalId: string | null | undefined): boolean => {
+        if (!professionalId) {
+            return isSuperAdmin || (canViewAllSchedules && hasOwnDeletePerm);
+        }
+        const profOption = professionalsById.get(professionalId);
+        if (profOption) {
+            return profOption.canDelete;
+        }
+        return (
+            isSuperAdmin ||
+            (canViewAllSchedules && hasOwnDeletePerm) ||
+            (professionalId === currentUser?.id && hasOwnDeletePerm)
+        );
+    };
+
+    const creatableProfessionals = useMemo(
+        () => professionals.filter((prof) => prof.canCreate),
+        [professionals],
+    );
+    const updatableProfessionals = useMemo(
+        () => professionals.filter((prof) => prof.canUpdate),
+        [professionals],
+    );
+
+    const selectedProfessional =
+        selectedProfessionalId === 'all'
+            ? null
+            : (professionalsById.get(selectedProfessionalId) ?? null);
+    const selectedProfessionalName = selectedProfessional?.name;
+
+    const canCreateInSelectedContext =
+        selectedProfessionalId === 'all'
+            ? creatableProfessionals.length > 0
+            : canCreateForProfessional(selectedProfessionalId);
+
+    const defaultFormProfessionalId =
+        selectedProfessionalId !== 'all'
+            ? selectedProfessionalId
+            : creatableProfessionals.some((p) => p.id === currentUser?.id)
+              ? (currentUser?.id ?? '')
+              : (creatableProfessionals[0]?.id ?? '');
+
+    const inspectedFallback = useMemo(() => {
+        if (!inspectedId) return null;
+        return (
+            visibleAppointments.find((a) => a.id === inspectedId) ??
+            (dailySummaryMetrics.nextPending?.id === inspectedId
+                ? dailySummaryMetrics.nextPending
+                : null)
+        );
+    }, [inspectedId, visibleAppointments, dailySummaryMetrics.nextPending]);
+
+    const inspectedCanUpdate = inspectedFallback
+        ? canUpdateForProfessional(inspectedFallback.professionalId)
+        : false;
+    const inspectedCanDelete = inspectedFallback
+        ? canDeleteForProfessional(inspectedFallback.professionalId)
+        : false;
+
+    const periodHeading = useMemo(() => {
+        if (viewMode === 'day') return formatDayHeading(selectedDate);
+        if (viewMode === 'week') return formatWeekRangeHeading(selectedDate);
+        return formatMonthHeading(selectedDate);
+    }, [viewMode, selectedDate]);
+
+    const hasActiveFilters =
+        selectedProfessionalId !== defaultProfessionalId ||
+        selectedStatus !== 'all' ||
+        searchQuery.trim().length > 0;
+
+    const updateActiveDate = (nextDate: string) => {
+        const todayIso = getTodayIsoDate();
+        updateSearchParams({ date: nextDate === todayIso ? null : nextDate });
+        if (nextDate.slice(0, 7) !== browsedMonthIso.slice(0, 7)) {
+            setBrowsedMonthIso(nextDate);
+        }
+    };
+
+    const handleNavigate = (direction: -1 | 1) => {
+        if (viewMode === 'day') {
+            updateActiveDate(addDaysIso(selectedDate, direction));
+        } else if (viewMode === 'week') {
+            updateActiveDate(addDaysIso(selectedDate, direction * 7));
+        } else {
+            updateActiveDate(addMonthsIso(selectedDate, direction));
+        }
+    };
+
+    const handleJumpToday = () => {
+        updateActiveDate(getTodayIsoDate());
+    };
+
+    const handleRefreshSchedule = async () => {
+        if (isRefreshing) return;
+        setIsRefreshing(true);
+        try {
+            await Promise.all([
+                refetchList(),
+                refetchSummary(),
+                queryClient.invalidateQueries({ queryKey: appointmentKeys.activeAttendance() }),
+                queryClient.invalidateQueries({ queryKey: appointmentKeys.waitingQueue() }),
+            ]);
+        } finally {
+            setIsRefreshing(false);
+        }
+    };
+
+    const handleOpenCreate = (date = selectedDate, startTime = '09:00') => {
+        if (!canCreateInSelectedContext) return;
+        setInspectedId(null);
+        setEditingAppointment(null);
+        setDraftDate(date);
+        setDraftStartTime(startTime);
+        setFormDrawerOpen(true);
+    };
+
+    const handleOpenEdit = (appointment: ApiAppointment) => {
+        if (!canUpdateForProfessional(appointment.professionalId)) return;
+        setInspectedId(null);
+        setEditingAppointment(appointment);
+        setDraftDate(appointment.date);
+        setDraftStartTime(appointment.startTime);
+        setFormDrawerOpen(true);
+    };
+
+    const handleChangeStatus = async (appointment: ApiAppointment, status: AppointmentStatus) => {
+        if (
+            !canUpdateForProfessional(appointment.professionalId) ||
+            mutatingAppointmentId !== null
+        ) {
+            return;
+        }
+        setMutatingAppointmentId(appointment.id);
+        try {
+            await updateStatusMutation.mutateAsync({
+                id: appointment.id,
+                payload: { status, expectedUpdatedAt: appointment.updatedAt },
+            });
+            addToast({
+                variant: 'info',
+                title: 'Situação atualizada',
+                description: `Agendamento marcado como ${APPOINTMENT_STATUS_LABELS[status].toLowerCase()}.`,
+            });
+        } catch (err) {
+            if (
+                getApiErrorStatus(err) === 409 &&
+                (getApiErrorCode(err) === 'APPOINTMENT_STALE_VERSION' ||
+                    getApiErrorCode(err) === 'PROFESSIONAL_ALREADY_IN_PROGRESS')
+            ) {
+                void queryClient.invalidateQueries({ queryKey: appointmentKeys.lists() });
+                void queryClient.invalidateQueries({ queryKey: appointmentKeys.summaries() });
+                void queryClient.invalidateQueries({
+                    queryKey: appointmentKeys.detail(appointment.id),
+                });
+            }
+            addToast({
+                variant: 'error',
+                title: 'Não foi possível alterar a situação',
+                description: getApiErrorMessage(err),
+            });
+        } finally {
+            setMutatingAppointmentId(null);
+        }
+    };
+
+    const handleDeleteAppointment = async (appointment: ApiAppointment) => {
+        if (!canDeleteForProfessional(appointment.professionalId)) return;
+        try {
+            await deleteMutation.mutateAsync({
+                id: appointment.id,
+                patientId: appointment.patientId,
+            });
+            setInspectedId(null);
+            addToast({
+                variant: 'info',
+                title: 'Agendamento removido',
+                description: `Horário de ${appointment.patientName} foi excluído da agenda.`,
+            });
+        } catch (err) {
+            addToast({
+                variant: 'error',
+                title: 'Não foi possível excluir o agendamento',
+                description: getApiErrorMessage(err),
+            });
+        }
+    };
+
+    const handleClearFilters = () => {
+        setSearchQuery('');
+        updateSearchParams({ prof: null, status: null, q: null });
+    };
+
+    if (loadingMyPermissions || isLoadingProfessionals) {
+        return (
+            <div className="flex items-center justify-center gap-2 py-20 text-sm text-slate-500 dark:text-slate-400">
+                <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                <span>Carregando agenda e permissões de acesso...</span>
+            </div>
+        );
+    }
+
+    if (isProfessionalsError && !isProfessionalsForbidden) {
+        return (
+            <EmptyState
+                icon={<ShieldAlert className="h-6 w-6 text-red-600 dark:text-red-400" />}
+                title="Não foi possível carregar a agenda"
+                description={getApiErrorMessage(professionalsError)}
+                action={
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => void refetchProfessionals()}
+                    >
+                        Tentar novamente
+                    </Button>
+                }
+            />
+        );
+    }
+
+    if (isProfessionalsForbidden && !canManageGrants) {
+        return (
+            <EmptyState
+                icon={<ShieldAlert className="h-6 w-6 text-red-600 dark:text-red-400" />}
+                title="Acesso restrito"
+                description="Você não possui permissão nem autorização ativa para visualizar a agenda de atendimentos."
+                action={
+                    <Link to={APP_ROUTES.home}>
+                        <Button variant="secondary" size="sm">
+                            Voltar ao início
+                        </Button>
+                    </Link>
+                }
+            />
+        );
+    }
+
+    if (isProfessionalsForbidden && canManageGrants) {
+        return (
+            <div className="space-y-4">
+                <EmptyState
+                    icon={<KeyRound className="h-6 w-6 text-brand-700 dark:text-brand-300" />}
+                    title="Sem agenda própria vinculada"
+                    description="Seu perfil pode gerenciar autorizações de agenda, mas ainda não possui permissão ou autorização ativa para visualizar atendimentos."
+                    action={
+                        <Button
+                            type="button"
+                            size="sm"
+                            leftIcon={<KeyRound className="h-3.5 w-3.5" aria-hidden="true" />}
+                            onClick={() => setGrantsModalOpen(true)}
+                        >
+                            Autorizações de agenda
+                        </Button>
+                    }
+                />
+                <AppointmentGrantsModal
+                    open={grantsModalOpen}
+                    onClose={() => setGrantsModalOpen(false)}
+                />
+            </div>
+        );
+    }
+
+    const railContent = (
+        <div className="space-y-6">
+            <MiniCalendar
+                selectedDate={selectedDate}
+                browsedMonthIso={browsedMonthIso}
+                onBrowseMonth={setBrowsedMonthIso}
+                onSelectDate={(iso) => {
+                    updateActiveDate(iso);
+                    setMobileRailOpen(false);
+                }}
+                appointmentCountByDate={countByDate}
+            />
+
+            <div className="border-t border-slate-200/80 pt-4 dark:border-slate-800 space-y-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                    Situação no período
+                </p>
+                <div className="space-y-1">
+                    {STATUS_FILTER_OPTIONS.map((opt) => {
+                        const active = selectedStatus === opt.id;
+                        const dotClass =
+                            opt.id === 'all'
+                                ? 'bg-slate-400'
+                                : APPOINTMENT_STATUS_DOT_STYLES[opt.id];
+                        return (
+                            <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => setSelectedStatus(opt.id)}
+                                aria-pressed={active}
+                                className={cn(
+                                    'w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
+                                    active
+                                        ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950'
+                                        : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800',
+                                )}
+                            >
+                                <span className="inline-flex items-center gap-2 min-w-0">
+                                    <span
+                                        aria-hidden="true"
+                                        className={cn('h-2 w-2 rounded-full shrink-0', dotClass)}
+                                    />
+                                    <span className="truncate">{opt.label}</span>
+                                </span>
+                                <span className="font-mono tabular-nums text-[11px] opacity-75 shrink-0">
+                                    {countByStatus ? (countByStatus[opt.id] ?? 0) : 0}
+                                </span>
+                            </button>
+                        );
+                    })}
+                </div>
+            </div>
+        </div>
+    );
+
+    return (
+        <div className="space-y-4">
+            <header className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-3 min-w-0">
+                        <h1 className="font-display text-2xl font-bold tracking-tight text-slate-950 dark:text-white">
+                            Agenda
+                        </h1>
+
+                        <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-800 dark:bg-slate-900">
+                            <button
+                                type="button"
+                                onClick={() => handleNavigate(-1)}
+                                aria-label="Período anterior"
+                                className="h-8 w-8 inline-flex items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                            >
+                                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleJumpToday}
+                                className="h-8 px-3 rounded-md text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                                Hoje
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => handleNavigate(1)}
+                                aria-label="Próximo período"
+                                className="h-8 w-8 inline-flex items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                            >
+                                <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                        </div>
+
+                        <p className="font-display text-sm sm:text-base font-semibold text-slate-800 dark:text-slate-200 truncate flex items-center gap-2">
+                            <span>{periodHeading}</span>
+                            {isFetchingList && !isLoadingList && (
+                                <Loader2
+                                    className="h-3.5 w-3.5 animate-spin text-slate-400 shrink-0"
+                                    aria-hidden="true"
+                                />
+                            )}
+                        </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <div
+                            role="group"
+                            aria-label="Modo de visualização"
+                            className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 dark:border-slate-800 dark:bg-slate-900"
+                        >
+                            {VIEW_MODES.map((mode) => {
+                                const active = viewMode === mode.id;
+                                return (
+                                    <button
+                                        key={mode.id}
+                                        type="button"
+                                        onClick={() => setViewMode(mode.id)}
+                                        aria-pressed={active}
+                                        className={cn(
+                                            'min-h-8.5 px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap',
+                                            active
+                                                ? 'bg-white text-slate-950 shadow-xs dark:bg-slate-800 dark:text-white'
+                                                : 'text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-slate-100',
+                                        )}
+                                    >
+                                        {mode.label}
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            aria-label="Atualizar atendimentos"
+                            title="Atualizar atendimentos"
+                            disabled={isRefreshing}
+                            leftIcon={
+                                <RefreshCw
+                                    className={cn(
+                                        'h-3.5 w-3.5',
+                                        (isRefreshing || isFetchingList) && 'animate-spin',
+                                    )}
+                                    aria-hidden="true"
+                                />
+                            }
+                            onClick={() => void handleRefreshSchedule()}
+                        >
+                            Atualizar
+                        </Button>
+
+                        {canManageGrants && (
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                leftIcon={<KeyRound className="h-3.5 w-3.5" aria-hidden="true" />}
+                                onClick={() => setGrantsModalOpen(true)}
+                            >
+                                Autorizações de agenda
+                            </Button>
+                        )}
+
+                        {canCreateInSelectedContext && (
+                            <Button
+                                type="button"
+                                size="sm"
+                                leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+                                onClick={() => handleOpenCreate(selectedDate, '09:00')}
+                            >
+                                Novo agendamento
+                            </Button>
+                        )}
+                    </div>
+                </div>
+
+                {isSummaryError && (
+                    <div
+                        role="alert"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-200"
+                    >
+                        <span className="inline-flex items-center gap-1.5">
+                            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span>
+                                Não foi possível carregar os contadores do período:{' '}
+                                {getApiErrorMessage(summaryError)}
+                            </span>
+                        </span>
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => void refetchSummary()}
+                        >
+                            Tentar novamente
+                        </Button>
+                    </div>
+                )}
+
+                <DailySummaryBanner
+                    selectedDate={selectedDate}
+                    selectedProfessionalName={selectedProfessionalName}
+                    selectedStatus={selectedStatus}
+                    metrics={dailySummaryMetrics}
+                    canCreate={canCreateInSelectedContext}
+                    onSelectStatusFilter={setSelectedStatus}
+                    onInspectAppointment={(apt) => setInspectedId(apt.id)}
+                    onQuickCreate={handleOpenCreate}
+                />
+
+                <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900">
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                        <ProfessionalSelector
+                            key={currentUser?.id ?? 'guest'}
+                            professionals={professionals}
+                            selectedProfessionalId={selectedProfessionalId}
+                            currentUserId={currentUser?.id ?? ''}
+                            visibilityScope={visibilityScope}
+                            countByProfessional={countByProfessional}
+                            onSelectProfessionalId={setSelectedProfessionalIdOverride}
+                        />
+
+                        <div className="flex items-center gap-2 lg:w-85 xl:w-95 shrink-0">
+                            <div className="relative flex-1">
+                                <Search
+                                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                                    aria-hidden="true"
+                                />
+                                <input
+                                    type="search"
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    placeholder="Buscar paciente, profissional ou observação..."
+                                    aria-label="Buscar na agenda"
+                                    className="w-full min-h-9.5 rounded-lg border border-slate-200 bg-slate-50/60 pl-9 pr-8 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 transition-colors hover:border-slate-300 focus:bg-white focus:border-brand-700 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-950 dark:focus:border-brand-400"
+                                />
+                                {searchQuery && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setSearchQuery('')}
+                                        aria-label="Limpar busca"
+                                        className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                                    >
+                                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                                    </button>
+                                )}
+                            </div>
+
+                            {hasActiveFilters && (
+                                <button
+                                    type="button"
+                                    onClick={handleClearFilters}
+                                    className="min-h-9.5 rounded-lg px-2.5 text-xs font-semibold text-brand-700 hover:bg-brand-50/70 dark:text-brand-300 dark:hover:bg-brand-500/10 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                                >
+                                    Limpar
+                                </button>
+                            )}
+
+                            <button
+                                type="button"
+                                onClick={() => setMobileRailOpen(true)}
+                                className="xl:hidden inline-flex min-h-9.5 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap shrink-0"
+                            >
+                                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Calendário</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <div className="grid grid-cols-1 xl:grid-cols-[272px_1fr] gap-5 items-start">
+                <aside className="hidden xl:block sticky top-20 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+                    {railContent}
+                </aside>
+
+                <div className="min-w-0">
+                    {isLoadingList ? (
+                        <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white py-16 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                            <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                            <span>Carregando agendamentos...</span>
+                        </div>
+                    ) : isListError ? (
+                        <EmptyState
+                            icon={
+                                <ShieldAlert className="h-6 w-6 text-red-600 dark:text-red-400" />
+                            }
+                            title="Não foi possível carregar a agenda"
+                            description={getApiErrorMessage(listError)}
+                            action={
+                                <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => void refetchList()}
+                                >
+                                    Tentar novamente
+                                </Button>
+                            }
+                        />
+                    ) : (
+                        <>
+                            {listData?.meta.truncated && (
+                                <div
+                                    role="status"
+                                    className="mb-3 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/85 px-3.5 py-2.5 text-xs text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-200"
+                                >
+                                    <AlertTriangle
+                                        className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0"
+                                        aria-hidden="true"
+                                    />
+                                    <span>
+                                        Exibindo os primeiros 500 agendamentos deste período. Filtre
+                                        por profissional ou alterne para a visão semanal/diária para
+                                        visualizar todos os horários.
+                                    </span>
+                                </div>
+                            )}
+
+                            {viewMode === 'day' && (
+                                <DayAgendaListView
+                                    selectedDate={selectedDate}
+                                    appointments={visibleAppointments}
+                                    selectedAppointmentId={inspectedId}
+                                    canCreateInSelectedContext={canCreateInSelectedContext}
+                                    canUpdateAppointment={(apt) =>
+                                        canUpdateForProfessional(apt.professionalId)
+                                    }
+                                    canStartAppointment={(apt) =>
+                                        canStartForProfessional(apt.professionalId)
+                                    }
+                                    mutatingAppointmentId={mutatingAppointmentId}
+                                    onSelectAppointment={(apt) => setInspectedId(apt.id)}
+                                    onQuickCreate={handleOpenCreate}
+                                    onQuickStatusChange={(apt, st) =>
+                                        void handleChangeStatus(apt, st)
+                                    }
+                                />
+                            )}
+
+                            {viewMode === 'week' && (
+                                <WeekAgendaListView
+                                    selectedDate={selectedDate}
+                                    appointments={visibleAppointments}
+                                    selectedAppointmentId={inspectedId}
+                                    canCreateInSelectedContext={canCreateInSelectedContext}
+                                    canUpdateAppointment={(apt) =>
+                                        canUpdateForProfessional(apt.professionalId)
+                                    }
+                                    canStartAppointment={(apt) =>
+                                        canStartForProfessional(apt.professionalId)
+                                    }
+                                    mutatingAppointmentId={mutatingAppointmentId}
+                                    onSelectDate={updateActiveDate}
+                                    onOpenDayView={(iso) => {
+                                        updateActiveDate(iso);
+                                        setViewMode('day');
+                                    }}
+                                    onSelectAppointment={(apt) => setInspectedId(apt.id)}
+                                    onQuickCreate={handleOpenCreate}
+                                    onQuickStatusChange={(apt, st) =>
+                                        void handleChangeStatus(apt, st)
+                                    }
+                                />
+                            )}
+
+                            {viewMode === 'month' && (
+                                <MonthAgendaListView
+                                    selectedDate={selectedDate}
+                                    appointments={visibleAppointments}
+                                    selectedAppointmentId={inspectedId}
+                                    canCreateInSelectedContext={canCreateInSelectedContext}
+                                    canUpdateAppointment={(apt) =>
+                                        canUpdateForProfessional(apt.professionalId)
+                                    }
+                                    canStartAppointment={(apt) =>
+                                        canStartForProfessional(apt.professionalId)
+                                    }
+                                    mutatingAppointmentId={mutatingAppointmentId}
+                                    onOpenDayView={(iso) => {
+                                        updateActiveDate(iso);
+                                        setViewMode('day');
+                                    }}
+                                    onSelectAppointment={(apt) => setInspectedId(apt.id)}
+                                    onQuickCreate={handleOpenCreate}
+                                    onQuickStatusChange={(apt, st) =>
+                                        void handleChangeStatus(apt, st)
+                                    }
+                                />
+                            )}
+                        </>
+                    )}
+                </div>
+            </div>
+
+            {mobileRailOpen && (
+                <div
+                    className="fixed inset-0 z-50 flex justify-start bg-slate-950/45 backdrop-blur-[2px] xl:hidden"
+                    onMouseDown={(e) => {
+                        if (e.target === e.currentTarget) setMobileRailOpen(false);
+                    }}
+                >
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Calendário e filtros da agenda"
+                        className="flex h-full w-full max-w-75 flex-col border-r border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+                    >
+                        <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3.5 dark:border-slate-800">
+                            <span className="inline-flex items-center gap-2 font-display text-sm font-semibold text-slate-950 dark:text-white">
+                                <CalendarIcon className="h-4 w-4 text-brand-700 dark:text-brand-400" />
+                                <span>Calendário e filtros</span>
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => setMobileRailOpen(false)}
+                                aria-label="Fechar filtros"
+                                className="h-8 w-8 inline-flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 cursor-pointer"
+                            >
+                                <X className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                        </div>
+                        <div className="sidebar-scroll flex-1 overflow-y-auto p-4">
+                            {railContent}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            <AppointmentGrantsModal
+                open={grantsModalOpen}
+                onClose={() => setGrantsModalOpen(false)}
+            />
+
+            <AppointmentFormDrawer
+                open={formDrawerOpen}
+                onClose={() => {
+                    setFormDrawerOpen(false);
+                    setEditingAppointment(null);
+                }}
+                editingAppointment={editingAppointment}
+                initialDate={draftDate}
+                initialStartTime={draftStartTime}
+                initialProfessionalId={defaultFormProfessionalId}
+                professionals={editingAppointment ? updatableProfessionals : creatableProfessionals}
+                currentUserId={currentUser?.id ?? null}
+                canViewPatients={canViewPatients}
+                canCreatePatients={canCreatePatients}
+                onSaved={(savedDate) => {
+                    updateActiveDate(savedDate);
+                    setFormDrawerOpen(false);
+                    setEditingAppointment(null);
+                }}
+            />
+
+            <AppointmentDetailDrawer
+                appointmentId={inspectedId}
+                fallbackAppointment={inspectedFallback}
+                currentUserId={currentUser?.id ?? null}
+                canUpdate={inspectedCanUpdate}
+                canDelete={inspectedCanDelete}
+                canViewPatients={canViewPatients}
+                isUpdatingStatus={updateStatusMutation.isPending}
+                isDeleting={deleteMutation.isPending}
+                onClose={() => setInspectedId(null)}
+                onChangeStatus={(apt, st) => void handleChangeStatus(apt, st)}
+                onEdit={handleOpenEdit}
+                onDelete={(apt) => void handleDeleteAppointment(apt)}
+            />
+        </div>
+    );
+}

@@ -1,10 +1,8 @@
 import { auditLogs, auditLogStatus } from '@/database/schema';
 import type { AuditLogsCursor } from '../utils/audit-logs-cursor';
-
 export type AuditLog = typeof auditLogs.$inferSelect;
 export type AuditLogStatus = (typeof auditLogStatus.enumValues)[number];
 export type { AuditLogsCursor };
-
 export const AUDIT_ACTIONS = {
     USER_CREATED: 'user.created',
     USER_PROFILE_UPDATED: 'user.profile_updated',
@@ -46,6 +44,8 @@ export const AUDIT_ACTIONS = {
     CONSENT_VIEWED_BY_ADMIN: 'consent.viewed_by_admin',
     PATIENT_CREATED: 'patient.created',
     PATIENT_VIEWED: 'patient.viewed',
+    PATIENT_ACCESS_GRANT_CREATED: 'patient_access_grant.created',
+    PATIENT_ACCESS_GRANT_REVOKED: 'patient_access_grant.revoked',
     PATIENT_CLINICAL_TIMELINE_VIEWED: 'patient.clinical_timeline_viewed',
     PATIENT_CLINICAL_PROFILE_VIEWED: 'patient.clinical_profile_viewed',
     PATIENT_CLINICAL_PROFILE_UPDATED: 'patient.clinical_profile_updated',
@@ -58,11 +58,16 @@ export const AUDIT_ACTIONS = {
     CLINICAL_EVOLUTION_GRANT_REVOKED: 'clinical_evolution_grant.revoked',
     PATIENT_UPDATED: 'patient.updated',
     PATIENT_DELETED: 'patient.deleted',
+    APPOINTMENT_CREATED: 'appointment.created',
+    APPOINTMENT_VIEWED: 'appointment.viewed',
+    APPOINTMENT_UPDATED: 'appointment.updated',
+    APPOINTMENT_STATUS_CHANGED: 'appointment.status_changed',
+    APPOINTMENT_DELETED: 'appointment.deleted',
+    APPOINTMENT_GRANT_CREATED: 'appointment_grant.created',
+    APPOINTMENT_GRANT_REVOKED: 'appointment_grant.revoked',
     ACCESS_DENIED: 'access.denied',
 } as const;
-
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS] | (string & {});
-
 export interface CreateAuditLogInput {
     actorId: string | null;
     action: string;
@@ -75,7 +80,6 @@ export interface CreateAuditLogInput {
     userAgent: string | null;
     requestId: string | null;
 }
-
 export interface RecordAuditLogInput {
     action: AuditAction;
     entityType: string;
@@ -85,7 +89,6 @@ export interface RecordAuditLogInput {
     status?: AuditLogStatus;
     metadata?: Record<string, unknown>;
 }
-
 export interface AuditLogsFilters {
     actorId?: string;
     subjectId?: string;
@@ -96,12 +99,10 @@ export interface AuditLogsFilters {
     startDate?: Date;
     endDate?: Date;
 }
-
 export interface AuditLogsFindManyResponse {
     logs: AuditLog[];
     hasMore: boolean;
 }
-
 export interface CursorPaginatedAuditLogsResponse {
     logs: AuditLog[];
     meta: {

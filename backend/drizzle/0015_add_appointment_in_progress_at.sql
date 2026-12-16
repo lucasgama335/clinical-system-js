@@ -1,0 +1,2 @@
+ALTER TABLE "appointments" ADD COLUMN "in_progress_at" timestamp with time zone;--> statement-breakpoint
+UPDATE "appointments" SET "in_progress_at" = "updated_at" WHERE "status" = 'in_progress' AND "in_progress_at" IS NULL;

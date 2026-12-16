@@ -14,19 +14,23 @@ import { cn } from '@/shared/utils/cn';
 import { formatDate } from '@/shared/utils/date';
 import { formatCpfDisplay, formatPhoneMask } from '@/shared/utils/masks';
 import { useQueryClient } from '@tanstack/react-query';
+import { usePatientAccess } from '@/features/patients/api/patientAccessGrantsApi';
+import { patientKeys } from '@/features/patients/api/patientKeys';
+import { useDeletePatient, usePatientsList } from '@/features/patients/api/patientsApi';
+import { PatientAccessGrantsModal } from '@/features/patients/components/PatientAccessGrantsModal';
 import {
     ClipboardList,
     HeartPulse,
+    KeyRound,
     Loader2,
     Pencil,
     Plus,
+    Search,
     ShieldAlert,
     Trash2,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { patientKeys } from '@/features/patients/api/patientKeys';
-import { useDeletePatient, usePatientsList } from '@/features/patients/api/patientsApi';
 import type { ApiPatientListItem, CoverageType } from '../types';
 import { calculateAge, getPatientDisplayName } from '../utils/clinical';
 
@@ -44,21 +48,33 @@ export function PatientsPage() {
     const queryClient = useQueryClient();
     const navigate = useNavigate();
     const addToast = useAppStore((s) => s.addToast);
-    const { isLoading: loadingMyPermissions, can } = useMyPermissions();
+    const { isLoading: loadingMyPermissions, can, canAny } = useMyPermissions();
     const [referenceDate] = useState(() => new Date());
 
-    const canView = can(PERMISSIONS.PATIENTS_SHOW);
+    const canViewExplicit = canAny([PERMISSIONS.PATIENTS_SHOW, PERMISSIONS.PATIENTS_SHOW_ALL]);
+    const canManageGrants = can(PERMISSIONS.PATIENTS_GRANTS_MANAGE);
     const canCreate = can(PERMISSIONS.PATIENTS_CREATE);
     const canUpdate = can(PERMISSIONS.PATIENTS_UPDATE);
     const canDelete = can(PERMISSIONS.PATIENTS_DELETE);
 
     const [page, setPage] = useState(1);
     const [searchInput, setSearchInput] = useState('');
-    const debouncedSearch = useDebounce(searchInput.trim(), 300);
+    const trimmedSearch = searchInput.trim();
+    const debouncedSearch = useDebounce(trimmedSearch, 300);
+    const hasTypedSearch = trimmedSearch.length > 0;
+    const hasDebouncedSearch = debouncedSearch.length > 0;
     const [coverageFilter, setCoverageFilter] = useState<CoverageFilter>('all');
     const [deletingPatient, setDeletingPatient] = useState<ApiPatientListItem | null>(null);
+    const [grantsModalOpen, setGrantsModalOpen] = useState(false);
 
     const coverageTypeParam = coverageFilter === 'all' ? undefined : coverageFilter;
+
+    const { data: patientAccess, isLoading: loadingPatientAccess } = usePatientAccess(
+        !loadingMyPermissions && !canViewExplicit,
+    );
+    const canView =
+        canViewExplicit ||
+        Boolean(patientAccess?.visibilityScope && patientAccess.visibilityScope !== 'none');
 
     const {
         data,
@@ -75,7 +91,7 @@ export function PatientsPage() {
             search: debouncedSearch,
             coverageType: coverageTypeParam,
         },
-        !loadingMyPermissions && canView,
+        !loadingMyPermissions && canView && hasDebouncedSearch,
     );
 
     const deleteMutation = useDeletePatient();
@@ -111,7 +127,7 @@ export function PatientsPage() {
         }
     };
 
-    if (loadingMyPermissions) {
+    if (loadingMyPermissions || (!canViewExplicit && loadingPatientAccess)) {
         return (
             <div className="flex items-center justify-center gap-2 py-20 text-sm text-slate-500 dark:text-slate-400">
                 <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
@@ -120,18 +136,59 @@ export function PatientsPage() {
         );
     }
 
-    if (!canView) {
+    if (!canView && !canManageGrants && !canCreate) {
         return (
             <EmptyState
                 icon={<ShieldAlert className="h-6 w-6 text-red-600 dark:text-red-400" />}
                 title="Acesso restrito"
-                description="Você não possui a permissão patients:show necessária para visualizar os pacientes."
+                description="Você não possui vínculo assistencial, autorização pontual nem permissão para visualizar pacientes."
                 action={
                     <Link to="/app" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
                         Voltar ao início
                     </Link>
                 }
             />
+        );
+    }
+
+    if (!canView) {
+        return (
+            <div className="space-y-6">
+                <EmptyState
+                    icon={<KeyRound className="h-6 w-6 text-brand-700 dark:text-brand-300" />}
+                    title="Sem pacientes vinculados no momento"
+                    description="Seu perfil não possui acesso global a pacientes, mas você pode gerenciar autorizações pontuais ou cadastrar um novo paciente."
+                    action={
+                        <div className="flex flex-wrap items-center justify-center gap-2">
+                            {canManageGrants && (
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    size="sm"
+                                    leftIcon={<KeyRound className="h-3.5 w-3.5" aria-hidden="true" />}
+                                    onClick={() => setGrantsModalOpen(true)}
+                                >
+                                    Autorizações de prontuário
+                                </Button>
+                            )}
+                            {canCreate && (
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+                                    onClick={() => navigate('/app/patients/novo')}
+                                >
+                                    Novo paciente
+                                </Button>
+                            )}
+                        </div>
+                    }
+                />
+                <PatientAccessGrantsModal
+                    open={grantsModalOpen}
+                    onClose={() => setGrantsModalOpen(false)}
+                />
+            </div>
         );
     }
 
@@ -148,15 +205,27 @@ export function PatientsPage() {
                     </p>
                 </div>
 
-                {canCreate && (
-                    <Button
-                        onClick={() => navigate('/app/patients/novo')}
-                        leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-                        className="self-start sm:self-auto"
-                    >
-                        Novo paciente
-                    </Button>
-                )}
+                <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                    {canManageGrants && (
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            leftIcon={<KeyRound className="h-3.5 w-3.5" aria-hidden="true" />}
+                            onClick={() => setGrantsModalOpen(true)}
+                        >
+                            Autorizações de prontuário
+                        </Button>
+                    )}
+                    {canCreate && (
+                        <Button
+                            onClick={() => navigate('/app/patients/novo')}
+                            leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+                        >
+                            Novo paciente
+                        </Button>
+                    )}
+                </div>
             </section>
 
             <section className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -167,7 +236,7 @@ export function PatientsPage() {
                         setSearchInput(e.target.value);
                         setPage(1);
                     }}
-                    placeholder="Buscar por nome, CPF, telefone ou convênio..."
+                    placeholder="Buscar por nome, CPF completo, telefone ou convênio..."
                     aria-label="Buscar pacientes"
                     containerClassName="flex-1 sm:max-w-md"
                 />
@@ -199,22 +268,36 @@ export function PatientsPage() {
                 </div>
             </section>
 
-            {meta && (
-                <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums flex items-center gap-2">
-                    {isFetching && !loadingList && (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            {hasTypedSearch && hasDebouncedSearch && meta && (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                    <p className="tabular-nums flex items-center gap-2">
+                        {isFetching && !loadingList && (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        )}
+                        <span>
+                            {meta.total}{' '}
+                            {meta.total === 1 ? 'paciente encontrado' : 'pacientes encontrados'}
+                        </span>
+                    </p>
+                    {meta.visibilityScope === 'scoped' && (
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Exibindo apenas pacientes com agendamento, evolução ou autorização
+                            vinculada.
+                        </span>
                     )}
-                    <span>
-                        {meta.total}{' '}
-                        {meta.total === 1 ? 'paciente encontrado' : 'pacientes encontrados'}
-                    </span>
-                </p>
+                </div>
             )}
 
-            {loadingList ? (
+            {!hasTypedSearch ? (
+                <EmptyState
+                    icon={<Search className="h-6 w-6" aria-hidden="true" />}
+                    title="Digite para buscar pacientes"
+                    description="Informe nome, CPF completo (11 dígitos), telefone ou convênio no campo de busca acima para exibir os resultados."
+                />
+            ) : loadingList || (!hasDebouncedSearch && !data) ? (
                 <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-16 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
                     <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-                    <span>Carregando pacientes...</span>
+                    <span>Buscando pacientes...</span>
                 </div>
             ) : isError ? (
                 <EmptyState
@@ -575,6 +658,10 @@ export function PatientsPage() {
                     )?
                 </p>
             </ConfirmDialog>
+            <PatientAccessGrantsModal
+                open={grantsModalOpen}
+                onClose={() => setGrantsModalOpen(false)}
+            />
         </div>
     );
 }

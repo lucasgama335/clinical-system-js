@@ -1,4 +1,6 @@
 export const AUDIT_ENTITY_OPTIONS = [
+    { value: 'appointment', label: 'Agendamento' },
+    { value: 'appointment_grant', label: 'Autorização de agenda' },
     { value: 'patient', label: 'Paciente' },
     { value: 'patient_clinical_profile', label: 'Perfil clínico' },
     { value: 'patient_clinical_evolution', label: 'Evolução clínica' },
@@ -11,12 +13,17 @@ export const AUDIT_ENTITY_OPTIONS = [
     { value: 'trusted_device', label: 'Dispositivo confiável' },
     { value: 'route', label: 'Rota / Acesso' },
 ] as const;
-
 const ENTITY_LABEL_MAP: Record<string, string> = Object.fromEntries(
     AUDIT_ENTITY_OPTIONS.map((item) => [item.value, item.label]),
 );
-
 const ACTION_LABEL_MAP: Record<string, string> = {
+    'appointment.created': 'Agendamento criado',
+    'appointment.viewed': 'Agendamento visualizado',
+    'appointment.updated': 'Agendamento atualizado',
+    'appointment.status_changed': 'Situação do agendamento alterada',
+    'appointment.deleted': 'Agendamento excluído',
+    'appointment_grant.created': 'Autorização de agenda concedida',
+    'appointment_grant.revoked': 'Autorização de agenda revogada',
     'patient.created': 'Paciente cadastrado',
     'patient.viewed': 'Cadastro de paciente visualizado',
     'patient.clinical_timeline_viewed': 'Timeline clínica do paciente visualizada',
@@ -71,15 +78,12 @@ const ACTION_LABEL_MAP: Record<string, string> = {
     'consent.viewed_by_admin': 'Consentimentos consultados por admin',
     'access.denied': 'Tentativa de acesso negada',
 };
-
 export function getAuditEntityLabel(entityType: string): string {
     return ENTITY_LABEL_MAP[entityType] ?? entityType;
 }
-
 export function getAuditActionLabel(action: string): string {
     return ACTION_LABEL_MAP[action] ?? action;
 }
-
 export function shortenUuid(value: string | null): string {
     if (!value) return '—';
     return value.length > 13 ? `${value.slice(0, 8)}…${value.slice(-4)}` : value;

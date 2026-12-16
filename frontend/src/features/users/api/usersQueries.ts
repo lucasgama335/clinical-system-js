@@ -11,9 +11,7 @@ import {
 } from '../schemas/userResponseSchemas';
 import type { RegisterUserPayload, UpdateUserPayload, UsersListParams } from '../types';
 import { userKeys } from './userKeys';
-
 export { userKeys };
-
 export function useUsersList(params: UsersListParams, enabled = true) {
     const status = useAuthStore((s) => s.status);
     const page = params.page ?? 1;
@@ -42,7 +40,6 @@ export function useUsersList(params: UsersListParams, enabled = true) {
         staleTime: 30 * 1000,
     });
 }
-
 export function useUserDetail(id: string | undefined, enabled = true) {
     const status = useAuthStore((s) => s.status);
     return useQuery({
@@ -55,7 +52,6 @@ export function useUserDetail(id: string | undefined, enabled = true) {
         staleTime: 30 * 1000,
     });
 }
-
 export function useRegisterUser() {
     const queryClient = useQueryClient();
     return useMutation({
@@ -68,7 +64,6 @@ export function useRegisterUser() {
         },
     });
 }
-
 export function useUpdateUser() {
     const queryClient = useQueryClient();
     return useMutation({
@@ -84,7 +79,6 @@ export function useUpdateUser() {
         },
     });
 }
-
 export function useDeleteUser() {
     const queryClient = useQueryClient();
     return useMutation({
@@ -98,7 +92,6 @@ export function useDeleteUser() {
         },
     });
 }
-
 export function useUserAccess(id: string | undefined, enabled = true) {
     const status = useAuthStore((s) => s.status);
     return useQuery({
@@ -111,7 +104,6 @@ export function useUserAccess(id: string | undefined, enabled = true) {
         staleTime: 30 * 1000,
     });
 }
-
 export function useSetUserDepartments() {
     const queryClient = useQueryClient();
     return useMutation({
@@ -122,6 +114,7 @@ export function useSetUserDepartments() {
             return data;
         },
         onSuccess: (_, variables) => {
+            void queryClient.invalidateQueries({ queryKey: userKeys.lists() });
             void queryClient.invalidateQueries({ queryKey: userKeys.access(variables.id) });
             void queryClient.invalidateQueries({ queryKey: authKeys.permissions() });
             void queryClient.invalidateQueries({ queryKey: authKeys.departments() });
@@ -129,7 +122,6 @@ export function useSetUserDepartments() {
         },
     });
 }
-
 export function useSetUserDirectPermissions() {
     const queryClient = useQueryClient();
     return useMutation({
@@ -143,7 +135,6 @@ export function useSetUserDirectPermissions() {
         },
     });
 }
-
 export function useSetUserDeniedPermissions() {
     const queryClient = useQueryClient();
     return useMutation({
@@ -159,7 +150,6 @@ export function useSetUserDeniedPermissions() {
         },
     });
 }
-
 export function useUpdateUserStatus() {
     const queryClient = useQueryClient();
     return useMutation({
@@ -174,7 +164,6 @@ export function useUpdateUserStatus() {
         },
     });
 }
-
 export function useChangeUserEmail() {
     const queryClient = useQueryClient();
     return useMutation({
@@ -189,7 +178,6 @@ export function useChangeUserEmail() {
         },
     });
 }
-
 export function useRevokeUserSessions() {
     return useMutation({
         mutationFn: async (id: string) => {

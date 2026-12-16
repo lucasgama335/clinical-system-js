@@ -2,6 +2,7 @@ import { APP_ROUTES } from '@/app/router/routeMeta';
 import { PERMISSIONS, type PermissionCode } from '@/shared/constants/permissions';
 import {
     Building2,
+    CalendarDays,
     HeartPulse,
     LayoutDashboard,
     ScrollText,
@@ -9,9 +10,7 @@ import {
     Users,
 } from 'lucide-react';
 import type { ComponentType, SVGProps } from 'react';
-
 type SidebarIcon = ComponentType<SVGProps<SVGSVGElement>>;
-
 export interface SidebarLinkItem {
     type?: 'link';
     to: string;
@@ -19,15 +18,14 @@ export interface SidebarLinkItem {
     icon: SidebarIcon;
     end?: boolean;
     permission?: PermissionCode;
+    permissionsAny?: readonly PermissionCode[];
 }
-
 export interface SidebarDropdownSubItem {
     to: string;
     label: string;
     end?: boolean;
     permission?: PermissionCode;
 }
-
 export interface SidebarDropdownItem {
     type: 'dropdown';
     id: string;
@@ -36,9 +34,7 @@ export interface SidebarDropdownItem {
     permission?: PermissionCode;
     items: SidebarDropdownSubItem[];
 }
-
 export type SidebarNavItem = SidebarLinkItem | SidebarDropdownItem;
-
 export interface SidebarNavGroup {
     id: string;
     label?: string;
@@ -46,12 +42,10 @@ export interface SidebarNavGroup {
     permission?: PermissionCode;
     items: SidebarNavItem[];
 }
-
 export interface BreadcrumbSegment {
     label: string;
     to?: string;
 }
-
 export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
     {
         id: 'general',
@@ -59,11 +53,27 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
         items: [
             { to: APP_ROUTES.home, label: 'Início', icon: LayoutDashboard, end: true },
             {
+                to: APP_ROUTES.appointments,
+                label: 'Agenda',
+                icon: CalendarDays,
+                end: false,
+                permissionsAny: [
+                    PERMISSIONS.APPOINTMENTS_SHOW,
+                    PERMISSIONS.APPOINTMENTS_SHOW_ALL,
+                    PERMISSIONS.APPOINTMENTS_GRANTS_MANAGE,
+                ],
+            },
+            {
                 to: APP_ROUTES.patients,
                 label: 'Pacientes',
                 icon: HeartPulse,
                 end: false,
-                permission: PERMISSIONS.PATIENTS_SHOW,
+                permissionsAny: [
+                    PERMISSIONS.PATIENTS_SHOW,
+                    PERMISSIONS.PATIENTS_SHOW_ALL,
+                    PERMISSIONS.PATIENTS_GRANTS_MANAGE,
+                    PERMISSIONS.PATIENTS_CREATE,
+                ],
             },
         ],
     },
@@ -102,14 +112,24 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
         ],
     },
 ];
-
 export function filterVisibleNavItems(
     items: readonly SidebarNavItem[],
     can: (permissionCode: string) => boolean,
+    hasAppointmentGrantAccess = false,
+    hasPatientRecordAccess = false,
 ): SidebarNavItem[] {
     const visible: SidebarNavItem[] = [];
     for (const item of items) {
         if (item.permission && !can(item.permission)) {
+            continue;
+        }
+        if (
+            item.type !== 'dropdown' &&
+            item.permissionsAny &&
+            !item.permissionsAny.some(can) &&
+            !(hasAppointmentGrantAccess && item.to === APP_ROUTES.appointments) &&
+            !(hasPatientRecordAccess && item.to === APP_ROUTES.patients)
+        ) {
             continue;
         }
         if (item.type === 'dropdown') {
@@ -126,17 +146,23 @@ export function filterVisibleNavItems(
     }
     return visible;
 }
-
 export function filterVisibleNavGroups(
     groups: readonly SidebarNavGroup[],
     can: (permissionCode: string) => boolean,
+    hasAppointmentGrantAccess = false,
+    hasPatientRecordAccess = false,
 ): SidebarNavGroup[] {
     const visibleGroups: SidebarNavGroup[] = [];
     for (const group of groups) {
         if (group.permission && !can(group.permission)) {
             continue;
         }
-        const visibleItems = filterVisibleNavItems(group.items, can);
+        const visibleItems = filterVisibleNavItems(
+            group.items,
+            can,
+            hasAppointmentGrantAccess,
+            hasPatientRecordAccess,
+        );
         if (visibleItems.length === 0) {
             continue;
         }
@@ -144,7 +170,6 @@ export function filterVisibleNavGroups(
     }
     return visibleGroups;
 }
-
 const BREADCRUMB_RULES: readonly {
     match: (pathname: string) => boolean;
     segments: BreadcrumbSegment[];
@@ -207,6 +232,7 @@ const BREADCRUMB_RULES: readonly {
             { label: 'Evoluções clínicas' },
         ],
     },
+    { match: (p) => p.startsWith('/app/agendamentos'), segments: [{ label: 'Agenda' }] },
     { match: (p) => p.startsWith('/app/departamentos'), segments: [{ label: 'Departamentos' }] },
     { match: (p) => p.startsWith('/app/permissoes'), segments: [{ label: 'Permissões' }] },
     { match: (p) => p.startsWith('/app/usuarios'), segments: [{ label: 'Usuários' }] },
@@ -215,7 +241,6 @@ const BREADCRUMB_RULES: readonly {
     { match: (p) => p.startsWith('/app/patients'), segments: [{ label: 'Pacientes' }] },
     { match: (p) => p === '/app', segments: [{ label: 'Página Inicial' }] },
 ];
-
 function findNavBreadcrumb(
     items: readonly SidebarNavItem[],
     pathname: string,
@@ -240,16 +265,13 @@ function findNavBreadcrumb(
     }
     return null;
 }
-
 export function getBreadcrumbs(pathname: string): BreadcrumbSegment[] {
     const rule = BREADCRUMB_RULES.find((entry) => entry.match(pathname));
     if (rule) return rule.segments;
     const allNavItems = SIDEBAR_NAV_GROUPS.flatMap((group) => group.items);
     return findNavBreadcrumb(allNavItems, pathname) ?? [{ label: 'Página Inicial' }];
 }
-
 const PATIENT_RECORD_BASE_REGEX = /^(\/app\/patients\/[^/]+\/prontuario)(?:\/.*)?$/;
-
 export function getLayoutTransitionKey(pathname: string): string {
     const recordMatch = PATIENT_RECORD_BASE_REGEX.exec(pathname);
     if (recordMatch) {

@@ -42,6 +42,8 @@ export interface PatientsFindManyResponse {
     total: number;
 }
 
+export type PatientListAccessScope = { scope: 'all' } | { scope: 'scoped'; actorId: string };
+
 export interface PaginatedPatientsResponse {
     patients: PatientListItem[];
     meta: {
@@ -49,5 +51,6 @@ export interface PaginatedPatientsResponse {
         limit: number;
         total: number;
         totalPages: number;
+        visibilityScope?: 'all' | 'scoped';
     };
 }

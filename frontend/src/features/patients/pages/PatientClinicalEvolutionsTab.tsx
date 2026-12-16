@@ -1,9 +1,11 @@
+import { APP_ROUTES } from '@/app/router/routeMeta';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { formatDateTime } from '@/shared/utils/date';
 import {
+    AlertTriangle,
     ChevronDown,
     ClipboardPlus,
     Eye,
@@ -13,6 +15,8 @@ import {
     RefreshCw,
     ShieldAlert,
 } from 'lucide-react';
+import { Link } from 'react-router';
+import { usePatientEvolutionAttendanceStatus } from '../api/clinicalEvolutionsApi';
 import { ClinicalEvolutionCard } from '../components/clinical-evolutions/ClinicalEvolutionCard';
 import { ClinicalEvolutionForm } from '../components/clinical-evolutions/ClinicalEvolutionForm';
 import { ClinicalEvolutionsFilters } from '../components/clinical-evolutions/ClinicalEvolutionsFilters';
@@ -27,6 +31,7 @@ export function PatientClinicalEvolutionsTab() {
         patient,
         canViewEvolutions,
         canCreateEvolution,
+        canCreateEvolutionOutsideAttendance,
         canUpdateOwnEvolution,
         canUpdateAllEvolutions,
         canDeleteOwnEvolution,
@@ -34,6 +39,24 @@ export function PatientClinicalEvolutionsTab() {
         canManageEvolutionGrants,
         evolutionVisibilityScope,
     } = usePatientRecordContext();
+
+    const { data: attendanceStatus, isLoading: loadingAttendanceStatus } =
+        usePatientEvolutionAttendanceStatus(
+            patient.id,
+            canCreateEvolution && !canCreateEvolutionOutsideAttendance,
+        );
+
+    const canCreateEvolutionNow =
+        canCreateEvolution &&
+        (canCreateEvolutionOutsideAttendance || Boolean(attendanceStatus?.canCreateNow));
+    const blockedOutsideAttendance =
+        canCreateEvolution &&
+        !canCreateEvolutionOutsideAttendance &&
+        !loadingAttendanceStatus &&
+        !canCreateEvolutionNow;
+    const createBlockedTooltip = blockedOutsideAttendance
+        ? 'Disponível somente quando o paciente está marcado como "Em Atendimento" na sua agenda.'
+        : undefined;
 
     const {
         currentUser,
@@ -110,7 +133,7 @@ export function PatientClinicalEvolutionsTab() {
         );
     }
 
-    if (viewMode === 'create' && canCreateEvolution) {
+    if (viewMode === 'create' && canCreateEvolutionNow) {
         return (
             <ClinicalEvolutionForm
                 key={`create:${patient.id}`}
@@ -191,7 +214,12 @@ export function PatientClinicalEvolutionsTab() {
                         <Button
                             type="button"
                             size="sm"
-                            disabled={preparingEditId !== null}
+                            disabled={
+                                preparingEditId !== null ||
+                                (!canCreateEvolutionOutsideAttendance && loadingAttendanceStatus) ||
+                                !canCreateEvolutionNow
+                            }
+                            title={createBlockedTooltip}
                             onClick={() => setViewMode('create')}
                             leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
                         >
@@ -200,6 +228,30 @@ export function PatientClinicalEvolutionsTab() {
                     )}
                 </div>
             </div>
+
+            {blockedOutsideAttendance && (
+                <div
+                    role="status"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/85 px-4 py-3 text-xs text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-200"
+                >
+                    <div className="flex items-start gap-2 min-w-0">
+                        <AlertTriangle
+                            className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400"
+                            aria-hidden="true"
+                        />
+                        <p>
+                            Para registrar uma nova evolução clínica, o paciente precisa estar
+                            marcado como <strong>Em Atendimento</strong> na sua agenda.
+                        </p>
+                    </div>
+                    <Link
+                        to={APP_ROUTES.appointments}
+                        className="font-semibold text-amber-900 underline underline-offset-4 hover:text-amber-950 dark:text-amber-200 dark:hover:text-white whitespace-nowrap shrink-0"
+                    >
+                        Ir para Agenda
+                    </Link>
+                </div>
+            )}
 
             <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
                 <Eye
@@ -260,7 +312,13 @@ export function PatientClinicalEvolutionsTab() {
                         canCreateEvolution ? (
                             <Button
                                 size="sm"
-                                disabled={preparingEditId !== null}
+                                disabled={
+                                    preparingEditId !== null ||
+                                    (!canCreateEvolutionOutsideAttendance &&
+                                        loadingAttendanceStatus) ||
+                                    !canCreateEvolutionNow
+                                }
+                                title={createBlockedTooltip}
                                 leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
                                 onClick={() => setViewMode('create')}
                             >

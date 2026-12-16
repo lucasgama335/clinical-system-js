@@ -5,6 +5,7 @@ export const APP_ROUTES = {
     forgotPassword: '/recuperar-senha',
     confirmEmail: '/confirmar-email',
     acceptConsents: '/aceitar-termos',
+    appointments: '/app/agendamentos',
     patients: '/app/patients',
     patientsNew: '/app/patients/novo',
     patientEdit: (patientId: string) => `/app/patients/${patientId}/editar`,
@@ -25,7 +26,6 @@ export const APP_ROUTES = {
     auditLogs: '/app/auditoria',
     profile: '/app/perfil',
 } as const;
-
 export const PUBLIC_ROUTE_TITLES: readonly {
     match: (pathname: string) => boolean;
     title: string;

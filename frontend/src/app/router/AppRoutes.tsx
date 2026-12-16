@@ -15,7 +15,6 @@ import { PermissionRoute } from './PermissionRoute';
 import { ProtectedRoute } from './ProtectedRoute';
 import { RootEntry } from './RootEntry';
 import { RouteTitleManager } from './RouteTitleManager';
-
 const ConfirmEmailPage = lazy(() =>
     import('@/features/auth/pages/ConfirmEmailPage').then((m) => ({ default: m.ConfirmEmailPage })),
 );
@@ -34,6 +33,11 @@ const AcceptConsentsPage = lazy(() =>
 );
 const HomePage = lazy(() =>
     import('@/features/dashboard/pages/HomePage').then((m) => ({ default: m.HomePage })),
+);
+const SchedulePage = lazy(() =>
+    import('@/features/appointments/pages/SchedulePage').then((m) => ({
+        default: m.SchedulePage,
+    })),
 );
 const ProfilePage = lazy(() =>
     import('@/features/profile/pages/ProfilePage').then((m) => ({ default: m.ProfilePage })),
@@ -95,7 +99,6 @@ const PatientClinicalEvolutionsTab = lazy(() =>
         default: m.PatientClinicalEvolutionsTab,
     })),
 );
-
 function RouteErrorBoundary({ children }: { children: ReactNode }) {
     const location = useLocation();
     return (
@@ -104,7 +107,6 @@ function RouteErrorBoundary({ children }: { children: ReactNode }) {
         </ErrorBoundary>
     );
 }
-
 function RootLayout() {
     return (
         <>
@@ -120,7 +122,6 @@ function RootLayout() {
         </>
     );
 }
-
 const appRouter = createBrowserRouter([
     {
         element: <RootLayout />,
@@ -147,12 +148,12 @@ const appRouter = createBrowserRouter([
                 children: [
                     { index: true, element: <HomePage /> },
                     {
+                        path: 'agendamentos',
+                        element: <SchedulePage />,
+                    },
+                    {
                         path: 'patients',
-                        element: (
-                            <PermissionRoute requiredPermissions={[PERMISSIONS.PATIENTS_SHOW]}>
-                                <PatientsPage />
-                            </PermissionRoute>
-                        ),
+                        element: <PatientsPage />,
                     },
                     {
                         path: 'patients/novo',
@@ -165,23 +166,14 @@ const appRouter = createBrowserRouter([
                     {
                         path: 'patients/:patientId/editar',
                         element: (
-                            <PermissionRoute
-                                requiredPermissions={[
-                                    PERMISSIONS.PATIENTS_SHOW,
-                                    PERMISSIONS.PATIENTS_UPDATE,
-                                ]}
-                            >
+                            <PermissionRoute requiredPermissions={[PERMISSIONS.PATIENTS_UPDATE]}>
                                 <PatientFormPage />
                             </PermissionRoute>
                         ),
                     },
                     {
                         path: 'patients/:patientId/prontuario',
-                        element: (
-                            <PermissionRoute requiredPermissions={[PERMISSIONS.PATIENTS_SHOW]}>
-                                <PatientRecordLayout />
-                            </PermissionRoute>
-                        ),
+                        element: <PatientRecordLayout />,
                         children: [
                             { index: true, element: <PatientTimelineTab /> },
                             { path: 'cadastro', element: <PatientRegistrationTab /> },
@@ -290,7 +282,6 @@ const appRouter = createBrowserRouter([
         ],
     },
 ]);
-
 export function AppRoutes() {
     return <RouterProvider router={appRouter} />;
 }

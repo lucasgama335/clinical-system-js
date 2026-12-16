@@ -1,26 +1,25 @@
 import { patientTimelineCategory, patientTimelineEvents, patientTimelineVisibility } from '@/database/schema';
 import type { ClinicalEvolutionVisibilityScope } from '../clinical-evolutions/patient-clinical-evolutions.types';
-
 export type PatientTimelineCategory = (typeof patientTimelineCategory.enumValues)[number];
 export type PatientTimelineVisibility = (typeof patientTimelineVisibility.enumValues)[number];
 export type PatientTimelineEvent = typeof patientTimelineEvents.$inferSelect;
-
 export const PATIENT_TIMELINE_ACTIONS = {
     PATIENT_CREATED: 'patient.created',
     PATIENT_UPDATED: 'patient.updated',
+    APPOINTMENT_CREATED: 'appointment.created',
+    APPOINTMENT_UPDATED: 'appointment.updated',
+    APPOINTMENT_STATUS_CHANGED: 'appointment.status_changed',
+    APPOINTMENT_DELETED: 'appointment.deleted',
     CLINICAL_PROFILE_UPDATED: 'clinical_profile.updated',
     CLINICAL_EVOLUTION_CREATED: 'clinical_evolution.created',
     CLINICAL_EVOLUTION_UPDATED: 'clinical_evolution.updated',
     CLINICAL_EVOLUTION_DELETED: 'clinical_evolution.deleted',
 } as const;
-
 export type PatientTimelineAction = (typeof PATIENT_TIMELINE_ACTIONS)[keyof typeof PATIENT_TIMELINE_ACTIONS] | (string & {});
-
 export interface PatientTimelineActor {
     id: string | null;
     name: string;
 }
-
 export interface PatientTimelineEventItem {
     id: string;
     patientId: string;
@@ -36,17 +35,14 @@ export interface PatientTimelineEventItem {
     createdAt: Date;
     actor: PatientTimelineActor | null;
 }
-
 export interface PatientTimelineEventRow extends PatientTimelineEventItem {
     occurredAtRaw?: string;
 }
-
 export interface PatientTimelineCursor {
     occurredAt: Date;
     occurredAtRaw: string;
     id: string;
 }
-
 export interface PatientTimelineClinicalAccessPolicy {
     canViewGeneralClinical: boolean;
     evolutionScope: ClinicalEvolutionVisibilityScope | 'none';
@@ -55,7 +51,6 @@ export interface PatientTimelineClinicalAccessPolicy {
     grantedAuthorIds?: readonly string[];
     grantedDepartmentIds?: readonly string[];
 }
-
 export interface CreatePatientTimelineEventInput {
     patientId: string;
     actorId: string | null;
@@ -70,7 +65,6 @@ export interface CreatePatientTimelineEventInput {
     metadata: Record<string, unknown> | null;
     occurredAt: Date;
 }
-
 export interface RecordPatientTimelineEventInput {
     patientId: string;
     actorId?: string | null;
@@ -85,18 +79,15 @@ export interface RecordPatientTimelineEventInput {
     metadata?: Record<string, unknown>;
     occurredAt?: Date;
 }
-
 export interface PatientTimelineFilters {
     category?: PatientTimelineCategory;
     startDate?: Date;
     endDate?: Date;
 }
-
 export interface PatientTimelineFindManyResponse {
     events: PatientTimelineEventRow[];
     hasMore: boolean;
 }
-
 export interface CursorPaginatedPatientTimelineResponse {
     events: PatientTimelineEventItem[];
     meta: {

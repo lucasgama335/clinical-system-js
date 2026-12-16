@@ -1,3 +1,4 @@
+import { WaitingQueueWidget } from '@/features/appointments/components/WaitingQueueWidget';
 import { SeasonalLogoAccent } from '@/features/seasonal/components/SeasonalLogoAccent';
 import { resolveActiveSeasonalTheme } from '@/features/seasonal/utils/seasonal';
 import { useResolvedTheme } from '@/shared/hooks/useResolvedTheme';
@@ -27,7 +28,7 @@ export function DashboardTopbar({ mobileSidebarOpen, onOpenMobileSidebar }: Dash
     const breadcrumbs = getBreadcrumbs(location.pathname);
 
     return (
-        <div className="sticky top-0 z-30 lg:px-6 lg:pt-4 lg:pb-2 lg:bg-slate-100/90 lg:dark:bg-slate-950/90 lg:backdrop-blur-sm">
+        <div className="lg:px-6 lg:pt-4 lg:pb-2 lg:bg-slate-100/90 lg:dark:bg-slate-950/90 lg:backdrop-blur-sm">
             <header
                 data-testid="dashboard-topbar"
                 className="flex h-14 lg:h-16 items-center justify-between gap-4 border-b border-slate-200/90 bg-white/95 px-4 sm:px-6 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 lg:rounded-2xl lg:border"
@@ -103,6 +104,7 @@ export function DashboardTopbar({ mobileSidebarOpen, onOpenMobileSidebar }: Dash
                 </div>
 
                 <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    <WaitingQueueWidget />
                     <button
                         type="button"
                         onClick={toggleTheme}

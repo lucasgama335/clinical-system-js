@@ -3,6 +3,7 @@ import { assertActorId } from '@/common/utils/assert-actor-id';
 import { maskCpfForList } from '@/common/utils/cpf';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
+import { PatientAccessPolicy, PatientAccessSummary } from '../shared/patient-access-policy';
 import { IPatientViewDedupeCache, PATIENT_VIEW_DEDUPE_TTL_SECONDS, shouldAuditPatientView } from '../shared/view-dedupe';
 import { IPatientTimelineRecorder, noopPatientTimelineRecorder } from '../timeline/patient-timeline.service';
 import { PATIENT_TIMELINE_ACTIONS } from '../timeline/patient-timeline.types';
@@ -14,7 +15,7 @@ import {
 } from './patient-domain';
 import { IPatientsRepository } from './patients.repository';
 import { CreatePatientDTO, UpdatePatientDTO } from './patients.schemas';
-import { PaginatedPatientsResponse, Patient, PatientsFilters } from './patients.types';
+import { PaginatedPatientsResponse, Patient, PatientListAccessScope, PatientsFilters } from './patients.types';
 
 export type { IPatientViewDedupeCache };
 
@@ -24,10 +25,28 @@ export class PatientsService {
         private readonly auditLogger: IAuditLogger = noopAuditLogger,
         private readonly viewDedupeCache?: IPatientViewDedupeCache,
         private readonly timelineRecorder: IPatientTimelineRecorder = noopPatientTimelineRecorder,
+        private readonly patientAccessPolicy?: PatientAccessPolicy,
     ) {}
 
-    async list(page: number, limit: number, filters?: PatientsFilters): Promise<PaginatedPatientsResponse> {
-        const { patients, total } = await this.patientsRepository.findMany(page, limit, filters);
+    async getAccessSummary(actorId: string): Promise<PatientAccessSummary> {
+        if (!this.patientAccessPolicy) {
+            return {
+                canAccess: true,
+                visibilityScope: 'all',
+                hasActiveGrants: false,
+                hasLinkedPatients: true,
+            };
+        }
+        return this.patientAccessPolicy.getAccessSummary(actorId);
+    }
+
+    async list(page: number, limit: number, filters?: PatientsFilters, actorId?: string): Promise<PaginatedPatientsResponse> {
+        let accessScope: PatientListAccessScope | undefined;
+        if (this.patientAccessPolicy && actorId) {
+            accessScope = await this.patientAccessPolicy.resolveListScope(actorId);
+        }
+
+        const { patients, total } = await this.patientsRepository.findMany(page, limit, filters, accessScope);
         const totalPages = Math.ceil(total / limit) || 1;
 
         return {
@@ -41,12 +60,14 @@ export class PatientsService {
                 limit,
                 total,
                 totalPages,
+                ...(accessScope ? { visibilityScope: accessScope.scope } : {}),
             },
         };
     }
 
     async show(id: string, actorId: string): Promise<Patient> {
         assertActorId(actorId);
+        await this.patientAccessPolicy?.assertCanAccessPatient(actorId, id, 'patient_show');
 
         const patient = await this.patientsRepository.findById(id);
         if (!patient) {
@@ -134,6 +155,7 @@ export class PatientsService {
 
     async update(id: string, data: UpdatePatientDTO, actorId: string): Promise<Patient> {
         assertActorId(actorId);
+        await this.patientAccessPolicy?.assertCanAccessPatient(actorId, id, 'patient_update');
 
         const { expectedUpdatedAt, ...rawFields } = data;
         const definedEntries = Object.entries(rawFields).filter(([, value]) => value !== undefined);
@@ -217,6 +239,7 @@ export class PatientsService {
 
     async delete(id: string, actorId: string): Promise<void> {
         assertActorId(actorId);
+        await this.patientAccessPolicy?.assertCanAccessPatient(actorId, id, 'patient_delete');
 
         await this.patientsRepository.transaction(async (tx) => {
             const existing = await this.patientsRepository.findByIdForUpdate(id, tx);

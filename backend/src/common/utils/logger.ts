@@ -1,9 +1,7 @@
 import { env } from '@/env';
 import pino, { LoggerOptions, TransportTargetOptions } from 'pino';
-
 const isProduction = env.NODE_ENV === 'production';
 const shouldLogToFile = env.LOG_TO_FILE === 'true';
-
 const baseOptions: LoggerOptions = {
     level: env.LOG_LEVEL,
     redact: {
@@ -22,6 +20,7 @@ const baseOptions: LoggerOptions = {
             'body.lastName',
             'body.fullName',
             'body.socialName',
+            'body.patientName',
             'body.cpf',
             'body.birthDate',
             'body.biologicalSex',
@@ -39,6 +38,7 @@ const baseOptions: LoggerOptions = {
             'body.state',
             'body.insuranceCardNumber',
             'body.administrativeNotes',
+            'body.notes',
             'body.spouseName',
             'body.spouseCpf',
             'body.spouseBirthDate',
@@ -73,7 +73,6 @@ const baseOptions: LoggerOptions = {
         censor: '[REDACTED]',
     },
 };
-
 function createLogger() {
     if (isProduction && !shouldLogToFile) {
         return pino(baseOptions);
@@ -106,5 +105,4 @@ function createLogger() {
         },
     });
 }
-
 export const logger = createLogger();

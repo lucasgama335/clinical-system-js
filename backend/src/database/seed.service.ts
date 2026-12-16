@@ -5,17 +5,14 @@ import { departments, permissions, users } from '@/database/schema';
 import argon2 from 'argon2';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-
 export interface RequiredPermissionDefinition {
     code: string;
     description: string;
 }
-
 export interface RequiredDepartmentDefinition {
     name: string;
     description: string;
 }
-
 export const REQUIRED_PERMISSIONS: readonly RequiredPermissionDefinition[] = [
     { code: 'users:show', description: 'Listar e visualizar usuários e seus consentimentos' },
     { code: 'users:create', description: 'Cadastrar novos usuários no sistema' },
@@ -30,16 +27,31 @@ export const REQUIRED_PERMISSIONS: readonly RequiredPermissionDefinition[] = [
     { code: 'user-access:show', description: 'Visualizar acessos, permissões e departamentos de um usuário' },
     { code: 'user-access:manage', description: 'Gerenciar permissões concedidas, negadas e departamentos de usuários' },
     { code: 'audit-logs:show', description: 'Consultar registros da trilha de auditoria LGPD' },
-    { code: 'patients:show', description: 'Listar e visualizar cadastros e dados administrativos de pacientes' },
+    { code: 'patients:show', description: 'Listar e visualizar cadastros e prontuários de pacientes com vínculo assistencial ou autorização pontual' },
+    { code: 'patients:show-all', description: 'Listar e visualizar cadastros e prontuários de todos os pacientes do sistema' },
     { code: 'patients:create', description: 'Cadastrar novos pacientes no sistema' },
     { code: 'patients:update', description: 'Editar dados cadastrais de pacientes' },
     { code: 'patients:delete', description: 'Excluir cadastros de pacientes' },
+    { code: 'patients:grants-manage', description: 'Conceder e revogar autorizações pontuais de acesso ao prontuário de pacientes específicos' },
+    { code: 'appointments:show', description: 'Visualizar a própria agenda de atendimentos' },
+    { code: 'appointments:show-all', description: 'Visualizar agendamentos de todos os profissionais da clínica' },
+    { code: 'appointments:create', description: 'Criar novos agendamentos na agenda' },
+    { code: 'appointments:update', description: 'Editar, reagendar e alterar situação de agendamentos' },
+    { code: 'appointments:delete', description: 'Excluir agendamentos da agenda' },
+    {
+        code: 'appointments:grants-manage',
+        description: 'Conceder e revogar autorizações de visualização ou gestão de agendas de outros profissionais',
+    },
     { code: 'medical-records:show', description: 'Visualizar registros, perfil clínico e eventos clínicos no prontuário de pacientes' },
     { code: 'medical-records:update', description: 'Editar perfil clínico fixo e registros clínicos do prontuário de pacientes' },
     { code: 'clinical-evolutions:show', description: 'Visualizar evoluções clínicas de própria autoria no prontuário' },
     { code: 'clinical-evolutions:show-department', description: 'Visualizar evoluções clínicas próprias e dos departamentos dos quais faz parte' },
     { code: 'clinical-evolutions:show-all', description: 'Visualizar evoluções clínicas de todos os profissionais no prontuário' },
     { code: 'clinical-evolutions:create', description: 'Registrar novas evoluções clínicas (SOAP) no prontuário de pacientes' },
+    {
+        code: 'clinical-evolutions:create-outside-attendance',
+        description: 'Registrar evoluções clínicas mesmo quando o paciente não está marcado como "Em Atendimento" na agenda',
+    },
     { code: 'clinical-evolutions:update', description: 'Editar evoluções clínicas de própria autoria no prontuário' },
     { code: 'clinical-evolutions:update-all', description: 'Editar evoluções clínicas de qualquer profissional no prontuário' },
     { code: 'clinical-evolutions:delete', description: 'Excluir evoluções clínicas de própria autoria do prontuário' },
@@ -49,7 +61,6 @@ export const REQUIRED_PERMISSIONS: readonly RequiredPermissionDefinition[] = [
         description: 'Conceder e revogar autorizações pontuais de leitura de evoluções clínicas (por autor ou departamento, global ou por paciente)',
     },
 ] as const;
-
 export const REQUIRED_DEPARTMENTS: readonly RequiredDepartmentDefinition[] = [
     { name: 'Angiologia', description: 'Departamento De Angiologia' },
     { name: 'Cardiologia', description: 'Departamento De Cardiologia' },
@@ -81,9 +92,7 @@ export const REQUIRED_DEPARTMENTS: readonly RequiredDepartmentDefinition[] = [
     { name: 'Reumatologia', description: 'Departamento De Reumatologia' },
     { name: 'Urologia', description: 'Departamento De Urologia' },
 ] as const;
-
 const emptyToUndefined = <T extends z.ZodTypeAny>(schema: T) => z.preprocess((val) => (typeof val === 'string' && val.trim() === '' ? undefined : val), schema);
-
 export const seedEnvSchema = z
     .object({
         SEED_SUPER_ADMIN_FIRST_NAME: emptyToUndefined(
@@ -123,19 +132,15 @@ export const seedEnvSchema = z
             });
         }
     });
-
 export type SeedEnv = z.infer<typeof seedEnvSchema>;
-
 export interface ISeedStore {
     insertPermissionsIdempotent(items: readonly RequiredPermissionDefinition[]): Promise<string[]>;
     insertDepartmentsIdempotent(items: readonly RequiredDepartmentDefinition[], createdById?: string | null): Promise<string[]>;
     findUserByEmail(email: string): Promise<{ id: string; isSuperUser: boolean } | null>;
     insertSuperAdminIdempotent(data: { firstName: string; lastName: string; email: string; passwordHash: string }): Promise<string | null>;
 }
-
 export class DrizzleSeedStore implements ISeedStore {
     constructor(private readonly db: DatabaseType) {}
-
     async insertPermissionsIdempotent(items: readonly RequiredPermissionDefinition[]): Promise<string[]> {
         if (items.length === 0) {
             return [];
@@ -147,7 +152,6 @@ export class DrizzleSeedStore implements ISeedStore {
             .returning({ code: permissions.code });
         return inserted.map((row) => row.code);
     }
-
     async insertDepartmentsIdempotent(items: readonly RequiredDepartmentDefinition[], createdById: string | null = null): Promise<string[]> {
         if (items.length === 0) {
             return [];
@@ -165,12 +169,10 @@ export class DrizzleSeedStore implements ISeedStore {
             .returning({ name: departments.name });
         return inserted.map((row) => row.name);
     }
-
     async findUserByEmail(email: string): Promise<{ id: string; isSuperUser: boolean } | null> {
         const [user] = await this.db.select({ id: users.id, isSuperUser: users.isSuperUser }).from(users).where(eq(users.email, email)).limit(1);
         return user ?? null;
     }
-
     async insertSuperAdminIdempotent(data: { firstName: string; lastName: string; email: string; passwordHash: string }): Promise<string | null> {
         const [created] = await this.db
             .insert(users)
@@ -188,9 +190,7 @@ export class DrizzleSeedStore implements ISeedStore {
         return created?.id ?? null;
     }
 }
-
 export type SuperAdminSeedStatus = 'created' | 'already_exists' | 'skipped_no_credentials' | 'conflict_existing_non_super_admin';
-
 export interface SeedResult {
     permissionsTotal: number;
     permissionsInserted: number;
@@ -203,12 +203,10 @@ export interface SeedResult {
         userId?: string;
     };
 }
-
 export interface RunSeedDependencies {
     store: ISeedStore;
     hashPassword?: (plainText: string) => Promise<string>;
 }
-
 async function seedSuperAdmin(parsedEnv: SeedEnv, store: ISeedStore, hashPassword: (plainText: string) => Promise<string>): Promise<SeedResult['superAdmin']> {
     if (!parsedEnv.SEED_SUPER_ADMIN_EMAIL || !parsedEnv.SEED_SUPER_ADMIN_PASSWORD) {
         return { status: 'skipped_no_credentials' };
@@ -239,7 +237,6 @@ async function seedSuperAdmin(parsedEnv: SeedEnv, store: ISeedStore, hashPasswor
         userId: createdId,
     };
 }
-
 export async function runSeed(
     rawEnv: Record<string, string | undefined>,
     { store, hashPassword = (plain) => argon2.hash(plain, ARGON2_HASH_OPTIONS) }: RunSeedDependencies,

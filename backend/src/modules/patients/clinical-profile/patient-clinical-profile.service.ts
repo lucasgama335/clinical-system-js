@@ -6,6 +6,7 @@ import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
 import { IUsersRepository } from '@/modules/users/repositories/users.repository';
 import { IPatientsRepository } from '../registration/patients.repository';
+import { PatientAccessPolicy } from '../shared/patient-access-policy';
 import { resolveActorDisplayName } from '../shared/actor-display-name';
 import { IPatientViewDedupeCache, PATIENT_VIEW_DEDUPE_TTL_SECONDS, shouldAuditPatientView } from '../shared/view-dedupe';
 import { IPatientTimelineRecorder, noopPatientTimelineRecorder } from '../timeline/patient-timeline.service';
@@ -33,6 +34,7 @@ export class PatientClinicalProfileService {
         private readonly timelineRecorder: IPatientTimelineRecorder = noopPatientTimelineRecorder,
         private readonly usersRepository?: Pick<IUsersRepository, 'findById'>,
         private readonly userPermissionsProvider?: IUserPermissionsProvider,
+        private readonly patientAccessPolicy?: PatientAccessPolicy,
     ) {}
 
     private async assertClinicalProfilePermissions(actorId: string, patientId: string, requiredPermissions: readonly string[]): Promise<void> {
@@ -64,6 +66,7 @@ export class PatientClinicalProfileService {
     async show(patientId: string, actorId: string): Promise<PatientClinicalProfileView> {
         assertActorId(actorId);
         await this.assertClinicalProfilePermissions(actorId, patientId, [PERMISSIONS.MEDICAL_RECORDS_SHOW]);
+        await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_clinical_profile_show');
 
         const patient = await this.patientsRepository.findById(patientId);
         if (!patient) {
@@ -99,6 +102,7 @@ export class PatientClinicalProfileService {
     async upsert(patientId: string, data: UpsertPatientClinicalProfileDTO, actorId: string): Promise<PatientClinicalProfileView> {
         assertActorId(actorId);
         await this.assertClinicalProfilePermissions(actorId, patientId, [PERMISSIONS.MEDICAL_RECORDS_SHOW, PERMISSIONS.MEDICAL_RECORDS_UPDATE]);
+        await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_clinical_profile_upsert');
 
         const { expectedUpdatedAt, ...fields } = data;
 

@@ -14,9 +14,11 @@ import {
 const CONSULTATION_TYPE_VALUES = [
     'consultation',
     'follow_up',
-    'urgent',
+    'evaluation',
     'procedure',
-    'telemedicine',
+    'exam',
+    'overbooking',
+    'authorized_follow_up',
 ] as const;
 
 const CID10_REGEX = /^[A-Z][0-9]{2}(?:\.[0-9A-Z]{1,4})?$/;

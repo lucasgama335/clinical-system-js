@@ -125,7 +125,11 @@ function toSafeUnhandledError(err: Error): Error {
 export function errorHandler(err: Error, req: Request, res: Response, _next: NextFunction) {
     // 1. É um erro operacional previsto pelas nossas regras de negócio?
     if (err instanceof AppError) {
-        return res.status(err.statusCode).json({ status: 'error', message: err.message });
+        return res.status(err.statusCode).json({
+            status: 'error',
+            message: err.message,
+            ...(err.code ? { code: err.code } : {}),
+        });
     }
 
     // 2. SE FOR UM ERRO GERADO PELO ZOD (Validação de Schema)

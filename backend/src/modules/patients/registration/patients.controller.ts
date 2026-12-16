@@ -6,15 +6,26 @@ import { CreatePatientDTO, PatientsListQuery, UpdatePatientDTO } from './patient
 export class PatientsController {
     constructor(private readonly patientsService: PatientsService) {}
 
+    access = async (req: Request, res: Response): Promise<Response> => {
+        const access = await this.patientsService.getAccessSummary(req.user.id);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).json(access);
+    };
+
     list = async (req: Request, res: Response): Promise<Response> => {
         const { page, limit, search, coverageType, startDate, endDate } = getValidatedQuery<PatientsListQuery>(req);
 
-        const result = await this.patientsService.list(page, limit, {
-            search,
-            coverageType,
-            startDate,
-            endDate,
-        });
+        const result = await this.patientsService.list(
+            page,
+            limit,
+            {
+                search,
+                coverageType,
+                startDate,
+                endDate,
+            },
+            req.user.id,
+        );
 
         return res.status(200).json(result);
     };

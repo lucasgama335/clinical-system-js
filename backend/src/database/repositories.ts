@@ -1,4 +1,6 @@
 import { DrizzleMailOutboxRepository } from '@/common/queues/mail-outbox.repository';
+import { DrizzleAppointmentGrantsRepository } from '@/modules/appointments/repositories/appointment-grants.repository';
+import { DrizzleAppointmentsRepository } from '@/modules/appointments/repositories/appointments.repository';
 import { DrizzleAuditLogsRepository } from '@/modules/audit-logs/repositories/audit-logs.repository';
 import { DrizzleLoginAttemptsRepository } from '@/modules/authentication/repositories/login-attempts.repository';
 import { DrizzleRefreshsTokenRepository } from '@/modules/authentication/repositories/refresh-tokens.repository';
@@ -8,11 +10,12 @@ import { DrizzleConsentsRepository } from '@/modules/consents/repositories/conse
 import { DrizzleDepartmentPermissionsRepository } from '@/modules/departments/repositories/department-permissions.repository';
 import { DrizzleDepartmentsRepository } from '@/modules/departments/repositories/departments.repository';
 import { DrizzleUserDepartmentsRepository } from '@/modules/departments/repositories/user-departments.repository';
-import { DrizzlePatientClinicalEvolutionGrantsRepository } from '@/modules/patients/grants/patient-clinical-evolution-grants.repository';
 import { DrizzlePatientClinicalEvolutionsRepository } from '@/modules/patients/clinical-evolutions/patient-clinical-evolutions.repository';
 import { DrizzlePatientClinicalProfileRepository } from '@/modules/patients/clinical-profile/patient-clinical-profile.repository';
-import { DrizzlePatientTimelineRepository } from '@/modules/patients/timeline/patient-timeline.repository';
+import { DrizzlePatientAccessGrantsRepository } from '@/modules/patients/grants/patient-access-grants.repository';
+import { DrizzlePatientClinicalEvolutionGrantsRepository } from '@/modules/patients/grants/patient-clinical-evolution-grants.repository';
 import { DrizzlePatientsRepository } from '@/modules/patients/registration/patients.repository';
+import { DrizzlePatientTimelineRepository } from '@/modules/patients/timeline/patient-timeline.repository';
 import { DrizzlePermissionsRepository } from '@/modules/permissions/repositories/permissions.repository';
 import { DrizzleUserDeniedPermissionsRepository } from '@/modules/user-access/repositories/user-denied-permissions.repository';
 import { DrizzleUserPermissionsRepository } from '@/modules/user-access/repositories/user-permissions.repository';
@@ -38,3 +41,6 @@ export const patientTimelineRepository = new DrizzlePatientTimelineRepository(da
 export const patientClinicalProfileRepository = new DrizzlePatientClinicalProfileRepository(databaseInstance);
 export const patientClinicalEvolutionsRepository = new DrizzlePatientClinicalEvolutionsRepository(databaseInstance);
 export const patientClinicalEvolutionGrantsRepository = new DrizzlePatientClinicalEvolutionGrantsRepository(databaseInstance);
+export const patientAccessGrantsRepository = new DrizzlePatientAccessGrantsRepository(databaseInstance);
+export const appointmentsRepository = new DrizzleAppointmentsRepository(databaseInstance);
+export const appointmentGrantsRepository = new DrizzleAppointmentGrantsRepository(databaseInstance);

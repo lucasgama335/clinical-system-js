@@ -2,7 +2,15 @@ import z from 'zod';
 import { decodePatientClinicalEvolutionCursor } from './patient-clinical-evolution-cursor';
 import { createQueryDateSchema, parseStrictIsoTimestamp } from '../registration/patients.schemas';
 
-export const PATIENT_CONSULTATION_TYPE_VALUES = ['consultation', 'follow_up', 'urgent', 'procedure', 'telemedicine'] as const;
+export const PATIENT_CONSULTATION_TYPE_VALUES = [
+    'consultation',
+    'follow_up',
+    'evaluation',
+    'procedure',
+    'exam',
+    'overbooking',
+    'authorized_follow_up',
+] as const;
 
 const MIN_OCCURRED_AT_MS = Date.UTC(1900, 0, 1);
 const MAX_FUTURE_CLOCK_SKEW_MS = 5 * 60 * 1000;
@@ -222,7 +230,7 @@ export const patientClinicalEvolutionParamsSchema = z.object({
 export const createPatientClinicalEvolutionSchema = z.object({
     consultationType: z
         .enum(PATIENT_CONSULTATION_TYPE_VALUES, {
-            message: 'Tipo de atendimento inválido. Valores aceitos: consultation, follow_up, urgent, procedure, telemedicine.',
+            message: 'Tipo de atendimento inválido. Use consultation, follow_up, evaluation, procedure, exam, overbooking ou authorized_follow_up.',
         })
         .default('consultation'),
     departmentId: optionalNullableDepartmentIdSchema.default(null),
@@ -241,7 +249,7 @@ export const updatePatientClinicalEvolutionSchema = z
         expectedUpdatedAt: requiredExpectedUpdatedAtSchema,
         consultationType: z
             .enum(PATIENT_CONSULTATION_TYPE_VALUES, {
-                message: 'Tipo de atendimento inválido. Valores aceitos: consultation, follow_up, urgent, procedure, telemedicine.',
+                message: 'Tipo de atendimento inválido. Use consultation, follow_up, evaluation, procedure, exam, overbooking ou authorized_follow_up.',
             })
             .optional(),
         departmentId: optionalNullableDepartmentIdSchema,
@@ -277,7 +285,7 @@ export const patientClinicalEvolutionsListQuerySchema = z
             .optional(),
         consultationType: z
             .enum(PATIENT_CONSULTATION_TYPE_VALUES, {
-                message: 'Tipo de atendimento inválido. Valores aceitos: consultation, follow_up, urgent, procedure, telemedicine.',
+                message: 'Tipo de atendimento inválido. Use consultation, follow_up, evaluation, procedure, exam, overbooking ou authorized_follow_up.',
             })
             .optional(),
         departmentId: z.uuid('O ID do departamento informado não é um UUID válido.').optional(),

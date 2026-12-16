@@ -1,5 +1,6 @@
 import { authKeys } from '@/features/auth/api/authKeys';
 import { patientKeys } from '@/features/patients/api/patientKeys';
+import { userKeys } from '@/features/users/api/userKeys';
 import { apiClient } from '@/shared/api/httpClient';
 import { useAuthStore } from '@/shared/stores/authStore';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -13,9 +14,7 @@ import type {
     UpdateDepartmentPayload,
 } from '../types';
 import { departmentKeys } from './departmentKeys';
-
 export { departmentKeys };
-
 export function useDepartmentsList(params: DepartmentsListParams, enabled = true) {
     const status = useAuthStore((s) => s.status);
     const page = params.page ?? 1;
@@ -38,7 +37,6 @@ export function useDepartmentsList(params: DepartmentsListParams, enabled = true
         staleTime: 30 * 1000,
     });
 }
-
 export function useDepartmentOptions(search = '', enabled = true) {
     const status = useAuthStore((s) => s.status);
     const name = search.trim() || undefined;
@@ -59,7 +57,6 @@ export function useDepartmentOptions(search = '', enabled = true) {
         staleTime: 60 * 1000,
     });
 }
-
 export function useDepartmentDetail(id: string | undefined, enabled = true) {
     const status = useAuthStore((s) => s.status);
     return useQuery({
@@ -72,7 +69,6 @@ export function useDepartmentDetail(id: string | undefined, enabled = true) {
         staleTime: 30 * 1000,
     });
 }
-
 export function useCreateDepartment() {
     const queryClient = useQueryClient();
     return useMutation({
@@ -86,7 +82,6 @@ export function useCreateDepartment() {
         },
     });
 }
-
 export function useUpdateDepartment() {
     const queryClient = useQueryClient();
     return useMutation({
@@ -98,13 +93,13 @@ export function useUpdateDepartment() {
             queryClient.setQueryData(departmentKeys.detail(variables.id), updatedDepartment);
             void queryClient.invalidateQueries({ queryKey: departmentKeys.lists() });
             void queryClient.invalidateQueries({ queryKey: departmentKeys.optionsAll() });
+            void queryClient.invalidateQueries({ queryKey: userKeys.lists() });
             void queryClient.invalidateQueries({ queryKey: authKeys.permissions() });
             void queryClient.invalidateQueries({ queryKey: authKeys.departments() });
             void queryClient.invalidateQueries({ queryKey: patientKeys.evolutionDepartments() });
         },
     });
 }
-
 export function useDeleteDepartment() {
     const queryClient = useQueryClient();
     return useMutation({
@@ -114,6 +109,7 @@ export function useDeleteDepartment() {
         onSuccess: (_, id) => {
             queryClient.removeQueries({ queryKey: departmentKeys.detail(id) });
             void queryClient.invalidateQueries({ queryKey: departmentKeys.all });
+            void queryClient.invalidateQueries({ queryKey: userKeys.lists() });
             void queryClient.invalidateQueries({ queryKey: authKeys.permissions() });
             void queryClient.invalidateQueries({ queryKey: authKeys.departments() });
             void queryClient.invalidateQueries({ queryKey: patientKeys.evolutionDepartments() });

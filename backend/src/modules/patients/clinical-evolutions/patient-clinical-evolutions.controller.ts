@@ -54,6 +54,13 @@ export class PatientClinicalEvolutionsController {
         return res.status(200).json(result);
     };
 
+    attendanceStatus = async (req: Request, res: Response): Promise<Response> => {
+        const { id } = req.params as { id: string };
+        const result = await this.evolutionsService.getAttendanceStatus(id, req.user.id);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).json(result);
+    };
+
     show = async (req: Request, res: Response): Promise<Response> => {
         const { id, evolutionId } = req.params as { id: string; evolutionId: string };
         const evolution = await this.evolutionsService.show(id, evolutionId, req.user.id);

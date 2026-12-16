@@ -11,6 +11,7 @@ import { cn } from '@/shared/utils/cn';
 import { formatDateBr } from '@/shared/utils/date';
 import { formatCpfDisplay, formatPhoneMask } from '@/shared/utils/masks';
 import { isValidUuid } from '@/shared/validations/primitives';
+import { PatientAccessGrantsModal } from '@/features/patients/components/PatientAccessGrantsModal';
 import {
     AlertTriangle,
     ArrowLeft,
@@ -20,6 +21,7 @@ import {
     Droplet,
     HeartPulse,
     IdCard,
+    KeyRound,
     Loader2,
     Phone,
     RefreshCw,
@@ -68,8 +70,8 @@ export function PatientRecordLayout() {
         useMatch({ path: '/app/patients/:patientId/prontuario', end: true }),
     );
     const { isLoading: loadingMyPermissions, can, canAny } = useMyPermissions();
-    const canView = can(PERMISSIONS.PATIENTS_SHOW);
     const canUpdate = can(PERMISSIONS.PATIENTS_UPDATE);
+    const canManagePatientGrants = can(PERMISSIONS.PATIENTS_GRANTS_MANAGE);
     const canViewClinical = can(PERMISSIONS.MEDICAL_RECORDS_SHOW);
     const canUpdateClinical = can(PERMISSIONS.MEDICAL_RECORDS_UPDATE);
     const canManageEvolutionGrants = can(PERMISSIONS.CLINICAL_EVOLUTIONS_GRANTS_MANAGE);
@@ -79,10 +81,14 @@ export function PatientRecordLayout() {
         PERMISSIONS.CLINICAL_EVOLUTIONS_SHOW_ALL,
     ]);
     const canCreateEvolution = can(PERMISSIONS.CLINICAL_EVOLUTIONS_CREATE);
+    const canCreateEvolutionOutsideAttendance = can(
+        PERMISSIONS.CLINICAL_EVOLUTIONS_CREATE_OUTSIDE_ATTENDANCE,
+    );
     const canUpdateOwnEvolution = can(PERMISSIONS.CLINICAL_EVOLUTIONS_UPDATE);
     const canUpdateAllEvolutions = can(PERMISSIONS.CLINICAL_EVOLUTIONS_UPDATE_ALL);
     const canDeleteOwnEvolution = can(PERMISSIONS.CLINICAL_EVOLUTIONS_DELETE);
     const canDeleteAllEvolutions = can(PERMISSIONS.CLINICAL_EVOLUTIONS_DELETE_ALL);
+    const [accessGrantsModalOpen, setAccessGrantsModalOpen] = useState(false);
 
     const evolutionVisibilityScope: ClinicalEvolutionVisibilityScope | null = can(
         PERMISSIONS.CLINICAL_EVOLUTIONS_SHOW_ALL,
@@ -96,7 +102,7 @@ export function PatientRecordLayout() {
 
     usePrefetchPatientTimeline(
         patientId,
-        isValidPatientId && !loadingMyPermissions && canView && isTimelineRoute,
+        isValidPatientId && !loadingMyPermissions && isTimelineRoute,
     );
     const {
         data: patient,
@@ -104,7 +110,7 @@ export function PatientRecordLayout() {
         isError,
         error,
         refetch,
-    } = usePatientDetail(patientId, isValidPatientId && !loadingMyPermissions && canView);
+    } = usePatientDetail(patientId, isValidPatientId && !loadingMyPermissions);
     const {
         data: clinicalProfile,
         isLoading: loadingClinicalProfile,
@@ -113,7 +119,7 @@ export function PatientRecordLayout() {
         refetch: refetchClinicalProfile,
     } = usePatientClinicalProfile(
         patientId,
-        isValidPatientId && !loadingMyPermissions && canView && canViewClinical,
+        isValidPatientId && !loadingMyPermissions && canViewClinical,
     );
 
     const cachedTimeline = isValidPatientId
@@ -130,26 +136,6 @@ export function PatientRecordLayout() {
                 <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
                 <span>Carregando prontuário do paciente...</span>
             </div>
-        );
-    }
-
-    if (!canView) {
-        return (
-            <EmptyState
-                icon={
-                    <ShieldAlert
-                        className="h-6 w-6 text-red-600 dark:text-red-400"
-                        aria-hidden="true"
-                    />
-                }
-                title="Acesso restrito"
-                description="Você não possui a permissão patients:show necessária para acessar o prontuário."
-                action={
-                    <Link to="/app" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
-                        Voltar ao início
-                    </Link>
-                }
-            />
         );
     }
 
@@ -255,12 +241,13 @@ export function PatientRecordLayout() {
         canUpdateClinical,
         canViewEvolutions,
         canCreateEvolution,
+        canCreateEvolutionOutsideAttendance,
         canUpdateOwnEvolution,
         canUpdateAllEvolutions,
         canDeleteOwnEvolution,
         canDeleteAllEvolutions,
         canManageEvolutionGrants,
-        canReadPatientsList: canView,
+        canReadPatientsList: true,
         evolutionVisibilityScope,
     };
 
@@ -349,6 +336,18 @@ export function PatientRecordLayout() {
                                 </div>
                             </div>
                         </div>
+                        {canManagePatientGrants && (
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                leftIcon={<KeyRound className="h-3.5 w-3.5" aria-hidden="true" />}
+                                onClick={() => setAccessGrantsModalOpen(true)}
+                                className="self-start shrink-0"
+                            >
+                                Autorizações de acesso
+                            </Button>
+                        )}
                     </div>
                     {requiresGuardian && (
                         <div
@@ -590,6 +589,11 @@ export function PatientRecordLayout() {
                     </motion.div>
                 </Suspense>
             </ErrorBoundary>
+            <PatientAccessGrantsModal
+                open={accessGrantsModalOpen}
+                onClose={() => setAccessGrantsModalOpen(false)}
+                fixedPatient={{ id: patient.id, name: displayName }}
+            />
         </div>
     );
 }

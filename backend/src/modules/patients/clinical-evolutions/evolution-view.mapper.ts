@@ -8,9 +8,11 @@ import {
 const CONSULTATION_TYPE_LABELS: Record<PatientConsultationType, string> = {
     consultation: 'Consulta',
     follow_up: 'Retorno',
-    urgent: 'Urgência / Intercorrência',
+    evaluation: 'Avaliação',
     procedure: 'Procedimento',
-    telemedicine: 'Teleconsulta',
+    exam: 'Exame',
+    overbooking: 'Encaixe',
+    authorized_follow_up: 'Retorno Autorizado',
 };
 
 export const EVOLUTION_COMPARABLE_FIELDS = [

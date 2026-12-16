@@ -3,6 +3,7 @@ import 'dotenv/config';
 import { logger } from '@/common/utils/logger';
 import { closeDatabaseConnection, databaseInstance, testDatabaseConnection } from '@/database';
 import { ZodError } from 'zod';
+import { runMockSeed } from './seed-mock.service';
 import { DrizzleSeedStore, runSeed } from './seed.service';
 
 function flushLogger(): Promise<void> {
@@ -20,6 +21,11 @@ async function main() {
     let exitCode = 0;
 
     try {
+        const isMockMode = process.argv.includes('--mock') || process.env.SEED_MOCK?.trim().toLowerCase() === 'true';
+        if (isMockMode && process.env.NODE_ENV === 'production') {
+            throw new Error('O seed com dados mock não pode ser executado quando NODE_ENV=production.');
+        }
+
         await testDatabaseConnection();
 
         const store = new DrizzleSeedStore(databaseInstance);
@@ -44,6 +50,22 @@ async function main() {
             );
         } else if (result.superAdmin.status === 'skipped_no_credentials') {
             logger.info('[Seed] SEED_SUPER_ADMIN_EMAIL / SEED_SUPER_ADMIN_PASSWORD não informados — criação do Super Admin ignorada.');
+        }
+
+        if (isMockMode) {
+            const createdById = result.superAdmin.status === 'created' || result.superAdmin.status === 'already_exists' ? (result.superAdmin.userId ?? null) : null;
+            const mockResult = await runMockSeed(databaseInstance, { createdById });
+            logger.info(
+                {
+                    usersTotal: mockResult.usersTotal,
+                    usersInserted: mockResult.usersInserted,
+                    departmentLinksInserted: mockResult.departmentLinksInserted,
+                    patientsTotal: mockResult.patientsTotal,
+                    patientsInserted: mockResult.patientsInserted,
+                    defaultPassword: mockResult.defaultPassword,
+                },
+                '[Seed] Seed mock concluído com sucesso.',
+            );
         }
     } catch (error) {
         exitCode = 1;

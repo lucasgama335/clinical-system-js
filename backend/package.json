@@ -12,6 +12,7 @@
         "db:studio": "drizzle-kit studio",
         "db:migrate": "drizzle-kit migrate",
         "db:seed": "tsx src/database/seed.ts",
+        "db:seed:mock": "tsx src/database/seed.ts --mock",
         "test": "vitest run",
         "test:watch": "vitest",
         "test:coverage": "vitest run --coverage",

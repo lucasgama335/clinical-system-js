@@ -1,3 +1,4 @@
+import { ActiveAttendanceBar } from '@/features/appointments/components/ActiveAttendanceBar';
 import { ErrorPage } from '@/shared/components/errors/ErrorPage';
 import { ErrorBoundary } from '@/shared/components/feedback/ErrorBoundary';
 import { useAppStore } from '@/shared/stores/appStore';
@@ -46,10 +47,13 @@ export function DashboardLayout() {
                           : 'lg:pl-68',
                 )}
             >
-                <DashboardTopbar
-                    mobileSidebarOpen={mobileSidebarOpen}
-                    onOpenMobileSidebar={openMobileSidebar}
-                />
+                <div className="sticky top-0 z-30">
+                    <DashboardTopbar
+                        mobileSidebarOpen={mobileSidebarOpen}
+                        onOpenMobileSidebar={openMobileSidebar}
+                    />
+                    <ActiveAttendanceBar />
+                </div>
 
                 <main
                     id="main-content"

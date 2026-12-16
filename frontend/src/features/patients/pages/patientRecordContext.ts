@@ -8,6 +8,7 @@ export interface PatientRecordOutletContext {
     canUpdateClinical: boolean;
     canViewEvolutions: boolean;
     canCreateEvolution: boolean;
+    canCreateEvolutionOutsideAttendance: boolean;
     canUpdateOwnEvolution: boolean;
     canUpdateAllEvolutions: boolean;
     canDeleteOwnEvolution: boolean;

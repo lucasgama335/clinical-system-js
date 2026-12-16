@@ -1,5 +1,6 @@
 import type {
     ListClinicalEvolutionGrantsParams,
+    ListPatientAccessGrantsParams,
     PatientClinicalEvolutionsFilterParams,
     PatientsListParams,
     PatientTimelineFilterParams,
@@ -7,6 +8,10 @@ import type {
 
 export const patientKeys = {
     all: ['patients'] as const,
+    access: () => [...patientKeys.all, 'access'] as const,
+    accessGrantsAll: () => [...patientKeys.all, 'access-grants'] as const,
+    accessGrants: (params: ListPatientAccessGrantsParams) =>
+        [...patientKeys.accessGrantsAll(), params] as const,
     lists: () => [...patientKeys.all, 'list'] as const,
     list: (params: PatientsListParams) => [...patientKeys.lists(), params] as const,
     detail: (id: string) => [...patientKeys.all, 'detail', id] as const,
@@ -26,4 +31,6 @@ export const patientKeys = {
         [...patientKeys.evolutionLists(id), params] as const,
     evolutionDetail: (id: string, evolutionId: string) =>
         [...patientKeys.evolutions(id), 'detail', evolutionId] as const,
+    evolutionAttendanceStatus: (id: string) =>
+        [...patientKeys.evolutions(id), 'attendance-status'] as const,
 };

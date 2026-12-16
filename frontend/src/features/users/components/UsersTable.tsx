@@ -2,14 +2,64 @@ import { Avatar } from '@/shared/components/ui/Avatar';
 import { TwoFactorStatusText } from '@/shared/components/ui/StatusIndicator';
 import { cn } from '@/shared/utils/cn';
 import { formatDateTime } from '@/shared/utils/date';
-import { Ban, CheckCircle2, Clock, LogOut, Pencil, ShieldCheck, Trash2, UserCheck } from 'lucide-react';
+import {
+    Ban,
+    Building2,
+    CheckCircle2,
+    Clock,
+    LogOut,
+    Pencil,
+    ShieldCheck,
+    Trash2,
+    UserCheck,
+} from 'lucide-react';
 import type { PendingUserAction } from '../hooks/useUsersPage';
-import type { ApiUser } from '../types';
+import type { ApiUser, ApiUserDepartmentSummary, ApiUserListItem } from '../types';
 import { formatUserFullName } from '../utils/userHelpers';
+
+const MAX_VISIBLE_DEPARTMENTS = 2;
 
 function formatLastLogin(iso: string | null): string {
     if (!iso) return 'Nunca acessou';
     return formatDateTime(iso);
+}
+
+function UserDepartmentsBadges({
+    departments,
+}: {
+    departments: readonly ApiUserDepartmentSummary[];
+}) {
+    if (departments.length === 0) {
+        return <span className="text-xs text-slate-400 dark:text-slate-500">Sem departamento</span>;
+    }
+
+    const visible = departments.slice(0, MAX_VISIBLE_DEPARTMENTS);
+    const remaining = departments.slice(MAX_VISIBLE_DEPARTMENTS);
+
+    return (
+        <div className="flex flex-wrap items-center gap-1">
+            {visible.map((dept) => (
+                <span
+                    key={dept.id}
+                    className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                >
+                    <Building2
+                        className="h-3 w-3 text-slate-400 dark:text-slate-500 shrink-0"
+                        aria-hidden="true"
+                    />
+                    <span className="truncate max-w-36">{dept.name}</span>
+                </span>
+            ))}
+            {remaining.length > 0 && (
+                <span
+                    title={remaining.map((dept) => dept.name).join(', ')}
+                    className="inline-flex items-center rounded-md bg-brand-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-brand-700 dark:bg-brand-500/20 dark:text-brand-300"
+                >
+                    +{remaining.length}
+                </span>
+            )}
+        </div>
+    );
 }
 
 interface UserRowActionsProps {
@@ -25,7 +75,6 @@ interface UserRowActionsProps {
     onEdit: (userId: string) => void;
     onAction: (action: PendingUserAction) => void;
 }
-
 function UserRowActions({
     user,
     fullName,
@@ -44,7 +93,6 @@ function UserRowActions({
     const neutralColor = isDesktop
         ? 'text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white'
         : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800';
-
     return (
         <div className={cn('flex items-center gap-1', isDesktop && 'justify-end')}>
             {canEditOrViewAccess && (
@@ -144,9 +192,8 @@ function UserRowActions({
         </div>
     );
 }
-
 interface UsersTableProps {
-    users: readonly ApiUser[];
+    users: readonly ApiUserListItem[];
     hasRowActions: boolean;
     canEditOrViewAccess: boolean;
     canUpdate: boolean;
@@ -157,7 +204,6 @@ interface UsersTableProps {
     onEdit: (userId: string) => void;
     onAction: (action: PendingUserAction) => void;
 }
-
 export function UsersTable({
     users,
     hasRowActions,
@@ -172,7 +218,6 @@ export function UsersTable({
 }: UsersTableProps) {
     return (
         <>
-            {/* Tabela Desktop */}
             <div className="hidden md:block overflow-x-auto rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
                 <table className="w-full border-collapse text-left text-sm">
                     <thead>
@@ -182,6 +227,12 @@ export function UsersTable({
                                 className="px-4 py-3 text-xs font-semibold text-slate-600 dark:text-slate-400 whitespace-nowrap"
                             >
                                 Usuário
+                            </th>
+                            <th
+                                scope="col"
+                                className="px-4 py-3 text-xs font-semibold text-slate-600 dark:text-slate-400 whitespace-nowrap"
+                            >
+                                Departamentos
                             </th>
                             <th
                                 scope="col"
@@ -216,7 +267,6 @@ export function UsersTable({
                             const fullName = formatUserFullName(user);
                             const deletable = canDeleteTarget(user);
                             const manageable = canManageTargetAccount(user);
-
                             return (
                                 <tr
                                     key={user.id}
@@ -254,6 +304,9 @@ export function UsersTable({
                                                 </p>
                                             </div>
                                         </div>
+                                    </td>
+                                    <td className="px-4 py-3.5 align-middle">
+                                        <UserDepartmentsBadges departments={user.departments} />
                                     </td>
                                     <td className="px-4 py-3.5 align-middle whitespace-nowrap">
                                         {user.isEmailConfirmed ? (
@@ -303,14 +356,11 @@ export function UsersTable({
                     </tbody>
                 </table>
             </div>
-
-            {/* Cards Mobile */}
             <div className="space-y-3 md:hidden">
                 {users.map((user) => {
                     const fullName = formatUserFullName(user);
                     const deletable = canDeleteTarget(user);
                     const manageable = canManageTargetAccount(user);
-
                     return (
                         <article
                             key={user.id}
@@ -339,7 +389,9 @@ export function UsersTable({
                                     </p>
                                 </div>
                             </div>
-
+                            <div className="mt-3">
+                                <UserDepartmentsBadges departments={user.departments} />
+                            </div>
                             <div className="mt-3 flex flex-wrap items-center gap-4 text-xs">
                                 {user.isEmailConfirmed ? (
                                     <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
@@ -354,7 +406,6 @@ export function UsersTable({
                                 )}
                                 <TwoFactorStatusText enabled={user.isTwoFactorEnabled} />
                             </div>
-
                             <div className="mt-3 flex items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
                                 <span className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
                                     {formatLastLogin(user.lastLoginAt)}

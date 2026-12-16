@@ -1,6 +1,9 @@
+import { useAppointmentAccess } from '@/features/appointments/api/appointmentsApi';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
+import { usePatientAccess } from '@/features/patients/api/patientAccessGrantsApi';
 import { SeasonalLogoAccent } from '@/features/seasonal/components/SeasonalLogoAccent';
 import { resolveActiveSeasonalTheme, SEASONAL_THEMES } from '@/features/seasonal/utils/seasonal';
+import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useAppStore } from '@/shared/stores/appStore';
 import type { SeasonalThemeId } from '@/shared/types/ui';
 import { cn } from '@/shared/utils/cn';
@@ -80,7 +83,24 @@ function SidebarFooter({
 }
 
 export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebarProps) {
-    const { can } = useMyPermissions();
+    const { data: myPermissionsData, isLoading: loadingMyPermissions, can, canAny } = useMyPermissions();
+    const hasExplicitAppointmentPerms = canAny([
+        PERMISSIONS.APPOINTMENTS_SHOW,
+        PERMISSIONS.APPOINTMENTS_SHOW_ALL,
+        PERMISSIONS.APPOINTMENTS_GRANTS_MANAGE,
+    ]);
+    const hasExplicitPatientPerms = canAny([
+        PERMISSIONS.PATIENTS_SHOW,
+        PERMISSIONS.PATIENTS_SHOW_ALL,
+        PERMISSIONS.PATIENTS_GRANTS_MANAGE,
+        PERMISSIONS.PATIENTS_CREATE,
+    ]);
+    const { data: appointmentAccess } = useAppointmentAccess(
+        Boolean(myPermissionsData) && !loadingMyPermissions && !hasExplicitAppointmentPerms,
+    );
+    const { data: patientAccess } = usePatientAccess(
+        Boolean(myPermissionsData) && !loadingMyPermissions && !hasExplicitPatientPerms,
+    );
 
     const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed);
     const sidebarVariant = useAppStore((s) => s.sidebarVariant) || 'floating';
@@ -91,7 +111,12 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
 
     const [openDropdownIds, setOpenDropdownIds] = useState<Record<string, boolean>>({});
 
-    const visibleNavGroups = filterVisibleNavGroups(SIDEBAR_NAV_GROUPS, can);
+    const visibleNavGroups = filterVisibleNavGroups(
+        SIDEBAR_NAV_GROUPS,
+        can,
+        Boolean(appointmentAccess?.canAccess),
+        Boolean(patientAccess?.canAccess),
+    );
     const activeSeasonalTheme = resolveActiveSeasonalTheme(
         seasonalEffectsEnabled,
         seasonalPreviewOverride,

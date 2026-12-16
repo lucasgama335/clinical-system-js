@@ -65,7 +65,7 @@ export function parseStrictIsoTimestamp(value: string): Date | null {
     return parsed;
 }
 
-function parseIsoCalendarDate(value: string): { year: number; iso: string } | null {
+export function parseIsoCalendarDate(value: string): { year: number; iso: string } | null {
     const match = ISO_DATE_REGEX.exec(value);
     if (!match) {
         return null;

@@ -13,6 +13,7 @@ import { resolveEvolutionVisibilityScope } from '../clinical-evolutions/evolutio
 import { IPatientClinicalEvolutionGrantsRepository } from '../grants/patient-clinical-evolution-grants.repository';
 import { IPatientTimelineRepository } from './patient-timeline.repository';
 import { IPatientsRepository } from '../registration/patients.repository';
+import { PatientAccessPolicy } from '../shared/patient-access-policy';
 import { resolveActorDisplayName, truncateText } from '../shared/actor-display-name';
 import { IPatientViewDedupeCache, PATIENT_VIEW_DEDUPE_TTL_SECONDS, shouldAuditPatientView } from '../shared/view-dedupe';
 import {
@@ -54,6 +55,7 @@ export class PatientTimelineService implements IPatientTimelineRecorder {
         private readonly usersRepository?: Pick<IUsersRepository, 'findById'>,
         private readonly userDepartmentsRepository?: Pick<IUserDepartmentsRepository, 'getDepartmentsIdsByUserId'>,
         private readonly grantsRepository?: Pick<IPatientClinicalEvolutionGrantsRepository, 'findActiveAuthorAndDepartmentIds'>,
+        private readonly patientAccessPolicy?: PatientAccessPolicy,
     ) {}
 
     async record(input: RecordPatientTimelineEventInput, tx?: TransactionClient): Promise<void> {
@@ -97,6 +99,7 @@ export class PatientTimelineService implements IPatientTimelineRecorder {
         if (!patient) {
             throw new AppError('Paciente não encontrado.', 404);
         }
+        await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patient.id, 'patient_timeline_list');
         const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
         const canViewGeneralClinical = actorPermissions.includes(PERMISSIONS.ALL) || actorPermissions.includes(PERMISSIONS.MEDICAL_RECORDS_SHOW);
         const evolutionScope = resolveEvolutionVisibilityScope(actorPermissions) ?? 'none';
