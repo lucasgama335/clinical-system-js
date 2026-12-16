@@ -1,4 +1,6 @@
+import { PERMISSIONS } from '@/common/constants/permissions';
 import { AppError } from '@/common/exceptions/AppError';
+import { assertActorId } from '@/common/utils/assert-actor-id';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
@@ -11,12 +13,6 @@ export class DepartmentsService {
         private readonly userPermissionsProvider: IUserPermissionsProvider,
         private readonly auditLogger: IAuditLogger = noopAuditLogger,
     ) {}
-
-    private assertActorId(actorId: string): void {
-        if (!actorId || actorId.trim().length === 0) {
-            throw new AppError('Usuário não autenticado.', 401);
-        }
-    }
 
     async list<T extends boolean>(page: number, limit: number, withPermissions?: T, filters?: DepartmentsFilters) {
         const { departments, total } = await this.departmentsRepository.findMany(page, limit, withPermissions, filters);
@@ -44,14 +40,14 @@ export class DepartmentsService {
     }
 
     private async assertActorHasPermissions(permissionIds: string[], actorId: string): Promise<void> {
-        this.assertActorId(actorId);
+        assertActorId(actorId);
 
         if (permissionIds.length === 0) {
             return;
         }
 
         const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
-        if (actorPermissions.includes('*')) {
+        if (actorPermissions.includes(PERMISSIONS.ALL)) {
             return;
         }
 
@@ -63,7 +59,7 @@ export class DepartmentsService {
     }
 
     async create(data: CreateDepartmentDTO, actorId: string): Promise<DepartmentWithPermissions> {
-        this.assertActorId(actorId);
+        assertActorId(actorId);
 
         const department = await this.departmentsRepository.findByName(data.name);
         if (department) {
@@ -113,7 +109,7 @@ export class DepartmentsService {
     }
 
     async update(id: string, data: UpdateDepartmentDTO, actorId: string): Promise<DepartmentWithPermissions> {
-        this.assertActorId(actorId);
+        assertActorId(actorId);
 
         const hasUpdatableFields = Object.keys(data).some((key) => key !== 'updatedById' && key !== 'createdById');
         if (!hasUpdatableFields) {
@@ -210,7 +206,7 @@ export class DepartmentsService {
     }
 
     async delete(id: string, actorId: string): Promise<void> {
-        this.assertActorId(actorId);
+        assertActorId(actorId);
 
         const department = await this.departmentsRepository.findById(id, true);
         if (!department) {

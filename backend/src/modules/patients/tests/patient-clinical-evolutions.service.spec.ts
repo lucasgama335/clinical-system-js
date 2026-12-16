@@ -8,13 +8,13 @@ import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-a
 import { IUsersRepository } from '@/modules/users/repositories/users.repository';
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PatientClinicalEvolutionsService } from '../patient-clinical-evolutions.service';
-import { IPatientTimelineRecorder } from '../patient-timeline.service';
-import { IPatientViewDedupeCache } from '../patients.service';
-import { IPatientsRepository } from '../repositories/patients.repository';
-import { CreatePatientClinicalEvolutionDTO } from '../schemas/patient-clinical-evolutions.schemas';
-import { PATIENT_TIMELINE_ACTIONS } from '../types/patient-timeline.types';
-import { Patient } from '../types/patients.types';
+import { PatientClinicalEvolutionsService } from '../clinical-evolutions/patient-clinical-evolutions.service';
+import { IPatientTimelineRecorder } from '../timeline/patient-timeline.service';
+import { IPatientViewDedupeCache } from '../registration/patients.service';
+import { IPatientsRepository } from '../registration/patients.repository';
+import { CreatePatientClinicalEvolutionDTO } from '../clinical-evolutions/patient-clinical-evolutions.schemas';
+import { PATIENT_TIMELINE_ACTIONS } from '../timeline/patient-timeline.types';
+import { Patient } from '../registration/patients.types';
 import { InMemoryPatientClinicalEvolutionGrantsRepository } from './repositories/in-memory-patient-clinical-evolution-grants.repository';
 import { InMemoryPatientClinicalEvolutionsRepository } from './repositories/in-memory-patient-clinical-evolutions.repository';
 

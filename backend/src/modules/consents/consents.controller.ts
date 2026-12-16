@@ -1,4 +1,5 @@
 import { normalizeUserAgent } from '@/common/http/middlewares/request-context-middleware';
+import { getValidatedParams } from '@/common/http/typed-request';
 import { resolveRequiredRequestIp } from '@/common/utils/normalize-ip';
 import { Request, Response } from 'express';
 import { ConsentsService } from './consents.service';
@@ -43,7 +44,7 @@ export class ConsentsController {
     };
 
     revoke = async (req: Request, res: Response): Promise<Response> => {
-        const { type } = req.params as unknown as ConsentTypeParamDTO;
+        const { type } = getValidatedParams<ConsentTypeParamDTO>(req);
 
         const revoked = await this.consentsService.revokeMyConsent(req.user.id, type);
 

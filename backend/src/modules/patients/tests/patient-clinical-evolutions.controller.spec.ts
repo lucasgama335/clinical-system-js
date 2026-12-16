@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PatientClinicalEvolutionsController } from '../patient-clinical-evolutions.controller';
-import { PatientClinicalEvolutionsService } from '../patient-clinical-evolutions.service';
+import { PatientClinicalEvolutionsController } from '../clinical-evolutions/patient-clinical-evolutions.controller';
+import { PatientClinicalEvolutionsService } from '../clinical-evolutions/patient-clinical-evolutions.service';
 
 describe('[UNIT TEST]: Módulo de Pacientes - Evoluções Clínicas (Controller)', () => {
     let controller: PatientClinicalEvolutionsController;

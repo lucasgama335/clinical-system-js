@@ -1,5 +1,5 @@
-import { CreatePatientDTO } from '../../schemas/patients.schemas';
-import { CreatePatientPersistenceInput } from '../../types/patients.types';
+import { CreatePatientDTO } from '../../registration/patients.schemas';
+import { CreatePatientPersistenceInput } from '../../registration/patients.types';
 
 export const VALID_CPF_1 = '52998224725';
 export const VALID_CPF_2 = '11144477735';

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { calculateAgeFromIsoDate, createPatientSchema, getTodayClinicIsoDate, isMinorFromIsoDate, patientsListQuerySchema, updatePatientSchema } from '../schemas/patients.schemas';
+import { calculateAgeFromIsoDate, createPatientSchema, getTodayClinicIsoDate, isMinorFromIsoDate, patientsListQuerySchema, updatePatientSchema } from '../registration/patients.schemas';
 import { VALID_CPF_1, VALID_CPF_2, VALID_CPF_3 } from './factories/patients.factory';
 
 describe('[UNIT TEST]: Módulo de Pacientes - Schemas', () => {

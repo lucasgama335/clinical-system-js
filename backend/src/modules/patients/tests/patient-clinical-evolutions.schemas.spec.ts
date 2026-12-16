@@ -6,8 +6,8 @@ import {
     patientEvolutionDiagnosesArraySchema,
     patientVitalSignsSchema,
     updatePatientClinicalEvolutionSchema,
-} from '../schemas/patient-clinical-evolutions.schemas';
-import { decodePatientClinicalEvolutionCursor, encodePatientClinicalEvolutionCursor } from '../utils/patient-clinical-evolution-cursor';
+} from '../clinical-evolutions/patient-clinical-evolutions.schemas';
+import { decodePatientClinicalEvolutionCursor, encodePatientClinicalEvolutionCursor } from '../clinical-evolutions/patient-clinical-evolution-cursor';
 
 const VALID_UUID_A = '123e4567-e89b-42d3-a456-426614174000';
 const VALID_UUID_B = '123e4567-e89b-42d3-a456-426614174001';

@@ -1,3 +1,4 @@
+import { PERMISSIONS } from '@/common/constants/permissions';
 import { AppError } from '@/common/exceptions/AppError';
 import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
 import { IUsersRepository } from '@/modules/users/repositories/users.repository';
@@ -15,11 +16,11 @@ export async function assertActorCoversTargetUserPermissions(
 ): Promise<void> {
     const [actorPermissions, targetPermissions] = await Promise.all([userPermissionsProvider.getPermissions(actorId), userPermissionsProvider.getPermissions(targetUserId)]);
 
-    if (actorPermissions.includes('*')) {
+    if (actorPermissions.includes(PERMISSIONS.ALL)) {
         return;
     }
 
-    const actorCoversTarget = !targetPermissions.includes('*') && targetPermissions.every((code) => actorPermissions.includes(code));
+    const actorCoversTarget = !targetPermissions.includes(PERMISSIONS.ALL) && targetPermissions.every((code) => actorPermissions.includes(code));
 
     if (!actorCoversTarget) {
         const isActorSuperAdmin = await usersRepository.isUserSuperAdmin(actorId);

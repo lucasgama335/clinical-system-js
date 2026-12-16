@@ -1,8 +1,8 @@
 import { normalizeDigits } from '@/common/utils/cpf';
 import { TransactionClient } from '@/database';
 import crypto from 'node:crypto';
-import { IPatientsRepository } from '../../repositories/patients.repository';
-import { CreatePatientPersistenceInput, Patient, PatientListItem, PatientsFilters, PatientsFindManyResponse, UpdatePatientPersistenceInput } from '../../types/patients.types';
+import { IPatientsRepository } from '../../registration/patients.repository';
+import { CreatePatientPersistenceInput, Patient, PatientListItem, PatientsFilters, PatientsFindManyResponse, UpdatePatientPersistenceInput } from '../../registration/patients.types';
 
 const NUMERIC_SEARCH_REGEX = /^[0-9.\-()\s/]+$/;
 

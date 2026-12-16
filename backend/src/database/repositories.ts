@@ -8,11 +8,11 @@ import { DrizzleConsentsRepository } from '@/modules/consents/repositories/conse
 import { DrizzleDepartmentPermissionsRepository } from '@/modules/departments/repositories/department-permissions.repository';
 import { DrizzleDepartmentsRepository } from '@/modules/departments/repositories/departments.repository';
 import { DrizzleUserDepartmentsRepository } from '@/modules/departments/repositories/user-departments.repository';
-import { DrizzlePatientClinicalEvolutionGrantsRepository } from '@/modules/patients/repositories/patient-clinical-evolution-grants.repository';
-import { DrizzlePatientClinicalEvolutionsRepository } from '@/modules/patients/repositories/patient-clinical-evolutions.repository';
-import { DrizzlePatientClinicalProfileRepository } from '@/modules/patients/repositories/patient-clinical-profile.repository';
-import { DrizzlePatientTimelineRepository } from '@/modules/patients/repositories/patient-timeline.repository';
-import { DrizzlePatientsRepository } from '@/modules/patients/repositories/patients.repository';
+import { DrizzlePatientClinicalEvolutionGrantsRepository } from '@/modules/patients/grants/patient-clinical-evolution-grants.repository';
+import { DrizzlePatientClinicalEvolutionsRepository } from '@/modules/patients/clinical-evolutions/patient-clinical-evolutions.repository';
+import { DrizzlePatientClinicalProfileRepository } from '@/modules/patients/clinical-profile/patient-clinical-profile.repository';
+import { DrizzlePatientTimelineRepository } from '@/modules/patients/timeline/patient-timeline.repository';
+import { DrizzlePatientsRepository } from '@/modules/patients/registration/patients.repository';
 import { DrizzlePermissionsRepository } from '@/modules/permissions/repositories/permissions.repository';
 import { DrizzleUserDeniedPermissionsRepository } from '@/modules/user-access/repositories/user-denied-permissions.repository';
 import { DrizzleUserPermissionsRepository } from '@/modules/user-access/repositories/user-permissions.repository';

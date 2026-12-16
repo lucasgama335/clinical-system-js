@@ -1,3 +1,4 @@
+import { getValidatedQuery } from '@/common/http/typed-request';
 import { Request, Response } from 'express';
 import { DepartmentsService } from './departments.service';
 import { DepartmentsListQuery } from './schemas/departments.schemas';
@@ -6,7 +7,7 @@ export class DepartmentsController {
     constructor(private readonly departmentsService: DepartmentsService) {}
 
     list = async (req: Request, res: Response): Promise<Response> => {
-        const { page, limit, name, startDate, endDate } = req.query as unknown as DepartmentsListQuery;
+        const { page, limit, name, startDate, endDate } = getValidatedQuery<DepartmentsListQuery>(req);
         const filters = { name, startDate, endDate };
 
         const departments = await this.departmentsService.list(page, limit, undefined, filters);

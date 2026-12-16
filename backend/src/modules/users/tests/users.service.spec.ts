@@ -91,8 +91,8 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
             invalidate: vi.fn().mockResolvedValue(undefined),
         };
 
-        usersService = new UserService(
-            usersRepository,
+        usersService = new UserService({
+            userRepository: usersRepository,
             hashProvider,
             tokenProvider,
             mailProvider,
@@ -101,7 +101,7 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
             refreshTokenRepository,
             loginAttemptsRepository,
             userEmailConfirmationProvider,
-        );
+        });
     });
 
     describe('[method]: #list', () => {
@@ -461,8 +461,8 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
                 record: vi.fn().mockRejectedValue(new Error('Audit write failed')),
                 recordBestEffort: vi.fn(),
             };
-            const serviceWithFailingAudit = new UserService(
-                usersRepository,
+            const serviceWithFailingAudit = new UserService({
+                userRepository: usersRepository,
                 hashProvider,
                 tokenProvider,
                 mailProvider,
@@ -471,8 +471,8 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
                 refreshTokenRepository,
                 loginAttemptsRepository,
                 userEmailConfirmationProvider,
-                failingAuditLogger,
-            );
+                auditLogger: failingAuditLogger,
+            });
 
             const actor = await usersRepository.create(makeCreateUser({ isSuperUser: true }));
             const target = await usersRepository.create(makeCreateUser());
@@ -495,17 +495,17 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
             };
 
             const realRevocationProvider = new UserSessionsRevocationProvider(usersRepository, cache, refreshTokenRepository);
-            const serviceWithRealRevocation = new UserService(
-                usersRepository,
+            const serviceWithRealRevocation = new UserService({
+                userRepository: usersRepository,
                 hashProvider,
                 tokenProvider,
                 mailProvider,
                 userPermissionsProvider,
-                realRevocationProvider,
+                userSessionRevocationProvider: realRevocationProvider,
                 refreshTokenRepository,
                 loginAttemptsRepository,
                 userEmailConfirmationProvider,
-            );
+            });
 
             const actor = await usersRepository.create(makeCreateUser({ isSuperUser: true }));
             const target = await usersRepository.create(makeCreateUser({ isEmailConfirmed: true }));
@@ -691,17 +691,17 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
 
         it('SEGURANÇA: deve rejeitar (401) token emitido para e-mail anterior após alteração do endereço do usuário', async () => {
             const realTokenProvider = new JsonWebTokenProvider();
-            const serviceWithRealJwt = new UserService(
-                usersRepository,
+            const serviceWithRealJwt = new UserService({
+                userRepository: usersRepository,
                 hashProvider,
-                realTokenProvider,
+                tokenProvider: realTokenProvider,
                 mailProvider,
                 userPermissionsProvider,
                 userSessionRevocationProvider,
                 refreshTokenRepository,
                 loginAttemptsRepository,
                 userEmailConfirmationProvider,
-            );
+            });
 
             const createdUser = await usersRepository.create(makeCreateUser({ email: 'antigo@externo.com', isEmailConfirmed: false }));
             const oldEmailToken = realTokenProvider.generateEmailConfirmationToken(createdUser.id, createdUser.email, false);

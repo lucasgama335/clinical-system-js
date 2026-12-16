@@ -63,7 +63,8 @@ export class DrizzleDepartmentsRepository implements IDepartmentsRepository {
 
     async findMany(page: number, limit: number, withPermissions: true, filters?: DepartmentsFilters): Promise<DepartmentsFindManyResponse<true>>;
     async findMany(page: number, limit: number, withPermissions?: false, filters?: DepartmentsFilters): Promise<DepartmentsFindManyResponse<false>>;
-    async findMany<T extends boolean>(page: number, limit: number, withPermissions?: T, filters?: DepartmentsFilters): Promise<DepartmentsFindManyResponse<T>> {
+    async findMany(page: number, limit: number, withPermissions?: boolean, filters?: DepartmentsFilters): Promise<DepartmentsFindManyResponse<true> | DepartmentsFindManyResponse<false>>;
+    async findMany(page: number, limit: number, withPermissions: boolean = false, filters?: DepartmentsFilters): Promise<DepartmentsFindManyResponse<true> | DepartmentsFindManyResponse<false>> {
         const offset = (page - 1) * limit;
         const isWithPermissions = Boolean(withPermissions);
         const conditions = [];
@@ -83,14 +84,14 @@ export class DrizzleDepartmentsRepository implements IDepartmentsRepository {
             return {
                 departments: [],
                 total,
-            } as unknown as DepartmentsFindManyResponse<T>;
+            };
         }
         const items = await this.db.select().from(departments).where(whereClause).orderBy(desc(departments.createdAt)).limit(limit).offset(offset);
         if (!isWithPermissions || items.length === 0) {
             return {
                 departments: items,
                 total,
-            } as unknown as DepartmentsFindManyResponse<T>;
+            };
         }
         const departmentIds = items.map((dep) => dep.id);
         const allRelations = await this.db
@@ -114,7 +115,7 @@ export class DrizzleDepartmentsRepository implements IDepartmentsRepository {
         return {
             departments: departmentsWithPermissions,
             total,
-        } as unknown as DepartmentsFindManyResponse<T>;
+        };
     }
 
     async listSummary(limit = 200): Promise<DepartmentSummary[]> {

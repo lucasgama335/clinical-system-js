@@ -1,4 +1,5 @@
 import { AppError } from '@/common/exceptions/AppError';
+import { getValidatedQuery } from '@/common/http/typed-request';
 import { logger } from '@/common/utils/logger';
 import { resolveRequiredRequestIp } from '@/common/utils/normalize-ip';
 import { clearRefreshTokenCookie, setRefreshTokenCookie } from '@/common/utils/set-refresh-token-cookie';
@@ -167,7 +168,7 @@ export class AuthenticationController {
 
     listLoginAttempts = async (req: Request, res: Response): Promise<Response> => {
         const userId = req.user.id;
-        const { page, limit } = req.query as unknown as { page: number; limit: number };
+        const { page, limit } = getValidatedQuery<{ page: number; limit: number }>(req);
 
         const result = await this.authenticationService.listLoginAttempts(userId, page, limit);
 

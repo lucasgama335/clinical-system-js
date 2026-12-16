@@ -1,3 +1,4 @@
+import { getValidatedQuery } from '@/common/http/typed-request';
 import { Request, Response } from 'express';
 import { UsersListQuery } from './schemas/users.schemas';
 import { UserService } from './users.service';
@@ -6,7 +7,7 @@ export class UsersController {
     constructor(private readonly userService: UserService) {}
 
     list = async (req: Request, res: Response): Promise<Response> => {
-        const { page, limit, search, isEmailConfirmed, isActive, startDate, endDate } = req.query as unknown as UsersListQuery;
+        const { page, limit, search, isEmailConfirmed, isActive, startDate, endDate } = getValidatedQuery<UsersListQuery>(req);
         const result = await this.userService.list(page, limit, { search, isEmailConfirmed, isActive, startDate, endDate });
         return res.status(200).json(result);
     };

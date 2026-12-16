@@ -1,6 +1,9 @@
+import { PERMISSIONS } from '@/common/constants/permissions';
 import { AppError } from '@/common/exceptions/AppError';
+import { assertActorId } from '@/common/utils/assert-actor-id';
+import { TransactionClient } from '@/database';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
-import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
+import { AUDIT_ACTIONS, AuditAction } from '@/modules/audit-logs/types/audit-logs.types';
 import { IUserDepartmentsRepository } from '@/modules/departments/repositories/user-departments.repository';
 import { Permission } from '@/modules/permissions/types/permissions.types';
 import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
@@ -47,14 +50,8 @@ export class UserAccessService {
         private readonly auditLogger: IAuditLogger = noopAuditLogger,
     ) {}
 
-    private assertActorId(actorId: string): void {
-        if (!actorId || actorId.trim().length === 0) {
-            throw new AppError('Usuário não autenticado.', 401);
-        }
-    }
-
     private async assertCanManageTarget(targetUser: User, actorId: string): Promise<void> {
-        this.assertActorId(actorId);
+        assertActorId(actorId);
 
         const isActorSuperAdmin = await this.usersRepository.isUserSuperAdmin(actorId);
 
@@ -79,8 +76,39 @@ export class UserAccessService {
         }
     }
 
+    private requireUserDepartmentsRepository(): IUserDepartmentsRepository {
+        if (!this.userDepartmentsRepository) {
+            throw new AppError('Repositório de departamentos de usuário não configurado.', 500);
+        }
+        return this.userDepartmentsRepository;
+    }
+
+    private async loadManageableUser(
+        id: string,
+        actorId: string,
+        options: { requirePermissionOverrides?: boolean; requireDepartmentsRepo?: boolean } = {},
+    ): Promise<User> {
+        assertActorId(actorId);
+
+        if (options.requireDepartmentsRepo) {
+            this.requireUserDepartmentsRepository();
+        }
+
+        const user = await this.usersRepository.findById(id);
+        if (!user) {
+            throw new AppError('Usuário não encontrado na base de dados', 404);
+        }
+
+        await this.assertCanManageTarget(user, actorId);
+        if (options.requirePermissionOverrides) {
+            this.assertTargetAcceptsPermissionOverrides(user);
+        }
+
+        return user;
+    }
+
     private async assertActorHasPermissions(permissionIds: string[], actorId: string): Promise<void> {
-        this.assertActorId(actorId);
+        assertActorId(actorId);
 
         const uniqueIds = [...new Set(permissionIds)];
         if (uniqueIds.length === 0) {
@@ -88,7 +116,7 @@ export class UserAccessService {
         }
 
         const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
-        if (actorPermissions.includes('*')) {
+        if (actorPermissions.includes(PERMISSIONS.ALL)) {
             return;
         }
 
@@ -100,7 +128,7 @@ export class UserAccessService {
     }
 
     private async assertActorHasDepartmentPermissions(departmentIds: string[], actorId: string): Promise<void> {
-        this.assertActorId(actorId);
+        assertActorId(actorId);
 
         const uniqueIds = [...new Set(departmentIds)];
         if (uniqueIds.length === 0) {
@@ -108,7 +136,7 @@ export class UserAccessService {
         }
 
         const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
-        if (actorPermissions.includes('*')) {
+        if (actorPermissions.includes(PERMISSIONS.ALL)) {
             return;
         }
 
@@ -117,6 +145,101 @@ export class UserAccessService {
         if (!hasAllPermissions) {
             throw new AppError('Você não pode vincular ou gerenciar departamentos que concedam permissões que você não possui.', 403);
         }
+    }
+
+    private async executeSinglePermissionMutation(params: {
+        userId: string;
+        permissionId: string;
+        actorId: string;
+        checkExists?: () => Promise<boolean>;
+        auditAction: AuditAction;
+        applyInTx: (tx: TransactionClient) => Promise<boolean>;
+    }): Promise<SafeUserWith<'permissions'>> {
+        const user = await this.loadManageableUser(params.userId, params.actorId, { requirePermissionOverrides: true });
+
+        if (params.checkExists) {
+            const exists = await params.checkExists();
+            if (!exists) {
+                throw new AppError('Permissão informada é inválida ou não existe.', 400);
+            }
+        }
+
+        await this.assertActorHasPermissions([params.permissionId], params.actorId);
+
+        const changed = await this.usersRepository.transaction(async (tx) => {
+            const wasMutated = await params.applyInTx(tx);
+            if (wasMutated) {
+                await this.auditLogger.record(
+                    {
+                        actorId: params.actorId,
+                        action: params.auditAction,
+                        entityType: 'user',
+                        entityId: params.userId,
+                        subjectId: params.userId,
+                        metadata: { permissionId: params.permissionId },
+                    },
+                    tx,
+                );
+            }
+            return wasMutated;
+        });
+
+        if (changed) {
+            await this.userPermissionsProvider.invalidatePermissions(params.userId);
+        }
+
+        const userPermissions = await this.userPermissionsRepository.getPermissionsByUserId(params.userId);
+        return { ...toSafeUser(user), permissions: userPermissions };
+    }
+
+    private async executeSingleDepartmentMutation(params: {
+        userId: string;
+        departmentId: string;
+        actorId: string;
+        verifyExists: boolean;
+        auditAction: AuditAction;
+        applyInTx: (repo: IUserDepartmentsRepository, tx: TransactionClient) => Promise<boolean>;
+    }): Promise<SafeUserWith<'departments' | 'permissions'>> {
+        const user = await this.loadManageableUser(params.userId, params.actorId, { requireDepartmentsRepo: true });
+
+        if (params.verifyExists) {
+            const exists = await this.usersRepository.checkDepartmentsExist([params.departmentId]);
+            if (!exists) {
+                throw new AppError('Departamento informado é inválido ou não existe.', 400);
+            }
+        }
+
+        await this.assertActorHasDepartmentPermissions([params.departmentId], params.actorId);
+
+        const userDepartmentsRepo = this.requireUserDepartmentsRepository();
+        const changed = await this.usersRepository.transaction(async (tx) => {
+            const wasMutated = await params.applyInTx(userDepartmentsRepo, tx);
+            if (wasMutated) {
+                await this.auditLogger.record(
+                    {
+                        actorId: params.actorId,
+                        action: params.auditAction,
+                        entityType: 'user',
+                        entityId: params.userId,
+                        subjectId: params.userId,
+                        metadata: { departmentId: params.departmentId },
+                    },
+                    tx,
+                );
+            }
+            return wasMutated;
+        });
+
+        if (changed) {
+            await this.userPermissionsProvider.invalidatePermissions(params.userId);
+        }
+
+        const [departments, permissions] = await Promise.all([
+            userDepartmentsRepo.getDepartmentsByUserId(params.userId),
+            this.userPermissionsRepository.getPermissionsByUserId(params.userId),
+        ]);
+
+        return { ...toSafeUser(user), departments, permissions };
     }
 
     async getUserAccess(id: string): Promise<UserAccessOverview> {
@@ -165,15 +288,7 @@ export class UserAccessService {
     }
 
     async setUserPermissions(id: string, permissions: string[], grantedById: string): Promise<SafeUserWith<'permissions'>> {
-        this.assertActorId(grantedById);
-
-        const user = await this.usersRepository.findById(id);
-        if (!user) {
-            throw new AppError('Usuário não encontrado na base de dados', 404);
-        }
-
-        await this.assertCanManageTarget(user, grantedById);
-        this.assertTargetAcceptsPermissionOverrides(user);
+        await this.loadManageableUser(id, grantedById, { requirePermissionOverrides: true });
 
         const uniqueIncoming = [...new Set(permissions)];
         if (uniqueIncoming.length > 0) {
@@ -220,98 +335,29 @@ export class UserAccessService {
         return toSafeUser(userWithPermissions);
     }
 
-    async addUserPermission(id: string, permissionId: string, grantedById: string): Promise<SafeUserWith<'permissions'>> {
-        this.assertActorId(grantedById);
-
-        const user = await this.usersRepository.findById(id);
-        if (!user) {
-            throw new AppError('Usuário não encontrado na base de dados', 404);
-        }
-
-        await this.assertCanManageTarget(user, grantedById);
-        this.assertTargetAcceptsPermissionOverrides(user);
-
-        const exists = await this.userPermissionsRepository.checkPermissionsExist([permissionId]);
-        if (!exists) {
-            throw new AppError('Permissão informada é inválida ou não existe.', 400);
-        }
-
-        await this.assertActorHasPermissions([permissionId], grantedById);
-
-        const added = await this.usersRepository.transaction(async (tx) => {
-            const wasAdded = await this.userPermissionsRepository.addPermission(id, permissionId, grantedById, tx);
-            if (wasAdded) {
-                await this.auditLogger.record(
-                    {
-                        actorId: grantedById,
-                        action: AUDIT_ACTIONS.USER_ACCESS_PERMISSION_ADDED,
-                        entityType: 'user',
-                        entityId: id,
-                        subjectId: id,
-                        metadata: { permissionId },
-                    },
-                    tx,
-                );
-            }
-            return wasAdded;
+    addUserPermission(id: string, permissionId: string, grantedById: string): Promise<SafeUserWith<'permissions'>> {
+        return this.executeSinglePermissionMutation({
+            userId: id,
+            permissionId,
+            actorId: grantedById,
+            checkExists: () => this.userPermissionsRepository.checkPermissionsExist([permissionId]),
+            auditAction: AUDIT_ACTIONS.USER_ACCESS_PERMISSION_ADDED,
+            applyInTx: (tx) => this.userPermissionsRepository.addPermission(id, permissionId, grantedById, tx),
         });
-
-        if (added) {
-            await this.userPermissionsProvider.invalidatePermissions(id);
-        }
-
-        const userPermissions = await this.userPermissionsRepository.getPermissionsByUserId(id);
-        return { ...toSafeUser(user), permissions: userPermissions };
     }
 
-    async removeUserPermission(id: string, permissionId: string, actorId: string): Promise<SafeUserWith<'permissions'>> {
-        this.assertActorId(actorId);
-
-        const user = await this.usersRepository.findById(id);
-        if (!user) {
-            throw new AppError('Usuário não encontrado na base de dados', 404);
-        }
-
-        await this.assertCanManageTarget(user, actorId);
-        this.assertTargetAcceptsPermissionOverrides(user);
-        await this.assertActorHasPermissions([permissionId], actorId);
-
-        const removed = await this.usersRepository.transaction(async (tx) => {
-            const wasRemoved = await this.userPermissionsRepository.removePermission(id, permissionId, tx);
-            if (wasRemoved) {
-                await this.auditLogger.record(
-                    {
-                        actorId,
-                        action: AUDIT_ACTIONS.USER_ACCESS_PERMISSION_REMOVED,
-                        entityType: 'user',
-                        entityId: id,
-                        subjectId: id,
-                        metadata: { permissionId },
-                    },
-                    tx,
-                );
-            }
-            return wasRemoved;
+    removeUserPermission(id: string, permissionId: string, actorId: string): Promise<SafeUserWith<'permissions'>> {
+        return this.executeSinglePermissionMutation({
+            userId: id,
+            permissionId,
+            actorId,
+            auditAction: AUDIT_ACTIONS.USER_ACCESS_PERMISSION_REMOVED,
+            applyInTx: (tx) => this.userPermissionsRepository.removePermission(id, permissionId, tx),
         });
-
-        if (removed) {
-            await this.userPermissionsProvider.invalidatePermissions(id);
-        }
-
-        const userPermissions = await this.userPermissionsRepository.getPermissionsByUserId(id);
-        return { ...toSafeUser(user), permissions: userPermissions };
     }
 
     async setUserDeniedPermissions(id: string, permissions: string[], deniedById: string): Promise<SafeUserWith<'permissions'>> {
-        this.assertActorId(deniedById);
-
-        const user = await this.usersRepository.findById(id);
-        if (!user) {
-            throw new AppError('Usuário não encontrado na base de dados', 404);
-        }
-
-        await this.assertCanManageTarget(user, deniedById);
-        this.assertTargetAcceptsPermissionOverrides(user);
+        const user = await this.loadManageableUser(id, deniedById, { requirePermissionOverrides: true });
 
         const uniqueIncoming = [...new Set(permissions)];
         if (uniqueIncoming.length > 0) {
@@ -354,101 +400,29 @@ export class UserAccessService {
         return { ...toSafeUser(user), permissions: userPermissions };
     }
 
-    async addUserDeniedPermission(id: string, permissionId: string, deniedById: string): Promise<SafeUserWith<'permissions'>> {
-        this.assertActorId(deniedById);
-
-        const user = await this.usersRepository.findById(id);
-        if (!user) {
-            throw new AppError('Usuário não encontrado na base de dados', 404);
-        }
-
-        await this.assertCanManageTarget(user, deniedById);
-        this.assertTargetAcceptsPermissionOverrides(user);
-
-        const exists = await this.userDeniedPermissionsRepository.checkPermissionsExist([permissionId]);
-        if (!exists) {
-            throw new AppError('Permissão informada é inválida ou não existe.', 400);
-        }
-
-        await this.assertActorHasPermissions([permissionId], deniedById);
-
-        const added = await this.usersRepository.transaction(async (tx) => {
-            const wasAdded = await this.userDeniedPermissionsRepository.addDeniedPermission(id, permissionId, deniedById, tx);
-            if (wasAdded) {
-                await this.auditLogger.record(
-                    {
-                        actorId: deniedById,
-                        action: AUDIT_ACTIONS.USER_ACCESS_DENIED_PERMISSION_ADDED,
-                        entityType: 'user',
-                        entityId: id,
-                        subjectId: id,
-                        metadata: { permissionId },
-                    },
-                    tx,
-                );
-            }
-            return wasAdded;
+    addUserDeniedPermission(id: string, permissionId: string, deniedById: string): Promise<SafeUserWith<'permissions'>> {
+        return this.executeSinglePermissionMutation({
+            userId: id,
+            permissionId,
+            actorId: deniedById,
+            checkExists: () => this.userDeniedPermissionsRepository.checkPermissionsExist([permissionId]),
+            auditAction: AUDIT_ACTIONS.USER_ACCESS_DENIED_PERMISSION_ADDED,
+            applyInTx: (tx) => this.userDeniedPermissionsRepository.addDeniedPermission(id, permissionId, deniedById, tx),
         });
-
-        if (added) {
-            await this.userPermissionsProvider.invalidatePermissions(id);
-        }
-
-        const userPermissions = await this.userPermissionsRepository.getPermissionsByUserId(id);
-        return { ...toSafeUser(user), permissions: userPermissions };
     }
 
-    async removeUserDeniedPermission(id: string, permissionId: string, actorId: string): Promise<SafeUserWith<'permissions'>> {
-        this.assertActorId(actorId);
-
-        const user = await this.usersRepository.findById(id);
-        if (!user) {
-            throw new AppError('Usuário não encontrado na base de dados', 404);
-        }
-
-        await this.assertCanManageTarget(user, actorId);
-        this.assertTargetAcceptsPermissionOverrides(user);
-        await this.assertActorHasPermissions([permissionId], actorId);
-
-        const removed = await this.usersRepository.transaction(async (tx) => {
-            const wasRemoved = await this.userDeniedPermissionsRepository.removeBlockedPermission(id, permissionId, tx);
-            if (wasRemoved) {
-                await this.auditLogger.record(
-                    {
-                        actorId,
-                        action: AUDIT_ACTIONS.USER_ACCESS_DENIED_PERMISSION_REMOVED,
-                        entityType: 'user',
-                        entityId: id,
-                        subjectId: id,
-                        metadata: { permissionId },
-                    },
-                    tx,
-                );
-            }
-            return wasRemoved;
+    removeUserDeniedPermission(id: string, permissionId: string, actorId: string): Promise<SafeUserWith<'permissions'>> {
+        return this.executeSinglePermissionMutation({
+            userId: id,
+            permissionId,
+            actorId,
+            auditAction: AUDIT_ACTIONS.USER_ACCESS_DENIED_PERMISSION_REMOVED,
+            applyInTx: (tx) => this.userDeniedPermissionsRepository.removeBlockedPermission(id, permissionId, tx),
         });
-
-        if (removed) {
-            await this.userPermissionsProvider.invalidatePermissions(id);
-        }
-
-        const userPermissions = await this.userPermissionsRepository.getPermissionsByUserId(id);
-        return { ...toSafeUser(user), permissions: userPermissions };
     }
 
     async setUserDepartments(id: string, departmentIds: string[], grantedById: string): Promise<SafeUserWith<'departments' | 'permissions'>> {
-        this.assertActorId(grantedById);
-
-        if (!this.userDepartmentsRepository) {
-            throw new AppError('Repositório de departamentos de usuário não configurado.', 500);
-        }
-
-        const user = await this.usersRepository.findById(id);
-        if (!user) {
-            throw new AppError('Usuário não encontrado na base de dados', 404);
-        }
-
-        await this.assertCanManageTarget(user, grantedById);
+        const user = await this.loadManageableUser(id, grantedById, { requireDepartmentsRepo: true });
 
         const uniqueIncoming = [...new Set(departmentIds)];
         if (uniqueIncoming.length > 0) {
@@ -458,7 +432,7 @@ export class UserAccessService {
             }
         }
 
-        const userDepartmentsRepo = this.userDepartmentsRepository;
+        const userDepartmentsRepo = this.requireUserDepartmentsRepository();
         const currentDepartmentIds = await userDepartmentsRepo.getDepartmentsIdsByUserId(id);
         const changedDepartmentIds = computeSymmetricDiff(currentDepartmentIds, uniqueIncoming);
         await this.assertActorHasDepartmentPermissions(changedDepartmentIds, grantedById);
@@ -491,95 +465,25 @@ export class UserAccessService {
         return { ...toSafeUser(user), departments, permissions };
     }
 
-    async addUserDepartment(id: string, departmentId: string, grantedById: string): Promise<SafeUserWith<'departments' | 'permissions'>> {
-        this.assertActorId(grantedById);
-
-        if (!this.userDepartmentsRepository) {
-            throw new AppError('Repositório de departamentos de usuário não configurado.', 500);
-        }
-
-        const user = await this.usersRepository.findById(id);
-        if (!user) {
-            throw new AppError('Usuário não encontrado na base de dados', 404);
-        }
-
-        await this.assertCanManageTarget(user, grantedById);
-
-        const exists = await this.usersRepository.checkDepartmentsExist([departmentId]);
-        if (!exists) {
-            throw new AppError('Departamento informado é inválido ou não existe.', 400);
-        }
-
-        await this.assertActorHasDepartmentPermissions([departmentId], grantedById);
-
-        const userDepartmentsRepo = this.userDepartmentsRepository;
-        const added = await this.usersRepository.transaction(async (tx) => {
-            const wasAdded = await userDepartmentsRepo.setDepartment(id, departmentId, grantedById, tx);
-            if (wasAdded) {
-                await this.auditLogger.record(
-                    {
-                        actorId: grantedById,
-                        action: AUDIT_ACTIONS.USER_ACCESS_DEPARTMENT_ADDED,
-                        entityType: 'user',
-                        entityId: id,
-                        subjectId: id,
-                        metadata: { departmentId },
-                    },
-                    tx,
-                );
-            }
-            return wasAdded;
+    addUserDepartment(id: string, departmentId: string, grantedById: string): Promise<SafeUserWith<'departments' | 'permissions'>> {
+        return this.executeSingleDepartmentMutation({
+            userId: id,
+            departmentId,
+            actorId: grantedById,
+            verifyExists: true,
+            auditAction: AUDIT_ACTIONS.USER_ACCESS_DEPARTMENT_ADDED,
+            applyInTx: (repo, tx) => repo.setDepartment(id, departmentId, grantedById, tx),
         });
-
-        if (added) {
-            await this.userPermissionsProvider.invalidatePermissions(id);
-        }
-
-        const [departments, permissions] = await Promise.all([userDepartmentsRepo.getDepartmentsByUserId(id), this.userPermissionsRepository.getPermissionsByUserId(id)]);
-
-        return { ...toSafeUser(user), departments, permissions };
     }
 
-    async removeUserDepartment(id: string, departmentId: string, actorId: string): Promise<SafeUserWith<'departments' | 'permissions'>> {
-        this.assertActorId(actorId);
-
-        if (!this.userDepartmentsRepository) {
-            throw new AppError('Repositório de departamentos de usuário não configurado.', 500);
-        }
-
-        const user = await this.usersRepository.findById(id);
-        if (!user) {
-            throw new AppError('Usuário não encontrado na base de dados', 404);
-        }
-
-        await this.assertCanManageTarget(user, actorId);
-        await this.assertActorHasDepartmentPermissions([departmentId], actorId);
-
-        const userDepartmentsRepo = this.userDepartmentsRepository;
-        const removed = await this.usersRepository.transaction(async (tx) => {
-            const wasRemoved = await userDepartmentsRepo.removeDepartment(id, departmentId, tx);
-            if (wasRemoved) {
-                await this.auditLogger.record(
-                    {
-                        actorId,
-                        action: AUDIT_ACTIONS.USER_ACCESS_DEPARTMENT_REMOVED,
-                        entityType: 'user',
-                        entityId: id,
-                        subjectId: id,
-                        metadata: { departmentId },
-                    },
-                    tx,
-                );
-            }
-            return wasRemoved;
+    removeUserDepartment(id: string, departmentId: string, actorId: string): Promise<SafeUserWith<'departments' | 'permissions'>> {
+        return this.executeSingleDepartmentMutation({
+            userId: id,
+            departmentId,
+            actorId,
+            verifyExists: false,
+            auditAction: AUDIT_ACTIONS.USER_ACCESS_DEPARTMENT_REMOVED,
+            applyInTx: (repo, tx) => repo.removeDepartment(id, departmentId, tx),
         });
-
-        if (removed) {
-            await this.userPermissionsProvider.invalidatePermissions(id);
-        }
-
-        const [departments, permissions] = await Promise.all([userDepartmentsRepo.getDepartmentsByUserId(id), this.userPermissionsRepository.getPermissionsByUserId(id)]);
-
-        return { ...toSafeUser(user), departments, permissions };
     }
 }

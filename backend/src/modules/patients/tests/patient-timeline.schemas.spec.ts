@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { patientTimelineListQuerySchema } from '../schemas/patient-timeline.schemas';
-import { decodePatientTimelineCursor, encodePatientTimelineCursor } from '../utils/patient-timeline-cursor';
+import { patientTimelineListQuerySchema } from '../timeline/patient-timeline.schemas';
+import { decodePatientTimelineCursor, encodePatientTimelineCursor } from '../timeline/patient-timeline-cursor';
 
 describe('[UNIT TEST]: Timeline do Prontuário - Cursor e Schemas', () => {
     const validUuid = '123e4567-e89b-42d3-a456-426614174000';

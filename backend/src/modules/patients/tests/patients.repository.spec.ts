@@ -1,6 +1,6 @@
 import { DatabaseType, TransactionClient } from '@/database';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DrizzlePatientsRepository } from '../repositories/patients.repository';
+import { DrizzlePatientsRepository } from '../registration/patients.repository';
 import { makeCreatePatientPersistence } from './factories/patients.factory';
 
 const VALID_UUID = '550e8400-e29b-41d4-a716-446655440000';

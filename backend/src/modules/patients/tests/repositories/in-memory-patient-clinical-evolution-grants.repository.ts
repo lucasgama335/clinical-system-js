@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import {
     ClinicalEvolutionGrantKeyCriteria,
     IPatientClinicalEvolutionGrantsRepository,
-} from '../../repositories/patient-clinical-evolution-grants.repository';
+} from '../../grants/patient-clinical-evolution-grants.repository';
 import {
     ActiveClinicalEvolutionGrantMatchCriteria,
     ActiveClinicalEvolutionGrantTargetFilter,
@@ -12,7 +12,7 @@ import {
     ClinicalEvolutionGrantView,
     CreateClinicalEvolutionGrantPersistenceInput,
     ListClinicalEvolutionGrantsFilter,
-} from '../../types/patient-clinical-evolution-grants.types';
+} from '../../grants/patient-clinical-evolution-grants.types';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

@@ -10,14 +10,14 @@ import {
     userDepartmentsRepository,
     userRepository,
 } from '@/database/repositories';
-import { PatientClinicalEvolutionsController } from './patient-clinical-evolutions.controller';
-import { PatientClinicalEvolutionsService } from './patient-clinical-evolutions.service';
-import { PatientClinicalProfileController } from './patient-clinical-profile.controller';
-import { PatientClinicalProfileService } from './patient-clinical-profile.service';
-import { PatientTimelineController } from './patient-timeline.controller';
-import { PatientTimelineService } from './patient-timeline.service';
-import { PatientsController } from './patients.controller';
-import { PatientsService } from './patients.service';
+import { PatientClinicalEvolutionsController } from './clinical-evolutions/patient-clinical-evolutions.controller';
+import { PatientClinicalEvolutionsService } from './clinical-evolutions/patient-clinical-evolutions.service';
+import { PatientClinicalProfileController } from './clinical-profile/patient-clinical-profile.controller';
+import { PatientClinicalProfileService } from './clinical-profile/patient-clinical-profile.service';
+import { PatientTimelineController } from './timeline/patient-timeline.controller';
+import { PatientTimelineService } from './timeline/patient-timeline.service';
+import { PatientsController } from './registration/patients.controller';
+import { PatientsService } from './registration/patients.service';
 
 export const patientTimelineService = new PatientTimelineService(
     patientTimelineRepository,

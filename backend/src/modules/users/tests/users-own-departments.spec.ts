@@ -26,20 +26,14 @@ describe('[UNIT TEST]: Módulo de Usuários - Meus Departamentos (GET /users/me/
             ] satisfies Department[]),
         };
 
-        const service = new UserService(
-            mockUsersRepo,
-            {} as IHashProvider,
-            {} as ITokenProvider,
-            {} as IMailProvider,
-            {} as IUserPermissionsProvider,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            mockUserDeptsRepo,
-        );
+        const service = new UserService({
+            userRepository: mockUsersRepo,
+            hashProvider: {} as IHashProvider,
+            tokenProvider: {} as ITokenProvider,
+            mailProvider: {} as IMailProvider,
+            userPermissionsProvider: {} as IUserPermissionsProvider,
+            userDepartmentsRepository: mockUserDeptsRepo,
+        });
 
         const result = await service.getOwnDepartments(userId);
         expect(result.departments.map((d) => d.name)).toEqual(['Cardiologia', 'Pediatria']);
@@ -47,7 +41,13 @@ describe('[UNIT TEST]: Módulo de Usuários - Meus Departamentos (GET /users/me/
 
     it('UserService.getOwnDepartments deve lançar 404 quando o usuário não existe', async () => {
         const mockUsersRepo = { findById: vi.fn().mockResolvedValue(null) } as unknown as IUsersRepository;
-        const service = new UserService(mockUsersRepo, {} as IHashProvider, {} as ITokenProvider, {} as IMailProvider, {} as IUserPermissionsProvider);
+        const service = new UserService({
+            userRepository: mockUsersRepo,
+            hashProvider: {} as IHashProvider,
+            tokenProvider: {} as ITokenProvider,
+            mailProvider: {} as IMailProvider,
+            userPermissionsProvider: {} as IUserPermissionsProvider,
+        });
 
         await expect(service.getOwnDepartments('missing-id')).rejects.toMatchObject({
             statusCode: 404,

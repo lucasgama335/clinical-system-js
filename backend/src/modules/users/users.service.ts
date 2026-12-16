@@ -1,60 +1,88 @@
+import { PERMISSIONS } from '@/common/constants/permissions';
 import { AppError } from '@/common/exceptions/AppError';
 import { IHashProvider } from '@/common/infra/providers/hash.provider';
 import { IMailProvider } from '@/common/infra/providers/mail.provider';
 import { ITokenProvider } from '@/common/infra/providers/token.provider';
-import { escapeHtml } from '@/common/utils/escape-html';
+import { assertActorId } from '@/common/utils/assert-actor-id';
 import { TransactionClient } from '@/database';
-import { env } from '@/env';
-import { IUserSessionsRevocationProvider } from '@/modules/authentication/providers/authentication.provider';
+import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
+import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
+import { IUserSessionsRevocationProvider, persistGlobalRevocationInCache } from '@/modules/authentication/providers/authentication.provider';
 import { ILoginAttemptsRepository } from '@/modules/authentication/repositories/login-attempts.repository';
 import { IRefreshTokensRepository } from '@/modules/authentication/repositories/refresh-tokens.repository';
+import { ITrustedDevicesRepository } from '@/modules/authentication/repositories/trusted-devices.repository';
 import { IUserDepartmentsRepository } from '@/modules/departments/repositories/user-departments.repository';
 import { Department } from '@/modules/departments/types/departments.types';
+import { assertActorCoversTargetUserPermissions } from '@/modules/user-access/helpers/assert-actor-covers-target';
 import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
 import { PaginatedUsersResponse, SafeUser, toSafeUser, UpdateOwnProfileDTO, UpdateUserDTO, User, UsersFilters } from '@/modules/users/types/users.types';
-import { IAuditLogger, noopAuditLogger } from '../audit-logs/audit-logs.service';
-import { AUDIT_ACTIONS } from '../audit-logs/types/audit-logs.types';
-import { ITrustedDevicesRepository } from '../authentication/repositories/trusted-devices.repository';
-import { assertActorCoversTargetUserPermissions } from '../user-access/helpers/assert-actor-covers-target';
 import { IUserEmailConfirmationProvider } from './providers/email-confirmation-cache.provider';
 import { IUsersRepository } from './repositories/users.repository';
 import { RegisterUserDTO } from './schemas/users.schemas';
+import { UserEmailVerificationService } from './services/user-email-verification.service';
+import { UserSelfService } from './services/user-self.service';
+
+export interface UserServiceDeps {
+    userRepository: IUsersRepository;
+    hashProvider: IHashProvider;
+    tokenProvider: ITokenProvider;
+    mailProvider: IMailProvider;
+    userPermissionsProvider: IUserPermissionsProvider;
+    userSessionRevocationProvider?: IUserSessionsRevocationProvider;
+    refreshTokenRepository?: IRefreshTokensRepository;
+    loginAttemptsRepository?: ILoginAttemptsRepository;
+    userEmailConfirmationProvider?: IUserEmailConfirmationProvider;
+    auditLogger?: IAuditLogger;
+    trustedDevicesRepository?: ITrustedDevicesRepository;
+    userDepartmentsRepository?: Pick<IUserDepartmentsRepository, 'getDepartmentsByUserId'>;
+}
 
 export class UserService {
-    constructor(
-        private readonly userRepository: IUsersRepository,
-        private readonly hashProvider: IHashProvider,
-        private readonly tokenProvider: ITokenProvider,
-        private readonly mailProvider: IMailProvider,
-        private readonly userPermissionsProvider: IUserPermissionsProvider,
-        private readonly userSessionRevocationProvider?: IUserSessionsRevocationProvider,
-        private readonly refreshTokenRepository?: IRefreshTokensRepository,
-        private readonly loginAttemptsRepository?: ILoginAttemptsRepository,
-        private readonly userEmailConfirmationProvider?: IUserEmailConfirmationProvider,
-        private readonly auditLogger: IAuditLogger = noopAuditLogger,
-        private readonly trustedDevicesRepository?: ITrustedDevicesRepository,
-        private readonly userDepartmentsRepository?: Pick<IUserDepartmentsRepository, 'getDepartmentsByUserId'>,
-    ) {}
+    private readonly userRepository: IUsersRepository;
+    private readonly hashProvider: IHashProvider;
+    private readonly tokenProvider: ITokenProvider;
+    private readonly mailProvider: IMailProvider;
+    private readonly userPermissionsProvider: IUserPermissionsProvider;
+    private readonly userSessionRevocationProvider?: IUserSessionsRevocationProvider;
+    private readonly refreshTokenRepository?: IRefreshTokensRepository;
+    private readonly loginAttemptsRepository?: ILoginAttemptsRepository;
+    private readonly userEmailConfirmationProvider?: IUserEmailConfirmationProvider;
+    private readonly auditLogger: IAuditLogger;
+    private readonly trustedDevicesRepository?: ITrustedDevicesRepository;
+    private readonly emailVerificationService: UserEmailVerificationService;
+    private readonly selfService: UserSelfService;
 
-    private assertActorId(actorId: string): void {
-        if (!actorId || actorId.trim().length === 0) {
-            throw new AppError('Usuário não autenticado.', 401);
-        }
-    }
+    constructor(deps: UserServiceDeps) {
+        this.userRepository = deps.userRepository;
+        this.hashProvider = deps.hashProvider;
+        this.tokenProvider = deps.tokenProvider;
+        this.mailProvider = deps.mailProvider;
+        this.userPermissionsProvider = deps.userPermissionsProvider;
+        this.userSessionRevocationProvider = deps.userSessionRevocationProvider;
+        this.refreshTokenRepository = deps.refreshTokenRepository;
+        this.loginAttemptsRepository = deps.loginAttemptsRepository;
+        this.userEmailConfirmationProvider = deps.userEmailConfirmationProvider;
+        this.auditLogger = deps.auditLogger ?? noopAuditLogger;
+        this.trustedDevicesRepository = deps.trustedDevicesRepository;
 
-    private async persistGlobalRevocationInCache(userId: string, revokedAt: Date): Promise<void> {
-        if (!this.userSessionRevocationProvider) {
-            return;
-        }
-        if (this.userSessionRevocationProvider.markTokensRevokedInCache) {
-            await this.userSessionRevocationProvider.markTokensRevokedInCache(userId, revokedAt);
-            return;
-        }
-        await this.userSessionRevocationProvider.invalidateRevokedAtCache(userId);
+        this.emailVerificationService = new UserEmailVerificationService({
+            userRepository: deps.userRepository,
+            tokenProvider: deps.tokenProvider,
+            mailProvider: deps.mailProvider,
+            userEmailConfirmationProvider: deps.userEmailConfirmationProvider,
+            auditLogger: this.auditLogger,
+        });
+
+        this.selfService = new UserSelfService({
+            userRepository: deps.userRepository,
+            userPermissionsProvider: deps.userPermissionsProvider,
+            userDepartmentsRepository: deps.userDepartmentsRepository,
+            auditLogger: this.auditLogger,
+        });
     }
 
     private async assertCanManageTargetUser(targetUser: User, actorId: string, action: 'update' | 'delete'): Promise<void> {
-        this.assertActorId(actorId);
+        assertActorId(actorId);
         if (actorId === targetUser.id) {
             return;
         }
@@ -73,9 +101,9 @@ export class UserService {
     }
 
     private async assertCanChangeUserEmail(actorId: string): Promise<void> {
-        this.assertActorId(actorId);
+        assertActorId(actorId);
         const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
-        if (actorPermissions.includes('*') || actorPermissions.includes('users:change-email')) {
+        if (actorPermissions.includes(PERMISSIONS.ALL) || actorPermissions.includes(PERMISSIONS.USERS_CHANGE_EMAIL)) {
             return;
         }
         const isActorSuperAdmin = await this.userRepository.isUserSuperAdmin(actorId);
@@ -85,37 +113,12 @@ export class UserService {
         throw new AppError('Acesso negado. Você precisa da permissão users:change-email para alterar o e-mail de um usuário.', 403);
     }
 
-    private async sendConfirmationEmail(user: { email: string; firstName: string; lastName: string }, token: string, logTag: string, tx?: TransactionClient): Promise<void> {
-        const confirmationUrl = `${env.FRONTEND_URL}/confirmar-email?token=${token}`;
-        if (env.NODE_ENV === 'development') {
-            console.log(`📧 [${logTag}]: ${confirmationUrl}`);
+    private async revokeSessionTokensAndDevices(userId: string, tx: TransactionClient): Promise<void> {
+        if (this.refreshTokenRepository) {
+            await this.refreshTokenRepository.revokeAllTokensByUser(userId, undefined, tx);
         }
-        const safeName = `${escapeHtml(user.firstName)} ${escapeHtml(user.lastName)}`.trim();
-        const html = `
-                <p>Olá, ${safeName}!</p>
-                <p>Confirme seu e-mail clicando no botão abaixo:</p>
-                <a href="${confirmationUrl}" style="background-color: #007bff; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px;">Confirmar E-mail</a>
-                <p>Se você não solicitou esta confirmação, ignore este email.</p>
-            `;
-        if (tx) {
-            await this.mailProvider.sendMail(user.email, 'Confirmação de E-mail', html, { tx });
-        } else {
-            await this.mailProvider.sendMail(user.email, 'Confirmação de E-mail', html);
-        }
-    }
-
-    private async sendEmailChangedSecurityNotice(target: { previousEmail: string; newEmail: string; firstName: string; lastName: string }, tx?: TransactionClient): Promise<void> {
-        const safeName = `${escapeHtml(target.firstName)} ${escapeHtml(target.lastName)}`.trim();
-        const safeNewEmail = escapeHtml(target.newEmail);
-        const html = `
-                <p>Olá, ${safeName}!</p>
-                <p>O endereço de e-mail vinculado à sua conta foi alterado para <strong>${safeNewEmail}</strong> e todas as suas sessões ativas foram encerradas.</p>
-                <p>Se você não reconhece esta alteração, entre em contato imediatamente com o administrador do sistema.</p>
-            `;
-        if (tx) {
-            await this.mailProvider.sendMail(target.previousEmail, 'Alerta de Segurança — E-mail da conta alterado', html, { tx });
-        } else {
-            await this.mailProvider.sendMail(target.previousEmail, 'Alerta de Segurança — E-mail da conta alterado', html);
+        if (this.trustedDevicesRepository) {
+            await this.trustedDevicesRepository.revokeAllByUser(userId, undefined, tx);
         }
     }
 
@@ -133,43 +136,32 @@ export class UserService {
         };
     }
 
-    async getOwnPermissions(userId: string): Promise<{ isSuperUser: boolean; permissions: string[] }> {
-        const user = await this.userRepository.findById(userId);
-        if (!user) {
-            throw new AppError('Usuário não encontrado.', 404);
-        }
-        const permissions = await this.userPermissionsProvider.getPermissions(userId);
-        const isSuperUser = user.isSuperUser || permissions.includes('*');
-        return {
-            isSuperUser,
-            permissions: isSuperUser ? ['*'] : [...permissions].sort(),
-        };
+    getOwnPermissions(userId: string): Promise<{ isSuperUser: boolean; permissions: string[] }> {
+        return this.selfService.getOwnPermissions(userId);
     }
 
-    async getOwnDepartments(userId: string): Promise<{ departments: Department[] }> {
-        const user = await this.userRepository.findById(userId);
-        if (!user) {
-            throw new AppError('Usuário não encontrado.', 404);
-        }
-        if (!this.userDepartmentsRepository) {
-            return { departments: [] };
-        }
-        const departments = await this.userDepartmentsRepository.getDepartmentsByUserId(userId);
-        departments.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-        return { departments };
+    getOwnDepartments(userId: string): Promise<{ departments: Department[] }> {
+        return this.selfService.getOwnDepartments(userId);
     }
 
-    async getProfile(userId: string): Promise<SafeUser> {
-        const user = await this.userRepository.findById(userId);
-        if (!user) {
-            throw new AppError('Usuário não encontrado.', 404);
-        }
-        const safeUser = toSafeUser(user);
-        return { ...safeUser };
+    getProfile(userId: string): Promise<SafeUser> {
+        return this.selfService.getProfile(userId);
+    }
+
+    updateOwnProfile(userId: string, data: UpdateOwnProfileDTO): Promise<SafeUser> {
+        return this.selfService.updateOwnProfile(userId, data);
+    }
+
+    confirmEmail(confirmEmailToken: string): Promise<void> {
+        return this.emailVerificationService.confirmEmail(confirmEmailToken);
+    }
+
+    resendConfirmEmail(userId: string): Promise<void> {
+        return this.emailVerificationService.resendConfirmEmail(userId);
     }
 
     async registerUser(data: RegisterUserDTO, actorId: string): Promise<SafeUser> {
-        this.assertActorId(actorId);
+        assertActorId(actorId);
         const { password: rawPassword, passwordConfirmation: _passwordConfirmation, ...userData } = data;
         const userAlreadyExists = await this.userRepository.findByEmail(data.email);
         if (userAlreadyExists) {
@@ -181,7 +173,7 @@ export class UserService {
                 throw new AppError('Um ou mais IDs de departamentos informados são inválidos ou não existem.', 400);
             }
             const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
-            if (!actorPermissions.includes('*')) {
+            if (!actorPermissions.includes(PERMISSIONS.ALL)) {
                 const departmentPermissionCodes = await this.userRepository.getDepartmentsPermissionCodes(data.departments);
                 const hasAllPermissions = departmentPermissionCodes.every((code) => actorPermissions.includes(code));
                 if (!hasAllPermissions) {
@@ -200,7 +192,7 @@ export class UserService {
                 tx,
             );
             const confirmationToken = this.tokenProvider.generateEmailConfirmationToken(user.id, user.email, false);
-            await this.sendConfirmationEmail(user, confirmationToken, 'EMAIL CONFIRMATION - LINK', tx);
+            await this.emailVerificationService.sendConfirmationEmail(user, confirmationToken, 'EMAIL CONFIRMATION - LINK', tx);
             await this.auditLogger.record(
                 {
                     actorId,
@@ -218,37 +210,72 @@ export class UserService {
         return { ...toSafeUser(createdUser) };
     }
 
-    async updateOwnProfile(userId: string, data: UpdateOwnProfileDTO): Promise<SafeUser> {
-        if (Object.keys(data).length === 0) {
-            throw new AppError('Nenhum campo foi enviado para atualização.', 400);
-        }
-        const user = await this.userRepository.findById(userId);
-        if (!user) {
-            throw new AppError('Usuário não encontrado.', 404);
-        }
-        const changedFields = Object.entries(data)
-            .filter(([key, value]) => value !== undefined && user[key as keyof typeof user] !== value)
-            .map(([key]) => key);
-        if (changedFields.length === 0) {
-            return { ...toSafeUser(user) };
-        }
-        const updatedUser = await this.userRepository.update(userId, data);
-        if (!updatedUser) {
-            throw new AppError('Ocorreu algum problema durante a atualização do usuário.', 500);
-        }
-        await this.auditLogger.recordBestEffort({
-            actorId: userId,
-            action: AUDIT_ACTIONS.USER_PROFILE_UPDATED,
-            entityType: 'user',
-            entityId: userId,
-            subjectId: userId,
-            metadata: { changedFields },
+    private async applyAdminEmailChangeUpdate(
+        id: string,
+        updatePayload: UpdateUserDTO,
+        previousEmail: string,
+        changedFields: string[],
+        actorId: string,
+        revokedAt: Date,
+    ): Promise<User | null> {
+        return this.userRepository.transaction(async (tx) => {
+            const savedUser = await this.userRepository.update(id, updatePayload, tx);
+            if (!savedUser) {
+                return null;
+            }
+            if (this.userSessionRevocationProvider) {
+                await this.userRepository.setTokensRevokedAt(id, revokedAt, tx);
+            }
+            await this.revokeSessionTokensAndDevices(id, tx);
+            const confirmationToken = this.tokenProvider.generateEmailConfirmationToken(savedUser.id, savedUser.email, false);
+            await this.emailVerificationService.sendConfirmationEmail(savedUser, confirmationToken, 'EMAIL CHANGE CONFIRMATION - LINK', tx);
+            await this.emailVerificationService.sendEmailChangedSecurityNotice(
+                {
+                    previousEmail,
+                    newEmail: savedUser.email,
+                    firstName: savedUser.firstName,
+                    lastName: savedUser.lastName,
+                },
+                tx,
+            );
+            await this.auditLogger.record(
+                {
+                    actorId,
+                    action: AUDIT_ACTIONS.USER_EMAIL_CHANGED,
+                    entityType: 'user',
+                    entityId: id,
+                    subjectId: id,
+                    metadata: { changedFields },
+                },
+                tx,
+            );
+            return savedUser;
         });
-        return { ...toSafeUser(updatedUser) };
+    }
+
+    private async applyAdminProfileUpdate(id: string, updatePayload: UpdateUserDTO, changedFields: string[], actorId: string): Promise<User | null> {
+        return this.userRepository.transaction(async (tx) => {
+            const savedUser = await this.userRepository.update(id, updatePayload, tx);
+            if (!savedUser) {
+                return null;
+            }
+            await this.auditLogger.record(
+                {
+                    actorId,
+                    action: AUDIT_ACTIONS.USER_UPDATED,
+                    entityType: 'user',
+                    entityId: id,
+                    subjectId: id,
+                    metadata: { changedFields },
+                },
+                tx,
+            );
+            return savedUser;
+        });
     }
 
     async updateUser(id: string, data: UpdateUserDTO, actorId: string): Promise<SafeUser> {
-        this.assertActorId(actorId);
+        assertActorId(actorId);
         if (Object.keys(data).length === 0) {
             throw new AppError('Nenhum campo foi enviado para atualização.', 400);
         }
@@ -281,69 +308,11 @@ export class UserService {
         if (changedFields.length === 0) {
             return { ...toSafeUser(targetUser) };
         }
-        let updatedUser: User | null;
-        let revokedAt: Date | null = null;
-        if (emailChanged) {
-            revokedAt = new Date();
-            const currentRevokedAt = revokedAt;
-            updatedUser = await this.userRepository.transaction(async (tx) => {
-                const savedUser = await this.userRepository.update(id, updatePayload, tx);
-                if (!savedUser) {
-                    return null;
-                }
-                if (this.userSessionRevocationProvider) {
-                    await this.userRepository.setTokensRevokedAt(id, currentRevokedAt, tx);
-                }
-                if (this.refreshTokenRepository) {
-                    await this.refreshTokenRepository.revokeAllTokensByUser(id, undefined, tx);
-                }
-                if (this.trustedDevicesRepository) {
-                    await this.trustedDevicesRepository.revokeAllByUser(id, undefined, tx);
-                }
-                const confirmationToken = this.tokenProvider.generateEmailConfirmationToken(savedUser.id, savedUser.email, false);
-                await this.sendConfirmationEmail(savedUser, confirmationToken, 'EMAIL CHANGE CONFIRMATION - LINK', tx);
-                await this.sendEmailChangedSecurityNotice(
-                    {
-                        previousEmail,
-                        newEmail: savedUser.email,
-                        firstName: savedUser.firstName,
-                        lastName: savedUser.lastName,
-                    },
-                    tx,
-                );
-                await this.auditLogger.record(
-                    {
-                        actorId,
-                        action: AUDIT_ACTIONS.USER_EMAIL_CHANGED,
-                        entityType: 'user',
-                        entityId: id,
-                        subjectId: id,
-                        metadata: { changedFields },
-                    },
-                    tx,
-                );
-                return savedUser;
-            });
-        } else {
-            updatedUser = await this.userRepository.transaction(async (tx) => {
-                const savedUser = await this.userRepository.update(id, updatePayload, tx);
-                if (!savedUser) {
-                    return null;
-                }
-                await this.auditLogger.record(
-                    {
-                        actorId,
-                        action: AUDIT_ACTIONS.USER_UPDATED,
-                        entityType: 'user',
-                        entityId: id,
-                        subjectId: id,
-                        metadata: { changedFields },
-                    },
-                    tx,
-                );
-                return savedUser;
-            });
-        }
+        const revokedAt = emailChanged ? new Date() : null;
+        const updatedUser = emailChanged
+            ? await this.applyAdminEmailChangeUpdate(id, updatePayload, previousEmail, changedFields, actorId, revokedAt!)
+            : await this.applyAdminProfileUpdate(id, updatePayload, changedFields, actorId);
+
         if (!updatedUser) {
             throw new AppError('Ocorreu algum problema durante a atualização do usuário.', 500);
         }
@@ -352,14 +321,14 @@ export class UserService {
         }
         await Promise.all([
             this.userEmailConfirmationProvider ? this.userEmailConfirmationProvider.invalidate(id) : Promise.resolve(),
-            revokedAt ? this.persistGlobalRevocationInCache(id, revokedAt) : Promise.resolve(),
+            revokedAt ? persistGlobalRevocationInCache(this.userSessionRevocationProvider, id, revokedAt) : Promise.resolve(),
         ]);
         this.mailProvider.notifyEnqueued?.();
         return { ...toSafeUser(updatedUser) };
     }
 
     async deleteUser(id: string, actorId: string): Promise<void> {
-        this.assertActorId(actorId);
+        assertActorId(actorId);
         if (actorId === id) {
             throw new AppError('Você não pode excluir sua própria conta por esta rota.', 400);
         }
@@ -391,70 +360,8 @@ export class UserService {
         ]);
     }
 
-    async confirmEmail(confirmEmailToken: string): Promise<void> {
-        const decoded = this.tokenProvider.decode(confirmEmailToken);
-        if (!decoded || !decoded.sub || typeof decoded.sub !== 'string') {
-            throw new AppError('Token de confirmação inválido ou expirado.', 401);
-        }
-        const user = await this.userRepository.findById(decoded.sub);
-        if (!user) {
-            throw new AppError('Token de confirmação inválido ou expirado.', 401);
-        }
-        let verified: { sub?: string; email?: string; purpose?: string };
-        try {
-            verified = this.tokenProvider.verifyEmailConfirmationToken(confirmEmailToken, user.email, false);
-        } catch {
-            throw new AppError('Token de confirmação inválido ou expirado.', 401);
-        }
-        if (!verified || verified.sub !== user.id || verified.purpose !== 'email-confirmation' || verified.email !== user.email.trim().toLowerCase()) {
-            throw new AppError('Token de confirmação de e-mail inválido.', 400);
-        }
-        if (!user.isActive) {
-            throw new AppError('Sua conta está suspensa. Entre em contato com o administrador.', 403);
-        }
-        if (user.isEmailConfirmed) {
-            throw new AppError('Este e-mail já foi confirmado anteriormente.', 400);
-        }
-        const confirmed = await this.userRepository.confirmEmail(user.id, user.email);
-        if (!confirmed) {
-            const latestUser = await this.userRepository.findById(user.id);
-            if (!latestUser || latestUser.email.trim().toLowerCase() !== user.email.trim().toLowerCase()) {
-                throw new AppError('Token de confirmação inválido ou expirado.', 401);
-            }
-            if (!latestUser.isActive) {
-                throw new AppError('Sua conta está suspensa. Entre em contato com o administrador.', 403);
-            }
-            if (latestUser.isEmailConfirmed) {
-                throw new AppError('Este e-mail já foi confirmado anteriormente.', 400);
-            }
-            throw new AppError('Não foi possível confirmar o e-mail. Tente novamente.', 409);
-        }
-        if (this.userEmailConfirmationProvider) {
-            await this.userEmailConfirmationProvider.invalidate(user.id);
-        }
-        await this.auditLogger.recordBestEffort({
-            actorId: user.id,
-            action: AUDIT_ACTIONS.USER_EMAIL_CONFIRMED,
-            entityType: 'user',
-            entityId: user.id,
-            subjectId: user.id,
-        });
-    }
-
-    async resendConfirmEmail(userId: string): Promise<void> {
-        const user = await this.userRepository.findById(userId);
-        if (!user) {
-            throw new AppError('Usuário não encontrado.', 404);
-        }
-        if (user.isEmailConfirmed) {
-            throw new AppError('Este e-mail já foi confirmado anteriormente.', 400);
-        }
-        const resendToken = this.tokenProvider.generateEmailConfirmationToken(user.id, user.email, false);
-        await this.sendConfirmationEmail(user, resendToken, 'RESEND CONFIRM EMAIL - LINK');
-    }
-
     async updateUserStatus(id: string, isActive: boolean, actorId: string): Promise<SafeUser> {
-        this.assertActorId(actorId);
+        assertActorId(actorId);
         if (actorId === id) {
             throw new AppError('Você não pode alterar o status da sua própria conta.', 400);
         }
@@ -474,12 +381,7 @@ export class UserService {
             }
             if (!isActive) {
                 await this.userRepository.setTokensRevokedAt(id, revokedAt, tx);
-                if (this.refreshTokenRepository) {
-                    await this.refreshTokenRepository.revokeAllTokensByUser(id, undefined, tx);
-                }
-                if (this.trustedDevicesRepository) {
-                    await this.trustedDevicesRepository.revokeAllByUser(id, undefined, tx);
-                }
+                await this.revokeSessionTokensAndDevices(id, tx);
             }
             await this.auditLogger.record(
                 {
@@ -508,7 +410,7 @@ export class UserService {
     }
 
     async revokeUserSessions(id: string, actorId: string): Promise<void> {
-        this.assertActorId(actorId);
+        assertActorId(actorId);
         if (actorId === id) {
             throw new AppError('Para encerrar suas próprias sessões, utilize a rota de gerenciamento de sessões da sua conta.', 400);
         }
@@ -520,12 +422,7 @@ export class UserService {
         const revokedAt = new Date();
         await this.userRepository.transaction(async (tx) => {
             await this.userRepository.setTokensRevokedAt(id, revokedAt, tx);
-            if (this.refreshTokenRepository) {
-                await this.refreshTokenRepository.revokeAllTokensByUser(id, undefined, tx);
-            }
-            if (this.trustedDevicesRepository) {
-                await this.trustedDevicesRepository.revokeAllByUser(id, undefined, tx);
-            }
+            await this.revokeSessionTokensAndDevices(id, tx);
             await this.auditLogger.record(
                 {
                     actorId,
@@ -537,6 +434,6 @@ export class UserService {
                 tx,
             );
         });
-        await this.persistGlobalRevocationInCache(id, revokedAt);
+        await persistGlobalRevocationInCache(this.userSessionRevocationProvider, id, revokedAt);
     }
 }

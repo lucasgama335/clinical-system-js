@@ -207,15 +207,15 @@ describe('AuthenticationService', () => {
             invalidate: vi.fn().mockResolvedValue(undefined),
         };
 
-        authenticationService = new AuthenticationService(
-            usersRepository,
-            refreshTokensRepository,
+        authenticationService = new AuthenticationService({
+            userRepository: usersRepository,
+            refreshTokenRepository: refreshTokensRepository,
             loginAttemptsRepository,
             hashProvider,
             tokenProvider,
             geolocationProvider,
             userAgentProvider,
-            userSessionsRevocationProvider,
+            userSessionRevocationProvider: userSessionsRevocationProvider,
             authRateLimiter,
             refreshGraceCacheProvider,
             userBackupCodesRepository,
@@ -224,8 +224,8 @@ describe('AuthenticationService', () => {
             twoFactorStateProvider,
             mailProvider,
             userEmailConfirmationProvider,
-            auditLogsService,
-        );
+            auditLogger: auditLogsService,
+        });
     });
 
     afterEach(() => {
@@ -583,25 +583,25 @@ describe('AuthenticationService', () => {
             vi.spyOn(hashProvider, 'compare').mockResolvedValue(true);
             vi.spyOn(tokenProvider, 'generate').mockReturnValue('access-after-key-rotation');
 
-            const rotatingAuthService = new AuthenticationService(
-                usersRepository,
-                refreshTokensRepository,
+            const rotatingAuthService = new AuthenticationService({
+                userRepository: usersRepository,
+                refreshTokenRepository: refreshTokensRepository,
                 loginAttemptsRepository,
                 hashProvider,
                 tokenProvider,
                 geolocationProvider,
                 userAgentProvider,
-                userSessionsRevocationProvider,
+                userSessionRevocationProvider: userSessionsRevocationProvider,
                 authRateLimiter,
                 refreshGraceCacheProvider,
                 userBackupCodesRepository,
                 trustedDevicesRepository,
-                rotatingTotpProvider,
+                totpProvider: rotatingTotpProvider,
                 twoFactorStateProvider,
                 mailProvider,
                 userEmailConfirmationProvider,
-                auditLogsService,
-            );
+                auditLogger: auditLogsService,
+            });
 
             const step1 = await rotatingAuthService.loginUser({ email: user.email, password: 'any-password' }, IP, USER_AGENT);
             if (!step1.requiresTwoFactor) throw new Error('Esperava challenge 2FA');

@@ -1,4 +1,5 @@
 import { authMiddleware, authenticatedUserApiLimiter, authorize, consentsComplianceMiddleware, emailConfirmationMiddleware } from '@/common/composition-root';
+import { PERMISSIONS } from '@/common/constants/permissions';
 import { validateDataMiddleware } from '@/common/http/middlewares/validate-data-middleware';
 import { validateParamsMiddleware } from '@/common/http/middlewares/validate-params-middleware';
 import { validateQueryMiddleware } from '@/common/http/middlewares/validate-query-middleware';
@@ -24,7 +25,7 @@ usersRoutes.get(
     authenticatedUserApiLimiter.middleware,
     emailConfirmationMiddleware,
     consentsComplianceMiddleware,
-    authorize(['users:show']),
+    authorize([PERMISSIONS.USERS_SHOW]),
     validateQueryMiddleware(usersListQuerySchema),
     usersController.list,
 );
@@ -46,7 +47,7 @@ usersRoutes.get(
     authenticatedUserApiLimiter.middleware,
     emailConfirmationMiddleware,
     consentsComplianceMiddleware,
-    authorize(['users:show']),
+    authorize([PERMISSIONS.USERS_SHOW]),
     validateParamsMiddleware(idParamSchema),
     usersController.show,
 );
@@ -56,7 +57,7 @@ usersRoutes.patch(
     authenticatedUserApiLimiter.middleware,
     emailConfirmationMiddleware,
     consentsComplianceMiddleware,
-    authorize(['users:update']),
+    authorize([PERMISSIONS.USERS_UPDATE]),
     validateParamsMiddleware(idParamSchema),
     validateDataMiddleware(updateUserSchema),
     usersController.update,
@@ -67,7 +68,7 @@ usersRoutes.patch(
     authenticatedUserApiLimiter.middleware,
     emailConfirmationMiddleware,
     consentsComplianceMiddleware,
-    authorize(['users:update']),
+    authorize([PERMISSIONS.USERS_UPDATE]),
     validateParamsMiddleware(idParamSchema),
     validateDataMiddleware(updateUserStatusSchema),
     usersController.updateStatus,
@@ -78,7 +79,7 @@ usersRoutes.patch(
     authenticatedUserApiLimiter.middleware,
     emailConfirmationMiddleware,
     consentsComplianceMiddleware,
-    authorize(['users:change-email']),
+    authorize([PERMISSIONS.USERS_CHANGE_EMAIL]),
     validateParamsMiddleware(idParamSchema),
     validateDataMiddleware(changeUserEmailSchema),
     usersController.changeEmail,
@@ -89,7 +90,7 @@ usersRoutes.post(
     authenticatedUserApiLimiter.middleware,
     emailConfirmationMiddleware,
     consentsComplianceMiddleware,
-    authorize(['users:update']),
+    authorize([PERMISSIONS.USERS_UPDATE]),
     validateParamsMiddleware(idParamSchema),
     usersController.revokeSessions,
 );
@@ -99,7 +100,7 @@ usersRoutes.delete(
     authenticatedUserApiLimiter.middleware,
     emailConfirmationMiddleware,
     consentsComplianceMiddleware,
-    authorize(['users:delete']),
+    authorize([PERMISSIONS.USERS_DELETE]),
     validateParamsMiddleware(idParamSchema),
     usersController.delete,
 );
@@ -109,7 +110,7 @@ usersRoutes.post(
     authenticatedUserApiLimiter.middleware,
     emailConfirmationMiddleware,
     consentsComplianceMiddleware,
-    authorize(['users:create']),
+    authorize([PERMISSIONS.USERS_CREATE]),
     usersLimiters.registerUser.middleware,
     validateDataMiddleware(registerUserSchema),
     usersController.registerUser,

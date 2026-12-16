@@ -339,8 +339,8 @@ describe('[UNIT TEST]: Bloco 2 - UserService (Suspensão, Revogação Administra
             }),
         };
 
-        userService = new UserService(
-            usersRepository,
+        userService = new UserService({
+            userRepository: usersRepository,
             hashProvider,
             tokenProvider,
             mailProvider,
@@ -351,7 +351,7 @@ describe('[UNIT TEST]: Bloco 2 - UserService (Suspensão, Revogação Administra
             userEmailConfirmationProvider,
             auditLogger,
             trustedDevicesRepository,
-        );
+        });
     });
 
     it('SEGURANÇA (fail-closed): deve lançar 401 se actorId vier vazio em updateUserStatus e revokeUserSessions', async () => {

@@ -1,7 +1,7 @@
 import { TransactionClient } from '@/database';
 import crypto from 'node:crypto';
-import { IPatientClinicalProfileRepository, PatientClinicalProfileWithActor } from '../../repositories/patient-clinical-profile.repository';
-import { PatientClinicalProfileRecord, UpsertPatientClinicalProfilePersistenceInput } from '../../types/patient-clinical-profile.types';
+import { IPatientClinicalProfileRepository, PatientClinicalProfileWithActor } from '../../clinical-profile/patient-clinical-profile.repository';
+import { PatientClinicalProfileRecord, UpsertPatientClinicalProfilePersistenceInput } from '../../clinical-profile/patient-clinical-profile.types';
 
 function cloneRecord(record: PatientClinicalProfileRecord): PatientClinicalProfileRecord {
     return {

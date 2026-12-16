@@ -1,10 +1,10 @@
 import { DatabaseType, TransactionClient } from '@/database';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DrizzlePatientClinicalEvolutionsRepository } from '../repositories/patient-clinical-evolutions.repository';
+import { DrizzlePatientClinicalEvolutionsRepository } from '../clinical-evolutions/patient-clinical-evolutions.repository';
 import {
     CreatePatientClinicalEvolutionPersistenceInput,
     PatientClinicalEvolutionRecord,
-} from '../types/patient-clinical-evolutions.types';
+} from '../clinical-evolutions/patient-clinical-evolutions.types';
 
 const VALID_PATIENT_UUID = '550e8400-e29b-41d4-a716-446655440000';
 const VALID_EVOLUTION_UUID = '660e8400-e29b-41d4-a716-446655440001';

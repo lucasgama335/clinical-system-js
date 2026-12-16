@@ -1,4 +1,5 @@
 import { authorize, authorizeAny } from '@/common/composition-root';
+import { PERMISSIONS } from '@/common/constants/permissions';
 import { validateDataMiddleware } from '@/common/http/middlewares/validate-data-middleware';
 import { validateParamsMiddleware } from '@/common/http/middlewares/validate-params-middleware';
 import { validateQueryMiddleware } from '@/common/http/middlewares/validate-query-middleware';
@@ -6,53 +7,53 @@ import { idParamSchema } from '@/common/schemas/common.schemas';
 import { Router } from 'express';
 import { patientClinicalEvolutionsController, patientClinicalProfileController, patientsController, patientTimelineController } from './patients.composition';
 import { patientsLimiters } from './patients.limiters';
-import { createClinicalEvolutionGrantSchema, grantIdParamSchema, listClinicalEvolutionGrantsQuerySchema } from './schemas/patient-clinical-evolution-grants.schemas';
+import { createClinicalEvolutionGrantSchema, grantIdParamSchema, listClinicalEvolutionGrantsQuerySchema } from './grants/patient-clinical-evolution-grants.schemas';
 import {
     createPatientClinicalEvolutionSchema,
     patientClinicalEvolutionParamsSchema,
     patientClinicalEvolutionsListQuerySchema,
     updatePatientClinicalEvolutionSchema,
-} from './schemas/patient-clinical-evolutions.schemas';
-import { upsertPatientClinicalProfileSchema } from './schemas/patient-clinical-profile.schemas';
-import { patientTimelineListQuerySchema } from './schemas/patient-timeline.schemas';
-import { createPatientSchema, patientsListQuerySchema, updatePatientSchema } from './schemas/patients.schemas';
+} from './clinical-evolutions/patient-clinical-evolutions.schemas';
+import { upsertPatientClinicalProfileSchema } from './clinical-profile/patient-clinical-profile.schemas';
+import { patientTimelineListQuerySchema } from './timeline/patient-timeline.schemas';
+import { createPatientSchema, patientsListQuerySchema, updatePatientSchema } from './registration/patients.schemas';
 
-const EVOLUTION_UPDATE_PERMISSIONS = ['clinical-evolutions:update', 'clinical-evolutions:update-all'];
-const EVOLUTION_DELETE_PERMISSIONS = ['clinical-evolutions:delete', 'clinical-evolutions:delete-all'];
+const EVOLUTION_UPDATE_PERMISSIONS = [PERMISSIONS.CLINICAL_EVOLUTIONS_UPDATE, PERMISSIONS.CLINICAL_EVOLUTIONS_UPDATE_ALL];
+const EVOLUTION_DELETE_PERMISSIONS = [PERMISSIONS.CLINICAL_EVOLUTIONS_DELETE, PERMISSIONS.CLINICAL_EVOLUTIONS_DELETE_ALL];
 
 export const patientsRoutes = Router();
 
-patientsRoutes.get('/', authorize(['patients:show']), patientsLimiters.readListUser.middleware, validateQueryMiddleware(patientsListQuerySchema), patientsController.list);
+patientsRoutes.get('/', authorize([PERMISSIONS.PATIENTS_SHOW]), patientsLimiters.readListUser.middleware, validateQueryMiddleware(patientsListQuerySchema), patientsController.list);
 patientsRoutes.get(
     '/evolutions/departments',
-    authorize(['patients:show']),
+    authorize([PERMISSIONS.PATIENTS_SHOW]),
     patientsLimiters.readClinicalEvolutionsUser.middleware,
     patientClinicalEvolutionsController.listDepartments,
 );
 patientsRoutes.get(
     '/evolutions/grants',
-    authorize(['clinical-evolutions:grants-manage']),
+    authorize([PERMISSIONS.CLINICAL_EVOLUTIONS_GRANTS_MANAGE]),
     patientsLimiters.readClinicalEvolutionsUser.middleware,
     validateQueryMiddleware(listClinicalEvolutionGrantsQuerySchema),
     patientClinicalEvolutionsController.listGrants,
 );
 patientsRoutes.post(
     '/evolutions/grants',
-    authorize(['clinical-evolutions:grants-manage']),
+    authorize([PERMISSIONS.CLINICAL_EVOLUTIONS_GRANTS_MANAGE]),
     patientsLimiters.writeUser.middleware,
     validateDataMiddleware(createClinicalEvolutionGrantSchema),
     patientClinicalEvolutionsController.createGrant,
 );
 patientsRoutes.delete(
     '/evolutions/grants/:grantId',
-    authorize(['clinical-evolutions:grants-manage']),
+    authorize([PERMISSIONS.CLINICAL_EVOLUTIONS_GRANTS_MANAGE]),
     patientsLimiters.deleteUser.middleware,
     validateParamsMiddleware(grantIdParamSchema),
     patientClinicalEvolutionsController.revokeGrant,
 );
 patientsRoutes.get(
     '/:id/timeline',
-    authorize(['patients:show']),
+    authorize([PERMISSIONS.PATIENTS_SHOW]),
     patientsLimiters.readTimelineUser.middleware,
     validateParamsMiddleware(idParamSchema),
     validateQueryMiddleware(patientTimelineListQuerySchema),
@@ -60,14 +61,14 @@ patientsRoutes.get(
 );
 patientsRoutes.get(
     '/:id/clinical-profile',
-    authorize(['patients:show', 'medical-records:show']),
+    authorize([PERMISSIONS.PATIENTS_SHOW, PERMISSIONS.MEDICAL_RECORDS_SHOW]),
     patientsLimiters.readClinicalProfileUser.middleware,
     validateParamsMiddleware(idParamSchema),
     patientClinicalProfileController.show,
 );
 patientsRoutes.put(
     '/:id/clinical-profile',
-    authorize(['patients:show', 'medical-records:show', 'medical-records:update']),
+    authorize([PERMISSIONS.PATIENTS_SHOW, PERMISSIONS.MEDICAL_RECORDS_SHOW, PERMISSIONS.MEDICAL_RECORDS_UPDATE]),
     patientsLimiters.writeUser.middleware,
     validateParamsMiddleware(idParamSchema),
     validateDataMiddleware(upsertPatientClinicalProfileSchema),
@@ -75,7 +76,7 @@ patientsRoutes.put(
 );
 patientsRoutes.get(
     '/:id/evolutions',
-    authorize(['patients:show']),
+    authorize([PERMISSIONS.PATIENTS_SHOW]),
     patientsLimiters.readClinicalEvolutionsUser.middleware,
     validateParamsMiddleware(idParamSchema),
     validateQueryMiddleware(patientClinicalEvolutionsListQuerySchema),
@@ -83,14 +84,14 @@ patientsRoutes.get(
 );
 patientsRoutes.get(
     '/:id/evolutions/:evolutionId',
-    authorize(['patients:show']),
+    authorize([PERMISSIONS.PATIENTS_SHOW]),
     patientsLimiters.readClinicalEvolutionsUser.middleware,
     validateParamsMiddleware(patientClinicalEvolutionParamsSchema),
     patientClinicalEvolutionsController.show,
 );
 patientsRoutes.post(
     '/:id/evolutions',
-    authorize(['patients:show', 'clinical-evolutions:create']),
+    authorize([PERMISSIONS.PATIENTS_SHOW, PERMISSIONS.CLINICAL_EVOLUTIONS_CREATE]),
     patientsLimiters.writeUser.middleware,
     validateParamsMiddleware(idParamSchema),
     validateDataMiddleware(createPatientClinicalEvolutionSchema),
@@ -98,7 +99,7 @@ patientsRoutes.post(
 );
 patientsRoutes.patch(
     '/:id/evolutions/:evolutionId',
-    authorize(['patients:show']),
+    authorize([PERMISSIONS.PATIENTS_SHOW]),
     authorizeAny(EVOLUTION_UPDATE_PERMISSIONS),
     patientsLimiters.writeUser.middleware,
     validateParamsMiddleware(patientClinicalEvolutionParamsSchema),
@@ -107,20 +108,20 @@ patientsRoutes.patch(
 );
 patientsRoutes.delete(
     '/:id/evolutions/:evolutionId',
-    authorize(['patients:show']),
+    authorize([PERMISSIONS.PATIENTS_SHOW]),
     authorizeAny(EVOLUTION_DELETE_PERMISSIONS),
     patientsLimiters.deleteUser.middleware,
     validateParamsMiddleware(patientClinicalEvolutionParamsSchema),
     patientClinicalEvolutionsController.delete,
 );
-patientsRoutes.get('/:id', authorize(['patients:show']), patientsLimiters.readDetailUser.middleware, validateParamsMiddleware(idParamSchema), patientsController.show);
-patientsRoutes.post('/', authorize(['patients:create']), patientsLimiters.writeUser.middleware, validateDataMiddleware(createPatientSchema), patientsController.create);
+patientsRoutes.get('/:id', authorize([PERMISSIONS.PATIENTS_SHOW]), patientsLimiters.readDetailUser.middleware, validateParamsMiddleware(idParamSchema), patientsController.show);
+patientsRoutes.post('/', authorize([PERMISSIONS.PATIENTS_CREATE]), patientsLimiters.writeUser.middleware, validateDataMiddleware(createPatientSchema), patientsController.create);
 patientsRoutes.patch(
     '/:id',
-    authorize(['patients:show', 'patients:update']),
+    authorize([PERMISSIONS.PATIENTS_SHOW, PERMISSIONS.PATIENTS_UPDATE]),
     patientsLimiters.writeUser.middleware,
     validateParamsMiddleware(idParamSchema),
     validateDataMiddleware(updatePatientSchema),
     patientsController.update,
 );
-patientsRoutes.delete('/:id', authorize(['patients:delete']), patientsLimiters.deleteUser.middleware, validateParamsMiddleware(idParamSchema), patientsController.delete);
+patientsRoutes.delete('/:id', authorize([PERMISSIONS.PATIENTS_DELETE]), patientsLimiters.deleteUser.middleware, validateParamsMiddleware(idParamSchema), patientsController.delete);

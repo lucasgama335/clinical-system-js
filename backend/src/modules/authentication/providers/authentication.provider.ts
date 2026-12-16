@@ -294,3 +294,18 @@ export class UserSessionsRevocationProvider implements IUserSessionsRevocationPr
         return revoked;
     }
 }
+
+export async function persistGlobalRevocationInCache(
+    provider: Pick<IUserSessionsRevocationProvider, 'markTokensRevokedInCache' | 'invalidateRevokedAtCache'> | undefined,
+    userId: string,
+    revokedAt: Date,
+): Promise<void> {
+    if (!provider) {
+        return;
+    }
+    if (provider.markTokensRevokedInCache) {
+        await provider.markTokensRevokedInCache(userId, revokedAt);
+        return;
+    }
+    await provider.invalidateRevokedAtCache(userId);
+}

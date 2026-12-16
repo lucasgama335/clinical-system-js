@@ -17,10 +17,10 @@ import { AuthenticationController } from './authentication.controller';
 import { authRateLimiter } from './authentication.limiters';
 import { AuthenticationService } from './authentication.service';
 
-const authenticateService = new AuthenticationService(
+const authenticateService = new AuthenticationService({
     userRepository,
     refreshTokenRepository,
-    loginAttemptRepository,
+    loginAttemptsRepository: loginAttemptRepository,
     hashProvider,
     tokenProvider,
     geolocationProvider,
@@ -34,7 +34,7 @@ const authenticateService = new AuthenticationService(
     twoFactorStateProvider,
     mailProvider,
     userEmailConfirmationProvider,
-    auditLogsService,
-);
+    auditLogger: auditLogsService,
+});
 
 export const authenticationController = new AuthenticationController(authenticateService);

@@ -3,12 +3,12 @@ import { InMemoryAuditLogsRepository } from '@/modules/audit-logs/tests/reposito
 import { IUserDepartmentsRepository } from '@/modules/departments/repositories/user-departments.repository';
 import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PatientTimelineService } from '../patient-timeline.service';
-import { IPatientClinicalEvolutionGrantsRepository } from '../repositories/patient-clinical-evolution-grants.repository';
-import { IPatientTimelineRepository } from '../repositories/patient-timeline.repository';
-import { IPatientsRepository } from '../repositories/patients.repository';
-import { PatientTimelineClinicalAccessPolicy, PatientTimelineVisibility } from '../types/patient-timeline.types';
-import { Patient } from '../types/patients.types';
+import { PatientTimelineService } from '../timeline/patient-timeline.service';
+import { IPatientClinicalEvolutionGrantsRepository } from '../grants/patient-clinical-evolution-grants.repository';
+import { IPatientTimelineRepository } from '../timeline/patient-timeline.repository';
+import { IPatientsRepository } from '../registration/patients.repository';
+import { PatientTimelineClinicalAccessPolicy, PatientTimelineVisibility } from '../timeline/patient-timeline.types';
+import { Patient } from '../registration/patients.types';
 
 const PATIENT_ID = '11111111-1111-4111-8111-111111111111';
 const ACTOR_ID = '22222222-2222-4222-8222-222222222221';

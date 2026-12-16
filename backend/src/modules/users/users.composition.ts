@@ -11,7 +11,7 @@ import { loginAttemptRepository, refreshTokenRepository, trustedDevicesRepositor
 import { UsersController } from './users.controller';
 import { UserService } from './users.service';
 
-const userService = new UserService(
+const userService = new UserService({
     userRepository,
     hashProvider,
     tokenProvider,
@@ -19,11 +19,11 @@ const userService = new UserService(
     userPermissionsProvider,
     userSessionRevocationProvider,
     refreshTokenRepository,
-    loginAttemptRepository,
+    loginAttemptsRepository: loginAttemptRepository,
     userEmailConfirmationProvider,
-    auditLogsService,
+    auditLogger: auditLogsService,
     trustedDevicesRepository,
     userDepartmentsRepository,
-);
+});
 
 export const usersController = new UsersController(userService);

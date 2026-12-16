@@ -346,7 +346,7 @@ describe('[UNIT TEST]: Bloco 2 - AuthenticationService (Bloqueio de Conta Suspen
             sendMail: vi.fn().mockResolvedValue(undefined),
         };
 
-        authService = new AuthenticationService(
+        authService = new AuthenticationService({
             userRepository,
             refreshTokenRepository,
             loginAttemptsRepository,
@@ -362,7 +362,7 @@ describe('[UNIT TEST]: Bloco 2 - AuthenticationService (Bloqueio de Conta Suspen
             totpProvider,
             twoFactorStateProvider,
             mailProvider,
-        );
+        });
     });
 
     it('loginUser: deve retornar 401 se senha errada (sem vazar suspensão) e 403 se senha correta em conta suspensa', async () => {

@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PatientsController } from '../patients.controller';
-import { PatientsService } from '../patients.service';
+import { PatientsController } from '../registration/patients.controller';
+import { PatientsService } from '../registration/patients.service';
 
 describe('[UNIT TEST]: Módulo de Pacientes - Controller', () => {
     let mockPatientsService: {

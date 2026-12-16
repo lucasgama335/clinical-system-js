@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createClinicalEvolutionGrantSchema, grantIdParamSchema, listClinicalEvolutionGrantsQuerySchema } from '../schemas/patient-clinical-evolution-grants.schemas';
+import { createClinicalEvolutionGrantSchema, grantIdParamSchema, listClinicalEvolutionGrantsQuerySchema } from '../grants/patient-clinical-evolution-grants.schemas';
 
 const VALID_UUID_A = '123e4567-e89b-42d3-a456-426614174000';
 const VALID_UUID_B = '123e4567-e89b-42d3-a456-426614174001';

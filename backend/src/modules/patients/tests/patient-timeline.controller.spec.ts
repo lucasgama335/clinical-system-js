@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PatientTimelineController } from '../patient-timeline.controller';
-import { PatientTimelineService } from '../patient-timeline.service';
+import { PatientTimelineController } from '../timeline/patient-timeline.controller';
+import { PatientTimelineService } from '../timeline/patient-timeline.service';
 
 describe('[UNIT TEST]: Timeline do Prontuário - Controller', () => {
     let mockTimelineService: {

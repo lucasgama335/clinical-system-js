@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     ClinicalEvolutionGrantKeyCriteria,
     DrizzlePatientClinicalEvolutionGrantsRepository,
-} from '../repositories/patient-clinical-evolution-grants.repository';
-import { ClinicalEvolutionGrantRecord } from '../types/patient-clinical-evolution-grants.types';
+} from '../grants/patient-clinical-evolution-grants.repository';
+import { ClinicalEvolutionGrantRecord } from '../grants/patient-clinical-evolution-grants.types';
 
 const GRANT_ID = '11111111-1111-4111-8111-111111111111';
 const GRANTEE_ID = '22222222-2222-4222-8222-222222222222';

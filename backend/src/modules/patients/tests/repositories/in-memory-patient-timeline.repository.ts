@@ -1,6 +1,6 @@
 import { TransactionClient } from '@/database';
 import crypto from 'node:crypto';
-import { IPatientTimelineRepository } from '../../repositories/patient-timeline.repository';
+import { IPatientTimelineRepository } from '../../timeline/patient-timeline.repository';
 import {
     CreatePatientTimelineEventInput,
     PatientTimelineActor,
@@ -11,7 +11,7 @@ import {
     PatientTimelineFilters,
     PatientTimelineFindManyResponse,
     PatientTimelineVisibility,
-} from '../../types/patient-timeline.types';
+} from '../../timeline/patient-timeline.types';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CLINICAL_EVOLUTION_ENTITY_TYPE = 'patient_clinical_evolution';

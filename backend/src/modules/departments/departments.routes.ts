@@ -1,4 +1,5 @@
 import { authorize } from '@/common/composition-root';
+import { PERMISSIONS } from '@/common/constants/permissions';
 import { validateDataMiddleware } from '@/common/http/middlewares/validate-data-middleware';
 import { validateParamsMiddleware } from '@/common/http/middlewares/validate-params-middleware';
 import { validateQueryMiddleware } from '@/common/http/middlewares/validate-query-middleware';
@@ -9,14 +10,14 @@ import { departmentsCreateSchema, departmentsListQuerySchema, departmentsUpdateS
 
 export const departmentsRoutes = Router();
 
-departmentsRoutes.get('/', authorize(['departments:show']), validateQueryMiddleware(departmentsListQuerySchema), departmentsController.list);
-departmentsRoutes.get('/:id', authorize(['departments:show']), validateParamsMiddleware(idParamSchema), departmentsController.show);
-departmentsRoutes.post('/', authorize(['departments:create']), validateDataMiddleware(departmentsCreateSchema), departmentsController.create);
+departmentsRoutes.get('/', authorize([PERMISSIONS.DEPARTMENTS_SHOW]), validateQueryMiddleware(departmentsListQuerySchema), departmentsController.list);
+departmentsRoutes.get('/:id', authorize([PERMISSIONS.DEPARTMENTS_SHOW]), validateParamsMiddleware(idParamSchema), departmentsController.show);
+departmentsRoutes.post('/', authorize([PERMISSIONS.DEPARTMENTS_CREATE]), validateDataMiddleware(departmentsCreateSchema), departmentsController.create);
 departmentsRoutes.patch(
     '/:id',
-    authorize(['departments:update']),
+    authorize([PERMISSIONS.DEPARTMENTS_UPDATE]),
     validateParamsMiddleware(idParamSchema),
     validateDataMiddleware(departmentsUpdateSchema),
     departmentsController.update,
 );
-departmentsRoutes.delete('/:id', authorize(['departments:delete']), validateParamsMiddleware(idParamSchema), departmentsController.delete);
+departmentsRoutes.delete('/:id', authorize([PERMISSIONS.DEPARTMENTS_DELETE]), validateParamsMiddleware(idParamSchema), departmentsController.delete);

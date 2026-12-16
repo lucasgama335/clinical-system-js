@@ -5,7 +5,7 @@ import {
     PATIENT_PHYSICAL_ACTIVITY_VALUES,
     PATIENT_SMOKING_STATUS_VALUES,
     upsertPatientClinicalProfileSchema,
-} from '../schemas/patient-clinical-profile.schemas';
+} from '../clinical-profile/patient-clinical-profile.schemas';
 
 describe('[UNIT TEST]: Perfil Clínico Fixo - Schemas', () => {
     afterEach(() => {

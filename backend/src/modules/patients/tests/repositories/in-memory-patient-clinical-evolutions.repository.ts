@@ -1,6 +1,6 @@
 import { TransactionClient } from '@/database';
 import { randomUUID } from 'node:crypto';
-import { IPatientClinicalEvolutionsRepository } from '../../repositories/patient-clinical-evolutions.repository';
+import { IPatientClinicalEvolutionsRepository } from '../../clinical-evolutions/patient-clinical-evolutions.repository';
 import {
     CreatePatientClinicalEvolutionPersistenceInput,
     PatientClinicalEvolutionAccessPolicy,
@@ -11,7 +11,7 @@ import {
     PatientClinicalEvolutionsFindManyResponse,
     PatientClinicalEvolutionView,
     UpdatePatientClinicalEvolutionPersistenceInput,
-} from '../../types/patient-clinical-evolutions.types';
+} from '../../clinical-evolutions/patient-clinical-evolutions.types';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

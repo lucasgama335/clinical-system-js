@@ -1,3 +1,4 @@
+import { PERMISSIONS } from '@/common/constants/permissions';
 import { AppError } from '@/common/exceptions/AppError';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
@@ -43,7 +44,7 @@ export class PermissionsService {
         }
 
         const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
-        if (!actorPermissions.includes('*')) {
+        if (!actorPermissions.includes(PERMISSIONS.ALL)) {
             throw new AppError('Acesso negado. Apenas Super Admins podem gerenciar o catálogo de permissões.', 403);
         }
     }

@@ -1,3 +1,4 @@
+import { getValidatedQuery } from '@/common/http/typed-request';
 import { Request, Response } from 'express';
 import { PermissionsService } from './permissions.service';
 import { PermissionsListQuery } from './schemas/permissions.schemas';
@@ -6,7 +7,7 @@ export class PermissionsController {
     constructor(private readonly permissionsService: PermissionsService) {}
 
     list = async (req: Request, res: Response): Promise<Response> => {
-        const { page, limit, code, startDate, endDate } = req.query as unknown as PermissionsListQuery;
+        const { page, limit, code, startDate, endDate } = getValidatedQuery<PermissionsListQuery>(req);
         const filters = { code, startDate, endDate };
 
         const permissions = await this.permissionsService.list(page, limit, filters);

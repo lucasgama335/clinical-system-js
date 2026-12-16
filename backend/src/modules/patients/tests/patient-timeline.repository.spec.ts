@@ -1,7 +1,7 @@
 import { DatabaseType, TransactionClient } from '@/database';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DrizzlePatientTimelineRepository } from '../repositories/patient-timeline.repository';
-import { CreatePatientTimelineEventInput } from '../types/patient-timeline.types';
+import { DrizzlePatientTimelineRepository } from '../timeline/patient-timeline.repository';
+import { CreatePatientTimelineEventInput } from '../timeline/patient-timeline.types';
 
 const VALID_PATIENT_UUID = '550e8400-e29b-41d4-a716-446655440000';
 const VALID_ACTOR_UUID = '660e8400-e29b-41d4-a716-446655440000';
