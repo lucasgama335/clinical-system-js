@@ -28,10 +28,9 @@ usersRoutes.get(
     validateQueryMiddleware(usersListQuerySchema),
     usersController.list,
 );
-// Acessível para usuário autenticado mesmo antes de confirmar e-mail ou aceitar termos
 usersRoutes.get('/me', authMiddleware, authenticatedUserApiLimiter.middleware, usersController.showProfile);
-// Permite o boot do frontend consultar permissões próprias sem 403 quando há novos termos pendentes de aceite
 usersRoutes.get('/me/permission', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, usersController.showPermissions);
+usersRoutes.get('/me/departments', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, usersController.showOwnDepartments);
 usersRoutes.patch(
     '/me',
     authMiddleware,

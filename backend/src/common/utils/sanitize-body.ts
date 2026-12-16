@@ -1,8 +1,4 @@
-// Lista de chaves que nunca devem ir pra um log ou pro Sentry, mesmo em caso de erro.
-// Inclui credenciais/tokens e dados pessoais identificáveis/sensíveis (PII - LGPD Art. 5º, II).
-// A comparação é case-insensitive (todas as chaves aqui estão em minúsculas).
 const SENSITIVE_KEYS = new Set([
-    // Credenciais e tokens
     'password',
     'passwordconfirmation',
     'newpassword',
@@ -19,7 +15,6 @@ const SENSITIVE_KEYS = new Set([
     'challengetoken',
     'manualentrykey',
     'otpauthurl',
-    // Dados pessoais e sensíveis (PII - LGPD)
     'email',
     'firstname',
     'lastname',
@@ -68,12 +63,18 @@ const SENSITIVE_KEYS = new Set([
     'alcoholuse',
     'physicalactivity',
     'generalclinicalnotes',
+    'chiefcomplaint',
+    'subjective',
+    'objective',
+    'assessment',
+    'plan',
+    'diagnoses',
+    'vitalsigns',
 ]);
 
 export function sanitizeBody(body: unknown): unknown {
     if (!body || typeof body !== 'object') return body;
     if (Array.isArray(body)) return body.map(sanitizeBody);
-
     return Object.fromEntries(
         Object.entries(body as Record<string, unknown>).map(([key, value]) => {
             if (SENSITIVE_KEYS.has(key.toLowerCase())) return [key, '[REDACTED]'];

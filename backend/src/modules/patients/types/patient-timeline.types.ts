@@ -1,4 +1,5 @@
 import { patientTimelineCategory, patientTimelineEvents, patientTimelineVisibility } from '@/database/schema';
+import type { ClinicalEvolutionVisibilityScope } from './patient-clinical-evolutions.types';
 
 export type PatientTimelineCategory = (typeof patientTimelineCategory.enumValues)[number];
 export type PatientTimelineVisibility = (typeof patientTimelineVisibility.enumValues)[number];
@@ -8,12 +9,14 @@ export const PATIENT_TIMELINE_ACTIONS = {
     PATIENT_CREATED: 'patient.created',
     PATIENT_UPDATED: 'patient.updated',
     CLINICAL_PROFILE_UPDATED: 'clinical_profile.updated',
+    CLINICAL_EVOLUTION_CREATED: 'clinical_evolution.created',
+    CLINICAL_EVOLUTION_UPDATED: 'clinical_evolution.updated',
+    CLINICAL_EVOLUTION_DELETED: 'clinical_evolution.deleted',
 } as const;
 
 export type PatientTimelineAction = (typeof PATIENT_TIMELINE_ACTIONS)[keyof typeof PATIENT_TIMELINE_ACTIONS] | (string & {});
 
 export interface PatientTimelineActor {
-    /** Pode ser null caso a conta do operador tenha sido excluída, preservando o nome histórico */
     id: string | null;
     name: string;
 }
@@ -44,6 +47,13 @@ export interface PatientTimelineCursor {
     id: string;
 }
 
+export interface PatientTimelineClinicalAccessPolicy {
+    canViewGeneralClinical: boolean;
+    evolutionScope: ClinicalEvolutionVisibilityScope | 'none';
+    actorId: string;
+    departmentIds: readonly string[];
+}
+
 export interface CreatePatientTimelineEventInput {
     patientId: string;
     actorId: string | null;
@@ -64,7 +74,6 @@ export interface RecordPatientTimelineEventInput {
     actorId?: string | null;
     actorName?: string | null;
     category: PatientTimelineCategory;
-    /** Obrigatório para evitar classificação permissiva acidental; category === 'clinical' sempre força 'clinical' */
     visibility: PatientTimelineVisibility;
     action: PatientTimelineAction;
     title: string;

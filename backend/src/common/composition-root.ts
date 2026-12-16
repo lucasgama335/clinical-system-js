@@ -51,7 +51,6 @@ export const twoFactorStateProvider = new TwoFactorStateProvider(redisClient);
 export const smtpMailProvider = new MailProvider(mailTransporter());
 export const mailProvider = new OutboxMailProvider(mailOutboxRepository, smtpMailProvider);
 export const auditLogsService = new AuditLogsService(auditLogsRepository);
-
 export const createRateLimiter = createRateLimiterFactory(redisClient);
 export const globalApiLimiter = createRateLimiter({
     scope: 'ip',
@@ -60,7 +59,6 @@ export const globalApiLimiter = createRateLimiter({
     prefix: 'rl:global:ip:',
     name: 'global-api',
 });
-
 export const authenticatedUserApiLimiter = createRateLimiter({
     scope: 'userId',
     windowMs: 60 * 1000,
@@ -75,8 +73,8 @@ export const healthCheckLimiter = createRateLimiter({
     prefix: 'rl:health:ip:',
     name: 'health-check',
 });
-
 export const authMiddleware = ensureAuthenticatedMiddleware(tokenProvider, userSessionRevocationProvider);
 export const emailConfirmationMiddleware = ensureEmailConfirmedMiddleware(userEmailConfirmationProvider);
-export const authorize = (requiredPermissions: string[]) => ensureAuthorizedMiddleware(userPermissionsProvider, requiredPermissions, auditLogsService, redisClient);
+export const authorize = (requiredPermissions: string[]) => ensureAuthorizedMiddleware(userPermissionsProvider, requiredPermissions, auditLogsService, redisClient, 'all');
+export const authorizeAny = (requiredPermissions: string[]) => ensureAuthorizedMiddleware(userPermissionsProvider, requiredPermissions, auditLogsService, redisClient, 'any');
 export const consentsComplianceMiddleware = ensureConsentsAcceptedMiddleware(userConsentsComplianceProvider);

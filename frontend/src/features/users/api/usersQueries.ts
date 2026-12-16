@@ -1,4 +1,5 @@
 import { authKeys } from '@/features/auth/api/authKeys';
+import { patientKeys } from '@/features/patients/api/patientsQueries';
 import { apiClient } from '@/shared/api/httpClient';
 import { useAuthStore } from '@/shared/stores/authStore';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -26,7 +27,6 @@ export function useUsersList(params: UsersListParams, enabled = true) {
     const search = params.search?.trim() || undefined;
     const isEmailConfirmed = params.isEmailConfirmed;
     const isActive = params.isActive;
-
     return useQuery({
         queryKey: userKeys.list({ page, limit, search, isEmailConfirmed, isActive }),
         queryFn: async () => {
@@ -51,7 +51,6 @@ export function useUsersList(params: UsersListParams, enabled = true) {
 
 export function useUserDetail(id: string | undefined, enabled = true) {
     const status = useAuthStore((s) => s.status);
-
     return useQuery({
         queryKey: userKeys.detail(id ?? ''),
         queryFn: async () => {
@@ -65,7 +64,6 @@ export function useUserDetail(id: string | undefined, enabled = true) {
 
 export function useRegisterUser() {
     const queryClient = useQueryClient();
-
     return useMutation({
         mutationFn: async (payload: RegisterUserPayload) => {
             const { data } = await apiClient.post<ApiUser>('/users/register', payload);
@@ -79,7 +77,6 @@ export function useRegisterUser() {
 
 export function useUpdateUser() {
     const queryClient = useQueryClient();
-
     return useMutation({
         mutationFn: async ({ id, payload }: { id: string; payload: UpdateUserPayload }) => {
             const { data } = await apiClient.patch<ApiUser>(`/users/${id}`, payload);
@@ -96,7 +93,6 @@ export function useUpdateUser() {
 
 export function useDeleteUser() {
     const queryClient = useQueryClient();
-
     return useMutation({
         mutationFn: async (id: string) => {
             await apiClient.delete(`/users/${id}`);
@@ -111,7 +107,6 @@ export function useDeleteUser() {
 
 export function useUserAccess(id: string | undefined, enabled = true) {
     const status = useAuthStore((s) => s.status);
-
     return useQuery({
         queryKey: userKeys.access(id ?? ''),
         queryFn: async () => {
@@ -125,7 +120,6 @@ export function useUserAccess(id: string | undefined, enabled = true) {
 
 export function useSetUserDepartments() {
     const queryClient = useQueryClient();
-
     return useMutation({
         mutationFn: async ({ id, departments }: { id: string; departments: string[] }) => {
             const { data } = await apiClient.put(`/userAccess/${id}/departments`, { departments });
@@ -134,13 +128,14 @@ export function useSetUserDepartments() {
         onSuccess: (_, variables) => {
             void queryClient.invalidateQueries({ queryKey: userKeys.access(variables.id) });
             void queryClient.invalidateQueries({ queryKey: authKeys.permissions() });
+            void queryClient.invalidateQueries({ queryKey: authKeys.departments() });
+            void queryClient.invalidateQueries({ queryKey: patientKeys.evolutionDepartments() });
         },
     });
 }
 
 export function useSetUserDirectPermissions() {
     const queryClient = useQueryClient();
-
     return useMutation({
         mutationFn: async ({ id, permissions }: { id: string; permissions: string[] }) => {
             const { data } = await apiClient.post(`/userAccess/${id}`, { permissions });
@@ -155,7 +150,6 @@ export function useSetUserDirectPermissions() {
 
 export function useSetUserDeniedPermissions() {
     const queryClient = useQueryClient();
-
     return useMutation({
         mutationFn: async ({ id, permissions }: { id: string; permissions: string[] }) => {
             const { data } = await apiClient.post(`/userAccess/deny/${id}`, { permissions });
@@ -170,7 +164,6 @@ export function useSetUserDeniedPermissions() {
 
 export function useUpdateUserStatus() {
     const queryClient = useQueryClient();
-
     return useMutation({
         mutationFn: async ({ id, isActive }: { id: string; isActive: boolean }) => {
             const { data } = await apiClient.patch<ApiUser>(`/users/${id}/status`, { isActive });
@@ -186,7 +179,6 @@ export function useUpdateUserStatus() {
 
 export function useChangeUserEmail() {
     const queryClient = useQueryClient();
-
     return useMutation({
         mutationFn: async ({ id, email }: { id: string; email: string }) => {
             const { data } = await apiClient.patch<ApiUser>(`/users/${id}/email`, { email });

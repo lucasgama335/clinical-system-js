@@ -1,0 +1,265 @@
+import { AuditLogsService } from '@/modules/audit-logs/audit-logs.service';
+import { InMemoryAuditLogsRepository } from '@/modules/audit-logs/tests/repositories/in-memory-audit-logs.repository';
+import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
+import { DepartmentSummary, IDepartmentsRepository } from '@/modules/departments/repositories/departments.repository';
+import { IUserDepartmentsRepository } from '@/modules/departments/repositories/user-departments.repository';
+import { Department } from '@/modules/departments/types/departments.types';
+import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
+import { IUsersRepository } from '@/modules/users/repositories/users.repository';
+import { randomUUID } from 'node:crypto';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { PatientClinicalEvolutionsService } from '../patient-clinical-evolutions.service';
+import { IPatientTimelineRecorder } from '../patient-timeline.service';
+import { IPatientViewDedupeCache } from '../patients.service';
+import { IPatientsRepository } from '../repositories/patients.repository';
+import { CreatePatientClinicalEvolutionDTO } from '../schemas/patient-clinical-evolutions.schemas';
+import { PATIENT_TIMELINE_ACTIONS } from '../types/patient-timeline.types';
+import { Patient } from '../types/patients.types';
+import { InMemoryPatientClinicalEvolutionsRepository } from './repositories/in-memory-patient-clinical-evolutions.repository';
+
+const PATIENT_ID = '11111111-1111-4111-8111-111111111111';
+const DOCTOR_A_ID = '22222222-2222-4222-8222-222222222221';
+const DOCTOR_B_ID = '22222222-2222-4222-8222-222222222222';
+const DIRECTOR_ID = '22222222-2222-4222-8222-222222222223';
+const DEPT_CARDIO_ID = '33333333-3333-4333-8333-333333333331';
+const DEPT_NEURO_ID = '33333333-3333-4333-8333-333333333332';
+
+function makeCreateDto(overrides: Partial<CreatePatientClinicalEvolutionDTO> = {}): CreatePatientClinicalEvolutionDTO {
+    return {
+        consultationType: 'consultation',
+        departmentId: DEPT_CARDIO_ID,
+        occurredAt: new Date('2026-12-16T10:00:00.000Z'),
+        chiefComplaint: 'Dor torácica leve aos esforços',
+        subjective: 'Paciente refere desconforto retroesternal há 2 dias.',
+        objective: 'PA 130x80 mmHg, FC 76 bpm, ausculta cardíaca sem sopros.',
+        assessment: 'Dor torácica a esclarecer.',
+        plan: 'Solicitado ECG e troponina; retorno com resultados.',
+        diagnoses: [{ code: 'R07.4', description: 'Dor torácica não especificada', isPrimary: true }],
+        vitalSigns: {
+            systolicBp: 130,
+            diastolicBp: 80,
+            heartRate: 76,
+            respiratoryRate: null,
+            temperatureCelsius: null,
+            oxygenSaturation: 98,
+            weightKg: null,
+            heightCm: null,
+            capillaryGlucoseMgDl: null,
+        },
+        ...overrides,
+    };
+}
+
+describe('[UNIT TEST]: Módulo de Pacientes - PatientClinicalEvolutionsService', () => {
+    let evolutionsRepo: InMemoryPatientClinicalEvolutionsRepository;
+    let auditLogsRepo: InMemoryAuditLogsRepository;
+    let auditLogsService: AuditLogsService;
+    let permissionsByUser: Map<string, string[]>;
+    let departmentIdsByUser: Map<string, string[]>;
+    let departmentsById: Map<string, Department>;
+    let usersById: Map<string, { id: string; firstName: string; lastName: string }>;
+    let patientsById: Map<string, Patient>;
+    let timelineRecorder: { record: ReturnType<typeof vi.fn> };
+    let viewDedupeCache: IPatientViewDedupeCache;
+    let service: PatientClinicalEvolutionsService;
+
+    beforeEach(() => {
+        evolutionsRepo = new InMemoryPatientClinicalEvolutionsRepository();
+        auditLogsRepo = new InMemoryAuditLogsRepository();
+        auditLogsService = new AuditLogsService(auditLogsRepo);
+
+        permissionsByUser = new Map<string, string[]>([
+            [DOCTOR_A_ID, ['patients:show', 'clinical-evolutions:show', 'clinical-evolutions:create', 'clinical-evolutions:update', 'clinical-evolutions:delete']],
+            [DOCTOR_B_ID, ['patients:show', 'clinical-evolutions:show-department', 'clinical-evolutions:create', 'clinical-evolutions:update', 'clinical-evolutions:delete']],
+            [DIRECTOR_ID, ['patients:show', 'clinical-evolutions:show-all', 'clinical-evolutions:create', 'clinical-evolutions:update-all', 'clinical-evolutions:delete-all']],
+        ]);
+
+        departmentIdsByUser = new Map<string, string[]>([
+            [DOCTOR_A_ID, [DEPT_CARDIO_ID]],
+            [DOCTOR_B_ID, [DEPT_CARDIO_ID]],
+            [DIRECTOR_ID, []],
+        ]);
+
+        const now = new Date();
+        departmentsById = new Map<string, Department>([
+            [DEPT_CARDIO_ID, { id: DEPT_CARDIO_ID, name: 'Cardiologia', description: null, createdById: null, updatedById: null, createdAt: now, updatedAt: now }],
+            [DEPT_NEURO_ID, { id: DEPT_NEURO_ID, name: 'Neurologia', description: null, createdById: null, updatedById: null, createdAt: now, updatedAt: now }],
+        ]);
+
+        usersById = new Map([
+            [DOCTOR_A_ID, { id: DOCTOR_A_ID, firstName: 'Ana', lastName: 'Cardoso' }],
+            [DOCTOR_B_ID, { id: DOCTOR_B_ID, firstName: 'Bruno', lastName: 'Mendes' }],
+            [DIRECTOR_ID, { id: DIRECTOR_ID, firstName: 'Carlos', lastName: 'Diretor' }],
+        ]);
+
+        patientsById = new Map([[PATIENT_ID, { id: PATIENT_ID } as Patient]]);
+
+        const patientsRepo = {
+            findById: vi.fn(async (id: string) => patientsById.get(id) ?? null),
+            findByIdForUpdate: vi.fn(async (id: string) => patientsById.get(id) ?? null),
+        } as unknown as IPatientsRepository;
+
+        const permissionsProvider = {
+            getPermissions: vi.fn(async (userId: string) => permissionsByUser.get(userId) ?? []),
+        } as unknown as IUserPermissionsProvider;
+
+        const userDepartmentsRepo: Pick<IUserDepartmentsRepository, 'getDepartmentsIdsByUserId' | 'getDepartmentsByUserId'> = {
+            getDepartmentsIdsByUserId: vi.fn(async (userId: string) => departmentIdsByUser.get(userId) ?? []),
+            getDepartmentsByUserId: vi.fn(async (userId: string) =>
+                (departmentIdsByUser.get(userId) ?? []).map((id) => departmentsById.get(id)).filter((d): d is Department => Boolean(d)),
+            ),
+        };
+
+        const departmentsRepo = {
+            findById: vi.fn(async (id: string) => departmentsById.get(id) ?? null),
+            listSummary: vi.fn(async (): Promise<DepartmentSummary[]> =>
+                [...departmentsById.values()].map((d) => ({ id: d.id, name: d.name })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
+            ),
+        } as unknown as Pick<IDepartmentsRepository, 'findById' | 'listSummary'>;
+
+        const usersRepo: Pick<IUsersRepository, 'findById'> = {
+            findById: vi.fn(async (id: string) => (usersById.get(id) as unknown as Awaited<ReturnType<IUsersRepository['findById']>>) ?? null),
+        };
+
+        timelineRecorder = { record: vi.fn().mockResolvedValue(undefined) };
+        viewDedupeCache = {
+            set: vi.fn<IPatientViewDedupeCache['set']>().mockResolvedValue('OK'),
+        };
+
+        service = new PatientClinicalEvolutionsService(
+            evolutionsRepo,
+            patientsRepo,
+            permissionsProvider,
+            userDepartmentsRepo,
+            departmentsRepo,
+            auditLogsService,
+            viewDedupeCache,
+            timelineRecorder as unknown as IPatientTimelineRecorder,
+            usersRepo,
+        );
+    });
+
+    it('create: deve criar evolução SOAP, registrar timeline clínica e auditar sem vazar texto clínico em metadata', async () => {
+        const created = await service.create(PATIENT_ID, makeCreateDto(), DOCTOR_A_ID);
+
+        expect(created.patientId).toBe(PATIENT_ID);
+        expect(created.author).toEqual({ id: DOCTOR_A_ID, name: 'Ana Cardoso' });
+        expect(created.department).toEqual({ id: DEPT_CARDIO_ID, name: 'Cardiologia' });
+        expect(timelineRecorder.record).toHaveBeenCalledWith(
+            expect.objectContaining({
+                patientId: PATIENT_ID,
+                category: 'clinical',
+                visibility: 'clinical',
+                action: PATIENT_TIMELINE_ACTIONS.CLINICAL_EVOLUTION_CREATED,
+                entityType: 'patient_clinical_evolution',
+                entityId: created.id,
+            }),
+            expect.anything(),
+        );
+        expect(auditLogsRepo.items).toHaveLength(1);
+        expect(auditLogsRepo.items[0].action).toBe(AUDIT_ACTIONS.PATIENT_CLINICAL_EVOLUTION_CREATED);
+        expect(auditLogsRepo.items[0].metadata).toEqual({
+            consultationType: 'consultation',
+            departmentId: DEPT_CARDIO_ID,
+            diagnosesCount: 1,
+            hasVitalSigns: true,
+        });
+    });
+
+    it('SEGURANÇA (anti-spoofing de departamento): deve bloquear criação vinculada a departamento do qual o profissional não faz parte', async () => {
+        await expect(service.create(PATIENT_ID, makeCreateDto({ departmentId: DEPT_NEURO_ID }), DOCTOR_A_ID)).rejects.toMatchObject({
+            statusCode: 403,
+            message: 'Você só pode vincular evoluções clínicas a departamentos dos quais faz parte.',
+        });
+        expect(evolutionsRepo.items).toHaveLength(0);
+        expect(auditLogsRepo.items[0]?.action).toBe(AUDIT_ACTIONS.ACCESS_DENIED);
+    });
+
+    it('RBAC (escopos own / department / all): deve isolar listByPatient e show conforme permissão do profissional', async () => {
+        const evCardioA = await service.create(PATIENT_ID, makeCreateDto({ departmentId: DEPT_CARDIO_ID }), DOCTOR_A_ID);
+        const evNeuroDirector = await service.create(PATIENT_ID, makeCreateDto({ departmentId: DEPT_NEURO_ID }), DIRECTOR_ID);
+
+        const listOwnA = await service.listByPatient(PATIENT_ID, DOCTOR_A_ID, 20);
+        expect(listOwnA.meta.visibilityScope).toBe('own');
+        expect(listOwnA.evolutions.map((e) => e.id)).toEqual([evCardioA.id]);
+
+        await expect(service.show(PATIENT_ID, evNeuroDirector.id, DOCTOR_A_ID)).rejects.toMatchObject({ statusCode: 403 });
+
+        const listDeptB = await service.listByPatient(PATIENT_ID, DOCTOR_B_ID, 20);
+        expect(listDeptB.meta.visibilityScope).toBe('department');
+        expect(listDeptB.evolutions.map((e) => e.id)).toEqual([evCardioA.id]);
+
+        await expect(service.show(PATIENT_ID, evCardioA.id, DOCTOR_B_ID)).resolves.toMatchObject({ id: evCardioA.id });
+        await expect(service.show(PATIENT_ID, evNeuroDirector.id, DOCTOR_B_ID)).rejects.toMatchObject({ statusCode: 403 });
+
+        const listAllDirector = await service.listByPatient(PATIENT_ID, DIRECTOR_ID, 20);
+        expect(listAllDirector.meta.visibilityScope).toBe('all');
+        expect(listAllDirector.evolutions).toHaveLength(2);
+    });
+
+    it('RBAC (autoria ortogonal em update/delete): médico com show-department + update NÃO pode editar nem excluir evolução de colega', async () => {
+        const evCardioA = await service.create(PATIENT_ID, makeCreateDto({ departmentId: DEPT_CARDIO_ID }), DOCTOR_A_ID);
+
+        await expect(
+            service.update(PATIENT_ID, evCardioA.id, { expectedUpdatedAt: evCardioA.updatedAt, plan: 'Tentativa indevida de edição.' }, DOCTOR_B_ID),
+        ).rejects.toMatchObject({
+            statusCode: 403,
+            message: 'Acesso negado. Você só pode editar evoluções clínicas de sua própria autoria.',
+        });
+
+        await expect(service.delete(PATIENT_ID, evCardioA.id, DOCTOR_B_ID)).rejects.toMatchObject({
+            statusCode: 403,
+            message: 'Acesso negado. Você só pode excluir evoluções clínicas de sua própria autoria.',
+        });
+    });
+
+    it('SEGURANÇA (simetria de leitura em update/delete): usuário com update-all sem permissão de leitura deve receber 403', async () => {
+        const evCardioA = await service.create(PATIENT_ID, makeCreateDto({ departmentId: DEPT_CARDIO_ID }), DOCTOR_A_ID);
+        const misconfiguredUserId = randomUUID();
+        permissionsByUser.set(misconfiguredUserId, ['patients:show', 'clinical-evolutions:update-all', 'clinical-evolutions:delete-all']);
+
+        await expect(service.update(PATIENT_ID, evCardioA.id, { expectedUpdatedAt: evCardioA.updatedAt, plan: 'Sem show' }, misconfiguredUserId)).rejects.toMatchObject({
+            statusCode: 403,
+        });
+
+        await expect(service.delete(PATIENT_ID, evCardioA.id, misconfiguredUserId)).rejects.toMatchObject({ statusCode: 403 });
+    });
+
+    it('CONCORRÊNCIA OTIMISTA: deve retornar 409 quando expectedUpdatedAt divergir e retornar no-op quando nenhum campo mudar', async () => {
+        const created = await service.create(PATIENT_ID, makeCreateDto(), DOCTOR_A_ID);
+
+        await expect(
+            service.update(PATIENT_ID, created.id, { expectedUpdatedAt: new Date(created.updatedAt.getTime() - 10_000), plan: 'Plano concorrente.' }, DOCTOR_A_ID),
+        ).rejects.toMatchObject({ statusCode: 409 });
+
+        const noOp = await service.update(PATIENT_ID, created.id, { expectedUpdatedAt: created.updatedAt, plan: created.plan }, DOCTOR_A_ID);
+        expect(noOp.updatedAt.getTime()).toBe(created.updatedAt.getTime());
+
+        const updated = await service.update(PATIENT_ID, created.id, { expectedUpdatedAt: created.updatedAt, plan: 'Nova conduta confirmada.' }, DIRECTOR_ID);
+        expect(updated.plan).toBe('Nova conduta confirmada.');
+        expect(updated.updatedBy).toEqual({ id: DIRECTOR_ID, name: 'Carlos Diretor' });
+    });
+
+    it('delete: diretor com show-all + delete-all deve remover evolução de terceiro registrando deletedByThirdParty=true', async () => {
+        const created = await service.create(PATIENT_ID, makeCreateDto(), DOCTOR_A_ID);
+        auditLogsRepo.items = [];
+
+        await service.delete(PATIENT_ID, created.id, DIRECTOR_ID);
+
+        expect(evolutionsRepo.items).toHaveLength(0);
+        expect(auditLogsRepo.items).toHaveLength(1);
+        expect(auditLogsRepo.items[0]).toMatchObject({
+            action: AUDIT_ACTIONS.PATIENT_CLINICAL_EVOLUTION_DELETED,
+            entityId: created.id,
+            metadata: expect.objectContaining({ deletedByThirdParty: true }),
+        });
+    });
+
+    it('listAvailableDepartments: deve retornar todos os departamentos para show-all/update-all e apenas próprios para médico comum', async () => {
+        const allForDirector = await service.listAvailableDepartments(DIRECTOR_ID);
+        expect(allForDirector.map((d) => d.name)).toEqual(['Cardiologia', 'Neurologia']);
+
+        const ownForDoctorA = await service.listAvailableDepartments(DOCTOR_A_ID);
+        expect(ownForDoctorA.map((d) => d.name)).toEqual(['Cardiologia']);
+    });
+});

@@ -13,6 +13,7 @@ import {
     AlertTriangle,
     ArrowLeft,
     CheckCircle2,
+    ClipboardPlus,
     Clock,
     Droplet,
     HeartPulse,
@@ -34,6 +35,7 @@ import {
     usePatientDetail,
     usePrefetchPatientTimeline,
 } from '../api/patientsQueries';
+import type { ClinicalEvolutionVisibilityScope } from '../types';
 import {
     BIOLOGICAL_SEX_LABELS,
     calculateAge,
@@ -54,16 +56,33 @@ export function PatientRecordLayout() {
     const isTimelineRoute = Boolean(
         useMatch({ path: '/app/patients/:patientId/prontuario', end: true }),
     );
-    const { isLoading: loadingMyPermissions, can } = useMyPermissions();
-
+    const { isLoading: loadingMyPermissions, can, canAny } = useMyPermissions();
     const canView = can('patients:show');
     const canUpdate = can('patients:update');
     const canViewClinical = can('medical-records:show');
     const canUpdateClinical = can('medical-records:update');
+    const canViewEvolutions = canAny([
+        'clinical-evolutions:show',
+        'clinical-evolutions:show-department',
+        'clinical-evolutions:show-all',
+    ]);
+    const canCreateEvolution = can('clinical-evolutions:create');
+    const canUpdateOwnEvolution = can('clinical-evolutions:update');
+    const canUpdateAllEvolutions = can('clinical-evolutions:update-all');
+    const canDeleteOwnEvolution = can('clinical-evolutions:delete');
+    const canDeleteAllEvolutions = can('clinical-evolutions:delete-all');
 
-    // Carrega timeline e perfil clínico (quando autorizado) em paralelo ao detalhe do paciente
+    const evolutionVisibilityScope: ClinicalEvolutionVisibilityScope | null = can(
+        'clinical-evolutions:show-all',
+    )
+        ? 'all'
+        : can('clinical-evolutions:show-department')
+          ? 'department'
+          : can('clinical-evolutions:show')
+            ? 'own'
+            : null;
+
     usePrefetchPatientTimeline(patientId, !loadingMyPermissions && canView && isTimelineRoute);
-
     const {
         data: patient,
         isLoading: loadingDetail,
@@ -71,7 +90,6 @@ export function PatientRecordLayout() {
         error,
         refetch,
     } = usePatientDetail(patientId, !loadingMyPermissions && canView);
-
     const {
         data: clinicalProfile,
         isLoading: loadingClinicalProfile,
@@ -108,7 +126,6 @@ export function PatientRecordLayout() {
 
     if (isError || !patient) {
         const isNotFound = axios.isAxiosError(error) && error.response?.status === 404;
-
         return (
             <EmptyState
                 icon={<HeartPulse className="h-6 w-6" aria-hidden="true" />}
@@ -145,7 +162,6 @@ export function PatientRecordLayout() {
     const isMinor = isPatientMinor(patient.birthDate);
     const requiresGuardian = isMinor || patient.isIncapable;
     const isConvenio = patient.coverageType === 'convenio';
-
     const sortedAllergies = clinicalProfile?.allergies
         ? sortAllergiesBySeverity(clinicalProfile.allergies)
         : [];
@@ -179,6 +195,16 @@ export function PatientRecordLayout() {
                   },
               ]
             : []),
+        ...(canViewEvolutions
+            ? [
+                  {
+                      to: `/app/patients/${patient.id}/prontuario/evolucoes`,
+                      label: 'Evoluções',
+                      icon: ClipboardPlus,
+                      end: true,
+                  },
+              ]
+            : []),
     ] as const;
 
     const outletContext: PatientRecordOutletContext = {
@@ -186,6 +212,13 @@ export function PatientRecordLayout() {
         canUpdate,
         canViewClinical,
         canUpdateClinical,
+        canViewEvolutions,
+        canCreateEvolution,
+        canUpdateOwnEvolution,
+        canUpdateAllEvolutions,
+        canDeleteOwnEvolution,
+        canDeleteAllEvolutions,
+        evolutionVisibilityScope,
     };
 
     return (
@@ -199,8 +232,6 @@ export function PatientRecordLayout() {
                     <span>Voltar para Pacientes</span>
                 </Link>
             </div>
-
-            {/* Cabeçalho fixo do Hub do Paciente */}
             <section
                 aria-label="Resumo do paciente"
                 className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
@@ -233,7 +264,6 @@ export function PatientRecordLayout() {
                                                 : 'Particular'}
                                         </span>
                                     </span>
-
                                     {canViewClinical && knownBloodType && (
                                         <span
                                             title="Tipo sanguíneo registrado no perfil clínico"
@@ -244,13 +274,11 @@ export function PatientRecordLayout() {
                                         </span>
                                     )}
                                 </div>
-
                                 {hasSocialName && (
                                     <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                                         Nome civil: {patient.fullName}
                                     </p>
                                 )}
-
                                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-xs text-slate-600 dark:text-slate-300">
                                     <span className="font-mono tabular-nums">
                                         CPF {formatCpfMask(patient.cpf)}
@@ -279,7 +307,6 @@ export function PatientRecordLayout() {
                             </div>
                         </div>
                     </div>
-
                     {requiresGuardian && (
                         <div
                             role="status"
@@ -300,8 +327,6 @@ export function PatientRecordLayout() {
                             </p>
                         </div>
                     )}
-
-                    {/* Alertas clínicos persistentes (fail-visible) — visíveis exclusivamente com medical-records:show */}
                     {canViewClinical && (
                         <div className="space-y-2.5">
                             {loadingClinicalProfile ? (
@@ -444,7 +469,6 @@ export function PatientRecordLayout() {
                                             </Link>
                                         </div>
                                     )}
-
                                     {clinicalAlertsText && (
                                         <div
                                             role="alert"
@@ -467,8 +491,6 @@ export function PatientRecordLayout() {
                         </div>
                     )}
                 </div>
-
-                {/* Navegação por abas do Prontuário */}
                 <nav
                     aria-label="Seções do prontuário"
                     className="flex gap-1 overflow-x-auto border-t border-slate-200 bg-slate-50/70 px-4 sm:px-6 dark:border-slate-800 dark:bg-slate-950/40"
@@ -506,8 +528,6 @@ export function PatientRecordLayout() {
                     })}
                 </nav>
             </section>
-
-            {/* Conteúdo da aba ativa — anima apenas o painel filho preservando o cabeçalho fixo */}
             <ErrorBoundary resetKey={location.pathname} fallback={<ErrorPage code="500" />}>
                 <Suspense
                     fallback={

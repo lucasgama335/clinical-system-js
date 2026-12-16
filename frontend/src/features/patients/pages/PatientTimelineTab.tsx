@@ -55,11 +55,10 @@ const CATEGORY_META: Record<
 };
 
 export function PatientTimelineTab() {
-    const { patient, canViewClinical } = usePatientRecordContext();
+    const { patient, canViewClinical, canViewEvolutions } = usePatientRecordContext();
+    const canSeeClinicalTimeline = canViewClinical || canViewEvolutions;
     const [categoryFilter, setCategoryFilter] = useState<TimelineCategoryFilter>('all');
-
     const categoryParam = categoryFilter === 'all' ? undefined : categoryFilter;
-
     const {
         data,
         isLoading,
@@ -95,7 +94,7 @@ export function PatientTimelineTab() {
             { id: 'registration', label: CATEGORY_META.registration.label },
             { id: 'appointment', label: CATEGORY_META.appointment.label },
         ];
-        if (canViewClinical) {
+        if (canSeeClinicalTimeline) {
             base.push({ id: 'clinical', label: CATEGORY_META.clinical.label });
         }
         base.push(
@@ -103,7 +102,7 @@ export function PatientTimelineTab() {
             { id: 'financial', label: CATEGORY_META.financial.label },
         );
         return base;
-    }, [canViewClinical]);
+    }, [canSeeClinicalTimeline]);
 
     return (
         <div className="space-y-4">
@@ -130,7 +129,6 @@ export function PatientTimelineTab() {
                         </button>
                     ))}
                 </div>
-
                 <Button
                     type="button"
                     variant="secondary"
@@ -143,7 +141,6 @@ export function PatientTimelineTab() {
                     Atualizar
                 </Button>
             </section>
-
             {isLoading ? (
                 <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-16 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
                     <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
@@ -195,7 +192,6 @@ export function PatientTimelineTab() {
                             {events.map((event) => {
                                 const meta = CATEGORY_META[event.category];
                                 const Icon = meta.icon;
-
                                 return (
                                     <li key={event.id} className="relative pl-12">
                                         <span
@@ -207,7 +203,6 @@ export function PatientTimelineTab() {
                                         >
                                             <Icon className="h-4 w-4" />
                                         </span>
-
                                         <div className="space-y-1.5">
                                             <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                                                 <div className="flex flex-wrap items-center gap-2">
@@ -219,7 +214,7 @@ export function PatientTimelineTab() {
                                                     </span>
                                                     {event.visibility === 'clinical' && (
                                                         <span
-                                                            title="Visível apenas para perfis com permissão clínica (medical-records:show)"
+                                                            title="Visível apenas para perfis com permissão clínica"
                                                             className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50/80 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-300"
                                                         >
                                                             <Lock
@@ -230,7 +225,6 @@ export function PatientTimelineTab() {
                                                         </span>
                                                     )}
                                                 </div>
-
                                                 <time
                                                     dateTime={event.occurredAt}
                                                     className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap"
@@ -238,13 +232,11 @@ export function PatientTimelineTab() {
                                                     {formatDateTime(event.occurredAt)}
                                                 </time>
                                             </div>
-
                                             {event.summary && (
                                                 <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
                                                     {event.summary}
                                                 </p>
                                             )}
-
                                             <p className="text-xs text-slate-500 dark:text-slate-400">
                                                 Registrado por{' '}
                                                 <span className="font-medium text-slate-700 dark:text-slate-300">
@@ -257,14 +249,12 @@ export function PatientTimelineTab() {
                             })}
                         </ol>
                     </section>
-
                     <div className="flex flex-col items-center justify-between gap-3 sm:flex-row rounded-2xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
                         <p className="text-xs text-slate-600 dark:text-slate-400 tabular-nums">
                             {hasNextPage
                                 ? `Exibindo ${events.length} atividades. Há mais registros anteriores disponíveis.`
                                 : `Exibindo todas as ${events.length} ${events.length === 1 ? 'atividade registrada' : 'atividades registradas'}.`}
                         </p>
-
                         {hasNextPage && (
                             <Button
                                 type="button"

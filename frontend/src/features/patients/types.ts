@@ -1,7 +1,6 @@
 import type { CursorPaginationMeta, PaginationMeta } from '@/shared/types/pagination';
 
 export type BiologicalSex = 'male' | 'female' | 'intersex';
-
 export type ApiGenderIdentity =
     | 'cisgender_man'
     | 'cisgender_woman'
@@ -10,9 +9,7 @@ export type ApiGenderIdentity =
     | 'non_binary'
     | 'other'
     | 'not_disclosed';
-
 export type GenderIdentity = '' | ApiGenderIdentity;
-
 export type ApiMaritalStatus =
     | 'single'
     | 'married'
@@ -21,16 +18,13 @@ export type ApiMaritalStatus =
     | 'widowed'
     | 'separated'
     | 'not_informed';
-
 export type MaritalStatus = '' | ApiMaritalStatus;
-
 export type CoverageType = 'particular' | 'convenio';
 
 export interface ApiPatientListItem {
     id: string;
     fullName: string;
     socialName: string | null;
-    /** Na listagem, o backend retorna o CPF parcialmente mascarado (ex.: ***.982.247-**) por minimização LGPD */
     cpf: string;
     birthDate: string;
     biologicalSex: BiologicalSex;
@@ -49,32 +43,26 @@ export interface ApiPatient extends ApiPatientListItem {
     genderIdentity: ApiGenderIdentity | null;
     genderIdentityOther: string | null;
     maritalStatus: ApiMaritalStatus | null;
-
     emergencyContactName: string | null;
     emergencyContactPhone: string | null;
-
     zipCode: string | null;
     street: string | null;
     streetNumber: string | null;
     neighborhood: string | null;
     city: string | null;
     state: string | null;
-
     occupation: string | null;
     workplace: string | null;
     administrativeNotes: string | null;
-
     spouseName: string | null;
     spouseCpf: string | null;
     spouseBirthDate: string | null;
     spousePhone: string | null;
-
     legalGuardianName: string | null;
     legalGuardianRelationship: string | null;
     legalGuardianCpf: string | null;
     legalGuardianBirthDate: string | null;
     legalGuardianPhone: string | null;
-
     createdById: string | null;
     updatedById: string | null;
 }
@@ -101,33 +89,27 @@ export interface CreatePatientPayload {
     genderIdentityOther: string | null;
     maritalStatus: ApiMaritalStatus | null;
     isIncapable: boolean;
-
     phone: string;
     email: string | null;
     emergencyContactName: string | null;
     emergencyContactPhone: string | null;
-
     zipCode: string | null;
     street: string | null;
     streetNumber: string | null;
     neighborhood: string | null;
     city: string | null;
     state: string | null;
-
     coverageType: CoverageType;
     insuranceName: string | null;
     insuranceCardNumber: string | null;
     insurancePlan: string | null;
-
     occupation: string | null;
     workplace: string | null;
     administrativeNotes: string | null;
-
     spouseName: string | null;
     spouseCpf: string | null;
     spouseBirthDate: string | null;
     spousePhone: string | null;
-
     legalGuardianName: string | null;
     legalGuardianRelationship: string | null;
     legalGuardianCpf: string | null;
@@ -139,16 +121,11 @@ export type UpdatePatientPayload = Partial<CreatePatientPayload> & {
     expectedUpdatedAt?: string;
 };
 
-// ==========================================
-// TIMELINE DO PRONTUÁRIO
-// ==========================================
 export type PatientTimelineCategory =
     'registration' | 'appointment' | 'clinical' | 'document' | 'financial';
-
 export type PatientTimelineVisibility = 'administrative' | 'clinical';
 
 export interface ApiPatientTimelineActor {
-    /** Pode ser null quando a conta do operador foi removida, preservando o nome histórico */
     id: string | null;
     name: string;
 }
@@ -183,20 +160,14 @@ export interface CursorPaginatedPatientTimelineResponse {
     };
 }
 
-// ==========================================
-// PERFIL CLÍNICO FIXO (SIGILO CLÍNICO)
-// ==========================================
 export type ApiPatientBloodType =
     'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-' | 'unknown';
-
 export type ApiPatientSmokingStatus = 'never' | 'former' | 'current' | 'not_informed';
 export type ApiPatientAlcoholUse = 'none' | 'occasional' | 'regular' | 'heavy' | 'not_informed';
 export type ApiPatientPhysicalActivity =
     'sedentary' | 'light' | 'moderate' | 'active' | 'not_informed';
-
 export type ClinicalAllergyCategory =
     'medication' | 'food' | 'environmental' | 'latex' | 'contrast' | 'other';
-
 export type ClinicalAllergySeverity = 'mild' | 'moderate' | 'severe';
 export type ClinicalConditionStatus = 'active' | 'controlled' | 'remission';
 
@@ -264,3 +235,94 @@ export interface UpsertPatientClinicalProfilePayload {
     physicalActivity: ApiPatientPhysicalActivity | null;
     generalClinicalNotes: string | null;
 }
+
+export type PatientConsultationType =
+    'consultation' | 'follow_up' | 'urgent' | 'procedure' | 'telemedicine';
+export type ClinicalEvolutionVisibilityScope = 'own' | 'department' | 'all';
+
+export interface ApiEvolutionDiagnosis {
+    code: string;
+    description: string;
+    isPrimary: boolean;
+}
+
+export interface ApiPatientVitalSigns {
+    systolicBp: number | null;
+    diastolicBp: number | null;
+    heartRate: number | null;
+    respiratoryRate: number | null;
+    temperatureCelsius: number | null;
+    oxygenSaturation: number | null;
+    weightKg: number | null;
+    heightCm: number | null;
+    capillaryGlucoseMgDl: number | null;
+}
+
+export interface ApiClinicalEvolutionActor {
+    id: string | null;
+    name: string;
+}
+
+export interface ApiClinicalEvolutionDepartment {
+    id: string | null;
+    name: string;
+}
+
+export interface ApiClinicalEvolutionDepartmentOption {
+    id: string;
+    name: string;
+}
+
+export interface ApiPatientClinicalEvolution {
+    id: string;
+    patientId: string;
+    consultationType: PatientConsultationType;
+    occurredAt: string;
+    chiefComplaint: string | null;
+    subjective: string;
+    objective: string | null;
+    assessment: string;
+    plan: string;
+    diagnoses: ApiEvolutionDiagnosis[];
+    vitalSigns: ApiPatientVitalSigns | null;
+    author: ApiClinicalEvolutionActor | null;
+    department: ApiClinicalEvolutionDepartment | null;
+    updatedBy: ApiClinicalEvolutionActor | null;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface PatientClinicalEvolutionsFilterParams {
+    limit?: number;
+    consultationType?: PatientConsultationType;
+    departmentId?: string;
+    onlyMine?: boolean;
+    search?: string;
+    startDate?: string;
+    endDate?: string;
+}
+
+export interface CursorPaginatedPatientClinicalEvolutionsResponse {
+    evolutions: ApiPatientClinicalEvolution[];
+    meta: CursorPaginationMeta & {
+        visibilityScope: ClinicalEvolutionVisibilityScope;
+    };
+}
+
+export interface CreatePatientClinicalEvolutionPayload {
+    consultationType: PatientConsultationType;
+    departmentId: string | null;
+    occurredAt?: string;
+    chiefComplaint: string | null;
+    subjective: string;
+    objective: string | null;
+    assessment: string;
+    plan: string;
+    diagnoses: ApiEvolutionDiagnosis[];
+    vitalSigns: ApiPatientVitalSigns | null;
+}
+
+export type UpdatePatientClinicalEvolutionPayload =
+    Partial<CreatePatientClinicalEvolutionPayload> & {
+        expectedUpdatedAt: string;
+    };

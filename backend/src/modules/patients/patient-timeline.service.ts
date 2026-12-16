@@ -4,13 +4,16 @@ import { sanitizeBody } from '@/common/utils/sanitize-body';
 import { TransactionClient } from '@/database';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
+import { IUserDepartmentsRepository } from '@/modules/departments/repositories/user-departments.repository';
 import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
 import { IUsersRepository } from '@/modules/users/repositories/users.repository';
+import { resolveEvolutionVisibilityScope } from './patient-clinical-evolutions.service';
 import { IPatientViewDedupeCache } from './patients.service';
 import { IPatientTimelineRepository } from './repositories/patient-timeline.repository';
 import { IPatientsRepository } from './repositories/patients.repository';
 import {
     CursorPaginatedPatientTimelineResponse,
+    PatientTimelineClinicalAccessPolicy,
     PatientTimelineCursor,
     PatientTimelineEventItem,
     PatientTimelineFilters,
@@ -30,9 +33,7 @@ export interface IPatientTimelineRecorder {
 }
 
 export const noopPatientTimelineRecorder: IPatientTimelineRecorder = {
-    async record(): Promise<void> {
-        // No-op padrão para testes unitários isolados que não verificam a timeline
-    },
+    async record(): Promise<void> {},
 };
 
 function truncate(value: string, maxLength: number): string {
@@ -44,7 +45,6 @@ function sanitizeMetadata(metadata?: Record<string, unknown>): Record<string, un
     if (!metadata || Object.keys(metadata).length === 0) {
         return null;
     }
-
     return sanitizeBody(metadata) as Record<string, unknown>;
 }
 
@@ -56,6 +56,7 @@ export class PatientTimelineService implements IPatientTimelineRecorder {
         private readonly auditLogger: IAuditLogger = noopAuditLogger,
         private readonly viewDedupeCache?: IPatientViewDedupeCache,
         private readonly usersRepository?: Pick<IUsersRepository, 'findById'>,
+        private readonly userDepartmentsRepository?: Pick<IUserDepartmentsRepository, 'getDepartmentsIdsByUserId'>,
     ) {}
 
     private assertActorId(actorId: string): void {
@@ -69,16 +70,13 @@ export class PatientTimelineService implements IPatientTimelineRecorder {
             const trimmed = explicitActorName?.trim();
             return trimmed ? truncate(trimmed, MAX_ACTOR_NAME_LENGTH) : null;
         }
-
         if (!actorId || !this.usersRepository) {
             return null;
         }
-
         const actor = await this.usersRepository.findById(actorId);
         if (!actor) {
             return null;
         }
-
         const fullName = [actor.firstName, actor.lastName].filter(Boolean).join(' ').trim();
         return fullName ? truncate(fullName, MAX_ACTOR_NAME_LENGTH) : null;
     }
@@ -87,10 +85,7 @@ export class PatientTimelineService implements IPatientTimelineRecorder {
         const ctx = getRequestContext();
         const resolvedActorId = input.actorId !== undefined ? input.actorId : (ctx?.actorId ?? null);
         const resolvedActorName = await this.resolveActorName(resolvedActorId, input.actorName);
-
-        // Fail-closed: eventos da categoria 'clinical' sempre são gravados com visibilidade restrita 'clinical'
         const resolvedVisibility: PatientTimelineVisibility = input.category === 'clinical' ? 'clinical' : input.visibility;
-
         await this.patientTimelineRepository.create(
             {
                 patientId: input.patientId,
@@ -112,7 +107,6 @@ export class PatientTimelineService implements IPatientTimelineRecorder {
 
     async listByPatient(patientId: string, actorId: string, limit: number, filters?: PatientTimelineFilters, cursor?: string): Promise<CursorPaginatedPatientTimelineResponse> {
         this.assertActorId(actorId);
-
         let decodedCursor: PatientTimelineCursor | undefined;
         if (cursor !== undefined) {
             const parsed = decodePatientTimelineCursor(cursor);
@@ -121,16 +115,14 @@ export class PatientTimelineService implements IPatientTimelineRecorder {
             }
             decodedCursor = parsed;
         }
-
         const patient = await this.patientsRepository.findById(patientId);
         if (!patient) {
             throw new AppError('Paciente não encontrado.', 404);
         }
-
         const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
-        const canViewClinical = actorPermissions.includes('*') || actorPermissions.includes(CLINICAL_VIEW_PERMISSION);
-
-        // Fail-closed: operador sem permissão clínica nunca enxerga categoria clínica
+        const canViewGeneralClinical = actorPermissions.includes('*') || actorPermissions.includes(CLINICAL_VIEW_PERMISSION);
+        const evolutionScope = resolveEvolutionVisibilityScope(actorPermissions) ?? 'none';
+        const canViewClinical = canViewGeneralClinical || evolutionScope !== 'none';
         if (!canViewClinical && filters?.category === 'clinical') {
             return {
                 events: [],
@@ -142,11 +134,8 @@ export class PatientTimelineService implements IPatientTimelineRecorder {
                 },
             };
         }
-
-        // Separa a auditoria LGPD de visualização clínica da visualização puramente administrativa
         const auditAction = canViewClinical ? AUDIT_ACTIONS.PATIENT_CLINICAL_TIMELINE_VIEWED : AUDIT_ACTIONS.PATIENT_VIEWED;
         const dedupeKey = canViewClinical ? `audit:patient-clinical-viewed:${actorId}:${patient.id}` : `audit:patient-viewed:${actorId}:${patient.id}`;
-
         let shouldRecordAudit = true;
         if (this.viewDedupeCache) {
             try {
@@ -156,7 +145,6 @@ export class PatientTimelineService implements IPatientTimelineRecorder {
                 shouldRecordAudit = true;
             }
         }
-
         if (shouldRecordAudit) {
             await this.auditLogger.recordBestEffort({
                 actorId,
@@ -166,11 +154,24 @@ export class PatientTimelineService implements IPatientTimelineRecorder {
                 subjectId: patient.id,
             });
         }
-
         const allowedVisibilities: PatientTimelineVisibility[] = canViewClinical ? ['administrative', 'clinical'] : ['administrative'];
-
-        const { events: rows, hasMore } = await this.patientTimelineRepository.findManyByPatient(patientId, allowedVisibilities, limit, filters, decodedCursor);
-
+        const departmentIds = evolutionScope === 'department' && this.userDepartmentsRepository ? await this.userDepartmentsRepository.getDepartmentsIdsByUserId(actorId) : [];
+        const clinicalAccessPolicy: PatientTimelineClinicalAccessPolicy | undefined = canViewClinical
+            ? {
+                  canViewGeneralClinical,
+                  evolutionScope,
+                  actorId,
+                  departmentIds,
+              }
+            : undefined;
+        const { events: rows, hasMore } = await this.patientTimelineRepository.findManyByPatient(
+            patientId,
+            allowedVisibilities,
+            limit,
+            filters,
+            decodedCursor,
+            clinicalAccessPolicy,
+        );
         const lastRow = rows.at(-1);
         const nextCursor =
             hasMore && lastRow
@@ -180,9 +181,7 @@ export class PatientTimelineService implements IPatientTimelineRecorder {
                       id: lastRow.id,
                   })
                 : null;
-
         const events: PatientTimelineEventItem[] = rows.map(({ occurredAtRaw: _raw, ...event }) => event);
-
         return {
             events,
             meta: {

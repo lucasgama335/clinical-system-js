@@ -1,3 +1,4 @@
+import type { ApiDepartment } from '@/features/departments/types';
 import { apiClient, invalidateLocalSession, syncAccessToken } from '@/shared/api/httpClient';
 import { useAuthStore } from '@/shared/stores/authStore';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -23,7 +24,6 @@ import { authKeys } from './authKeys';
 
 export function useCurrentUser() {
     const status = useAuthStore((s) => s.status);
-
     return useQuery({
         queryKey: authKeys.me(),
         queryFn: async () => {
@@ -32,14 +32,29 @@ export function useCurrentUser() {
         },
         enabled: status === 'authenticated',
         staleTime: 60 * 1000,
-        refetchOnWindowFocus: 'always', // Detecta revogação assim que o usuário retorna para a aba
+        refetchOnWindowFocus: 'always',
         retry: false,
+    });
+}
+
+export function useMyDepartments(enabled = true) {
+    const status = useAuthStore((s) => s.status);
+    const { data: currentUser } = useCurrentUser();
+    return useQuery({
+        queryKey: authKeys.departments(),
+        queryFn: async () => {
+            const { data } = await apiClient.get<{ departments: ApiDepartment[] }>(
+                '/users/me/departments',
+            );
+            return data.departments;
+        },
+        enabled: status === 'authenticated' && currentUser?.isEmailConfirmed === true && enabled,
+        staleTime: 60 * 1000,
     });
 }
 
 export function useLogin() {
     const queryClient = useQueryClient();
-
     return useMutation({
         mutationFn: async (payload: LoginPayload) => {
             const { data } = await apiClient.post<LoginResponse>('/auth/login', payload);
@@ -55,7 +70,6 @@ export function useLogin() {
 
 export function useVerifyTwoFactor() {
     const queryClient = useQueryClient();
-
     return useMutation({
         mutationFn: async (payload: VerifyTwoFactorPayload) => {
             const { data } = await apiClient.post<VerifyTwoFactorResponse>(
@@ -81,13 +95,11 @@ export function useForgotPassword() {
 
 export function useResetPassword() {
     const queryClient = useQueryClient();
-
     return useMutation({
         mutationFn: async (payload: ResetPasswordPayload) => {
             await apiClient.post('/auth/reset-password', payload);
         },
         onSuccess: () => {
-            // O backend revoga todas as sessões ao redefinir a senha; encerramos qualquer sessão local/multi-aba
             invalidateLocalSession(true);
             queryClient.clear();
         },
@@ -96,16 +108,14 @@ export function useResetPassword() {
 
 export function useConfirmEmail() {
     const queryClient = useQueryClient();
-
     return useMutation({
         mutationFn: async (token: string) => {
             await apiClient.post('/users/confirm-email', { token });
         },
         onSuccess: async () => {
-            // Aguarda revalidação de /users/me antes de liberar o acesso ao painel,
-            // evitando que ProtectedRoute leia o cache antigo com isEmailConfirmed: false
             await queryClient.invalidateQueries({ queryKey: authKeys.me() });
             void queryClient.invalidateQueries({ queryKey: authKeys.permissions() });
+            void queryClient.invalidateQueries({ queryKey: authKeys.departments() });
         },
     });
 }
@@ -123,7 +133,6 @@ export function useResendConfirmationEmail() {
 
 export function useActiveSessions(enabled = true) {
     const status = useAuthStore((s) => s.status);
-
     return useQuery({
         queryKey: authKeys.sessions(),
         queryFn: async () => {
@@ -137,7 +146,6 @@ export function useActiveSessions(enabled = true) {
 
 export function useUpdateOwnProfile() {
     const queryClient = useQueryClient();
-
     return useMutation({
         mutationFn: async (payload: UpdateOwnProfilePayload) => {
             const { data } = await apiClient.patch<AuthenticatedUser>('/users/me', payload);
@@ -151,7 +159,6 @@ export function useUpdateOwnProfile() {
 
 export function useChangePassword() {
     const queryClient = useQueryClient();
-
     return useMutation({
         mutationFn: async (payload: ChangePasswordPayload) => {
             const { data } = await apiClient.post<ChangePasswordResponse>(
@@ -166,7 +173,6 @@ export function useChangePassword() {
                 queryClient.clear();
                 return;
             }
-
             syncAccessToken(data.accessToken);
             queryClient.setQueryData(authKeys.me(), data.user);
             void queryClient.invalidateQueries({ queryKey: authKeys.sessions() });
@@ -178,7 +184,6 @@ export function useChangePassword() {
 
 export function useRevokeSession() {
     const queryClient = useQueryClient();
-
     return useMutation({
         mutationFn: async (sessionId: string) => {
             await apiClient.delete(`/auth/sessions/${sessionId}`);
@@ -191,7 +196,6 @@ export function useRevokeSession() {
 
 export function useLogoutOtherDevices() {
     const queryClient = useQueryClient();
-
     return useMutation({
         mutationFn: async () => {
             const { data } = await apiClient.post<{
@@ -213,7 +217,6 @@ export function useLogoutOtherDevices() {
 
 export function useTwoFactorStatus(enabled = true) {
     const status = useAuthStore((s) => s.status);
-
     return useQuery({
         queryKey: authKeys.twoFactorStatus(),
         queryFn: async () => {
@@ -236,7 +239,6 @@ export function useSetupTwoFactor() {
 
 export function useConfirmTwoFactor() {
     const queryClient = useQueryClient();
-
     return useMutation({
         mutationFn: async (payload: ConfirmTwoFactorPayload) => {
             const { data } = await apiClient.post<{ backupCodes: string[] }>(
@@ -254,7 +256,6 @@ export function useConfirmTwoFactor() {
 
 export function useDisableTwoFactor() {
     const queryClient = useQueryClient();
-
     return useMutation({
         mutationFn: async (payload: DisableTwoFactorPayload) => {
             await apiClient.post('/auth/2fa/disable', payload);
@@ -269,7 +270,6 @@ export function useDisableTwoFactor() {
 
 export function useRegenerateBackupCodes() {
     const queryClient = useQueryClient();
-
     return useMutation({
         mutationFn: async (payload: RegenerateBackupCodesPayload) => {
             const { data } = await apiClient.post<{ backupCodes: string[] }>(
@@ -286,7 +286,6 @@ export function useRegenerateBackupCodes() {
 
 export function useTrustedDevices(enabled = true) {
     const status = useAuthStore((s) => s.status);
-
     return useQuery({
         queryKey: authKeys.trustedDevices(),
         queryFn: async () => {
@@ -302,7 +301,6 @@ export function useTrustedDevices(enabled = true) {
 
 export function useRevokeTrustedDevice() {
     const queryClient = useQueryClient();
-
     return useMutation({
         mutationFn: async (deviceId: string) => {
             await apiClient.delete(`/auth/trusted-devices/${deviceId}`);
@@ -316,7 +314,6 @@ export function useRevokeTrustedDevice() {
 
 export function useRevokeAllTrustedDevices() {
     const queryClient = useQueryClient();
-
     return useMutation({
         mutationFn: async () => {
             await apiClient.delete('/auth/trusted-devices');

@@ -62,22 +62,25 @@ const baseOptions: LoggerOptions = {
             'body.alcoholUse',
             'body.physicalActivity',
             'body.generalClinicalNotes',
+            'body.chiefComplaint',
+            'body.subjective',
+            'body.objective',
+            'body.assessment',
+            'body.plan',
+            'body.diagnoses',
+            'body.vitalSigns',
         ],
         censor: '[REDACTED]',
     },
 };
 
 function createLogger() {
-    // Em produção sem escrita em disco, escreve NDJSON diretamente no stdout sem worker thread (menor RAM e latência).
     if (isProduction && !shouldLogToFile) {
         return pino(baseOptions);
     }
-
     const targets: TransportTargetOptions[] = [
         isProduction ? { target: 'pino/file', options: { destination: 1 }, level: env.LOG_LEVEL } : { target: 'pino-pretty', options: { colorize: true }, level: env.LOG_LEVEL },
     ];
-
-    // Escrita em disco local é opt-in (LOG_TO_FILE=true) para não falhar em containers com filesystem efêmero/read-only.
     if (shouldLogToFile) {
         targets.push({
             target: 'pino-roll',
@@ -96,7 +99,6 @@ function createLogger() {
             level: 'error',
         });
     }
-
     return pino({
         ...baseOptions,
         transport: {

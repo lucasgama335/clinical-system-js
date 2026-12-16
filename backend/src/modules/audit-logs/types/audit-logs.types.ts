@@ -6,7 +6,6 @@ export type AuditLogStatus = (typeof auditLogStatus.enumValues)[number];
 export type { AuditLogsCursor };
 
 export const AUDIT_ACTIONS = {
-    // Usuários
     USER_CREATED: 'user.created',
     USER_PROFILE_UPDATED: 'user.profile_updated',
     USER_UPDATED: 'user.updated',
@@ -16,8 +15,6 @@ export const AUDIT_ACTIONS = {
     USER_SUSPENDED: 'user.suspended',
     USER_REACTIVATED: 'user.reactivated',
     USER_SESSIONS_REVOKED_BY_ADMIN: 'user.sessions_revoked_by_admin',
-
-    // Autenticação e 2FA
     AUTH_PASSWORD_RESET: 'auth.password_reset',
     AUTH_PASSWORD_CHANGED: 'auth.password_changed',
     AUTH_SESSIONS_REVOKED_ALL: 'auth.sessions_revoked_all',
@@ -29,18 +26,12 @@ export const AUDIT_ACTIONS = {
     AUTH_TRUSTED_DEVICE_REVOKED: 'auth.trusted_device_revoked',
     AUTH_TRUSTED_DEVICES_REVOKED_ALL: 'auth.trusted_devices_revoked_all',
     AUTH_2FA_LOCKED: 'auth.2fa_locked',
-
-    // Departamentos
     DEPARTMENT_CREATED: 'department.created',
     DEPARTMENT_UPDATED: 'department.updated',
     DEPARTMENT_DELETED: 'department.deleted',
-
-    // Permissões
     PERMISSION_CREATED: 'permission.created',
     PERMISSION_UPDATED: 'permission.updated',
     PERMISSION_DELETED: 'permission.deleted',
-
-    // Acessos de Usuário (RBAC)
     USER_ACCESS_PERMISSIONS_SET: 'user_access.permissions_set',
     USER_ACCESS_PERMISSION_ADDED: 'user_access.permission_added',
     USER_ACCESS_PERMISSION_REMOVED: 'user_access.permission_removed',
@@ -50,22 +41,21 @@ export const AUDIT_ACTIONS = {
     USER_ACCESS_DEPARTMENTS_SET: 'user_access.departments_set',
     USER_ACCESS_DEPARTMENT_ADDED: 'user_access.department_added',
     USER_ACCESS_DEPARTMENT_REMOVED: 'user_access.department_removed',
-
-    // Consentimentos (LGPD)
     CONSENT_GRANTED: 'consent.granted',
     CONSENT_REVOKED: 'consent.revoked',
     CONSENT_VIEWED_BY_ADMIN: 'consent.viewed_by_admin',
-
-    // Pacientes e Prontuário
     PATIENT_CREATED: 'patient.created',
     PATIENT_VIEWED: 'patient.viewed',
     PATIENT_CLINICAL_TIMELINE_VIEWED: 'patient.clinical_timeline_viewed',
     PATIENT_CLINICAL_PROFILE_VIEWED: 'patient.clinical_profile_viewed',
     PATIENT_CLINICAL_PROFILE_UPDATED: 'patient.clinical_profile_updated',
+    PATIENT_CLINICAL_EVOLUTIONS_LISTED: 'patient.clinical_evolutions_listed',
+    PATIENT_CLINICAL_EVOLUTION_VIEWED: 'patient.clinical_evolution_viewed',
+    PATIENT_CLINICAL_EVOLUTION_CREATED: 'patient.clinical_evolution_created',
+    PATIENT_CLINICAL_EVOLUTION_UPDATED: 'patient.clinical_evolution_updated',
+    PATIENT_CLINICAL_EVOLUTION_DELETED: 'patient.clinical_evolution_deleted',
     PATIENT_UPDATED: 'patient.updated',
     PATIENT_DELETED: 'patient.deleted',
-
-    // Controle de acesso bloqueado
     ACCESS_DENIED: 'access.denied',
 } as const;
 

@@ -50,10 +50,6 @@ export interface BreadcrumbSegment {
     to?: string;
 }
 
-/**
- * Fonte única da estrutura de navegação lateral.
- * Grupos sem itens visíveis para o usuário atual são omitidos automaticamente.
- */
 export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
     {
         id: 'general',
@@ -110,12 +106,10 @@ export function filterVisibleNavItems(
     can: (permissionCode: string) => boolean,
 ): SidebarNavItem[] {
     const visible: SidebarNavItem[] = [];
-
     for (const item of items) {
         if (item.permission && !can(item.permission)) {
             continue;
         }
-
         if (item.type === 'dropdown') {
             const visibleSubItems = item.items.filter(
                 (sub) => !sub.permission || can(sub.permission),
@@ -126,10 +120,8 @@ export function filterVisibleNavItems(
             visible.push({ ...item, items: visibleSubItems });
             continue;
         }
-
         visible.push(item);
     }
-
     return visible;
 }
 
@@ -138,20 +130,16 @@ export function filterVisibleNavGroups(
     can: (permissionCode: string) => boolean,
 ): SidebarNavGroup[] {
     const visibleGroups: SidebarNavGroup[] = [];
-
     for (const group of groups) {
         if (group.permission && !can(group.permission)) {
             continue;
         }
-
         const visibleItems = filterVisibleNavItems(group.items, can);
         if (visibleItems.length === 0) {
             continue;
         }
-
         visibleGroups.push({ ...group, items: visibleItems });
     }
-
     return visibleGroups;
 }
 
@@ -209,6 +197,14 @@ const BREADCRUMB_RULES: readonly {
             { label: 'Perfil clínico' },
         ],
     },
+    {
+        match: (p) => /^\/app\/patients\/[^/]+\/prontuario\/evolucoes$/.test(p),
+        segments: [
+            { label: 'Pacientes', to: '/app/patients' },
+            { label: 'Prontuário' },
+            { label: 'Evoluções clínicas' },
+        ],
+    },
     { match: (p) => p.startsWith('/app/departamentos'), segments: [{ label: 'Departamentos' }] },
     { match: (p) => p.startsWith('/app/permissoes'), segments: [{ label: 'Permissões' }] },
     { match: (p) => p.startsWith('/app/usuarios'), segments: [{ label: 'Usuários' }] },
@@ -246,22 +242,16 @@ function findNavBreadcrumb(
 export function getBreadcrumbs(pathname: string): BreadcrumbSegment[] {
     const rule = BREADCRUMB_RULES.find((entry) => entry.match(pathname));
     if (rule) return rule.segments;
-
     const allNavItems = SIDEBAR_NAV_GROUPS.flatMap((group) => group.items);
     return findNavBreadcrumb(allNavItems, pathname) ?? [{ label: 'Página Inicial' }];
 }
 
 const PATIENT_RECORD_BASE_REGEX = /^(\/app\/patients\/[^/]+\/prontuario)(?:\/.*)?$/;
 
-/**
- * Estabiliza a chave de transição do DashboardLayout para sub-rotas do Hub do Prontuário,
- * impedindo que o cabeçalho persistente de `PatientRecordLayout` desmonte ao trocar de aba.
- */
 export function getLayoutTransitionKey(pathname: string): string {
     const recordMatch = PATIENT_RECORD_BASE_REGEX.exec(pathname);
     if (recordMatch) {
         return recordMatch[1];
     }
-
     return pathname;
 }

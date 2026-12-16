@@ -4,7 +4,6 @@ const WRITE_WINDOW_MS = 15 * 60 * 1000;
 const READ_WINDOW_MS = 60 * 1000;
 
 export const patientsLimiters = {
-    // Limita raspagem em massa na listagem paginada por operador autenticado (LGPD)
     readListUser: createRateLimiter({
         scope: 'userId',
         windowMs: READ_WINDOW_MS,
@@ -22,6 +21,12 @@ export const patientsLimiters = {
         windowMs: READ_WINDOW_MS,
         max: 90,
         prefix: 'rl:patients:user_id:clinical_profile:read:',
+    }),
+    readClinicalEvolutionsUser: createRateLimiter({
+        scope: 'userId',
+        windowMs: READ_WINDOW_MS,
+        max: 90,
+        prefix: 'rl:patients:user_id:clinical_evolutions:read:',
     }),
     writeUser: createRateLimiter({
         scope: 'userId',

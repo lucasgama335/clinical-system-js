@@ -1,5 +1,7 @@
 export const AUDIT_ENTITY_OPTIONS = [
     { value: 'patient', label: 'Paciente' },
+    { value: 'patient_clinical_profile', label: 'Perfil clínico' },
+    { value: 'patient_clinical_evolution', label: 'Evolução clínica' },
     { value: 'user', label: 'Usuário' },
     { value: 'department', label: 'Departamento' },
     { value: 'permission', label: 'Permissão' },
@@ -19,9 +21,13 @@ const ACTION_LABEL_MAP: Record<string, string> = {
     'patient.clinical_timeline_viewed': 'Timeline clínica do paciente visualizada',
     'patient.clinical_profile_viewed': 'Perfil clínico do paciente visualizado',
     'patient.clinical_profile_updated': 'Perfil clínico do paciente atualizado',
+    'patient.clinical_evolutions_listed': 'Evoluções clínicas listadas',
+    'patient.clinical_evolution_viewed': 'Evolução clínica visualizada',
+    'patient.clinical_evolution_created': 'Evolução clínica registrada',
+    'patient.clinical_evolution_updated': 'Evolução clínica atualizada',
+    'patient.clinical_evolution_deleted': 'Evolução clínica excluída',
     'patient.updated': 'Paciente atualizado',
     'patient.deleted': 'Paciente excluído',
-
     'user.created': 'Usuário criado',
     'user.profile_updated': 'Perfil próprio atualizado',
     'user.updated': 'Usuário atualizado',
@@ -31,7 +37,6 @@ const ACTION_LABEL_MAP: Record<string, string> = {
     'user.suspended': 'Usuário suspenso',
     'user.reactivated': 'Usuário reativado',
     'user.sessions_revoked_by_admin': 'Sessões revogadas por administrador',
-
     'auth.password_reset': 'Senha redefinida',
     'auth.password_changed': 'Senha alterada',
     'auth.sessions_revoked_all': 'Sessões revogadas em massa',
@@ -43,15 +48,12 @@ const ACTION_LABEL_MAP: Record<string, string> = {
     'auth.trusted_device_revoked': 'Dispositivo confiável removido',
     'auth.trusted_devices_revoked_all': 'Todos os dispositivos confiáveis removidos',
     'auth.2fa_locked': '2FA bloqueado por excesso de tentativas',
-
     'department.created': 'Departamento criado',
     'department.updated': 'Departamento atualizado',
     'department.deleted': 'Departamento excluído',
-
     'permission.created': 'Permissão criada',
     'permission.updated': 'Permissão atualizada',
     'permission.deleted': 'Permissão excluída',
-
     'user_access.permissions_set': 'Permissões diretas definidas',
     'user_access.permission_added': 'Permissão direta adicionada',
     'user_access.permission_removed': 'Permissão direta removida',
@@ -61,11 +63,9 @@ const ACTION_LABEL_MAP: Record<string, string> = {
     'user_access.departments_set': 'Departamentos do usuário definidos',
     'user_access.department_added': 'Departamento vinculado ao usuário',
     'user_access.department_removed': 'Departamento desvinculado do usuário',
-
     'consent.granted': 'Consentimento registrado',
     'consent.revoked': 'Consentimento revogado',
     'consent.viewed_by_admin': 'Consentimentos consultados por admin',
-
     'access.denied': 'Tentativa de acesso negada',
 };
 

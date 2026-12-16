@@ -1,11 +1,18 @@
 import { useOutletContext } from 'react-router';
-import type { ApiPatient } from '../types';
+import type { ApiPatient, ClinicalEvolutionVisibilityScope } from '../types';
 
 export interface PatientRecordOutletContext {
     patient: ApiPatient;
     canUpdate: boolean;
     canViewClinical: boolean;
     canUpdateClinical: boolean;
+    canViewEvolutions: boolean;
+    canCreateEvolution: boolean;
+    canUpdateOwnEvolution: boolean;
+    canUpdateAllEvolutions: boolean;
+    canDeleteOwnEvolution: boolean;
+    canDeleteAllEvolutions: boolean;
+    evolutionVisibilityScope: ClinicalEvolutionVisibilityScope | null;
 }
 
 export function usePatientRecordContext(): PatientRecordOutletContext {

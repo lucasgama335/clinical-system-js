@@ -36,6 +36,14 @@ export const REQUIRED_PERMISSIONS: readonly RequiredPermissionDefinition[] = [
     { code: 'patients:delete', description: 'Excluir cadastros de pacientes' },
     { code: 'medical-records:show', description: 'Visualizar registros, perfil clínico e eventos clínicos no prontuário de pacientes' },
     { code: 'medical-records:update', description: 'Editar perfil clínico fixo e registros clínicos do prontuário de pacientes' },
+    { code: 'clinical-evolutions:show', description: 'Visualizar evoluções clínicas de própria autoria no prontuário' },
+    { code: 'clinical-evolutions:show-department', description: 'Visualizar evoluções clínicas próprias e dos departamentos dos quais faz parte' },
+    { code: 'clinical-evolutions:show-all', description: 'Visualizar evoluções clínicas de todos os profissionais no prontuário' },
+    { code: 'clinical-evolutions:create', description: 'Registrar novas evoluções clínicas (SOAP) no prontuário de pacientes' },
+    { code: 'clinical-evolutions:update', description: 'Editar evoluções clínicas de própria autoria no prontuário' },
+    { code: 'clinical-evolutions:update-all', description: 'Editar evoluções clínicas de qualquer profissional no prontuário' },
+    { code: 'clinical-evolutions:delete', description: 'Excluir evoluções clínicas de própria autoria do prontuário' },
+    { code: 'clinical-evolutions:delete-all', description: 'Excluir evoluções clínicas de qualquer profissional do prontuário' },
 ] as const;
 
 export const REQUIRED_DEPARTMENTS: readonly RequiredDepartmentDefinition[] = [
@@ -96,7 +104,6 @@ export const seedEnvSchema = z
     .superRefine((data, ctx) => {
         const hasEmail = Boolean(data.SEED_SUPER_ADMIN_EMAIL);
         const hasPassword = Boolean(data.SEED_SUPER_ADMIN_PASSWORD);
-
         if (hasEmail && !hasPassword) {
             ctx.addIssue({
                 code: 'custom',
@@ -104,7 +111,6 @@ export const seedEnvSchema = z
                 message: 'SEED_SUPER_ADMIN_PASSWORD é obrigatório quando SEED_SUPER_ADMIN_EMAIL é informado.',
             });
         }
-
         if (!hasEmail && hasPassword) {
             ctx.addIssue({
                 code: 'custom',
@@ -130,13 +136,11 @@ export class DrizzleSeedStore implements ISeedStore {
         if (items.length === 0) {
             return [];
         }
-
         const inserted = await this.db
             .insert(permissions)
             .values(items.map((item) => ({ code: item.code, description: item.description })))
             .onConflictDoNothing({ target: permissions.code })
             .returning({ code: permissions.code });
-
         return inserted.map((row) => row.code);
     }
 
@@ -144,8 +148,6 @@ export class DrizzleSeedStore implements ISeedStore {
         if (items.length === 0) {
             return [];
         }
-
-        // Sem `target` explícito para respeitar o índice único funcional `departments_name_lower_uidx` (`lower(name)`)
         const inserted = await this.db
             .insert(departments)
             .values(
@@ -157,13 +159,11 @@ export class DrizzleSeedStore implements ISeedStore {
             )
             .onConflictDoNothing()
             .returning({ name: departments.name });
-
         return inserted.map((row) => row.name);
     }
 
     async findUserByEmail(email: string): Promise<{ id: string; isSuperUser: boolean } | null> {
         const [user] = await this.db.select({ id: users.id, isSuperUser: users.isSuperUser }).from(users).where(eq(users.email, email)).limit(1);
-
         return user ?? null;
     }
 
@@ -181,7 +181,6 @@ export class DrizzleSeedStore implements ISeedStore {
             })
             .onConflictDoNothing({ target: users.email })
             .returning({ id: users.id });
-
         return created?.id ?? null;
     }
 }
@@ -210,7 +209,6 @@ async function seedSuperAdmin(parsedEnv: SeedEnv, store: ISeedStore, hashPasswor
     if (!parsedEnv.SEED_SUPER_ADMIN_EMAIL || !parsedEnv.SEED_SUPER_ADMIN_PASSWORD) {
         return { status: 'skipped_no_credentials' };
     }
-
     const existingUser = await store.findUserByEmail(parsedEnv.SEED_SUPER_ADMIN_EMAIL);
     if (existingUser) {
         return {
@@ -218,25 +216,20 @@ async function seedSuperAdmin(parsedEnv: SeedEnv, store: ISeedStore, hashPasswor
             userId: existingUser.id,
         };
     }
-
     const passwordHash = await hashPassword(parsedEnv.SEED_SUPER_ADMIN_PASSWORD);
-
     const createdId = await store.insertSuperAdminIdempotent({
         firstName: parsedEnv.SEED_SUPER_ADMIN_FIRST_NAME,
         lastName: parsedEnv.SEED_SUPER_ADMIN_LAST_NAME,
         email: parsedEnv.SEED_SUPER_ADMIN_EMAIL,
         passwordHash,
     });
-
     if (!createdId) {
-        // Outra instância concorrente criou o usuário entre o SELECT e o INSERT
         const concurrentUser = await store.findUserByEmail(parsedEnv.SEED_SUPER_ADMIN_EMAIL);
         return {
             status: concurrentUser && !concurrentUser.isSuperUser ? 'conflict_existing_non_super_admin' : 'already_exists',
             userId: concurrentUser?.id,
         };
     }
-
     return {
         status: 'created',
         userId: createdId,
@@ -248,17 +241,10 @@ export async function runSeed(
     { store, hashPassword = (plain) => argon2.hash(plain, ARGON2_HASH_OPTIONS) }: RunSeedDependencies,
 ): Promise<SeedResult> {
     const parsedEnv = seedEnvSchema.parse(rawEnv);
-
-    // 1. Insere as permissões obrigatórias de forma idempotente (ON CONFLICT DO NOTHING)
     const insertedPermissionCodes = await store.insertPermissionsIdempotent(REQUIRED_PERMISSIONS);
-
-    // 2. Cria/localiza o Super Admin antes dos departamentos para poder preencher `createdById` quando disponível
     const superAdmin = await seedSuperAdmin(parsedEnv, store, hashPassword);
-
-    // 3. Insere os 29 departamentos padrão de forma idempotente (respeitando unicidade case-insensitive por nome)
     const departmentCreatorId = superAdmin.status === 'created' || superAdmin.status === 'already_exists' ? (superAdmin.userId ?? null) : null;
     const insertedDepartmentNames = await store.insertDepartmentsIdempotent(REQUIRED_DEPARTMENTS, departmentCreatorId);
-
     return {
         permissionsTotal: REQUIRED_PERMISSIONS.length,
         permissionsInserted: insertedPermissionCodes.length,

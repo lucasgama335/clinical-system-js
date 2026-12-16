@@ -1,10 +1,13 @@
 import { DashboardLayout } from '@/app/layout/DashboardLayout';
+import { SessionCrossTabRedirector } from '@/app/providers/SessionSynchronizer';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
+import { SeasonalEffects } from '@/features/seasonal/components/SeasonalEffects';
 import { ErrorPage } from '@/shared/components/errors/ErrorPage';
 import { ErrorBoundary } from '@/shared/components/feedback/ErrorBoundary';
 import { FullScreenSpinner } from '@/shared/components/feedback/FullScreenSpinner';
+import { ToastViewport } from '@/shared/components/feedback/ToastViewport';
 import { lazy, Suspense, type ReactNode } from 'react';
-import { Route, Routes, useLocation } from 'react-router';
+import { createBrowserRouter, Outlet, RouterProvider, useLocation } from 'react-router';
 import { GuestRoute } from './GuestRoute';
 import { PermissionRoute } from './PermissionRoute';
 import { ProtectedRoute } from './ProtectedRoute';
@@ -85,10 +88,14 @@ const PatientClinicalProfileTab = lazy(() =>
         default: m.PatientClinicalProfileTab,
     })),
 );
+const PatientClinicalEvolutionsTab = lazy(() =>
+    import('@/features/patients/pages/PatientClinicalEvolutionsTab').then((m) => ({
+        default: m.PatientClinicalEvolutionsTab,
+    })),
+);
 
 function RouteErrorBoundary({ children }: { children: ReactNode }) {
     const location = useLocation();
-
     return (
         <ErrorBoundary resetKey={location.pathname} fallback={<ErrorPage code="500" />}>
             {children}
@@ -96,175 +103,192 @@ function RouteErrorBoundary({ children }: { children: ReactNode }) {
     );
 }
 
-export function AppRoutes() {
+function RootLayout() {
     return (
-        <RouteErrorBoundary>
-            <Suspense fallback={<FullScreenSpinner />}>
-                <RouteTitleManager />
-                <Routes>
-                    <Route path="/" element={<RootEntry />} />
+        <>
+            <SessionCrossTabRedirector />
+            <RouteTitleManager />
+            <RouteErrorBoundary>
+                <Suspense fallback={<FullScreenSpinner />}>
+                    <Outlet />
+                </Suspense>
+            </RouteErrorBoundary>
+            <SeasonalEffects />
+            <ToastViewport />
+        </>
+    );
+}
 
-                    {/* Rotas exclusivas para visitantes (não autenticados) */}
-                    <Route element={<GuestRoute />}>
-                        <Route path="/login" element={<LoginPage />} />
-                        <Route path="/autenticacao-dois-fatores" element={<TwoFactorPage />} />
-                    </Route>
-
-                    {/* Links de e-mail (?token=...) e fluxos intermediários de conformidade */}
-                    <Route path="/recuperar-senha" element={<ForgotPasswordPage />} />
-                    <Route path="/confirmar-email" element={<ConfirmEmailPage />} />
-                    <Route path="/aceitar-termos" element={<AcceptConsentsPage />} />
-
-                    {/* Área autenticada */}
-                    <Route
-                        path="/app"
-                        element={
-                            <ProtectedRoute>
-                                <DashboardLayout />
-                            </ProtectedRoute>
-                        }
-                    >
-                        <Route index element={<HomePage />} />
-
-                        {/* Pacientes */}
-                        <Route
-                            path="patients"
-                            element={
-                                <PermissionRoute requiredPermissions={['patients:show']}>
-                                    <PatientsPage />
-                                </PermissionRoute>
-                            }
-                        />
-                        <Route
-                            path="patients/novo"
-                            element={
-                                <PermissionRoute requiredPermissions={['patients:create']}>
-                                    <PatientFormPage />
-                                </PermissionRoute>
-                            }
-                        />
-                        <Route
-                            path="patients/:patientId/editar"
-                            element={
-                                <PermissionRoute
-                                    requiredPermissions={['patients:show', 'patients:update']}
-                                >
-                                    <PatientFormPage />
-                                </PermissionRoute>
-                            }
-                        />
-                        <Route
-                            path="patients/:patientId/prontuario"
-                            element={
-                                <PermissionRoute requiredPermissions={['patients:show']}>
-                                    <PatientRecordLayout />
-                                </PermissionRoute>
-                            }
-                        >
-                            <Route index element={<PatientTimelineTab />} />
-                            <Route path="cadastro" element={<PatientRegistrationTab />} />
-                            <Route
-                                path="perfil-clinico"
-                                element={
+const appRouter = createBrowserRouter([
+    {
+        element: <RootLayout />,
+        errorElement: <ErrorPage code="500" />,
+        children: [
+            { path: '/', element: <RootEntry /> },
+            {
+                element: <GuestRoute />,
+                children: [
+                    { path: '/login', element: <LoginPage /> },
+                    { path: '/autenticacao-dois-fatores', element: <TwoFactorPage /> },
+                ],
+            },
+            { path: '/recuperar-senha', element: <ForgotPasswordPage /> },
+            { path: '/confirmar-email', element: <ConfirmEmailPage /> },
+            { path: '/aceitar-termos', element: <AcceptConsentsPage /> },
+            {
+                path: '/app',
+                element: (
+                    <ProtectedRoute>
+                        <DashboardLayout />
+                    </ProtectedRoute>
+                ),
+                children: [
+                    { index: true, element: <HomePage /> },
+                    {
+                        path: 'patients',
+                        element: (
+                            <PermissionRoute requiredPermissions={['patients:show']}>
+                                <PatientsPage />
+                            </PermissionRoute>
+                        ),
+                    },
+                    {
+                        path: 'patients/novo',
+                        element: (
+                            <PermissionRoute requiredPermissions={['patients:create']}>
+                                <PatientFormPage />
+                            </PermissionRoute>
+                        ),
+                    },
+                    {
+                        path: 'patients/:patientId/editar',
+                        element: (
+                            <PermissionRoute
+                                requiredPermissions={['patients:show', 'patients:update']}
+                            >
+                                <PatientFormPage />
+                            </PermissionRoute>
+                        ),
+                    },
+                    {
+                        path: 'patients/:patientId/prontuario',
+                        element: (
+                            <PermissionRoute requiredPermissions={['patients:show']}>
+                                <PatientRecordLayout />
+                            </PermissionRoute>
+                        ),
+                        children: [
+                            { index: true, element: <PatientTimelineTab /> },
+                            { path: 'cadastro', element: <PatientRegistrationTab /> },
+                            {
+                                path: 'perfil-clinico',
+                                element: (
                                     <PermissionRoute requiredPermissions={['medical-records:show']}>
                                         <PatientClinicalProfileTab />
                                     </PermissionRoute>
-                                }
-                            />
-                        </Route>
-
-                        {/* Departamentos */}
-                        <Route
-                            path="departamentos"
-                            element={
-                                <PermissionRoute requiredPermissions={['departments:show']}>
-                                    <DepartmentsPage />
-                                </PermissionRoute>
-                            }
-                        />
-                        <Route
-                            path="departamentos/novo"
-                            element={
-                                <PermissionRoute requiredPermissions={['departments:create']}>
-                                    <DepartmentFormPage />
-                                </PermissionRoute>
-                            }
-                        />
-                        <Route
-                            path="departamentos/:departmentId/editar"
-                            element={
-                                <PermissionRoute
-                                    requiredPermissions={['departments:show', 'departments:update']}
-                                >
-                                    <DepartmentFormPage />
-                                </PermissionRoute>
-                            }
-                        />
-
-                        {/* Permissões */}
-                        <Route
-                            path="permissoes"
-                            element={
-                                <PermissionRoute requiredPermissions={['permissions:show']}>
-                                    <PermissionsPage />
-                                </PermissionRoute>
-                            }
-                        />
-
-                        {/* Usuários */}
-                        <Route
-                            path="usuarios"
-                            element={
-                                <PermissionRoute requiredPermissions={['users:show']}>
-                                    <UsersPage />
-                                </PermissionRoute>
-                            }
-                        />
-                        <Route
-                            path="usuarios/novo"
-                            element={
-                                <PermissionRoute requiredPermissions={['users:create']}>
-                                    <UserFormPage />
-                                </PermissionRoute>
-                            }
-                        />
-                        <Route
-                            path="usuarios/:userId/editar"
-                            element={
-                                <PermissionRoute requiredPermissions={['users:show']}>
+                                ),
+                            },
+                            {
+                                path: 'evolucoes',
+                                element: (
                                     <PermissionRoute
-                                        requiredPermissions={['users:update', 'user-access:show']}
+                                        requiredPermissions={[
+                                            'clinical-evolutions:show',
+                                            'clinical-evolutions:show-department',
+                                            'clinical-evolutions:show-all',
+                                        ]}
                                         mode="any"
                                     >
-                                        <UserFormPage />
+                                        <PatientClinicalEvolutionsTab />
                                     </PermissionRoute>
+                                ),
+                            },
+                        ],
+                    },
+                    {
+                        path: 'departamentos',
+                        element: (
+                            <PermissionRoute requiredPermissions={['departments:show']}>
+                                <DepartmentsPage />
+                            </PermissionRoute>
+                        ),
+                    },
+                    {
+                        path: 'departamentos/novo',
+                        element: (
+                            <PermissionRoute requiredPermissions={['departments:create']}>
+                                <DepartmentFormPage />
+                            </PermissionRoute>
+                        ),
+                    },
+                    {
+                        path: 'departamentos/:departmentId/editar',
+                        element: (
+                            <PermissionRoute
+                                requiredPermissions={['departments:show', 'departments:update']}
+                            >
+                                <DepartmentFormPage />
+                            </PermissionRoute>
+                        ),
+                    },
+                    {
+                        path: 'permissoes',
+                        element: (
+                            <PermissionRoute requiredPermissions={['permissions:show']}>
+                                <PermissionsPage />
+                            </PermissionRoute>
+                        ),
+                    },
+                    {
+                        path: 'usuarios',
+                        element: (
+                            <PermissionRoute requiredPermissions={['users:show']}>
+                                <UsersPage />
+                            </PermissionRoute>
+                        ),
+                    },
+                    {
+                        path: 'usuarios/novo',
+                        element: (
+                            <PermissionRoute requiredPermissions={['users:create']}>
+                                <UserFormPage />
+                            </PermissionRoute>
+                        ),
+                    },
+                    {
+                        path: 'usuarios/:userId/editar',
+                        element: (
+                            <PermissionRoute requiredPermissions={['users:show']}>
+                                <PermissionRoute
+                                    requiredPermissions={['users:update', 'user-access:show']}
+                                    mode="any"
+                                >
+                                    <UserFormPage />
                                 </PermissionRoute>
-                            }
-                        />
+                            </PermissionRoute>
+                        ),
+                    },
+                    {
+                        path: 'auditoria',
+                        element: (
+                            <PermissionRoute requiredPermissions={['audit-logs:show']}>
+                                <AuditLogsPage />
+                            </PermissionRoute>
+                        ),
+                    },
+                    { path: 'perfil', element: <ProfilePage /> },
+                ],
+            },
+            { path: '/erro/401', element: <ErrorPage code="401" /> },
+            { path: '/erro/403', element: <ErrorPage code="403" /> },
+            { path: '/erro/404', element: <ErrorPage code="404" /> },
+            { path: '/erro/500', element: <ErrorPage code="500" /> },
+            { path: '/erro/503', element: <ErrorPage code="503" /> },
+            { path: '*', element: <ErrorPage code="404" /> },
+        ],
+    },
+]);
 
-                        {/* Auditoria */}
-                        <Route
-                            path="auditoria"
-                            element={
-                                <PermissionRoute requiredPermissions={['audit-logs:show']}>
-                                    <AuditLogsPage />
-                                </PermissionRoute>
-                            }
-                        />
-
-                        {/* Perfil */}
-                        <Route path="perfil" element={<ProfilePage />} />
-                    </Route>
-
-                    {/* Páginas de erro */}
-                    <Route path="/erro/401" element={<ErrorPage code="401" />} />
-                    <Route path="/erro/403" element={<ErrorPage code="403" />} />
-                    <Route path="/erro/404" element={<ErrorPage code="404" />} />
-                    <Route path="/erro/500" element={<ErrorPage code="500" />} />
-                    <Route path="/erro/503" element={<ErrorPage code="503" />} />
-                    <Route path="*" element={<ErrorPage code="404" />} />
-                </Routes>
-            </Suspense>
-        </RouteErrorBoundary>
-    );
+export function AppRoutes() {
+    return <RouterProvider router={appRouter} />;
 }

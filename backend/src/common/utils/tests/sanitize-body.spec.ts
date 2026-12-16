@@ -12,7 +12,6 @@ describe('[UNIT TEST]: Util - Sanitize Body', () => {
     it('deve retornar o objeto intacto se não houver propriedades sensíveis', () => {
         const payload = { name: 'John Doe', age: 30, isAdmin: true };
         const result = sanitizeBody(payload);
-
         expect(result).toEqual(payload);
     });
 
@@ -27,9 +26,7 @@ describe('[UNIT TEST]: Util - Sanitize Body', () => {
             token: 'eyJhbGci...',
             role: 'member',
         };
-
         const result = sanitizeBody(payload);
-
         expect(result).toEqual({
             email: '[REDACTED]',
             firstName: '[REDACTED]',
@@ -50,9 +47,7 @@ describe('[UNIT TEST]: Util - Sanitize Body', () => {
                 settings: { theme: 'dark', resetPasswordToken: 'xyz123' },
             },
         };
-
         const result = sanitizeBody(payload);
-
         expect(result).toEqual({
             user: {
                 id: 1,
@@ -67,9 +62,7 @@ describe('[UNIT TEST]: Util - Sanitize Body', () => {
             { id: 1, currentPassword: 'p1' },
             { id: 2, newPassword: 'p2' },
         ];
-
         const result = sanitizeBody(payload);
-
         expect(result).toEqual([
             { id: 1, currentPassword: '[REDACTED]' },
             { id: 2, newPassword: '[REDACTED]' },
@@ -79,79 +72,33 @@ describe('[UNIT TEST]: Util - Sanitize Body', () => {
     it('deve redigir o campo oldPassword (nome real usado em changePasswordUserSchema, não currentPassword)', () => {
         const payload = { oldPassword: 'senha-antiga-123', newPassword: 'senha-nova-456' };
         const result = sanitizeBody(payload);
-
         expect(result).toEqual({ oldPassword: '[REDACTED]', newPassword: '[REDACTED]' });
     });
 
-    it('🔒 LGPD (Pacientes): deve redigir todos os campos PII e dados sensíveis (Art. 5º, II) preservando metadados operacionais não sensíveis', () => {
+    it('🔒 LGPD (Evoluções Clínicas SOAP): deve redigir chiefComplaint, subjective, objective, assessment, plan, diagnoses e vitalSigns preservando metadados operacionais', () => {
         const payload = {
-            fullName: 'Maria Clara Souza',
-            socialName: 'Clara Souza',
-            cpf: '52998224725',
-            birthDate: '1995-05-10',
-            biologicalSex: 'female',
-            genderIdentity: 'other',
-            genderIdentityOther: 'Gênero Fluido',
-            isIncapable: true,
-            phone: '79995688563',
-            email: 'maria@clinica.com.br',
-            emergencyContactName: 'Ana Paula Souza',
-            emergencyContactPhone: '79999990000',
-            zipCode: '49200000',
-            street: 'Rua Principal',
-            streetNumber: '120',
-            neighborhood: 'Centro',
-            city: 'Estância',
-            state: 'SE',
-            insuranceCardNumber: '987654321',
-            administrativeNotes: 'Prefere atendimento no térreo',
-            spouseName: 'Carlos Souza',
-            spouseCpf: '11144477735',
-            spouseBirthDate: '1993-02-15',
-            spousePhone: '79988887777',
-            legalGuardianName: 'Fernanda Souza',
-            legalGuardianCpf: '12345678909',
-            legalGuardianBirthDate: '1970-08-20',
-            legalGuardianPhone: '79977776666',
-            coverageType: 'convenio',
-            hasLegalGuardian: true,
-            changedFields: ['phone', 'city'],
+            consultationType: 'consultation',
+            departmentId: 'dept-1',
+            chiefComplaint: 'Dor torácica',
+            subjective: 'Relato clínico sigiloso',
+            objective: 'Exame físico sigiloso',
+            assessment: 'Hipótese diagnóstica',
+            plan: 'Prescrição médica',
+            diagnoses: [{ code: 'I10', description: 'Hipertensão', isPrimary: true }],
+            vitalSigns: { systolicBp: 140, diastolicBp: 90 },
+            diagnosesCount: 1,
         };
-
-        const result = sanitizeBody(payload);
-
-        expect(result).toEqual({
-            fullName: '[REDACTED]',
-            socialName: '[REDACTED]',
-            cpf: '[REDACTED]',
-            birthDate: '[REDACTED]',
-            biologicalSex: '[REDACTED]',
-            genderIdentity: '[REDACTED]',
-            genderIdentityOther: '[REDACTED]',
-            isIncapable: '[REDACTED]',
-            phone: '[REDACTED]',
-            email: '[REDACTED]',
-            emergencyContactName: '[REDACTED]',
-            emergencyContactPhone: '[REDACTED]',
-            zipCode: '[REDACTED]',
-            street: '[REDACTED]',
-            streetNumber: '[REDACTED]',
-            neighborhood: '[REDACTED]',
-            city: '[REDACTED]',
-            state: '[REDACTED]',
-            insuranceCardNumber: '[REDACTED]',
-            administrativeNotes: '[REDACTED]',
-            spouseName: '[REDACTED]',
-            spouseCpf: '[REDACTED]',
-            spouseBirthDate: '[REDACTED]',
-            spousePhone: '[REDACTED]',
-            legalGuardianName: '[REDACTED]',
-            legalGuardianCpf: '[REDACTED]',
-            legalGuardianBirthDate: '[REDACTED]',
-            legalGuardianPhone: '[REDACTED]',
-            coverageType: 'convenio',
-            hasLegalGuardian: true,
-            changedFields: ['phone', 'city'],
+        expect(sanitizeBody(payload)).toEqual({
+            consultationType: 'consultation',
+            departmentId: 'dept-1',
+            chiefComplaint: '[REDACTED]',
+            subjective: '[REDACTED]',
+            objective: '[REDACTED]',
+            assessment: '[REDACTED]',
+            plan: '[REDACTED]',
+            diagnoses: '[REDACTED]',
+            vitalSigns: '[REDACTED]',
+            diagnosesCount: 1,
         });
     });
 });

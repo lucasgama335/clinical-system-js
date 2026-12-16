@@ -8,6 +8,7 @@ import { DrizzleConsentsRepository } from '@/modules/consents/repositories/conse
 import { DrizzleDepartmentPermissionsRepository } from '@/modules/departments/repositories/department-permissions.repository';
 import { DrizzleDepartmentsRepository } from '@/modules/departments/repositories/departments.repository';
 import { DrizzleUserDepartmentsRepository } from '@/modules/departments/repositories/user-departments.repository';
+import { DrizzlePatientClinicalEvolutionsRepository } from '@/modules/patients/repositories/patient-clinical-evolutions.repository';
 import { DrizzlePatientClinicalProfileRepository } from '@/modules/patients/repositories/patient-clinical-profile.repository';
 import { DrizzlePatientTimelineRepository } from '@/modules/patients/repositories/patient-timeline.repository';
 import { DrizzlePatientsRepository } from '@/modules/patients/repositories/patients.repository';
@@ -17,7 +18,6 @@ import { DrizzleUserPermissionsRepository } from '@/modules/user-access/reposito
 import { DrizzleUsersRepository } from '@/modules/users/repositories/users.repository';
 import { databaseInstance } from './index';
 
-// Instanciamos todos os repositórios em um lugar neutro e sem dependências externas
 export const userRepository = new DrizzleUsersRepository(databaseInstance);
 export const refreshTokenRepository = new DrizzleRefreshsTokenRepository(databaseInstance);
 export const loginAttemptRepository = new DrizzleLoginAttemptsRepository(databaseInstance);
@@ -35,3 +35,4 @@ export const mailOutboxRepository = new DrizzleMailOutboxRepository(databaseInst
 export const patientsRepository = new DrizzlePatientsRepository(databaseInstance);
 export const patientTimelineRepository = new DrizzlePatientTimelineRepository(databaseInstance);
 export const patientClinicalProfileRepository = new DrizzlePatientClinicalProfileRepository(databaseInstance);
+export const patientClinicalEvolutionsRepository = new DrizzlePatientClinicalEvolutionsRepository(databaseInstance);

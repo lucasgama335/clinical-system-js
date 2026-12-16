@@ -1,6 +1,16 @@
 import { auditLogsService, userPermissionsProvider } from '@/common/composition-root';
 import { redisClient } from '@/common/infra/redis-client.provider';
-import { patientClinicalProfileRepository, patientsRepository, patientTimelineRepository, userRepository } from '@/database/repositories';
+import {
+    departmentsRepository,
+    patientClinicalEvolutionsRepository,
+    patientClinicalProfileRepository,
+    patientsRepository,
+    patientTimelineRepository,
+    userDepartmentsRepository,
+    userRepository,
+} from '@/database/repositories';
+import { PatientClinicalEvolutionsController } from './patient-clinical-evolutions.controller';
+import { PatientClinicalEvolutionsService } from './patient-clinical-evolutions.service';
 import { PatientClinicalProfileController } from './patient-clinical-profile.controller';
 import { PatientClinicalProfileService } from './patient-clinical-profile.service';
 import { PatientTimelineController } from './patient-timeline.controller';
@@ -15,6 +25,7 @@ export const patientTimelineService = new PatientTimelineService(
     auditLogsService,
     redisClient,
     userRepository,
+    userDepartmentsRepository,
 );
 
 const patientsService = new PatientsService(patientsRepository, auditLogsService, redisClient, patientTimelineService);
@@ -28,6 +39,19 @@ const patientClinicalProfileService = new PatientClinicalProfileService(
     userRepository,
 );
 
+const patientClinicalEvolutionsService = new PatientClinicalEvolutionsService(
+    patientClinicalEvolutionsRepository,
+    patientsRepository,
+    userPermissionsProvider,
+    userDepartmentsRepository,
+    departmentsRepository,
+    auditLogsService,
+    redisClient,
+    patientTimelineService,
+    userRepository,
+);
+
 export const patientsController = new PatientsController(patientsService);
 export const patientTimelineController = new PatientTimelineController(patientTimelineService);
 export const patientClinicalProfileController = new PatientClinicalProfileController(patientClinicalProfileService);
+export const patientClinicalEvolutionsController = new PatientClinicalEvolutionsController(patientClinicalEvolutionsService);

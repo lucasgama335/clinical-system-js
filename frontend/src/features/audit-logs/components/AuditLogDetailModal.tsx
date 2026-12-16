@@ -15,6 +15,12 @@ interface AuditLogDetailModalProps {
     onClose: () => void;
 }
 
+const PATIENT_SUBJECT_ENTITY_TYPES = new Set([
+    'patient',
+    'patient_clinical_profile',
+    'patient_clinical_evolution',
+]);
+
 export function AuditLogDetailModal({ log, canViewUsers, onClose }: AuditLogDetailModalProps) {
     const addToast = useAppStore((s) => s.addToast);
     const { isCopied, copy } = useCopyToClipboard(2000);
@@ -42,8 +48,7 @@ export function AuditLogDetailModal({ log, canViewUsers, onClose }: AuditLogDeta
                   key: 'subjectId',
                   label: 'ID do titular (LGPD)',
                   value: log.subjectId,
-                  // Em eventos de paciente, subjectId referencia um paciente e não uma conta de usuário
-                  userLink: log.entityType === 'patient' ? null : log.subjectId,
+                  userLink: PATIENT_SUBJECT_ENTITY_TYPES.has(log.entityType) ? null : log.subjectId,
               },
               {
                   key: 'entityId',
@@ -105,11 +110,9 @@ export function AuditLogDetailModal({ log, canViewUsers, onClose }: AuditLogDeta
                             </p>
                         </div>
                     </div>
-
                     <dl className="space-y-2.5 text-xs">
                         {identifierRows.map((row) => {
                             const { value } = row;
-
                             return (
                                 <div
                                     key={row.key}
@@ -161,7 +164,6 @@ export function AuditLogDetailModal({ log, canViewUsers, onClose }: AuditLogDeta
                             );
                         })}
                     </dl>
-
                     {log.userAgent && (
                         <div className="space-y-1 text-xs">
                             <p className="font-medium text-slate-600 dark:text-slate-400">
@@ -172,7 +174,6 @@ export function AuditLogDetailModal({ log, canViewUsers, onClose }: AuditLogDeta
                             </p>
                         </div>
                     )}
-
                     <div className="space-y-1.5 text-xs">
                         <p className="font-medium text-slate-600 dark:text-slate-400">
                             Metadados sanitizados
@@ -187,7 +188,6 @@ export function AuditLogDetailModal({ log, canViewUsers, onClose }: AuditLogDeta
                             </p>
                         )}
                     </div>
-
                     <div className="flex justify-end pt-2 border-t border-slate-200 dark:border-slate-800">
                         <Button type="button" variant="secondary" onClick={onClose}>
                             Fechar
