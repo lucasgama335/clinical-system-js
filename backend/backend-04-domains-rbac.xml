@@ -1,0 +1,3419 @@
+This file is a merged representation of a subset of the codebase, containing specifically included files and files not matching ignore patterns, combined into a single document by Repomix.
+The content has been processed where comments have been removed, empty lines have been removed.
+
+<file_summary>
+This section contains a summary of this file.
+
+<purpose>
+This file contains a packed representation of a subset of the repository's contents that is considered the most important context.
+It is designed to be easily consumable by AI systems for analysis, code review,
+or other automated processes.
+</purpose>
+
+<file_format>
+The content is organized as follows:
+1. This summary section
+2. Repository information
+3. Directory structure
+4. Repository files (if enabled)
+5. Multiple file entries, each consisting of:
+  - File path as an attribute
+  - Full contents of the file
+</file_format>
+
+<usage_guidelines>
+- This file should be treated as read-only. Any changes should be made to the
+  original repository files, not this packed version.
+- When processing this file, use the file path to distinguish
+  between different files in the repository.
+- Be aware that this file may contain sensitive information. Handle it with
+  the same level of security as you would the original repository.
+</usage_guidelines>
+
+<notes>
+- Some files may have been excluded based on .gitignore rules and Repomix's configuration
+- Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
+- Only files matching these patterns are included: src/modules/departments/**, src/modules/permissions/**, src/modules/user-access/**, src/modules/users/**
+- Files matching these patterns are excluded: **/*.spec.ts, **/*.test.ts, **/tests/**, **/in-memory-*.ts
+- Files matching patterns in .gitignore are excluded
+- Files matching default ignore patterns are excluded
+- Code comments have been removed from supported file types
+- Empty lines have been removed from all files
+- Files are sorted by Git change count (files with more changes are at the bottom)
+</notes>
+
+</file_summary>
+
+<directory_structure>
+src/
+  modules/
+    departments/
+      repositories/
+        department-permissions.repository.ts
+        departments.repository.ts
+        user-departments.repository.ts
+      schemas/
+        departments.schemas.ts
+      types/
+        departments.types.ts
+      departments.composition.ts
+      departments.controller.ts
+      departments.routes.ts
+      departments.service.ts
+    permissions/
+      repositories/
+        permissions.repository.ts
+      schemas/
+        permissions.schemas.ts
+      types/
+        permissions.types.ts
+      permissions.composition.ts
+      permissions.controller.ts
+      permissions.routes.ts
+      permissions.service.ts
+    user-access/
+      helpers/
+        assert-actor-covers-target.ts
+      providers/
+        user-access.provider.ts
+      repositories/
+        user-denied-permissions.repository.ts
+        user-permissions.repository.ts
+      schemas/
+        user-access.schemas.ts
+      types/
+        user-access.types.ts
+      user-access.composition.ts
+      user-access.controller.ts
+      user-access.routes.ts
+      user-access.service.ts
+    users/
+      providers/
+        email-confirmation-cache.provider.ts
+      repositories/
+        users.repository.ts
+      schemas/
+        users.schemas.ts
+      services/
+        user-email-verification.service.ts
+        user-self.service.ts
+      templates/
+        user-mail.templates.ts
+      types/
+        users.types.ts
+      users.composition.ts
+      users.controller.ts
+      users.limiters.ts
+      users.routes.ts
+      users.service.ts
+</directory_structure>
+
+<files>
+This section contains the contents of the repository's files.
+
+<file path="src/modules/departments/repositories/department-permissions.repository.ts">
+import { DatabaseType } from '@/database';
+import { departmentPermissions } from '@/database/schema';
+import { and, eq } from 'drizzle-orm';
+export interface IDepartmentPermissionsRepository {
+    getPermissionsByDepartmentId(departmentId: string): Promise<string[]>;
+    setPermission(departmentId: string, permissionId: string): Promise<void>;
+    removePermission(departmentId: string, permissionId: string): Promise<void>;
+    removeAllPermissions(departmentId: string): Promise<void>;
+}
+export class DrizzleDepartmentPermissionsRepository implements IDepartmentPermissionsRepository {
+    constructor(private readonly db: DatabaseType) {}
+    async getPermissionsByDepartmentId(departmentId: string): Promise<string[]> {
+        const results = await this.db
+            .select({ permissionId: departmentPermissions.permissionId })
+            .from(departmentPermissions)
+            .where(eq(departmentPermissions.departmentId, departmentId));
+        return results.map((bond) => bond.permissionId);
+    }
+    async setPermission(departmentId: string, permissionId: string): Promise<void> {
+        await this.db.insert(departmentPermissions).values({ departmentId, permissionId }).onConflictDoNothing();
+    }
+    async removePermission(departmentId: string, permissionId: string): Promise<void> {
+        const conditions = [eq(departmentPermissions.departmentId, departmentId), eq(departmentPermissions.permissionId, permissionId)];
+        await this.db.delete(departmentPermissions).where(and(...conditions));
+    }
+    async removeAllPermissions(departmentId: string): Promise<void> {
+        await this.db.delete(departmentPermissions).where(eq(departmentPermissions.departmentId, departmentId));
+    }
+}
+</file>
+
+<file path="src/modules/departments/repositories/departments.repository.ts">
+import { escapeLikePattern } from '@/common/utils/escape-like';
+import { DatabaseType, TransactionClient } from '@/database';
+import { departmentPermissions, departments, permissions } from '@/database/schema';
+import { Permission } from '@/modules/permissions/types/permissions.types';
+import { and, asc, count, desc, eq, gte, ilike, inArray, lte, sql } from 'drizzle-orm';
+import { CreateDepartmentDTO, Department, DepartmentsFilters, DepartmentsFindManyResponse, DepartmentWithPermissions, UpdateDepartmentDTO } from '../types/departments.types';
+export interface DepartmentSummary {
+    id: string;
+    name: string;
+}
+export interface IDepartmentsRepository {
+    findByName(name: string): Promise<Department | null>;
+    findById(id: string, withPermissions: true): Promise<DepartmentWithPermissions | null>;
+    findById(id: string, withPermissions?: false): Promise<Department | null>;
+    findById(id: string, withPermissions?: boolean): Promise<Department | DepartmentWithPermissions | null>;
+    findMany(page: number, limit: number, withPermissions: true, filters?: DepartmentsFilters): Promise<DepartmentsFindManyResponse<true>>;
+    findMany(page: number, limit: number, withPermissions?: false, filters?: DepartmentsFilters): Promise<DepartmentsFindManyResponse<false>>;
+    findMany(page: number, limit: number, withPermissions?: boolean, filters?: DepartmentsFilters): Promise<DepartmentsFindManyResponse<true> | DepartmentsFindManyResponse<false>>;
+    listSummary(limit?: number): Promise<DepartmentSummary[]>;
+    checkPermissionsExist(ids: string[]): Promise<boolean>;
+    getPermissionCodesByIds(ids: string[]): Promise<string[]>;
+    create(data: CreateDepartmentDTO, db?: TransactionClient): Promise<DepartmentWithPermissions>;
+    update(id: string, data: UpdateDepartmentDTO, db?: TransactionClient): Promise<DepartmentWithPermissions | null>;
+    delete(id: string, db?: TransactionClient): Promise<void>;
+    transaction<T>(fn: (db: TransactionClient) => Promise<T>): Promise<T>;
+}
+export class DrizzleDepartmentsRepository implements IDepartmentsRepository {
+    constructor(private readonly db: DatabaseType) {}
+    async findByName(name: string): Promise<Department | null> {
+        const [result] = await this.db
+            .select()
+            .from(departments)
+            .where(sql`lower(${departments.name}) = lower(${name})`);
+        return result || null;
+    }
+    async findById(id: string, withPermissions: true): Promise<DepartmentWithPermissions | null>;
+    async findById(id: string, withPermissions?: false): Promise<Department | null>;
+    async findById(id: string, withPermissions: boolean = false): Promise<Department | DepartmentWithPermissions | null> {
+        const [department] = await this.db.select().from(departments).where(eq(departments.id, id));
+        if (!department) {
+            return null;
+        }
+        if (!withPermissions) {
+            return department;
+        }
+        const departmentPerms = await this.db
+            .select({
+                permission: permissions,
+            })
+            .from(departmentPermissions)
+            .innerJoin(permissions, eq(departmentPermissions.permissionId, permissions.id))
+            .where(eq(departmentPermissions.departmentId, id));
+        return {
+            ...department,
+            permissions: departmentPerms.map((p) => p.permission),
+        };
+    }
+    async findMany(page: number, limit: number, withPermissions: true, filters?: DepartmentsFilters): Promise<DepartmentsFindManyResponse<true>>;
+    async findMany(page: number, limit: number, withPermissions?: false, filters?: DepartmentsFilters): Promise<DepartmentsFindManyResponse<false>>;
+    async findMany(page: number, limit: number, withPermissions?: boolean, filters?: DepartmentsFilters): Promise<DepartmentsFindManyResponse<true> | DepartmentsFindManyResponse<false>>;
+    async findMany(page: number, limit: number, withPermissions: boolean = false, filters?: DepartmentsFilters): Promise<DepartmentsFindManyResponse<true> | DepartmentsFindManyResponse<false>> {
+        const offset = (page - 1) * limit;
+        const isWithPermissions = Boolean(withPermissions);
+        const conditions = [];
+        if (filters?.name) {
+            conditions.push(ilike(departments.name, `%${escapeLikePattern(filters.name)}%`));
+        }
+        if (filters?.startDate) {
+            conditions.push(gte(departments.createdAt, filters.startDate));
+        }
+        if (filters?.endDate) {
+            conditions.push(lte(departments.createdAt, filters.endDate));
+        }
+        const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+        const [countResult] = await this.db.select({ count: count() }).from(departments).where(whereClause);
+        const total = Number(countResult?.count ?? 0);
+        if (total === 0 || offset >= total) {
+            return {
+                departments: [],
+                total,
+            };
+        }
+        const items = await this.db.select().from(departments).where(whereClause).orderBy(desc(departments.createdAt)).limit(limit).offset(offset);
+        if (!isWithPermissions || items.length === 0) {
+            return {
+                departments: items,
+                total,
+            };
+        }
+        const departmentIds = items.map((dep) => dep.id);
+        const allRelations = await this.db
+            .select({
+                departmentId: departmentPermissions.departmentId,
+                permission: permissions,
+            })
+            .from(departmentPermissions)
+            .innerJoin(permissions, eq(departmentPermissions.permissionId, permissions.id))
+            .where(inArray(departmentPermissions.departmentId, departmentIds));
+        const permissionsMap = new Map<string, Permission[]>();
+        for (const relation of allRelations) {
+            const list = permissionsMap.get(relation.departmentId) || [];
+            list.push(relation.permission);
+            permissionsMap.set(relation.departmentId, list);
+        }
+        const departmentsWithPermissions: DepartmentWithPermissions[] = items.map((dep) => ({
+            ...dep,
+            permissions: permissionsMap.get(dep.id) || [],
+        }));
+        return {
+            departments: departmentsWithPermissions,
+            total,
+        };
+    }
+    async listSummary(limit = 200): Promise<DepartmentSummary[]> {
+        return this.db
+            .select({
+                id: departments.id,
+                name: departments.name,
+            })
+            .from(departments)
+            .orderBy(asc(departments.name))
+            .limit(Math.max(1, Math.min(limit, 500)));
+    }
+    async checkPermissionsExist(ids: string[]): Promise<boolean> {
+        if (!ids || ids.length === 0) {
+            return true;
+        }
+        const uniqueIds = [...new Set(ids)];
+        const found = await this.db.select({ id: permissions.id }).from(permissions).where(inArray(permissions.id, uniqueIds));
+        return found.length === uniqueIds.length;
+    }
+    async getPermissionCodesByIds(ids: string[]): Promise<string[]> {
+        if (!ids || ids.length === 0) {
+            return [];
+        }
+        const uniqueIds = [...new Set(ids)];
+        const found = await this.db.select({ code: permissions.code }).from(permissions).where(inArray(permissions.id, uniqueIds));
+        return found.map((p) => p.code);
+    }
+    async create(data: CreateDepartmentDTO, db?: TransactionClient): Promise<DepartmentWithPermissions> {
+        const execute = async (tx: TransactionClient): Promise<DepartmentWithPermissions> => {
+            const { permissions: permissionIds, ...departmentData } = data;
+            const [department] = await tx.insert(departments).values(departmentData).returning();
+            const uniquePermissionIds = permissionIds ? [...new Set(permissionIds)] : [];
+            let associatedPermissions: Permission[] = [];
+            if (uniquePermissionIds.length > 0) {
+                const relationsToInsert = uniquePermissionIds.map((permissionId) => ({
+                    departmentId: department.id,
+                    permissionId,
+                }));
+                await tx.insert(departmentPermissions).values(relationsToInsert);
+                associatedPermissions = await tx.select().from(permissions).where(inArray(permissions.id, uniquePermissionIds));
+            }
+            return {
+                ...department,
+                permissions: associatedPermissions,
+            };
+        };
+        if (db) {
+            return execute(db);
+        }
+        return await this.db.transaction(async (tx) => execute(tx));
+    }
+    async update(id: string, data: UpdateDepartmentDTO, db?: TransactionClient): Promise<DepartmentWithPermissions | null> {
+        const execute = async (tx: TransactionClient): Promise<DepartmentWithPermissions | null> => {
+            const { permissions: permissionIds, ...departmentData } = data;
+            let department: Department | undefined;
+            if (Object.keys(departmentData).length > 0) {
+                const [updated] = await tx
+                    .update(departments)
+                    .set({ ...departmentData, updatedAt: new Date() })
+                    .where(eq(departments.id, id))
+                    .returning();
+                department = updated;
+            } else {
+                const [found] = await tx.select().from(departments).where(eq(departments.id, id)).for('update');
+                department = found;
+            }
+            if (!department) {
+                return null;
+            }
+            if (permissionIds !== undefined) {
+                const uniquePermissionIds = [...new Set(permissionIds)];
+                await tx.delete(departmentPermissions).where(eq(departmentPermissions.departmentId, id));
+                if (uniquePermissionIds.length > 0) {
+                    const relationsToInsert = uniquePermissionIds.map((permissionId) => ({
+                        departmentId: id,
+                        permissionId,
+                    }));
+                    await tx.insert(departmentPermissions).values(relationsToInsert);
+                }
+            }
+            const departmentPerms = await tx
+                .select({ permission: permissions })
+                .from(departmentPermissions)
+                .innerJoin(permissions, eq(departmentPermissions.permissionId, permissions.id))
+                .where(eq(departmentPermissions.departmentId, id));
+            return {
+                ...department,
+                permissions: departmentPerms.map((p) => p.permission),
+            };
+        };
+        if (db) {
+            return execute(db);
+        }
+        return await this.db.transaction(async (tx) => execute(tx));
+    }
+    async delete(id: string, db?: TransactionClient): Promise<void> {
+        const executor = db || this.db;
+        await executor.delete(departments).where(eq(departments.id, id));
+    }
+    async transaction<T>(fn: (db: TransactionClient) => Promise<T>): Promise<T> {
+        return await this.db.transaction(fn);
+    }
+}
+</file>
+
+<file path="src/modules/departments/repositories/user-departments.repository.ts">
+import { DatabaseType, TransactionClient } from '@/database';
+import { departments, userDepartments, users } from '@/database/schema';
+import { and, eq, getTableColumns } from 'drizzle-orm';
+import { Department } from '../types/departments.types';
+export interface IUserDepartmentsRepository {
+    getDepartmentsByUserId(userId: string): Promise<Department[]>;
+    getDepartmentsIdsByUserId(userId: string): Promise<string[]>;
+    getDepartmentUsers(departmentId: string): Promise<string[]>;
+    setDepartment(userId: string, departmentId: string, grantedById?: string, db?: TransactionClient): Promise<boolean>;
+    setDepartments(userId: string, departmentIds: string[], grantedById?: string, db?: TransactionClient): Promise<void>;
+    removeDepartment(userId: string, departmentId: string, db?: TransactionClient): Promise<boolean>;
+    removeAllDepartments(userId: string, db?: TransactionClient): Promise<void>;
+}
+export class DrizzleUserDepartmentsRepository implements IUserDepartmentsRepository {
+    constructor(private readonly db: DatabaseType) {}
+    async getDepartmentsByUserId(userId: string): Promise<Department[]> {
+        const departmentsColumns = getTableColumns(departments);
+        const results = await this.db
+            .select(departmentsColumns)
+            .from(userDepartments)
+            .innerJoin(departments, eq(userDepartments.departmentId, departments.id))
+            .where(eq(userDepartments.userId, userId));
+        return results;
+    }
+    async getDepartmentsIdsByUserId(userId: string): Promise<string[]> {
+        const results = await this.db.select({ departmentId: userDepartments.departmentId }).from(userDepartments).where(eq(userDepartments.userId, userId));
+        return results.map((bond) => bond.departmentId);
+    }
+    async getDepartmentUsers(departmentId: string): Promise<string[]> {
+        const results = await this.db
+            .select({ id: users.id })
+            .from(userDepartments)
+            .innerJoin(users, eq(userDepartments.userId, users.id))
+            .where(eq(userDepartments.departmentId, departmentId));
+        return results.map((result) => result.id);
+    }
+    async setDepartment(userId: string, departmentId: string, grantedById?: string, db?: TransactionClient): Promise<boolean> {
+        const executor = db || this.db;
+        const inserted = await executor
+            .insert(userDepartments)
+            .values({ userId, departmentId, grantedById: grantedById ?? null })
+            .onConflictDoNothing()
+            .returning({ id: userDepartments.id });
+        return inserted.length > 0;
+    }
+    async setDepartments(userId: string, departmentIds: string[], grantedById?: string, db?: TransactionClient): Promise<void> {
+        const execute = async (tx: TransactionClient): Promise<void> => {
+            await tx.delete(userDepartments).where(eq(userDepartments.userId, userId));
+            const uniqueIds = [...new Set(departmentIds)];
+            if (uniqueIds.length > 0) {
+                const relationsToInsert = uniqueIds.map((departmentId) => ({
+                    userId,
+                    departmentId,
+                    grantedById: grantedById ?? null,
+                }));
+                await tx.insert(userDepartments).values(relationsToInsert);
+            }
+        };
+        if (db) {
+            await execute(db);
+            return;
+        }
+        await this.db.transaction(async (tx) => execute(tx));
+    }
+    async removeDepartment(userId: string, departmentId: string, db?: TransactionClient): Promise<boolean> {
+        const executor = db || this.db;
+        const conditions = [eq(userDepartments.userId, userId), eq(userDepartments.departmentId, departmentId)];
+        const deleted = await executor
+            .delete(userDepartments)
+            .where(and(...conditions))
+            .returning({ id: userDepartments.id });
+        return deleted.length > 0;
+    }
+    async removeAllDepartments(userId: string, db?: TransactionClient): Promise<void> {
+        const executor = db || this.db;
+        await executor.delete(userDepartments).where(eq(userDepartments.userId, userId));
+    }
+}
+</file>
+
+<file path="src/modules/departments/schemas/departments.schemas.ts">
+import { createPaginationSchema } from '@/common/schemas/common.schemas';
+import { capitalizeWords } from '@/common/utils/capitalize-words';
+import z from 'zod';
+const departmentPermissionsArraySchema = z.array(z.uuid('Cada ID de permissão deve ser um UUID válido.')).max(100, 'Máximo de 100 permissões permitidas.').optional();
+const departmentNameSchema = z
+    .string({ message: 'O nome do departamento é obrigatório.' })
+    .transform((val) => capitalizeWords(val))
+    .pipe(
+        z
+            .string({ message: 'O nome do departamento é obrigatório.' })
+            .min(2, 'O nome do departamento deve ter no mínimo 2 caracteres.')
+            .max(100, 'O nome do departamento deve ter no máximo 100 caracteres.'),
+    );
+const departmentDescriptionSchema = z
+    .string()
+    .transform((val) => {
+        const formatted = capitalizeWords(val);
+        return formatted.length === 0 ? '' : formatted;
+    })
+    .pipe(z.string().max(500, 'A descrição deve ter no máximo 500 caracteres.'))
+    .optional()
+    .nullable();
+export const departmentsCreateSchema = z.object({
+    name: departmentNameSchema,
+    description: departmentDescriptionSchema,
+    permissions: departmentPermissionsArraySchema,
+});
+export const departmentsUpdateSchema = z
+    .object({
+        name: departmentNameSchema.optional(),
+        description: departmentDescriptionSchema,
+        permissions: departmentPermissionsArraySchema,
+    })
+    .refine((data) => data.name !== undefined || data.description !== undefined || data.permissions !== undefined, {
+        message: 'Nenhum campo foi enviado para atualização.',
+    });
+export const departmentsListQuerySchema = createPaginationSchema().extend({
+    name: z.string().trim().max(100).optional(),
+    startDate: z.coerce.date().optional(),
+    endDate: z.coerce.date().optional(),
+});
+export type DepartmentsListQuery = z.infer<typeof departmentsListQuerySchema>;
+</file>
+
+<file path="src/modules/departments/types/departments.types.ts">
+import { departments } from '@/database/schema';
+import { Permission } from '../../permissions/types/permissions.types';
+type Prettify<T> = {
+    [K in keyof T]: T[K];
+} & {};
+export type Department = typeof departments.$inferSelect;
+export type CreateDepartmentDTO = Prettify<
+    Partial<Pick<Department, 'description' | 'createdById'>> &
+        Pick<Department, 'name'> & {
+            permissions?: string[];
+        }
+>;
+export type UpdateDepartmentDTO = Prettify<
+    Partial<Pick<Department, 'name' | 'description' | 'createdById' | 'updatedById'>> & {
+        permissions?: string[];
+    }
+>;
+export type DepartmentWithPermissions = Department & {
+    permissions: Permission[] | null;
+};
+export type DepartmentsFindManyResponse<T extends boolean> = {
+    departments: T extends true ? DepartmentWithPermissions[] : Department[];
+    total: number;
+};
+export interface DepartmentsFilters {
+    name?: string;
+    startDate?: Date;
+    endDate?: Date;
+}
+</file>
+
+<file path="src/modules/departments/departments.composition.ts">
+import { auditLogsService, userPermissionsProvider } from '@/common/composition-root';
+import { departmentsRepository } from '@/database/repositories';
+import { DepartmentsController } from './departments.controller';
+import { DepartmentsService } from './departments.service';
+const departmentsService = new DepartmentsService(departmentsRepository, userPermissionsProvider, auditLogsService);
+export const departmentsController = new DepartmentsController(departmentsService);
+</file>
+
+<file path="src/modules/departments/departments.controller.ts">
+import { getValidatedQuery } from '@/common/http/typed-request';
+import { Request, Response } from 'express';
+import { DepartmentsService } from './departments.service';
+import { DepartmentsListQuery } from './schemas/departments.schemas';
+export class DepartmentsController {
+    constructor(private readonly departmentsService: DepartmentsService) {}
+    list = async (req: Request, res: Response): Promise<Response> => {
+        const { page, limit, name, startDate, endDate } = getValidatedQuery<DepartmentsListQuery>(req);
+        const filters = { name, startDate, endDate };
+        const departments = await this.departmentsService.list(page, limit, undefined, filters);
+        return res.status(200).json(departments);
+    };
+    show = async (req: Request, res: Response): Promise<Response> => {
+        const { id } = req.params as { id: string };
+        const department = await this.departmentsService.show(id);
+        return res.status(200).json({ department });
+    };
+    create = async (req: Request, res: Response): Promise<Response> => {
+        const data = { ...req.body, createdById: req.user.id };
+        const department = await this.departmentsService.create(data, req.user.id);
+        return res.status(201).json({ department });
+    };
+    update = async (req: Request, res: Response): Promise<Response> => {
+        const { id } = req.params as { id: string };
+        const department = await this.departmentsService.update(id, req.body, req.user.id);
+        return res.status(200).json({ department });
+    };
+    delete = async (req: Request, res: Response): Promise<Response> => {
+        const { id } = req.params as { id: string };
+        await this.departmentsService.delete(id, req.user.id);
+        return res.status(204).send();
+    };
+}
+</file>
+
+<file path="src/modules/departments/departments.routes.ts">
+import { authorize } from '@/common/composition-root';
+import { PERMISSIONS } from '@/common/constants/permissions';
+import { validateDataMiddleware } from '@/common/http/middlewares/validate-data-middleware';
+import { validateParamsMiddleware } from '@/common/http/middlewares/validate-params-middleware';
+import { validateQueryMiddleware } from '@/common/http/middlewares/validate-query-middleware';
+import { idParamSchema } from '@/common/schemas/common.schemas';
+import { Router } from 'express';
+import { departmentsController } from './departments.composition';
+import { departmentsCreateSchema, departmentsListQuerySchema, departmentsUpdateSchema } from './schemas/departments.schemas';
+export const departmentsRoutes = Router();
+departmentsRoutes.get('/', authorize([PERMISSIONS.DEPARTMENTS_SHOW]), validateQueryMiddleware(departmentsListQuerySchema), departmentsController.list);
+departmentsRoutes.get('/:id', authorize([PERMISSIONS.DEPARTMENTS_SHOW]), validateParamsMiddleware(idParamSchema), departmentsController.show);
+departmentsRoutes.post('/', authorize([PERMISSIONS.DEPARTMENTS_CREATE]), validateDataMiddleware(departmentsCreateSchema), departmentsController.create);
+departmentsRoutes.patch(
+    '/:id',
+    authorize([PERMISSIONS.DEPARTMENTS_UPDATE]),
+    validateParamsMiddleware(idParamSchema),
+    validateDataMiddleware(departmentsUpdateSchema),
+    departmentsController.update,
+);
+departmentsRoutes.delete('/:id', authorize([PERMISSIONS.DEPARTMENTS_DELETE]), validateParamsMiddleware(idParamSchema), departmentsController.delete);
+</file>
+
+<file path="src/modules/departments/departments.service.ts">
+import { PERMISSIONS } from '@/common/constants/permissions';
+import { AppError } from '@/common/exceptions/AppError';
+import { assertActorId } from '@/common/utils/assert-actor-id';
+import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
+import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
+import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
+import { IDepartmentsRepository } from './repositories/departments.repository';
+import { CreateDepartmentDTO, DepartmentsFilters, DepartmentWithPermissions, UpdateDepartmentDTO } from './types/departments.types';
+export class DepartmentsService {
+    constructor(
+        private readonly departmentsRepository: IDepartmentsRepository,
+        private readonly userPermissionsProvider: IUserPermissionsProvider,
+        private readonly auditLogger: IAuditLogger = noopAuditLogger,
+    ) {}
+    async list<T extends boolean>(page: number, limit: number, withPermissions?: T, filters?: DepartmentsFilters) {
+        const { departments, total } = await this.departmentsRepository.findMany(page, limit, withPermissions, filters);
+        const totalPages = Math.ceil(total / limit) || 1;
+        return {
+            departments,
+            meta: {
+                page,
+                limit,
+                total,
+                totalPages,
+            },
+        };
+    }
+    async show(id: string): Promise<DepartmentWithPermissions> {
+        const department = await this.departmentsRepository.findById(id, true);
+        if (!department) {
+            throw new AppError('Departamento não encontrado em nossa base de dados.', 404);
+        }
+        return department;
+    }
+    private async assertActorHasPermissions(permissionIds: string[], actorId: string): Promise<void> {
+        assertActorId(actorId);
+        if (permissionIds.length === 0) {
+            return;
+        }
+        const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
+        if (actorPermissions.includes(PERMISSIONS.ALL)) {
+            return;
+        }
+        const requestedCodes = await this.departmentsRepository.getPermissionCodesByIds(permissionIds);
+        const hasAllPermissions = requestedCodes.every((code) => actorPermissions.includes(code));
+        if (!hasAllPermissions) {
+            throw new AppError('Você não pode conceder ou gerenciar permissões que você não possui.', 403);
+        }
+    }
+    async create(data: CreateDepartmentDTO, actorId: string): Promise<DepartmentWithPermissions> {
+        assertActorId(actorId);
+        const department = await this.departmentsRepository.findByName(data.name);
+        if (department) {
+            throw new AppError('Já existe um departamento vinculado a esse nome.', 409);
+        }
+        const uniquePermissions = data.permissions ? [...new Set(data.permissions)] : [];
+        if (uniquePermissions.length > 0) {
+            const permissionsExist = await this.departmentsRepository.checkPermissionsExist(uniquePermissions);
+            if (!permissionsExist) {
+                throw new AppError('Um ou mais IDs de permissão informados são inválidos ou não existem.', 400);
+            }
+            await this.assertActorHasPermissions(uniquePermissions, actorId);
+        }
+        const createPayload: CreateDepartmentDTO = {
+            ...data,
+            createdById: actorId,
+            ...(data.permissions !== undefined ? { permissions: uniquePermissions } : {}),
+        };
+        const createdDepartment = await this.departmentsRepository.transaction(async (tx) => {
+            const created = await this.departmentsRepository.create(createPayload, tx);
+            if (!created) {
+                throw new AppError('Ocorreu algum problema durante a criação do departamento.', 500);
+            }
+            await this.auditLogger.record(
+                {
+                    actorId,
+                    action: AUDIT_ACTIONS.DEPARTMENT_CREATED,
+                    entityType: 'department',
+                    entityId: created.id,
+                    metadata: {
+                        permissionIds: uniquePermissions,
+                    },
+                },
+                tx,
+            );
+            return created;
+        });
+        return createdDepartment;
+    }
+    async update(id: string, data: UpdateDepartmentDTO, actorId: string): Promise<DepartmentWithPermissions> {
+        assertActorId(actorId);
+        const hasUpdatableFields = Object.keys(data).some((key) => key !== 'updatedById' && key !== 'createdById');
+        if (!hasUpdatableFields) {
+            throw new AppError('Nenhum campo foi enviado para atualização.', 400);
+        }
+        const department = await this.departmentsRepository.findById(id, true);
+        if (!department) {
+            throw new AppError('Departamento não encontrado em nossa base de dados.', 404);
+        }
+        const changedBasicFields = Object.entries(data)
+            .filter(([key, value]) => {
+                if (key === 'permissions' || key === 'updatedById' || key === 'createdById') return false;
+                return department[key as keyof typeof department] !== value;
+            })
+            .map(([key]) => key);
+        const hasBasicDataChanges = changedBasicFields.length > 0;
+        let hasPermissionChanges = false;
+        let changedPermissionIds: string[] = [];
+        let uniqueIncomingIds: string[] | undefined;
+        if (data.permissions !== undefined) {
+            uniqueIncomingIds = [...new Set(data.permissions)];
+            if (uniqueIncomingIds.length > 0) {
+                const permissionsExist = await this.departmentsRepository.checkPermissionsExist(uniqueIncomingIds);
+                if (!permissionsExist) {
+                    throw new AppError('Um ou mais IDs de permissão informados são inválidos ou não existem.', 400);
+                }
+            }
+            const currentPermissionIds = department.permissions?.map((p) => p.id) || [];
+            const currentSet = new Set(currentPermissionIds);
+            const incomingSet = new Set(uniqueIncomingIds);
+            changedPermissionIds = [...uniqueIncomingIds.filter((permId) => !currentSet.has(permId)), ...currentPermissionIds.filter((permId) => !incomingSet.has(permId))];
+            hasPermissionChanges = changedPermissionIds.length > 0;
+            if (hasPermissionChanges) {
+                await this.assertActorHasPermissions(changedPermissionIds, actorId);
+            }
+        }
+        if (!hasBasicDataChanges && !hasPermissionChanges) {
+            return department;
+        }
+        if (data.name && data.name !== department.name) {
+            const nameExists = await this.departmentsRepository.findByName(data.name);
+            if (nameExists && nameExists.id !== id) {
+                throw new AppError('Já existe outro departamento vinculado a esse nome.', 409);
+            }
+        }
+        const updatePayload: UpdateDepartmentDTO = {
+            ...data,
+            ...(uniqueIncomingIds !== undefined ? { permissions: uniqueIncomingIds } : {}),
+            updatedById: actorId,
+        };
+        const updatedDepartment = await this.departmentsRepository.transaction(async (tx) => {
+            const updated = await this.departmentsRepository.update(id, updatePayload, tx);
+            if (!updated) {
+                throw new AppError('Ocorreu algum problema durante a atualização do departamento.', 500);
+            }
+            await this.auditLogger.record(
+                {
+                    actorId,
+                    action: AUDIT_ACTIONS.DEPARTMENT_UPDATED,
+                    entityType: 'department',
+                    entityId: id,
+                    metadata: {
+                        changedFields: changedBasicFields,
+                        hasBasicDataChanges,
+                        hasPermissionChanges,
+                        ...(hasPermissionChanges ? { changedPermissionIds } : {}),
+                    },
+                },
+                tx,
+            );
+            return updated;
+        });
+        if (hasPermissionChanges) {
+            await this.userPermissionsProvider.invalidatePermissionsByDepartment(id);
+        }
+        return updatedDepartment;
+    }
+    async delete(id: string, actorId: string): Promise<void> {
+        assertActorId(actorId);
+        const department = await this.departmentsRepository.findById(id, true);
+        if (!department) {
+            throw new AppError('Departamento não encontrado em nossa base de dados.', 404);
+        }
+        const permissionIds = department.permissions?.map((p) => p.id) ?? [];
+        if (permissionIds.length > 0) {
+            await this.assertActorHasPermissions(permissionIds, actorId);
+        }
+        const affectedUserIds = await this.userPermissionsProvider.getAffectedUserIdsByDepartment(id);
+        await this.departmentsRepository.transaction(async (tx) => {
+            await this.departmentsRepository.delete(id, tx);
+            await this.auditLogger.record(
+                {
+                    actorId,
+                    action: AUDIT_ACTIONS.DEPARTMENT_DELETED,
+                    entityType: 'department',
+                    entityId: id,
+                    metadata: {
+                        affectedUsersCount: affectedUserIds.length,
+                    },
+                },
+                tx,
+            );
+        });
+        await this.userPermissionsProvider.invalidatePermissionsForUsers(affectedUserIds);
+    }
+}
+</file>
+
+<file path="src/modules/permissions/repositories/permissions.repository.ts">
+import { escapeLikePattern } from '@/common/utils/escape-like';
+import { DatabaseType, TransactionClient } from '@/database';
+import { permissions } from '@/database/schema';
+import { and, count, desc, eq, gte, ilike, lte } from 'drizzle-orm';
+import { CreatePermissionDTO, Permission, PermissionsFilters, PermissionsFindMany, UpdatePermissionDTO } from '../types/permissions.types';
+export interface IPermissionsRepository {
+    findMany(page: number, limit: number, filters?: PermissionsFilters): Promise<PermissionsFindMany>;
+    findById(id: string): Promise<Permission | null>;
+    findByCode(code: string): Promise<Permission | null>;
+    create(data: CreatePermissionDTO, db?: TransactionClient): Promise<Permission>;
+    update(id: string, data: UpdatePermissionDTO, db?: TransactionClient): Promise<Permission | null>;
+    delete(id: string, db?: TransactionClient): Promise<void>;
+    transaction<T>(fn: (db: TransactionClient) => Promise<T>): Promise<T>;
+}
+export class DrizzlePermissionsRepository implements IPermissionsRepository {
+    constructor(private readonly db: DatabaseType) {}
+    async findMany(page: number, limit: number, filters?: PermissionsFilters): Promise<PermissionsFindMany> {
+        const offset = (page - 1) * limit;
+        const conditions = [];
+        if (filters?.code) {
+            conditions.push(ilike(permissions.code, `%${escapeLikePattern(filters.code)}%`));
+        }
+        if (filters?.startDate) {
+            conditions.push(gte(permissions.createdAt, filters.startDate));
+        }
+        if (filters?.endDate) {
+            conditions.push(lte(permissions.createdAt, filters.endDate));
+        }
+        const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+        const [countResult] = await this.db.select({ count: count() }).from(permissions).where(whereClause);
+        const total = Number(countResult?.count ?? 0);
+        if (total === 0 || offset >= total) {
+            return { permissions: [], total };
+        }
+        const items = await this.db.select().from(permissions).where(whereClause).orderBy(desc(permissions.createdAt)).limit(limit).offset(offset);
+        return {
+            permissions: items,
+            total,
+        };
+    }
+    async findById(id: string): Promise<Permission | null> {
+        const [result] = await this.db.select().from(permissions).where(eq(permissions.id, id));
+        return result || null;
+    }
+    async findByCode(code: string): Promise<Permission | null> {
+        const [result] = await this.db.select().from(permissions).where(eq(permissions.code, code));
+        return result || null;
+    }
+    async create(data: CreatePermissionDTO, db?: TransactionClient): Promise<Permission> {
+        const executor = db || this.db;
+        const [result] = await executor.insert(permissions).values(data).returning();
+        return result;
+    }
+    async update(id: string, data: UpdatePermissionDTO, db?: TransactionClient): Promise<Permission | null> {
+        const executor = db || this.db;
+        const [result] = await executor
+            .update(permissions)
+            .set({ ...data, updatedAt: new Date() })
+            .where(eq(permissions.id, id))
+            .returning();
+        return result || null;
+    }
+    async delete(id: string, db?: TransactionClient): Promise<void> {
+        const executor = db || this.db;
+        await executor.delete(permissions).where(eq(permissions.id, id));
+    }
+    async transaction<T>(fn: (db: TransactionClient) => Promise<T>): Promise<T> {
+        return await this.db.transaction(fn);
+    }
+}
+</file>
+
+<file path="src/modules/permissions/schemas/permissions.schemas.ts">
+import { createPaginationSchema } from '@/common/schemas/common.schemas';
+import z from 'zod';
+const permissionCodeField = z
+    .string({ message: 'O código é obrigatório' })
+    .trim()
+    .toLowerCase()
+    .max(150, 'O código deve ter no máximo 150 caracteres')
+    .pipe(z.string().regex(/^[a-z0-9-]+:[a-z0-9-]+$/, 'Formato inválido. O código deve seguir o padrão recurso:ação (ex: users:create)'));
+const permissionDescriptionField = z
+    .string({ error: 'O campo description é obrigatório.' })
+    .min(5, 'O campo description deve ao menos ter 5 caracteres')
+    .max(500, 'O campo description deve ter no máximo 500 caracteres');
+export const permissionsCreateSchema = z.object({
+    code: permissionCodeField.nonoptional(),
+    description: permissionDescriptionField.nonoptional(),
+});
+export const permissionsUpdateSchema = z.object({
+    code: permissionCodeField.optional(),
+    description: permissionDescriptionField.optional(),
+});
+export const permissionsListQuerySchema = createPaginationSchema().extend({
+    code: z.string().trim().max(150, 'O filtro de código deve ter no máximo 150 caracteres').optional(),
+    startDate: z.coerce.date().optional(),
+    endDate: z.coerce.date().optional(),
+});
+export type PermissionsListQuery = z.infer<typeof permissionsListQuerySchema>;
+</file>
+
+<file path="src/modules/permissions/types/permissions.types.ts">
+import { permissions } from '@/database/schema';
+export type Permission = typeof permissions.$inferSelect;
+export type CreatePermissionDTO = typeof permissions.$inferInsert;
+export type UpdatePermissionDTO = Partial<Pick<Permission, 'code' | 'description'>>;
+export type PermissionsFindMany = { permissions: Permission[]; total: number };
+export type PaginatedPermissionsResponse = {
+    permissions: Permission[];
+    meta: {
+        page: number;
+        limit: number;
+        total: number;
+        totalPages: number;
+    };
+};
+export interface PermissionsFilters {
+    code?: string;
+    startDate?: Date;
+    endDate?: Date;
+}
+</file>
+
+<file path="src/modules/permissions/permissions.composition.ts">
+import { auditLogsService, userPermissionsProvider } from '@/common/composition-root';
+import { permissionsRepository } from '@/database/repositories';
+import { PermissionsController } from './permissions.controller';
+import { PermissionsService } from './permissions.service';
+const permissionsService = new PermissionsService(permissionsRepository, userPermissionsProvider, auditLogsService);
+export const permissionsController = new PermissionsController(permissionsService);
+</file>
+
+<file path="src/modules/permissions/permissions.controller.ts">
+import { getValidatedQuery } from '@/common/http/typed-request';
+import { Request, Response } from 'express';
+import { PermissionsService } from './permissions.service';
+import { PermissionsListQuery } from './schemas/permissions.schemas';
+export class PermissionsController {
+    constructor(private readonly permissionsService: PermissionsService) {}
+    list = async (req: Request, res: Response): Promise<Response> => {
+        const { page, limit, code, startDate, endDate } = getValidatedQuery<PermissionsListQuery>(req);
+        const filters = { code, startDate, endDate };
+        const permissions = await this.permissionsService.list(page, limit, filters);
+        return res.status(200).json(permissions);
+    };
+    show = async (req: Request, res: Response): Promise<Response> => {
+        const { id } = req.params as { id: string };
+        const permission = await this.permissionsService.show(id);
+        return res.status(200).json({ permission });
+    };
+    create = async (req: Request, res: Response): Promise<Response> => {
+        const data = req.body;
+        const permission = await this.permissionsService.create(data, req.user.id);
+        return res.status(201).json({ permission });
+    };
+    update = async (req: Request, res: Response): Promise<Response> => {
+        const { id } = req.params as { id: string };
+        const data = req.body;
+        const permission = await this.permissionsService.update(id, data, req.user.id);
+        return res.status(200).json({ permission });
+    };
+    delete = async (req: Request, res: Response): Promise<Response> => {
+        const { id } = req.params as { id: string };
+        await this.permissionsService.delete(id, req.user.id);
+        return res.status(204).send();
+    };
+}
+</file>
+
+<file path="src/modules/permissions/permissions.routes.ts">
+import { authorize } from '@/common/composition-root';
+import { PERMISSIONS } from '@/common/constants/permissions';
+import { validateDataMiddleware } from '@/common/http/middlewares/validate-data-middleware';
+import { validateParamsMiddleware } from '@/common/http/middlewares/validate-params-middleware';
+import { validateQueryMiddleware } from '@/common/http/middlewares/validate-query-middleware';
+import { idParamSchema } from '@/common/schemas/common.schemas';
+import { Router } from 'express';
+import { permissionsController } from './permissions.composition';
+import { permissionsCreateSchema, permissionsListQuerySchema, permissionsUpdateSchema } from './schemas/permissions.schemas';
+export const permissionsRoutes = Router();
+permissionsRoutes.get('/', authorize([PERMISSIONS.PERMISSIONS_SHOW]), validateQueryMiddleware(permissionsListQuerySchema), permissionsController.list);
+permissionsRoutes.get('/:id', authorize([PERMISSIONS.PERMISSIONS_SHOW]), validateParamsMiddleware(idParamSchema), permissionsController.show);
+permissionsRoutes.post('/', authorize([PERMISSIONS.ALL]), validateDataMiddleware(permissionsCreateSchema), permissionsController.create);
+permissionsRoutes.patch('/:id', authorize([PERMISSIONS.ALL]), validateParamsMiddleware(idParamSchema), validateDataMiddleware(permissionsUpdateSchema), permissionsController.update);
+permissionsRoutes.delete('/:id', authorize([PERMISSIONS.ALL]), validateParamsMiddleware(idParamSchema), permissionsController.delete);
+</file>
+
+<file path="src/modules/permissions/permissions.service.ts">
+import { PERMISSIONS } from '@/common/constants/permissions';
+import { AppError } from '@/common/exceptions/AppError';
+import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
+import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
+import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
+import { IPermissionsRepository } from './repositories/permissions.repository';
+import { CreatePermissionDTO, PaginatedPermissionsResponse, Permission, PermissionsFilters, UpdatePermissionDTO } from './types/permissions.types';
+export class PermissionsService {
+    constructor(
+        private readonly permissionsRepository: IPermissionsRepository,
+        private readonly userPermissionsProvider: IUserPermissionsProvider,
+        private readonly auditLogger: IAuditLogger = noopAuditLogger,
+    ) {}
+    async list(page: number, limit: number, filters?: PermissionsFilters): Promise<PaginatedPermissionsResponse> {
+        const { permissions, total } = await this.permissionsRepository.findMany(page, limit, filters);
+        const totalPages = Math.ceil(total / limit) || 1;
+        return {
+            permissions,
+            meta: {
+                page,
+                limit,
+                total,
+                totalPages,
+            },
+        };
+    }
+    async show(id: string): Promise<Permission> {
+        const permission = await this.permissionsRepository.findById(id);
+        if (!permission) {
+            throw new AppError('Permissão não encontrada em nossa base de dados.', 404);
+        }
+        return permission;
+    }
+    private async assertActorIsSuperAdmin(actorId: string): Promise<void> {
+        if (!actorId || actorId.trim().length === 0) {
+            throw new AppError('Usuário não autenticado.', 401);
+        }
+        const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
+        if (!actorPermissions.includes(PERMISSIONS.ALL)) {
+            throw new AppError('Acesso negado. Apenas Super Admins podem gerenciar o catálogo de permissões.', 403);
+        }
+    }
+    async create(data: CreatePermissionDTO, actorId: string): Promise<Permission> {
+        await this.assertActorIsSuperAdmin(actorId);
+        const existing = await this.permissionsRepository.findByCode(data.code);
+        if (existing) {
+            throw new AppError('Já existe uma permissão vinculada a esse code.', 409);
+        }
+        const createdPermission = await this.permissionsRepository.transaction(async (tx) => {
+            const created = await this.permissionsRepository.create(data, tx);
+            if (!created) {
+                throw new AppError('Ocorreu algum problema durante a criação da permissão.', 500);
+            }
+            await this.auditLogger.record(
+                {
+                    actorId,
+                    action: AUDIT_ACTIONS.PERMISSION_CREATED,
+                    entityType: 'permission',
+                    entityId: created.id,
+                    metadata: {
+                        permissionCode: created.code,
+                    },
+                },
+                tx,
+            );
+            return created;
+        });
+        return createdPermission;
+    }
+    async update(id: string, data: UpdatePermissionDTO, actorId: string): Promise<Permission> {
+        await this.assertActorIsSuperAdmin(actorId);
+        if (Object.keys(data).length === 0) {
+            throw new AppError('Nenhum campo foi enviado para atualização.', 400);
+        }
+        const permission = await this.permissionsRepository.findById(id);
+        if (!permission) {
+            throw new AppError('Permissão não encontrada em nossa base de dados.', 404);
+        }
+        const changedFields = Object.entries(data)
+            .filter(([key, value]) => permission[key as keyof Permission] !== value)
+            .map(([key]) => key);
+        if (changedFields.length === 0) {
+            return permission;
+        }
+        const codeChanged = !!data.code && data.code !== permission.code;
+        if (codeChanged) {
+            const codeExists = await this.permissionsRepository.findByCode(data.code!);
+            if (codeExists) {
+                throw new AppError('Já existe outra permissão vinculada a esse code.', 409);
+            }
+        }
+        const updatedPermission = await this.permissionsRepository.transaction(async (tx) => {
+            const updated = await this.permissionsRepository.update(id, data, tx);
+            if (!updated) {
+                throw new AppError('Ocorreu algum problema durante a atualização da permissão.', 500);
+            }
+            await this.auditLogger.record(
+                {
+                    actorId,
+                    action: AUDIT_ACTIONS.PERMISSION_UPDATED,
+                    entityType: 'permission',
+                    entityId: id,
+                    metadata: {
+                        changedFields,
+                        codeChanged,
+                    },
+                },
+                tx,
+            );
+            return updated;
+        });
+        if (codeChanged) {
+            await this.userPermissionsProvider.invalidatePermissionsByPermission(id);
+        }
+        return updatedPermission;
+    }
+    async delete(id: string, actorId: string): Promise<void> {
+        await this.assertActorIsSuperAdmin(actorId);
+        const permission = await this.permissionsRepository.findById(id);
+        if (!permission) {
+            throw new AppError('Permissão não encontrada em nossa base de dados.', 404);
+        }
+        const affectedUserIds = await this.userPermissionsProvider.getAffectedUserIdsByPermission(id);
+        await this.permissionsRepository.transaction(async (tx) => {
+            await this.permissionsRepository.delete(id, tx);
+            await this.auditLogger.record(
+                {
+                    actorId,
+                    action: AUDIT_ACTIONS.PERMISSION_DELETED,
+                    entityType: 'permission',
+                    entityId: id,
+                    metadata: {
+                        permissionCode: permission.code,
+                        affectedUsersCount: affectedUserIds.length,
+                    },
+                },
+                tx,
+            );
+        });
+        await this.userPermissionsProvider.invalidatePermissionsForUsers(affectedUserIds);
+    }
+}
+</file>
+
+<file path="src/modules/user-access/helpers/assert-actor-covers-target.ts">
+import { PERMISSIONS } from '@/common/constants/permissions';
+import { AppError } from '@/common/exceptions/AppError';
+import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
+import { IUsersRepository } from '@/modules/users/repositories/users.repository';
+export async function assertActorCoversTargetUserPermissions(
+    actorId: string,
+    targetUserId: string,
+    userPermissionsProvider: IUserPermissionsProvider,
+    usersRepository: Pick<IUsersRepository, 'isUserSuperAdmin'>,
+): Promise<void> {
+    const [actorPermissions, targetPermissions] = await Promise.all([userPermissionsProvider.getPermissions(actorId), userPermissionsProvider.getPermissions(targetUserId)]);
+    if (actorPermissions.includes(PERMISSIONS.ALL)) {
+        return;
+    }
+    const actorCoversTarget = !targetPermissions.includes(PERMISSIONS.ALL) && targetPermissions.every((code) => actorPermissions.includes(code));
+    if (!actorCoversTarget) {
+        const isActorSuperAdmin = await usersRepository.isUserSuperAdmin(actorId);
+        if (isActorSuperAdmin) {
+            return;
+        }
+        throw new AppError('Acesso negado. Você não pode gerenciar um usuário que possui permissões que você não possui.', 403);
+    }
+}
+</file>
+
+<file path="src/modules/user-access/providers/user-access.provider.ts">
+import { createResilientSecurityCacheWriter } from '@/common/infra/redis-security-cache';
+import { IUserDepartmentsRepository } from '@/modules/departments/repositories/user-departments.repository';
+import { IUserPermissionsRepository } from '@/modules/user-access/repositories/user-permissions.repository';
+export interface IUserPermissionsProvider {
+    getPermissions(userId: string): Promise<string[]>;
+    invalidatePermissions(userId: string): Promise<void>;
+    invalidatePermissionsForUsers(userIds: string[]): Promise<void>;
+    getAffectedUserIdsByDepartment(departmentId: string): Promise<string[]>;
+    getAffectedUserIdsByPermission(permissionId: string): Promise<string[]>;
+    invalidatePermissionsByDepartment(departmentId: string): Promise<void>;
+    invalidatePermissionsByPermission(permissionId: string): Promise<void>;
+}
+export interface IRedisCache {
+    get(key: string): Promise<string | null>;
+    set(key: string, value: string, mode: 'EX', seconds: number): Promise<'OK' | null>;
+    del(...keys: string[]): Promise<number>;
+    unlink?(...keys: string[]): Promise<number>;
+}
+export class UserPermissionsProvider implements IUserPermissionsProvider {
+    private readonly CACHE_TTL_SECONDS = 300;
+    private readonly BATCH_SIZE = 500;
+    private readonly runSecurityCacheWrite = createResilientSecurityCacheWriter({
+        component: 'user-permissions-cache',
+        logPrefix: '[UserPermissions]',
+    });
+    constructor(
+        private readonly userPermissionsRepository: IUserPermissionsRepository,
+        private readonly userDepartmentsRepository: IUserDepartmentsRepository,
+        private readonly cache: IRedisCache,
+    ) {}
+    private buildKey(userId: string): string {
+        return `user-permissions:${userId}`;
+    }
+    private async deleteKeysWithRetry(keys: string[], context: Record<string, unknown>): Promise<void> {
+        if (keys.length === 0) {
+            return;
+        }
+        await this.runSecurityCacheWrite('invalidate-permissions', context, async () => {
+            if (this.cache.unlink) {
+                await this.cache.unlink(...keys);
+                return;
+            }
+            if (keys.length === 1) {
+                await this.cache.del(keys[0]);
+                return;
+            }
+            await Promise.all(keys.map((key) => this.cache.del(key)));
+        });
+    }
+    async getPermissions(userId: string): Promise<string[]> {
+        const cacheKey = this.buildKey(userId);
+        try {
+            const cached = await this.cache.get(cacheKey);
+            if (cached !== null) {
+                return JSON.parse(cached) as string[];
+            }
+        } catch {
+        }
+        const permissions = await this.userPermissionsRepository.getPermissionsCode(userId);
+        try {
+            await this.cache.set(cacheKey, JSON.stringify(permissions), 'EX', this.CACHE_TTL_SECONDS);
+        } catch {
+        }
+        return permissions;
+    }
+    async invalidatePermissions(userId: string): Promise<void> {
+        await this.deleteKeysWithRetry([this.buildKey(userId)], { userId });
+    }
+    async getAffectedUserIdsByDepartment(departmentId: string): Promise<string[]> {
+        return this.userDepartmentsRepository.getDepartmentUsers(departmentId);
+    }
+    async getAffectedUserIdsByPermission(permissionId: string): Promise<string[]> {
+        return this.userPermissionsRepository.getUserIdsByPermissionId(permissionId);
+    }
+    async invalidatePermissionsForUsers(userIds: string[]): Promise<void> {
+        const uniqueUserIds = [...new Set(userIds)];
+        if (uniqueUserIds.length === 0) {
+            return;
+        }
+        if (this.cache.unlink) {
+            for (let i = 0; i < uniqueUserIds.length; i += this.BATCH_SIZE) {
+                const batchKeys = uniqueUserIds.slice(i, i + this.BATCH_SIZE).map((userId) => this.buildKey(userId));
+                await this.deleteKeysWithRetry(batchKeys, { batchSize: batchKeys.length });
+            }
+            return;
+        }
+        for (let i = 0; i < uniqueUserIds.length; i += this.BATCH_SIZE) {
+            const batch = uniqueUserIds.slice(i, i + this.BATCH_SIZE);
+            await Promise.all(batch.map((userId) => this.invalidatePermissions(userId)));
+        }
+    }
+    async invalidatePermissionsByDepartment(departmentId: string): Promise<void> {
+        const userIds = await this.getAffectedUserIdsByDepartment(departmentId);
+        await this.invalidatePermissionsForUsers(userIds);
+    }
+    async invalidatePermissionsByPermission(permissionId: string): Promise<void> {
+        const userIds = await this.getAffectedUserIdsByPermission(permissionId);
+        await this.invalidatePermissionsForUsers(userIds);
+    }
+}
+</file>
+
+<file path="src/modules/user-access/repositories/user-denied-permissions.repository.ts">
+import { DatabaseType, TransactionClient } from '@/database';
+import { permissions, userDeniedPermissions } from '@/database/schema';
+import { Permission } from '@/modules/permissions/types/permissions.types';
+import { and, eq, getTableColumns, inArray } from 'drizzle-orm';
+export interface IUserDeniedPermissionsRepository {
+    checkPermissionsExist(ids: string[]): Promise<boolean>;
+    getRawDeniedPermissions(userId: string, tx?: TransactionClient): Promise<Permission[]>;
+    setDeniedPermissions(userId: string, permissions: string[], deniedById?: string, db?: TransactionClient): Promise<void>;
+    addDeniedPermission(userId: string, permissionId: string, deniedById?: string, db?: TransactionClient): Promise<boolean>;
+    removeBlockedPermission(userId: string, permissionId: string, db?: TransactionClient): Promise<boolean>;
+    removeAllBlockedPermissions(userId: string, db?: TransactionClient): Promise<void>;
+}
+export class DrizzleUserDeniedPermissionsRepository implements IUserDeniedPermissionsRepository {
+    constructor(private readonly db: DatabaseType) {}
+    async checkPermissionsExist(ids: string[]): Promise<boolean> {
+        if (!ids || ids.length === 0) {
+            return true;
+        }
+        const uniqueIds = [...new Set(ids)];
+        const found = await this.db.select({ id: permissions.id }).from(permissions).where(inArray(permissions.id, uniqueIds));
+        return found.length === uniqueIds.length;
+    }
+    async getRawDeniedPermissions(userId: string): Promise<Permission[]> {
+        const permissionColumns = getTableColumns(permissions);
+        return await this.db
+            .select(permissionColumns)
+            .from(userDeniedPermissions)
+            .innerJoin(permissions, eq(userDeniedPermissions.permissionId, permissions.id))
+            .where(eq(userDeniedPermissions.userId, userId));
+    }
+    async setDeniedPermissions(userId: string, permissionsIds: string[], deniedById?: string, db?: TransactionClient): Promise<void> {
+        const execute = async (tx: TransactionClient): Promise<void> => {
+            await tx.delete(userDeniedPermissions).where(eq(userDeniedPermissions.userId, userId));
+            const uniqueIds = [...new Set(permissionsIds)];
+            if (uniqueIds.length > 0) {
+                const relationsToInsert = uniqueIds.map((permissionId) => ({
+                    permissionId,
+                    userId,
+                    deniedById: deniedById ?? null,
+                }));
+                await tx.insert(userDeniedPermissions).values(relationsToInsert);
+            }
+        };
+        if (db) {
+            await execute(db);
+            return;
+        }
+        await this.db.transaction(async (tx) => execute(tx));
+    }
+    async addDeniedPermission(userId: string, permissionId: string, deniedById?: string, db?: TransactionClient): Promise<boolean> {
+        const executor = db || this.db;
+        const inserted = await executor
+            .insert(userDeniedPermissions)
+            .values({ userId, permissionId, deniedById: deniedById ?? null })
+            .onConflictDoNothing()
+            .returning({ id: userDeniedPermissions.id });
+        return inserted.length > 0;
+    }
+    async removeBlockedPermission(userId: string, permissionId: string, db?: TransactionClient): Promise<boolean> {
+        const executor = db || this.db;
+        const conditions = [eq(userDeniedPermissions.userId, userId), eq(userDeniedPermissions.permissionId, permissionId)];
+        const deleted = await executor
+            .delete(userDeniedPermissions)
+            .where(and(...conditions))
+            .returning({ id: userDeniedPermissions.id });
+        return deleted.length > 0;
+    }
+    async removeAllBlockedPermissions(userId: string, db?: TransactionClient): Promise<void> {
+        const executor = db || this.db;
+        await executor.delete(userDeniedPermissions).where(eq(userDeniedPermissions.userId, userId));
+    }
+}
+</file>
+
+<file path="src/modules/user-access/repositories/user-permissions.repository.ts">
+import { DatabaseType, TransactionClient } from '@/database';
+import { departmentPermissions, permissions, userDeniedPermissions, userDepartments, userPermissions, users } from '@/database/schema';
+import { Permission } from '@/modules/permissions/types/permissions.types';
+import { UserWith } from '@/modules/users/types/users.types';
+import { and, eq, getTableColumns, inArray } from 'drizzle-orm';
+import { union } from 'drizzle-orm/pg-core';
+export interface IUserPermissionsRepository {
+    checkPermissionsExist(ids: string[]): Promise<boolean>;
+    getPermissionCodesByIds(ids: string[]): Promise<string[]>;
+    getPermissionsByUserId(userId: string, tx?: TransactionClient): Promise<Permission[]>;
+    getDirectPermissionsByUserId(userId: string): Promise<Permission[]>;
+    getDepartmentPermissionsByUserId(userId: string): Promise<Permission[]>;
+    getPermissionsCode(userId: string): Promise<string[]>;
+    getUserIdsByPermissionId(permissionId: string): Promise<string[]>;
+    setPermissions(userId: string, permissions: string[], grantedById?: string, db?: TransactionClient): Promise<UserWith<'permissions'> | null>;
+    addPermission(userId: string, permissionId: string, grantedById?: string, db?: TransactionClient): Promise<boolean>;
+    removePermission(userId: string, permissionId: string, db?: TransactionClient): Promise<boolean>;
+    removeAllPermissions(userId: string, db?: TransactionClient): Promise<void>;
+}
+export class DrizzleUserPermissionsRepository implements IUserPermissionsRepository {
+    constructor(private readonly db: DatabaseType) {}
+    async checkPermissionsExist(ids: string[]): Promise<boolean> {
+        if (!ids || ids.length === 0) {
+            return true;
+        }
+        const uniqueIds = [...new Set(ids)];
+        const found = await this.db.select({ id: permissions.id }).from(permissions).where(inArray(permissions.id, uniqueIds));
+        return found.length === uniqueIds.length;
+    }
+    async getPermissionCodesByIds(ids: string[]): Promise<string[]> {
+        if (!ids || ids.length === 0) {
+            return [];
+        }
+        const uniqueIds = [...new Set(ids)];
+        const found = await this.db.select({ code: permissions.code }).from(permissions).where(inArray(permissions.id, uniqueIds));
+        return found.map((p) => p.code);
+    }
+    async getDirectPermissionsByUserId(userId: string): Promise<Permission[]> {
+        const permissionsColumns = getTableColumns(permissions);
+        return this.db
+            .select(permissionsColumns)
+            .from(userPermissions)
+            .innerJoin(permissions, eq(userPermissions.permissionId, permissions.id))
+            .where(eq(userPermissions.userId, userId));
+    }
+    async getDepartmentPermissionsByUserId(userId: string): Promise<Permission[]> {
+        const permissionsColumns = getTableColumns(permissions);
+        return this.db
+            .selectDistinct(permissionsColumns)
+            .from(userDepartments)
+            .innerJoin(departmentPermissions, eq(userDepartments.departmentId, departmentPermissions.departmentId))
+            .innerJoin(permissions, eq(departmentPermissions.permissionId, permissions.id))
+            .where(eq(userDepartments.userId, userId));
+    }
+    async getPermissionsByUserId(userId: string, tx?: TransactionClient): Promise<Permission[]> {
+        const executor = tx || this.db;
+        const [user] = await executor.select({ isSuperUser: users.isSuperUser }).from(users).where(eq(users.id, userId));
+        if (user?.isSuperUser) {
+            return await executor.select().from(permissions);
+        }
+        const permissionsColumns = getTableColumns(permissions);
+        const manualPerms = executor
+            .select(permissionsColumns)
+            .from(userPermissions)
+            .innerJoin(permissions, eq(userPermissions.permissionId, permissions.id))
+            .where(eq(userPermissions.userId, userId));
+        const depPerms = executor
+            .select(permissionsColumns)
+            .from(userDepartments)
+            .innerJoin(departmentPermissions, eq(userDepartments.departmentId, departmentPermissions.departmentId))
+            .innerJoin(permissions, eq(departmentPermissions.permissionId, permissions.id))
+            .where(eq(userDepartments.userId, userId));
+        const [allowedPermissions, deniedResults] = await Promise.all([
+            union(manualPerms, depPerms),
+            executor.select({ id: userDeniedPermissions.permissionId }).from(userDeniedPermissions).where(eq(userDeniedPermissions.userId, userId)),
+        ]);
+        const deniedSet = new Set(deniedResults.map((row) => row.id));
+        return allowedPermissions.filter((perm) => !deniedSet.has(perm.id));
+    }
+    async getPermissionsCode(userId: string): Promise<string[]> {
+        const [user] = await this.db.select({ isSuperUser: users.isSuperUser }).from(users).where(eq(users.id, userId));
+        if (user?.isSuperUser) {
+            return ['*'];
+        }
+        const manualCodes = this.db
+            .select({ code: permissions.code })
+            .from(userPermissions)
+            .innerJoin(permissions, eq(userPermissions.permissionId, permissions.id))
+            .where(eq(userPermissions.userId, userId));
+        const depCodes = this.db
+            .select({ code: permissions.code })
+            .from(userDepartments)
+            .innerJoin(departmentPermissions, eq(userDepartments.departmentId, departmentPermissions.departmentId))
+            .innerJoin(permissions, eq(departmentPermissions.permissionId, permissions.id))
+            .where(eq(userDepartments.userId, userId));
+        const [allowedResults, deniedResults] = await Promise.all([
+            union(manualCodes, depCodes),
+            this.db
+                .select({ code: permissions.code })
+                .from(userDeniedPermissions)
+                .innerJoin(permissions, eq(userDeniedPermissions.permissionId, permissions.id))
+                .where(eq(userDeniedPermissions.userId, userId)),
+        ]);
+        const deniedSet = new Set(deniedResults.map((row) => row.code));
+        return allowedResults.map((row) => row.code).filter((code) => !deniedSet.has(code));
+    }
+    async getUserIdsByPermissionId(permissionId: string): Promise<string[]> {
+        const directUserIds = this.db.select({ userId: userPermissions.userId }).from(userPermissions).where(eq(userPermissions.permissionId, permissionId));
+        const inheritedUserIds = this.db
+            .select({ userId: userDepartments.userId })
+            .from(departmentPermissions)
+            .innerJoin(userDepartments, eq(departmentPermissions.departmentId, userDepartments.departmentId))
+            .where(eq(departmentPermissions.permissionId, permissionId));
+        const results = await union(directUserIds, inheritedUserIds);
+        return results.map((row) => row.userId);
+    }
+    async setPermissions(userId: string, permissionsIds: string[], grantedById?: string, db?: TransactionClient): Promise<UserWith<'permissions'> | null> {
+        const execute = async (tx: TransactionClient): Promise<UserWith<'permissions'> | null> => {
+            const [user] = await tx.select().from(users).where(eq(users.id, userId)).for('update');
+            if (!user) {
+                return null;
+            }
+            await tx.delete(userPermissions).where(eq(userPermissions.userId, userId));
+            const uniqueIds = [...new Set(permissionsIds)];
+            if (uniqueIds.length > 0) {
+                const relationsToInsert = uniqueIds.map((permissionId) => ({
+                    permissionId,
+                    userId,
+                    grantedById: grantedById ?? null,
+                }));
+                await tx.insert(userPermissions).values(relationsToInsert);
+            }
+            const userPerms = await this.getPermissionsByUserId(userId, tx);
+            return { ...user, permissions: userPerms };
+        };
+        if (db) {
+            return execute(db);
+        }
+        return await this.db.transaction(async (tx) => execute(tx));
+    }
+    async addPermission(userId: string, permissionId: string, grantedById?: string, db?: TransactionClient): Promise<boolean> {
+        const executor = db || this.db;
+        const inserted = await executor
+            .insert(userPermissions)
+            .values({ userId, permissionId, grantedById: grantedById ?? null })
+            .onConflictDoNothing()
+            .returning({ id: userPermissions.id });
+        return inserted.length > 0;
+    }
+    async removePermission(userId: string, permissionId: string, db?: TransactionClient): Promise<boolean> {
+        const executor = db || this.db;
+        const conditions = [eq(userPermissions.userId, userId), eq(userPermissions.permissionId, permissionId)];
+        const deleted = await executor
+            .delete(userPermissions)
+            .where(and(...conditions))
+            .returning({ id: userPermissions.id });
+        return deleted.length > 0;
+    }
+    async removeAllPermissions(userId: string, db?: TransactionClient): Promise<void> {
+        const executor = db || this.db;
+        await executor.delete(userPermissions).where(eq(userPermissions.userId, userId));
+    }
+}
+</file>
+
+<file path="src/modules/user-access/schemas/user-access.schemas.ts">
+import z from 'zod';
+export const setUserPermissionsDTOSchema = z.object({
+    permissions: z.array(z.uuid('Cada ID de permissão deve ser um UUID válido.')).max(100, 'Máximo de 100 permissões permitidas.'),
+});
+export const setUserDeniedPermissionsDTOSchema = z.object({
+    permissions: z.array(z.uuid('Cada ID de permissão deve ser um UUID válido.')).max(100, 'Máximo de 100 permissões permitidas.'),
+});
+export const setUserDepartmentsDTOSchema = z.object({
+    departments: z.array(z.uuid('Cada ID de departamento deve ser um UUID válido.')).max(100, 'Máximo de 100 departamentos permitidos.'),
+});
+export const userPermissionParamsSchema = z.object({
+    id: z.uuid('O ID do usuário não é um UUID válido.'),
+    permissionId: z.uuid('O ID da permissão não é um UUID válido.'),
+});
+export const userDepartmentParamsSchema = z.object({
+    id: z.uuid('O ID do usuário não é um UUID válido.'),
+    departmentId: z.uuid('O ID do departamento não é um UUID válido.'),
+});
+</file>
+
+<file path="src/modules/user-access/types/user-access.types.ts">
+import { Department } from '@/modules/departments/types/departments.types';
+import { Permission } from '@/modules/permissions/types/permissions.types';
+import { SafeUser } from '@/modules/users/types/users.types';
+export interface UserAccessOverview {
+    user: SafeUser;
+    isSuperUser: boolean;
+    departments: Department[];
+    directPermissions: Permission[];
+    departmentPermissions: Permission[];
+    deniedPermissions: Permission[];
+    effectivePermissions: Permission[];
+}
+</file>
+
+<file path="src/modules/user-access/user-access.composition.ts">
+import { auditLogsService, userPermissionsProvider } from '@/common/composition-root';
+import { userDeniedPermissionsRepository, userDepartmentsRepository, userPermissionsRepository, userRepository } from '@/database/repositories';
+import { UserAccessController } from './user-access.controller';
+import { UserAccessService } from './user-access.service';
+const userAccessService = new UserAccessService(
+    userRepository,
+    userPermissionsRepository,
+    userDeniedPermissionsRepository,
+    userPermissionsProvider,
+    userDepartmentsRepository,
+    auditLogsService,
+);
+export const userAccessController = new UserAccessController(userAccessService);
+</file>
+
+<file path="src/modules/user-access/user-access.controller.ts">
+import { NextFunction, Request, Response } from 'express';
+import { UserAccessService } from './user-access.service';
+export class UserAccessController {
+    constructor(private readonly userAccessService: UserAccessService) {}
+    show = async (req: Request, res: Response, _next: NextFunction): Promise<Response> => {
+        const { id } = req.params as { id: string };
+        const access = await this.userAccessService.getUserAccess(id);
+        return res.status(200).json(access);
+    };
+    create = async (req: Request, res: Response, _next: NextFunction): Promise<Response> => {
+        const { id } = req.params as { id: string };
+        const grantedById = req.user.id;
+        const { permissions } = req.body;
+        const user = await this.userAccessService.setUserPermissions(id, permissions, grantedById);
+        return res.status(201).json({ user });
+    };
+    addPermission = async (req: Request, res: Response, _next: NextFunction): Promise<Response> => {
+        const { id, permissionId } = req.params as { id: string; permissionId: string };
+        const grantedById = req.user.id;
+        const user = await this.userAccessService.addUserPermission(id, permissionId, grantedById);
+        return res.status(201).json({ user });
+    };
+    removePermission = async (req: Request, res: Response, _next: NextFunction): Promise<Response> => {
+        const { id, permissionId } = req.params as { id: string; permissionId: string };
+        const actorId = req.user.id;
+        const user = await this.userAccessService.removeUserPermission(id, permissionId, actorId);
+        return res.status(200).json({ user });
+    };
+    deny = async (req: Request, res: Response, _next: NextFunction): Promise<Response> => {
+        const { id } = req.params as { id: string };
+        const deniedById = req.user.id;
+        const { permissions } = req.body;
+        const user = await this.userAccessService.setUserDeniedPermissions(id, permissions, deniedById);
+        return res.status(201).json({ user });
+    };
+    addDeniedPermission = async (req: Request, res: Response, _next: NextFunction): Promise<Response> => {
+        const { id, permissionId } = req.params as { id: string; permissionId: string };
+        const deniedById = req.user.id;
+        const user = await this.userAccessService.addUserDeniedPermission(id, permissionId, deniedById);
+        return res.status(201).json({ user });
+    };
+    removeDeniedPermission = async (req: Request, res: Response, _next: NextFunction): Promise<Response> => {
+        const { id, permissionId } = req.params as { id: string; permissionId: string };
+        const actorId = req.user.id;
+        const user = await this.userAccessService.removeUserDeniedPermission(id, permissionId, actorId);
+        return res.status(200).json({ user });
+    };
+    setDepartments = async (req: Request, res: Response, _next: NextFunction): Promise<Response> => {
+        const { id } = req.params as { id: string };
+        const grantedById = req.user.id;
+        const { departments } = req.body;
+        const user = await this.userAccessService.setUserDepartments(id, departments, grantedById);
+        return res.status(200).json({ user });
+    };
+    addDepartment = async (req: Request, res: Response, _next: NextFunction): Promise<Response> => {
+        const { id, departmentId } = req.params as { id: string; departmentId: string };
+        const grantedById = req.user.id;
+        const user = await this.userAccessService.addUserDepartment(id, departmentId, grantedById);
+        return res.status(201).json({ user });
+    };
+    removeDepartment = async (req: Request, res: Response, _next: NextFunction): Promise<Response> => {
+        const { id, departmentId } = req.params as { id: string; departmentId: string };
+        const actorId = req.user.id;
+        const user = await this.userAccessService.removeUserDepartment(id, departmentId, actorId);
+        return res.status(200).json({ user });
+    };
+}
+</file>
+
+<file path="src/modules/user-access/user-access.routes.ts">
+import { authorize } from '@/common/composition-root';
+import { PERMISSIONS } from '@/common/constants/permissions';
+import { validateDataMiddleware } from '@/common/http/middlewares/validate-data-middleware';
+import { validateParamsMiddleware } from '@/common/http/middlewares/validate-params-middleware';
+import { idParamSchema } from '@/common/schemas/common.schemas';
+import { Router } from 'express';
+import {
+    setUserDeniedPermissionsDTOSchema,
+    setUserDepartmentsDTOSchema,
+    setUserPermissionsDTOSchema,
+    userDepartmentParamsSchema,
+    userPermissionParamsSchema,
+} from './schemas/user-access.schemas';
+import { userAccessController } from './user-access.composition';
+export const userAccessRoutes = Router();
+userAccessRoutes.get('/:id', authorize([PERMISSIONS.USER_ACCESS_SHOW]), validateParamsMiddleware(idParamSchema), userAccessController.show);
+userAccessRoutes.post(
+    '/:id',
+    authorize([PERMISSIONS.USER_ACCESS_MANAGE]),
+    validateParamsMiddleware(idParamSchema),
+    validateDataMiddleware(setUserPermissionsDTOSchema),
+    userAccessController.create,
+);
+userAccessRoutes.post(
+    '/:id/permissions/:permissionId',
+    authorize([PERMISSIONS.USER_ACCESS_MANAGE]),
+    validateParamsMiddleware(userPermissionParamsSchema),
+    userAccessController.addPermission,
+);
+userAccessRoutes.delete(
+    '/:id/permissions/:permissionId',
+    authorize([PERMISSIONS.USER_ACCESS_MANAGE]),
+    validateParamsMiddleware(userPermissionParamsSchema),
+    userAccessController.removePermission,
+);
+userAccessRoutes.post(
+    '/deny/:id',
+    authorize([PERMISSIONS.USER_ACCESS_MANAGE]),
+    validateParamsMiddleware(idParamSchema),
+    validateDataMiddleware(setUserDeniedPermissionsDTOSchema),
+    userAccessController.deny,
+);
+userAccessRoutes.post('/deny/:id/:permissionId', authorize([PERMISSIONS.USER_ACCESS_MANAGE]), validateParamsMiddleware(userPermissionParamsSchema), userAccessController.addDeniedPermission);
+userAccessRoutes.delete(
+    '/deny/:id/:permissionId',
+    authorize([PERMISSIONS.USER_ACCESS_MANAGE]),
+    validateParamsMiddleware(userPermissionParamsSchema),
+    userAccessController.removeDeniedPermission,
+);
+userAccessRoutes.put(
+    '/:id/departments',
+    authorize([PERMISSIONS.USER_ACCESS_MANAGE]),
+    validateParamsMiddleware(idParamSchema),
+    validateDataMiddleware(setUserDepartmentsDTOSchema),
+    userAccessController.setDepartments,
+);
+userAccessRoutes.post(
+    '/:id/departments/:departmentId',
+    authorize([PERMISSIONS.USER_ACCESS_MANAGE]),
+    validateParamsMiddleware(userDepartmentParamsSchema),
+    userAccessController.addDepartment,
+);
+userAccessRoutes.delete(
+    '/:id/departments/:departmentId',
+    authorize([PERMISSIONS.USER_ACCESS_MANAGE]),
+    validateParamsMiddleware(userDepartmentParamsSchema),
+    userAccessController.removeDepartment,
+);
+</file>
+
+<file path="src/modules/user-access/user-access.service.ts">
+import { PERMISSIONS } from '@/common/constants/permissions';
+import { AppError } from '@/common/exceptions/AppError';
+import { assertActorId } from '@/common/utils/assert-actor-id';
+import { TransactionClient } from '@/database';
+import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
+import { AUDIT_ACTIONS, AuditAction } from '@/modules/audit-logs/types/audit-logs.types';
+import { IUserDepartmentsRepository } from '@/modules/departments/repositories/user-departments.repository';
+import { Permission } from '@/modules/permissions/types/permissions.types';
+import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
+import { IUsersRepository } from '../users/repositories/users.repository';
+import { SafeUserWith, toSafeUser, User } from '../users/types/users.types';
+import { assertActorCoversTargetUserPermissions } from './helpers/assert-actor-covers-target';
+import { IUserDeniedPermissionsRepository } from './repositories/user-denied-permissions.repository';
+import { IUserPermissionsRepository } from './repositories/user-permissions.repository';
+import { UserAccessOverview } from './types/user-access.types';
+function computeSymmetricDiff(currentIds: string[], incomingIds: string[]): string[] {
+    const currentSet = new Set(currentIds);
+    const incomingSet = new Set(incomingIds);
+    return [...incomingIds.filter((id) => !currentSet.has(id)), ...currentIds.filter((id) => !incomingSet.has(id))];
+}
+function computeEffectivePermissions(directPermissions: Permission[], departmentPermissions: Permission[], deniedPermissions: Permission[]): Permission[] {
+    const deniedIds = new Set(deniedPermissions.map((permission) => permission.id));
+    const effectiveById = new Map<string, Permission>();
+    for (const permission of directPermissions) {
+        if (!deniedIds.has(permission.id)) {
+            effectiveById.set(permission.id, permission);
+        }
+    }
+    for (const permission of departmentPermissions) {
+        if (!deniedIds.has(permission.id) && !effectiveById.has(permission.id)) {
+            effectiveById.set(permission.id, permission);
+        }
+    }
+    return [...effectiveById.values()];
+}
+export class UserAccessService {
+    constructor(
+        private readonly usersRepository: IUsersRepository,
+        private readonly userPermissionsRepository: IUserPermissionsRepository,
+        private readonly userDeniedPermissionsRepository: IUserDeniedPermissionsRepository,
+        private readonly userPermissionsProvider: IUserPermissionsProvider,
+        private readonly userDepartmentsRepository?: IUserDepartmentsRepository,
+        private readonly auditLogger: IAuditLogger = noopAuditLogger,
+    ) {}
+    private async assertCanManageTarget(targetUser: User, actorId: string): Promise<void> {
+        assertActorId(actorId);
+        const isActorSuperAdmin = await this.usersRepository.isUserSuperAdmin(actorId);
+        if (actorId === targetUser.id && !isActorSuperAdmin) {
+            throw new AppError('Você não pode alterar suas próprias permissões ou departamentos.', 403);
+        }
+        if (targetUser.isSuperUser && !isActorSuperAdmin) {
+            throw new AppError('Acesso negado. Apenas Super Admins podem gerenciar acessos de um Super Admin.', 403);
+        }
+        if (isActorSuperAdmin || actorId === targetUser.id) {
+            return;
+        }
+        await assertActorCoversTargetUserPermissions(actorId, targetUser.id, this.userPermissionsProvider, this.usersRepository);
+    }
+    private assertTargetAcceptsPermissionOverrides(targetUser: User): void {
+        if (targetUser.isSuperUser) {
+            throw new AppError('Não é permitido gerenciar permissões individuais ou bloqueios para um Super Administrador, pois ele já possui acesso irrestrito.', 400);
+        }
+    }
+    private requireUserDepartmentsRepository(): IUserDepartmentsRepository {
+        if (!this.userDepartmentsRepository) {
+            throw new AppError('Repositório de departamentos de usuário não configurado.', 500);
+        }
+        return this.userDepartmentsRepository;
+    }
+    private async loadManageableUser(
+        id: string,
+        actorId: string,
+        options: { requirePermissionOverrides?: boolean; requireDepartmentsRepo?: boolean } = {},
+    ): Promise<User> {
+        assertActorId(actorId);
+        if (options.requireDepartmentsRepo) {
+            this.requireUserDepartmentsRepository();
+        }
+        const user = await this.usersRepository.findById(id);
+        if (!user) {
+            throw new AppError('Usuário não encontrado na base de dados', 404);
+        }
+        await this.assertCanManageTarget(user, actorId);
+        if (options.requirePermissionOverrides) {
+            this.assertTargetAcceptsPermissionOverrides(user);
+        }
+        return user;
+    }
+    private async assertActorHasPermissions(permissionIds: string[], actorId: string): Promise<void> {
+        assertActorId(actorId);
+        const uniqueIds = [...new Set(permissionIds)];
+        if (uniqueIds.length === 0) {
+            return;
+        }
+        const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
+        if (actorPermissions.includes(PERMISSIONS.ALL)) {
+            return;
+        }
+        const requestedCodes = await this.userPermissionsRepository.getPermissionCodesByIds(uniqueIds);
+        const hasAllPermissions = requestedCodes.every((code) => actorPermissions.includes(code));
+        if (!hasAllPermissions) {
+            throw new AppError('Você não pode conceder ou gerenciar permissões que você não possui.', 403);
+        }
+    }
+    private async assertActorHasDepartmentPermissions(departmentIds: string[], actorId: string): Promise<void> {
+        assertActorId(actorId);
+        const uniqueIds = [...new Set(departmentIds)];
+        if (uniqueIds.length === 0) {
+            return;
+        }
+        const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
+        if (actorPermissions.includes(PERMISSIONS.ALL)) {
+            return;
+        }
+        const deptPermissionCodes = await this.usersRepository.getDepartmentsPermissionCodes(uniqueIds);
+        const hasAllPermissions = deptPermissionCodes.every((code) => actorPermissions.includes(code));
+        if (!hasAllPermissions) {
+            throw new AppError('Você não pode vincular ou gerenciar departamentos que concedam permissões que você não possui.', 403);
+        }
+    }
+    private async executeSinglePermissionMutation(params: {
+        userId: string;
+        permissionId: string;
+        actorId: string;
+        checkExists?: () => Promise<boolean>;
+        auditAction: AuditAction;
+        applyInTx: (tx: TransactionClient) => Promise<boolean>;
+    }): Promise<SafeUserWith<'permissions'>> {
+        const user = await this.loadManageableUser(params.userId, params.actorId, { requirePermissionOverrides: true });
+        if (params.checkExists) {
+            const exists = await params.checkExists();
+            if (!exists) {
+                throw new AppError('Permissão informada é inválida ou não existe.', 400);
+            }
+        }
+        await this.assertActorHasPermissions([params.permissionId], params.actorId);
+        const changed = await this.usersRepository.transaction(async (tx) => {
+            const wasMutated = await params.applyInTx(tx);
+            if (wasMutated) {
+                await this.auditLogger.record(
+                    {
+                        actorId: params.actorId,
+                        action: params.auditAction,
+                        entityType: 'user',
+                        entityId: params.userId,
+                        subjectId: params.userId,
+                        metadata: { permissionId: params.permissionId },
+                    },
+                    tx,
+                );
+            }
+            return wasMutated;
+        });
+        if (changed) {
+            await this.userPermissionsProvider.invalidatePermissions(params.userId);
+        }
+        const userPermissions = await this.userPermissionsRepository.getPermissionsByUserId(params.userId);
+        return { ...toSafeUser(user), permissions: userPermissions };
+    }
+    private async executeSingleDepartmentMutation(params: {
+        userId: string;
+        departmentId: string;
+        actorId: string;
+        verifyExists: boolean;
+        auditAction: AuditAction;
+        applyInTx: (repo: IUserDepartmentsRepository, tx: TransactionClient) => Promise<boolean>;
+    }): Promise<SafeUserWith<'departments' | 'permissions'>> {
+        const user = await this.loadManageableUser(params.userId, params.actorId, { requireDepartmentsRepo: true });
+        if (params.verifyExists) {
+            const exists = await this.usersRepository.checkDepartmentsExist([params.departmentId]);
+            if (!exists) {
+                throw new AppError('Departamento informado é inválido ou não existe.', 400);
+            }
+        }
+        await this.assertActorHasDepartmentPermissions([params.departmentId], params.actorId);
+        const userDepartmentsRepo = this.requireUserDepartmentsRepository();
+        const changed = await this.usersRepository.transaction(async (tx) => {
+            const wasMutated = await params.applyInTx(userDepartmentsRepo, tx);
+            if (wasMutated) {
+                await this.auditLogger.record(
+                    {
+                        actorId: params.actorId,
+                        action: params.auditAction,
+                        entityType: 'user',
+                        entityId: params.userId,
+                        subjectId: params.userId,
+                        metadata: { departmentId: params.departmentId },
+                    },
+                    tx,
+                );
+            }
+            return wasMutated;
+        });
+        if (changed) {
+            await this.userPermissionsProvider.invalidatePermissions(params.userId);
+        }
+        const [departments, permissions] = await Promise.all([
+            userDepartmentsRepo.getDepartmentsByUserId(params.userId),
+            this.userPermissionsRepository.getPermissionsByUserId(params.userId),
+        ]);
+        return { ...toSafeUser(user), departments, permissions };
+    }
+    async getUserAccess(id: string): Promise<UserAccessOverview> {
+        const user = await this.usersRepository.findById(id);
+        if (!user) {
+            throw new AppError('Usuário não encontrado na base de dados', 404);
+        }
+        if (user.isSuperUser) {
+            const [departments, effectivePermissions] = await Promise.all([
+                this.userDepartmentsRepository ? this.userDepartmentsRepository.getDepartmentsByUserId(id) : Promise.resolve([]),
+                this.userPermissionsRepository.getPermissionsByUserId(id),
+            ]);
+            return {
+                user: toSafeUser(user),
+                isSuperUser: true,
+                departments,
+                directPermissions: [],
+                departmentPermissions: [],
+                deniedPermissions: [],
+                effectivePermissions,
+            };
+        }
+        const [departments, directPermissions, departmentPermissions, deniedPermissions] = await Promise.all([
+            this.userDepartmentsRepository ? this.userDepartmentsRepository.getDepartmentsByUserId(id) : Promise.resolve([]),
+            this.userPermissionsRepository.getDirectPermissionsByUserId(id),
+            this.userPermissionsRepository.getDepartmentPermissionsByUserId(id),
+            this.userDeniedPermissionsRepository.getRawDeniedPermissions(id),
+        ]);
+        const effectivePermissions = computeEffectivePermissions(directPermissions, departmentPermissions, deniedPermissions);
+        return {
+            user: toSafeUser(user),
+            isSuperUser: false,
+            departments,
+            directPermissions,
+            departmentPermissions,
+            deniedPermissions,
+            effectivePermissions,
+        };
+    }
+    async setUserPermissions(id: string, permissions: string[], grantedById: string): Promise<SafeUserWith<'permissions'>> {
+        await this.loadManageableUser(id, grantedById, { requirePermissionOverrides: true });
+        const uniqueIncoming = [...new Set(permissions)];
+        if (uniqueIncoming.length > 0) {
+            const permissionsExist = await this.userPermissionsRepository.checkPermissionsExist(uniqueIncoming);
+            if (!permissionsExist) {
+                throw new AppError('Um ou mais IDs de permissão informados são inválidos ou não existem.', 400);
+            }
+        }
+        const currentDirect = await this.userPermissionsRepository.getDirectPermissionsByUserId(id);
+        const changedIds = computeSymmetricDiff(
+            currentDirect.map((p) => p.id),
+            uniqueIncoming,
+        );
+        await this.assertActorHasPermissions(changedIds, grantedById);
+        const userWithPermissions = await this.usersRepository.transaction(async (tx) => {
+            const saved = await this.userPermissionsRepository.setPermissions(id, uniqueIncoming, grantedById, tx);
+            if (!saved) {
+                throw new AppError('Usuário não encontrado na base de dados', 404);
+            }
+            if (changedIds.length > 0) {
+                await this.auditLogger.record(
+                    {
+                        actorId: grantedById,
+                        action: AUDIT_ACTIONS.USER_ACCESS_PERMISSIONS_SET,
+                        entityType: 'user',
+                        entityId: id,
+                        subjectId: id,
+                        metadata: {
+                            permissionIds: uniqueIncoming,
+                            changedPermissionIds: changedIds,
+                        },
+                    },
+                    tx,
+                );
+            }
+            return saved;
+        });
+        await this.userPermissionsProvider.invalidatePermissions(id);
+        return toSafeUser(userWithPermissions);
+    }
+    addUserPermission(id: string, permissionId: string, grantedById: string): Promise<SafeUserWith<'permissions'>> {
+        return this.executeSinglePermissionMutation({
+            userId: id,
+            permissionId,
+            actorId: grantedById,
+            checkExists: () => this.userPermissionsRepository.checkPermissionsExist([permissionId]),
+            auditAction: AUDIT_ACTIONS.USER_ACCESS_PERMISSION_ADDED,
+            applyInTx: (tx) => this.userPermissionsRepository.addPermission(id, permissionId, grantedById, tx),
+        });
+    }
+    removeUserPermission(id: string, permissionId: string, actorId: string): Promise<SafeUserWith<'permissions'>> {
+        return this.executeSinglePermissionMutation({
+            userId: id,
+            permissionId,
+            actorId,
+            auditAction: AUDIT_ACTIONS.USER_ACCESS_PERMISSION_REMOVED,
+            applyInTx: (tx) => this.userPermissionsRepository.removePermission(id, permissionId, tx),
+        });
+    }
+    async setUserDeniedPermissions(id: string, permissions: string[], deniedById: string): Promise<SafeUserWith<'permissions'>> {
+        const user = await this.loadManageableUser(id, deniedById, { requirePermissionOverrides: true });
+        const uniqueIncoming = [...new Set(permissions)];
+        if (uniqueIncoming.length > 0) {
+            const permissionsExist = await this.userDeniedPermissionsRepository.checkPermissionsExist(uniqueIncoming);
+            if (!permissionsExist) {
+                throw new AppError('Um ou mais IDs de permissão informados são inválidos ou não existem.', 400);
+            }
+        }
+        const currentDenied = await this.userDeniedPermissionsRepository.getRawDeniedPermissions(id);
+        const changedIds = computeSymmetricDiff(
+            currentDenied.map((p) => p.id),
+            uniqueIncoming,
+        );
+        await this.assertActorHasPermissions(changedIds, deniedById);
+        await this.usersRepository.transaction(async (tx) => {
+            await this.userDeniedPermissionsRepository.setDeniedPermissions(id, uniqueIncoming, deniedById, tx);
+            if (changedIds.length > 0) {
+                await this.auditLogger.record(
+                    {
+                        actorId: deniedById,
+                        action: AUDIT_ACTIONS.USER_ACCESS_DENIED_PERMISSIONS_SET,
+                        entityType: 'user',
+                        entityId: id,
+                        subjectId: id,
+                        metadata: {
+                            permissionIds: uniqueIncoming,
+                            changedPermissionIds: changedIds,
+                        },
+                    },
+                    tx,
+                );
+            }
+        });
+        await this.userPermissionsProvider.invalidatePermissions(id);
+        const userPermissions = await this.userPermissionsRepository.getPermissionsByUserId(id);
+        return { ...toSafeUser(user), permissions: userPermissions };
+    }
+    addUserDeniedPermission(id: string, permissionId: string, deniedById: string): Promise<SafeUserWith<'permissions'>> {
+        return this.executeSinglePermissionMutation({
+            userId: id,
+            permissionId,
+            actorId: deniedById,
+            checkExists: () => this.userDeniedPermissionsRepository.checkPermissionsExist([permissionId]),
+            auditAction: AUDIT_ACTIONS.USER_ACCESS_DENIED_PERMISSION_ADDED,
+            applyInTx: (tx) => this.userDeniedPermissionsRepository.addDeniedPermission(id, permissionId, deniedById, tx),
+        });
+    }
+    removeUserDeniedPermission(id: string, permissionId: string, actorId: string): Promise<SafeUserWith<'permissions'>> {
+        return this.executeSinglePermissionMutation({
+            userId: id,
+            permissionId,
+            actorId,
+            auditAction: AUDIT_ACTIONS.USER_ACCESS_DENIED_PERMISSION_REMOVED,
+            applyInTx: (tx) => this.userDeniedPermissionsRepository.removeBlockedPermission(id, permissionId, tx),
+        });
+    }
+    async setUserDepartments(id: string, departmentIds: string[], grantedById: string): Promise<SafeUserWith<'departments' | 'permissions'>> {
+        const user = await this.loadManageableUser(id, grantedById, { requireDepartmentsRepo: true });
+        const uniqueIncoming = [...new Set(departmentIds)];
+        if (uniqueIncoming.length > 0) {
+            const departmentsExist = await this.usersRepository.checkDepartmentsExist(uniqueIncoming);
+            if (!departmentsExist) {
+                throw new AppError('Um ou mais IDs de departamentos informados são inválidos ou não existem.', 400);
+            }
+        }
+        const userDepartmentsRepo = this.requireUserDepartmentsRepository();
+        const currentDepartmentIds = await userDepartmentsRepo.getDepartmentsIdsByUserId(id);
+        const changedDepartmentIds = computeSymmetricDiff(currentDepartmentIds, uniqueIncoming);
+        await this.assertActorHasDepartmentPermissions(changedDepartmentIds, grantedById);
+        await this.usersRepository.transaction(async (tx) => {
+            await userDepartmentsRepo.setDepartments(id, uniqueIncoming, grantedById, tx);
+            if (changedDepartmentIds.length > 0) {
+                await this.auditLogger.record(
+                    {
+                        actorId: grantedById,
+                        action: AUDIT_ACTIONS.USER_ACCESS_DEPARTMENTS_SET,
+                        entityType: 'user',
+                        entityId: id,
+                        subjectId: id,
+                        metadata: {
+                            departmentIds: uniqueIncoming,
+                            changedDepartmentIds,
+                        },
+                    },
+                    tx,
+                );
+            }
+        });
+        await this.userPermissionsProvider.invalidatePermissions(id);
+        const [departments, permissions] = await Promise.all([userDepartmentsRepo.getDepartmentsByUserId(id), this.userPermissionsRepository.getPermissionsByUserId(id)]);
+        return { ...toSafeUser(user), departments, permissions };
+    }
+    addUserDepartment(id: string, departmentId: string, grantedById: string): Promise<SafeUserWith<'departments' | 'permissions'>> {
+        return this.executeSingleDepartmentMutation({
+            userId: id,
+            departmentId,
+            actorId: grantedById,
+            verifyExists: true,
+            auditAction: AUDIT_ACTIONS.USER_ACCESS_DEPARTMENT_ADDED,
+            applyInTx: (repo, tx) => repo.setDepartment(id, departmentId, grantedById, tx),
+        });
+    }
+    removeUserDepartment(id: string, departmentId: string, actorId: string): Promise<SafeUserWith<'departments' | 'permissions'>> {
+        return this.executeSingleDepartmentMutation({
+            userId: id,
+            departmentId,
+            actorId,
+            verifyExists: false,
+            auditAction: AUDIT_ACTIONS.USER_ACCESS_DEPARTMENT_REMOVED,
+            applyInTx: (repo, tx) => repo.removeDepartment(id, departmentId, tx),
+        });
+    }
+}
+</file>
+
+<file path="src/modules/users/providers/email-confirmation-cache.provider.ts">
+import { createResilientSecurityCacheWriter } from '@/common/infra/redis-security-cache';
+import { IRedisCache } from '@/modules/authentication/providers/authentication.provider';
+import { IUsersRepository } from '@/modules/users/repositories/users.repository';
+export type EmailConfirmationStatus = 'confirmed' | 'unconfirmed' | 'not_found';
+export interface IUserEmailConfirmationProvider {
+    getStatus(userId: string): Promise<EmailConfirmationStatus>;
+    invalidate(userId: string): Promise<void>;
+}
+export class UserEmailConfirmationProvider implements IUserEmailConfirmationProvider {
+    private readonly CACHE_TTL_SECONDS = 300;
+    private readonly runSecurityCacheWrite = createResilientSecurityCacheWriter({
+        component: 'email-confirmation-cache',
+        logPrefix: '[EmailConfirmation]',
+    });
+    constructor(
+        private readonly userRepository: IUsersRepository,
+        private readonly cache: IRedisCache,
+    ) {}
+    private buildKey(userId: string): string {
+        return `user-email-confirmed:${userId}`;
+    }
+    async getStatus(userId: string): Promise<EmailConfirmationStatus> {
+        const cacheKey = this.buildKey(userId);
+        try {
+            const cached = await this.cache.get(cacheKey);
+            if (cached === '1') return 'confirmed';
+            if (cached === '0') return 'unconfirmed';
+        } catch {
+        }
+        const user = await this.userRepository.findById(userId);
+        if (!user) {
+            return 'not_found';
+        }
+        const status: EmailConfirmationStatus = user.isEmailConfirmed ? 'confirmed' : 'unconfirmed';
+        try {
+            await this.cache.set(cacheKey, user.isEmailConfirmed ? '1' : '0', 'EX', this.CACHE_TTL_SECONDS);
+        } catch {
+        }
+        return status;
+    }
+    async invalidate(userId: string): Promise<void> {
+        await this.runSecurityCacheWrite('invalidate-email-confirmed', { userId }, async () => {
+            await this.cache.del(this.buildKey(userId));
+        });
+    }
+}
+</file>
+
+<file path="src/modules/users/repositories/users.repository.ts">
+import { escapeLikePattern } from '@/common/utils/escape-like';
+import { DatabaseType, TransactionClient } from '@/database';
+import { departmentPermissions, departments, permissions, userDepartments, users } from '@/database/schema';
+import { and, count, desc, eq, gte, ilike, inArray, lte, or } from 'drizzle-orm';
+import { CreateUserDTO, UpdateUserDTO, User, UsersFilters, UsersFindManyResponse } from '../types/users.types';
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SAFE_USER_COLUMNS = {
+    id: users.id,
+    firstName: users.firstName,
+    lastName: users.lastName,
+    phone: users.phone,
+    email: users.email,
+    isEmailConfirmed: users.isEmailConfirmed,
+    isSuperUser: users.isSuperUser,
+    isActive: users.isActive,
+    isTwoFactorEnabled: users.isTwoFactorEnabled,
+    tokensRevokedAt: users.tokensRevokedAt,
+    createdAt: users.createdAt,
+    updatedAt: users.updatedAt,
+    lastLoginAt: users.lastLoginAt,
+};
+export interface UserAuthSecurityState {
+    isActive: boolean;
+    tokensRevokedAt: Date | null;
+    isEmailConfirmed: boolean;
+}
+export interface IUsersRepository {
+    checkDepartmentsExist(ids: string[]): Promise<boolean>;
+    getDepartmentsPermissionCodes(departmentIds: string[]): Promise<string[]>;
+    findMany(page: number, limit: number, filters?: UsersFilters): Promise<UsersFindManyResponse>;
+    findByEmail(email: string): Promise<User | null>;
+    findById(id: string, db?: TransactionClient): Promise<User | null>;
+    findByIdForUpdate(id: string, db: TransactionClient): Promise<User | null>;
+    create(data: CreateUserDTO, grantedById?: string, db?: TransactionClient): Promise<User>;
+    update(userId: string, data: UpdateUserDTO, db?: TransactionClient): Promise<User | null>;
+    delete(userId: string, db?: TransactionClient): Promise<void>;
+    isUserSuperAdmin(userId: string): Promise<boolean>;
+    isUserActive(userId: string, db?: TransactionClient): Promise<boolean>;
+    getAuthSecurityState(userId: string): Promise<UserAuthSecurityState | null>;
+    updateStatus(userId: string, isActive: boolean, db?: TransactionClient): Promise<User | null>;
+    getTokensRevokedAt(userId: string): Promise<Date | null>;
+    setTokensRevokedAt(userId: string, now: Date, db?: TransactionClient): Promise<void>;
+    updatePassword(userId: string, newPassword: string, options?: { confirmEmail?: boolean }, db?: TransactionClient): Promise<User>;
+    updateLastLogin(userId: string, date: Date): Promise<void>;
+    confirmEmail(userId: string, expectedEmail?: string): Promise<boolean>;
+    updateTwoFactor(userId: string, totpSecret: string | null, isTwoFactorEnabled: boolean, db?: TransactionClient): Promise<User>;
+    enableTwoFactorIfDisabled(userId: string, totpSecret: string, db?: TransactionClient): Promise<User | null>;
+    transaction<T>(fn: (db: TransactionClient) => Promise<T>): Promise<T>;
+}
+export class DrizzleUsersRepository implements IUsersRepository {
+    constructor(private readonly db: DatabaseType) {}
+    async checkDepartmentsExist(ids: string[]): Promise<boolean> {
+        if (!ids || ids.length === 0) {
+            return true;
+        }
+        const uniqueIds = [...new Set(ids)];
+        const found = await this.db.select({ id: departments.id }).from(departments).where(inArray(departments.id, uniqueIds));
+        return found.length === uniqueIds.length;
+    }
+    async getDepartmentsPermissionCodes(departmentIds: string[]): Promise<string[]> {
+        if (!departmentIds || departmentIds.length === 0) {
+            return [];
+        }
+        const results = await this.db
+            .selectDistinct({ code: permissions.code })
+            .from(departmentPermissions)
+            .innerJoin(permissions, eq(departmentPermissions.permissionId, permissions.id))
+            .where(inArray(departmentPermissions.departmentId, departmentIds));
+        return results.map((row) => row.code);
+    }
+    async findMany(page: number, limit: number, filters?: UsersFilters): Promise<UsersFindManyResponse> {
+        const offset = (page - 1) * limit;
+        const conditions = [];
+        if (filters?.search) {
+            const pattern = `%${escapeLikePattern(filters.search)}%`;
+            conditions.push(or(ilike(users.firstName, pattern), ilike(users.lastName, pattern), ilike(users.email, pattern)));
+        }
+        if (typeof filters?.isEmailConfirmed === 'boolean') {
+            conditions.push(eq(users.isEmailConfirmed, filters.isEmailConfirmed));
+        }
+        if (typeof filters?.isActive === 'boolean') {
+            conditions.push(eq(users.isActive, filters.isActive));
+        }
+        if (filters?.startDate) {
+            conditions.push(gte(users.createdAt, filters.startDate));
+        }
+        if (filters?.endDate) {
+            conditions.push(lte(users.createdAt, filters.endDate));
+        }
+        const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+        const [countResult] = await this.db.select({ count: count() }).from(users).where(whereClause);
+        const total = Number(countResult?.count ?? 0);
+        if (total === 0 || offset >= total) {
+            return { users: [], total };
+        }
+        const items = await this.db.select(SAFE_USER_COLUMNS).from(users).where(whereClause).orderBy(desc(users.createdAt)).limit(limit).offset(offset);
+        return {
+            users: items,
+            total,
+        };
+    }
+    async findByEmail(email: string): Promise<User | null> {
+        const [result] = await this.db.select().from(users).where(eq(users.email, email));
+        return result || null;
+    }
+    async findById(id: string, db?: TransactionClient): Promise<User | null> {
+        if (!UUID_REGEX.test(id)) {
+            return null;
+        }
+        const executor = db || this.db;
+        const [result] = await executor.select().from(users).where(eq(users.id, id));
+        return result || null;
+    }
+    async findByIdForUpdate(id: string, db: TransactionClient): Promise<User | null> {
+        if (!UUID_REGEX.test(id)) {
+            return null;
+        }
+        const [result] = await db.select().from(users).where(eq(users.id, id)).for('update');
+        return result || null;
+    }
+    async create(data: CreateUserDTO, grantedById?: string, db?: TransactionClient): Promise<User> {
+        const execute = async (executor: DatabaseType | TransactionClient): Promise<User> => {
+            const { departments: departmentsList, ...userData } = data;
+            const [user] = await executor.insert(users).values(userData).returning();
+            if (departmentsList && departmentsList.length > 0) {
+                const uniqueDepartments = [...new Set(departmentsList)];
+                const departmentsToInsert = uniqueDepartments.map((depId) => ({
+                    departmentId: depId,
+                    userId: user.id,
+                    grantedById: grantedById ?? null,
+                }));
+                await executor.insert(userDepartments).values(departmentsToInsert);
+            }
+            return { ...user };
+        };
+        if (db) {
+            return execute(db);
+        }
+        return await this.db.transaction(async (tx) => execute(tx));
+    }
+    async update(userId: string, data: UpdateUserDTO, db?: TransactionClient): Promise<User | null> {
+        const executor = db || this.db;
+        const [result] = await executor
+            .update(users)
+            .set({ ...data, updatedAt: new Date() })
+            .where(eq(users.id, userId))
+            .returning();
+        return result || null;
+    }
+    async delete(userId: string, db?: TransactionClient): Promise<void> {
+        const executor = db || this.db;
+        await executor.delete(users).where(eq(users.id, userId));
+    }
+    async isUserSuperAdmin(userId: string): Promise<boolean> {
+        const [result] = await this.db.select({ isSuperUser: users.isSuperUser }).from(users).where(eq(users.id, userId));
+        return result?.isSuperUser || false;
+    }
+    async isUserActive(userId: string, db?: TransactionClient): Promise<boolean> {
+        if (!UUID_REGEX.test(userId)) return false;
+        const executor = db || this.db;
+        const [result] = await executor.select({ isActive: users.isActive }).from(users).where(eq(users.id, userId));
+        return result?.isActive ?? false;
+    }
+    async getAuthSecurityState(userId: string): Promise<UserAuthSecurityState | null> {
+        if (!UUID_REGEX.test(userId)) {
+            return null;
+        }
+        const [result] = await this.db
+            .select({
+                isActive: users.isActive,
+                tokensRevokedAt: users.tokensRevokedAt,
+                isEmailConfirmed: users.isEmailConfirmed,
+            })
+            .from(users)
+            .where(eq(users.id, userId));
+        return result ?? null;
+    }
+    async updateStatus(userId: string, isActive: boolean, db?: TransactionClient): Promise<User | null> {
+        const executor = db || this.db;
+        const [result] = await executor.update(users).set({ isActive, updatedAt: new Date() }).where(eq(users.id, userId)).returning();
+        return result || null;
+    }
+    async getTokensRevokedAt(userId: string): Promise<Date | null> {
+        const [user] = await this.db.select({ tokensRevokedAt: users.tokensRevokedAt }).from(users).where(eq(users.id, userId));
+        return user?.tokensRevokedAt || null;
+    }
+    async setTokensRevokedAt(userId: string, date: Date, db?: TransactionClient): Promise<void> {
+        const executor = db || this.db;
+        await executor.update(users).set({ tokensRevokedAt: date }).where(eq(users.id, userId));
+    }
+    async updatePassword(userId: string, newPassword: string, options?: { confirmEmail?: boolean }, db?: TransactionClient): Promise<User> {
+        const executor = db || this.db;
+        const updateData: { passwordHash: string; updatedAt: Date; isEmailConfirmed?: boolean } = {
+            passwordHash: newPassword,
+            updatedAt: new Date(),
+        };
+        if (options?.confirmEmail) {
+            updateData.isEmailConfirmed = true;
+        }
+        const [result] = await executor.update(users).set(updateData).where(eq(users.id, userId)).returning();
+        return result;
+    }
+    async updateLastLogin(userId: string, date: Date): Promise<void> {
+        await this.db.update(users).set({ lastLoginAt: date }).where(eq(users.id, userId));
+    }
+    async confirmEmail(userId: string, expectedEmail?: string): Promise<boolean> {
+        const conditions = [eq(users.id, userId), eq(users.isActive, true), eq(users.isEmailConfirmed, false)];
+        if (expectedEmail) {
+            conditions.push(eq(users.email, expectedEmail));
+        }
+        const updated = await this.db
+            .update(users)
+            .set({ isEmailConfirmed: true, updatedAt: new Date() })
+            .where(and(...conditions))
+            .returning({ id: users.id });
+        return updated.length > 0;
+    }
+    async updateTwoFactor(userId: string, totpSecret: string | null, isTwoFactorEnabled: boolean, db?: TransactionClient): Promise<User> {
+        const executor = db || this.db;
+        const [updated] = await executor.update(users).set({ totpSecret, isTwoFactorEnabled, updatedAt: new Date() }).where(eq(users.id, userId)).returning();
+        return updated;
+    }
+    async enableTwoFactorIfDisabled(userId: string, totpSecret: string, db?: TransactionClient): Promise<User | null> {
+        const executor = db || this.db;
+        const [updated] = await executor
+            .update(users)
+            .set({ totpSecret, isTwoFactorEnabled: true, updatedAt: new Date() })
+            .where(and(eq(users.id, userId), eq(users.isTwoFactorEnabled, false)))
+            .returning();
+        return updated || null;
+    }
+    async transaction<T>(fn: (db: TransactionClient) => Promise<T>): Promise<T> {
+        return await this.db.transaction(fn);
+    }
+}
+</file>
+
+<file path="src/modules/users/schemas/users.schemas.ts">
+import { createJwtTokenSchema, createPaginationSchema, emailSchema, strongPasswordSchema } from '@/common/schemas/common.schemas';
+import { capitalizeName } from '@/common/utils/capitalize-words';
+import z from 'zod';
+const firstNameSchema = z
+    .string()
+    .transform((val) => capitalizeName(val))
+    .pipe(z.string().min(2, 'O nome deve ter no mínimo 2 caracteres').max(100, 'O nome deve ter no máximo 100 caracteres'));
+const lastNameSchema = z
+    .string()
+    .transform((val) => capitalizeName(val))
+    .pipe(z.string().min(2, 'O sobrenome deve ter no mínimo 2 caracteres').max(100, 'O sobrenome deve ter no máximo 100 caracteres'));
+const validPhoneString = z
+    .string()
+    .min(8, 'O telefone deve ter no mínimo 8 caracteres')
+    .max(30, 'O telefone deve ter no máximo 30 caracteres')
+    .regex(/^[0-9+()\-\s]+$/, 'Formato de telefone inválido');
+const optionalPhoneSchema = z
+    .union([
+        z
+            .string()
+            .trim()
+            .transform((val) => (val === '' ? null : val))
+            .pipe(validPhoneString.nullable()),
+        z.null(),
+    ])
+    .optional();
+export const registerUserSchema = z
+    .object({
+        firstName: firstNameSchema,
+        lastName: lastNameSchema,
+        phone: optionalPhoneSchema,
+        email: emailSchema.nonoptional(),
+        password: strongPasswordSchema,
+        passwordConfirmation: z.string({
+            error: 'O campo de confirmação de senha é obrigatório, mas não foi encontrado',
+        }),
+        departments: z.array(z.uuid('O ID dos departamentos não são UUIDs válidos.')).max(100, 'Máximo de 100 departamentos permitidos.').optional(),
+    })
+    .refine((data) => data.password === data.passwordConfirmation, {
+        message: 'As senhas não coincidem',
+        path: ['passwordConfirmation'],
+    });
+export const updateOwnProfileSchema = z.object({
+    firstName: firstNameSchema.optional(),
+    lastName: lastNameSchema.optional(),
+    phone: optionalPhoneSchema,
+});
+export const updateUserSchema = z.object({
+    firstName: firstNameSchema.optional(),
+    lastName: lastNameSchema.optional(),
+    email: emailSchema.optional(),
+    phone: optionalPhoneSchema,
+});
+export const confirmEmailSchema = z.object({
+    token: createJwtTokenSchema('O campo token é obrigatório.'),
+});
+export const updateUserStatusSchema = z.object({
+    isActive: z.boolean({ error: 'O campo isActive é obrigatório e deve ser booleano.' }),
+});
+export const changeUserEmailSchema = z.object({
+    email: emailSchema.nonoptional(),
+});
+export const usersListQuerySchema = createPaginationSchema().extend({
+    search: z.string().trim().max(100).optional(),
+    isEmailConfirmed: z
+        .enum(['true', 'false'])
+        .transform((val) => val === 'true')
+        .optional(),
+    isActive: z
+        .enum(['true', 'false'])
+        .transform((val) => val === 'true')
+        .optional(),
+    startDate: z.coerce.date().optional(),
+    endDate: z.coerce.date().optional(),
+});
+export type UpdateUserStatusDTO = z.infer<typeof updateUserStatusSchema>;
+export type ChangeUserEmailDTO = z.infer<typeof changeUserEmailSchema>;
+export type RegisterUserDTO = z.infer<typeof registerUserSchema>;
+export type ConfirmEmailDTO = z.infer<typeof confirmEmailSchema>;
+export type UsersListQuery = z.infer<typeof usersListQuerySchema>;
+</file>
+
+<file path="src/modules/users/services/user-email-verification.service.ts">
+import { AppError } from '@/common/exceptions/AppError';
+import { IMailProvider } from '@/common/infra/providers/mail.provider';
+import { ITokenProvider } from '@/common/infra/providers/token.provider';
+import { TransactionClient } from '@/database';
+import { env } from '@/env';
+import { IAuditLogger } from '@/modules/audit-logs/audit-logs.service';
+import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
+import { IUserEmailConfirmationProvider } from '../providers/email-confirmation-cache.provider';
+import { IUsersRepository } from '../repositories/users.repository';
+import { buildConfirmationEmailHtml, buildEmailChangedSecurityNoticeHtml } from '../templates/user-mail.templates';
+export interface UserEmailVerificationServiceDeps {
+    userRepository: IUsersRepository;
+    tokenProvider: ITokenProvider;
+    mailProvider: IMailProvider;
+    userEmailConfirmationProvider?: IUserEmailConfirmationProvider;
+    auditLogger: IAuditLogger;
+}
+export class UserEmailVerificationService {
+    constructor(private readonly deps: UserEmailVerificationServiceDeps) {}
+    async sendConfirmationEmail(
+        user: { email: string; firstName: string; lastName: string },
+        token: string,
+        logTag: string,
+        tx?: TransactionClient,
+    ): Promise<void> {
+        const confirmationUrl = `${env.FRONTEND_URL}/confirmar-email?token=${token}`;
+        if (env.NODE_ENV === 'development') {
+            console.log(`📧 [${logTag}]: ${confirmationUrl}`);
+        }
+        const html = buildConfirmationEmailHtml(user, confirmationUrl);
+        if (tx) {
+            await this.deps.mailProvider.sendMail(user.email, 'Confirmação de E-mail', html, { tx });
+        } else {
+            await this.deps.mailProvider.sendMail(user.email, 'Confirmação de E-mail', html);
+        }
+    }
+    async sendEmailChangedSecurityNotice(
+        target: { previousEmail: string; newEmail: string; firstName: string; lastName: string },
+        tx?: TransactionClient,
+    ): Promise<void> {
+        const html = buildEmailChangedSecurityNoticeHtml(target);
+        if (tx) {
+            await this.deps.mailProvider.sendMail(target.previousEmail, 'Alerta de Segurança — E-mail da conta alterado', html, { tx });
+        } else {
+            await this.deps.mailProvider.sendMail(target.previousEmail, 'Alerta de Segurança — E-mail da conta alterado', html);
+        }
+    }
+    async confirmEmail(confirmEmailToken: string): Promise<void> {
+        const decoded = this.deps.tokenProvider.decode(confirmEmailToken);
+        if (!decoded || !decoded.sub || typeof decoded.sub !== 'string') {
+            throw new AppError('Token de confirmação inválido ou expirado.', 401);
+        }
+        const user = await this.deps.userRepository.findById(decoded.sub);
+        if (!user) {
+            throw new AppError('Token de confirmação inválido ou expirado.', 401);
+        }
+        let verified: { sub?: string; email?: string; purpose?: string };
+        try {
+            verified = this.deps.tokenProvider.verifyEmailConfirmationToken(confirmEmailToken, user.email, false);
+        } catch {
+            throw new AppError('Token de confirmação inválido ou expirado.', 401);
+        }
+        if (!verified || verified.sub !== user.id || verified.purpose !== 'email-confirmation' || verified.email !== user.email.trim().toLowerCase()) {
+            throw new AppError('Token de confirmação de e-mail inválido.', 400);
+        }
+        if (!user.isActive) {
+            throw new AppError('Sua conta está suspensa. Entre em contato com o administrador.', 403);
+        }
+        if (user.isEmailConfirmed) {
+            throw new AppError('Este e-mail já foi confirmado anteriormente.', 400);
+        }
+        const confirmed = await this.deps.userRepository.confirmEmail(user.id, user.email);
+        if (!confirmed) {
+            const latestUser = await this.deps.userRepository.findById(user.id);
+            if (!latestUser || latestUser.email.trim().toLowerCase() !== user.email.trim().toLowerCase()) {
+                throw new AppError('Token de confirmação inválido ou expirado.', 401);
+            }
+            if (!latestUser.isActive) {
+                throw new AppError('Sua conta está suspensa. Entre em contato com o administrador.', 403);
+            }
+            if (latestUser.isEmailConfirmed) {
+                throw new AppError('Este e-mail já foi confirmado anteriormente.', 400);
+            }
+            throw new AppError('Não foi possível confirmar o e-mail. Tente novamente.', 409);
+        }
+        if (this.deps.userEmailConfirmationProvider) {
+            await this.deps.userEmailConfirmationProvider.invalidate(user.id);
+        }
+        await this.deps.auditLogger.recordBestEffort({
+            actorId: user.id,
+            action: AUDIT_ACTIONS.USER_EMAIL_CONFIRMED,
+            entityType: 'user',
+            entityId: user.id,
+            subjectId: user.id,
+        });
+    }
+    async resendConfirmEmail(userId: string): Promise<void> {
+        const user = await this.deps.userRepository.findById(userId);
+        if (!user) {
+            throw new AppError('Usuário não encontrado.', 404);
+        }
+        if (user.isEmailConfirmed) {
+            throw new AppError('Este e-mail já foi confirmado anteriormente.', 400);
+        }
+        const resendToken = this.deps.tokenProvider.generateEmailConfirmationToken(user.id, user.email, false);
+        await this.sendConfirmationEmail(user, resendToken, 'RESEND CONFIRM EMAIL - LINK');
+    }
+}
+</file>
+
+<file path="src/modules/users/services/user-self.service.ts">
+import { AppError } from '@/common/exceptions/AppError';
+import { IAuditLogger } from '@/modules/audit-logs/audit-logs.service';
+import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
+import { IUserDepartmentsRepository } from '@/modules/departments/repositories/user-departments.repository';
+import { Department } from '@/modules/departments/types/departments.types';
+import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
+import { IUsersRepository } from '../repositories/users.repository';
+import { SafeUser, toSafeUser, UpdateOwnProfileDTO } from '../types/users.types';
+export interface UserSelfServiceDeps {
+    userRepository: IUsersRepository;
+    userPermissionsProvider: IUserPermissionsProvider;
+    userDepartmentsRepository?: Pick<IUserDepartmentsRepository, 'getDepartmentsByUserId'>;
+    auditLogger: IAuditLogger;
+}
+export class UserSelfService {
+    constructor(private readonly deps: UserSelfServiceDeps) {}
+    async getOwnPermissions(userId: string): Promise<{ isSuperUser: boolean; permissions: string[] }> {
+        const user = await this.deps.userRepository.findById(userId);
+        if (!user) {
+            throw new AppError('Usuário não encontrado.', 404);
+        }
+        const permissions = await this.deps.userPermissionsProvider.getPermissions(userId);
+        return {
+            isSuperUser: user.isSuperUser,
+            permissions: [...permissions].sort(),
+        };
+    }
+    async getOwnDepartments(userId: string): Promise<{ departments: Department[] }> {
+        const user = await this.deps.userRepository.findById(userId);
+        if (!user) {
+            throw new AppError('Usuário não encontrado.', 404);
+        }
+        if (!this.deps.userDepartmentsRepository) {
+            return { departments: [] };
+        }
+        const departments = await this.deps.userDepartmentsRepository.getDepartmentsByUserId(userId);
+        departments.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+        return { departments };
+    }
+    async getProfile(userId: string): Promise<SafeUser> {
+        const user = await this.deps.userRepository.findById(userId);
+        if (!user) {
+            throw new AppError('Usuário não encontrado.', 404);
+        }
+        const safeUser = toSafeUser(user);
+        return { ...safeUser };
+    }
+    async updateOwnProfile(userId: string, data: UpdateOwnProfileDTO): Promise<SafeUser> {
+        if (Object.keys(data).length === 0) {
+            throw new AppError('Nenhum campo foi enviado para atualização.', 400);
+        }
+        const user = await this.deps.userRepository.findById(userId);
+        if (!user) {
+            throw new AppError('Usuário não encontrado.', 404);
+        }
+        const changedFields = Object.entries(data)
+            .filter(([key, value]) => value !== undefined && user[key as keyof typeof user] !== value)
+            .map(([key]) => key);
+        if (changedFields.length === 0) {
+            return { ...toSafeUser(user) };
+        }
+        const updatedUser = await this.deps.userRepository.update(userId, data);
+        if (!updatedUser) {
+            throw new AppError('Ocorreu algum problema durante a atualização do usuário.', 500);
+        }
+        await this.deps.auditLogger.recordBestEffort({
+            actorId: userId,
+            action: AUDIT_ACTIONS.USER_PROFILE_UPDATED,
+            entityType: 'user',
+            entityId: userId,
+            subjectId: userId,
+            metadata: { changedFields },
+        });
+        return { ...toSafeUser(updatedUser) };
+    }
+}
+</file>
+
+<file path="src/modules/users/templates/user-mail.templates.ts">
+import { escapeHtml } from '@/common/utils/escape-html';
+export function buildConfirmationEmailHtml(user: { firstName: string; lastName: string }, confirmationUrl: string): string {
+    const safeName = `${escapeHtml(user.firstName)} ${escapeHtml(user.lastName)}`.trim();
+    return `
+                <p>Olá, ${safeName}!</p>
+                <p>Confirme seu e-mail clicando no botão abaixo:</p>
+                <a href="${confirmationUrl}" style="background-color: #007bff; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px;">Confirmar E-mail</a>
+                <p>Se você não solicitou esta confirmação, ignore este email.</p>
+            `;
+}
+export function buildEmailChangedSecurityNoticeHtml(target: { newEmail: string; firstName: string; lastName: string }): string {
+    const safeName = `${escapeHtml(target.firstName)} ${escapeHtml(target.lastName)}`.trim();
+    const safeNewEmail = escapeHtml(target.newEmail);
+    return `
+                <p>Olá, ${safeName}!</p>
+                <p>O endereço de e-mail vinculado à sua conta foi alterado para <strong>${safeNewEmail}</strong> e todas as suas sessões ativas foram encerradas.</p>
+                <p>Se você não reconhece esta alteração, entre em contato imediatamente com o administrador do sistema.</p>
+            `;
+}
+</file>
+
+<file path="src/modules/users/types/users.types.ts">
+import { users } from '../../../database/schema';
+import { LoginAttempt, RefreshToken } from '../../authentication/types/authentication.types';
+import { Department } from '../../departments/types/departments.types';
+import { Permission } from '../../permissions/types/permissions.types';
+export type UserRelations = {
+    departments: Department[];
+    permissions: Permission[];
+    refreshTokens: RefreshToken[];
+    loginAttempts: LoginAttempt[];
+};
+export type User = typeof users.$inferSelect & Partial<UserRelations>;
+export type CreateUserDTO = typeof users.$inferInsert & {
+    departments?: string[];
+};
+export interface UpdateOwnProfileDTO {
+    firstName?: string;
+    lastName?: string;
+    phone?: string | null;
+}
+export interface UpdateUserDTO {
+    firstName?: string;
+    lastName?: string;
+    email?: string;
+    phone?: string | null;
+    isEmailConfirmed?: boolean;
+}
+export interface UsersFilters {
+    search?: string;
+    isEmailConfirmed?: boolean;
+    isActive?: boolean;
+    startDate?: Date;
+    endDate?: Date;
+}
+export interface UsersFindManyResponse {
+    users: SafeUser[];
+    total: number;
+}
+export interface PaginatedUsersResponse {
+    users: SafeUser[];
+    meta: {
+        page: number;
+        limit: number;
+        total: number;
+        totalPages: number;
+    };
+}
+const SENSITIVE_USER_FIELDS = ['passwordHash', 'totpSecret'] as const;
+export type SafeUser = Omit<User, (typeof SENSITIVE_USER_FIELDS)[number]>;
+export function toSafeUser<T extends SafeUser>(user: T): Omit<T, (typeof SENSITIVE_USER_FIELDS)[number]> {
+    const clone = { ...user };
+    for (const field of SENSITIVE_USER_FIELDS) delete (clone as Record<string, unknown>)[field];
+    return clone;
+}
+export type UserWith<K extends keyof UserRelations> = User & Pick<UserRelations, K>;
+export type SafeUserWith<K extends keyof UserRelations> = SafeUser & Pick<UserRelations, K>;
+</file>
+
+<file path="src/modules/users/users.composition.ts">
+import {
+    auditLogsService,
+    hashProvider,
+    mailProvider,
+    tokenProvider,
+    userEmailConfirmationProvider,
+    userPermissionsProvider,
+    userSessionRevocationProvider,
+} from '@/common/composition-root';
+import { loginAttemptRepository, refreshTokenRepository, trustedDevicesRepository, userDepartmentsRepository, userRepository } from '@/database/repositories';
+import { UsersController } from './users.controller';
+import { UserService } from './users.service';
+const userService = new UserService({
+    userRepository,
+    hashProvider,
+    tokenProvider,
+    mailProvider,
+    userPermissionsProvider,
+    userSessionRevocationProvider,
+    refreshTokenRepository,
+    loginAttemptsRepository: loginAttemptRepository,
+    userEmailConfirmationProvider,
+    auditLogger: auditLogsService,
+    trustedDevicesRepository,
+    userDepartmentsRepository,
+});
+export const usersController = new UsersController(userService);
+</file>
+
+<file path="src/modules/users/users.controller.ts">
+import { getValidatedQuery } from '@/common/http/typed-request';
+import { Request, Response } from 'express';
+import { UsersListQuery } from './schemas/users.schemas';
+import { UserService } from './users.service';
+export class UsersController {
+    constructor(private readonly userService: UserService) {}
+    list = async (req: Request, res: Response): Promise<Response> => {
+        const { page, limit, search, isEmailConfirmed, isActive, startDate, endDate } = getValidatedQuery<UsersListQuery>(req);
+        const result = await this.userService.list(page, limit, { search, isEmailConfirmed, isActive, startDate, endDate });
+        return res.status(200).json(result);
+    };
+    registerUser = async (req: Request, res: Response): Promise<Response> => {
+        const data = req.body;
+        const actorId = req.user.id;
+        const user = await this.userService.registerUser(data, actorId);
+        return res.status(201).json(user);
+    };
+    showProfile = async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.user.id;
+        const user = await this.userService.getProfile(userId);
+        return res.status(200).json(user);
+    };
+    showPermissions = async (req: Request, res: Response): Promise<Response> => {
+        const result = await this.userService.getOwnPermissions(req.user.id);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).json(result);
+    };
+    showOwnDepartments = async (req: Request, res: Response): Promise<Response> => {
+        const result = await this.userService.getOwnDepartments(req.user.id);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).json(result);
+    };
+    updateOwnProfile = async (req: Request, res: Response): Promise<Response> => {
+        const userId = req.user.id;
+        const user = await this.userService.updateOwnProfile(userId, req.body);
+        return res.status(200).json(user);
+    };
+    show = async (req: Request, res: Response): Promise<Response> => {
+        const { id } = req.params as { id: string };
+        const user = await this.userService.getProfile(id);
+        return res.status(200).json(user);
+    };
+    update = async (req: Request, res: Response): Promise<Response> => {
+        const { id } = req.params as { id: string };
+        const actorId = req.user.id;
+        const user = await this.userService.updateUser(id, req.body, actorId);
+        return res.status(200).json(user);
+    };
+    delete = async (req: Request, res: Response): Promise<Response> => {
+        const { id } = req.params as { id: string };
+        const actorId = req.user.id;
+        await this.userService.deleteUser(id, actorId);
+        return res.status(204).send();
+    };
+    confirmEmail = async (req: Request, res: Response): Promise<Response> => {
+        const { token } = req.body;
+        await this.userService.confirmEmail(token);
+        return res.status(200).json({ message: 'E-mail confirmado com sucesso.' });
+    };
+    resendConfirmationEmail = async (req: Request, res: Response): Promise<Response> => {
+        await this.userService.resendConfirmEmail(req.user.id);
+        return res.status(200).json({ message: 'Um novo e-mail de confirmação foi enviado para o endereço cadastrado.' });
+    };
+    updateStatus = async (req: Request, res: Response): Promise<Response> => {
+        const { id } = req.params as { id: string };
+        const { isActive } = req.body as { isActive: boolean };
+        const actorId = req.user.id;
+        const user = await this.userService.updateUserStatus(id, isActive, actorId);
+        return res.status(200).json(user);
+    };
+    changeEmail = async (req: Request, res: Response): Promise<Response> => {
+        const { id } = req.params as { id: string };
+        const { email } = req.body as { email: string };
+        const actorId = req.user.id;
+        const user = await this.userService.updateUser(id, { email }, actorId);
+        return res.status(200).json(user);
+    };
+    revokeSessions = async (req: Request, res: Response): Promise<Response> => {
+        const { id } = req.params as { id: string };
+        const actorId = req.user.id;
+        await this.userService.revokeUserSessions(id, actorId);
+        return res.status(200).json({ message: 'Todas as sessões do usuário foram revogadas com sucesso.' });
+    };
+}
+</file>
+
+<file path="src/modules/users/users.limiters.ts">
+import { createRateLimiter } from '@/common/composition-root';
+const WINDOW_MS = 15 * 60 * 1000;
+export const usersLimiters = {
+    registerUser: createRateLimiter({ scope: 'userId', windowMs: WINDOW_MS, max: 30, prefix: 'rl:users:user_id:register:' }),
+    confirmEmailIp: createRateLimiter({ scope: 'ip', windowMs: WINDOW_MS, max: 10, prefix: 'rl:users:ip:confirm-email:' }),
+    resendConfirmationEmailUser: createRateLimiter({
+        scope: 'userId',
+        windowMs: WINDOW_MS * 4,
+        max: 3,
+        prefix: 'rl:users:user_id:resend-confirmation-email:',
+    }),
+} as const;
+</file>
+
+<file path="src/modules/users/users.routes.ts">
+import { authMiddleware, authenticatedUserApiLimiter, authorize, consentsComplianceMiddleware, emailConfirmationMiddleware } from '@/common/composition-root';
+import { PERMISSIONS } from '@/common/constants/permissions';
+import { validateDataMiddleware } from '@/common/http/middlewares/validate-data-middleware';
+import { validateParamsMiddleware } from '@/common/http/middlewares/validate-params-middleware';
+import { validateQueryMiddleware } from '@/common/http/middlewares/validate-query-middleware';
+import { idParamSchema } from '@/common/schemas/common.schemas';
+import { Router } from 'express';
+import {
+    changeUserEmailSchema,
+    confirmEmailSchema,
+    registerUserSchema,
+    updateOwnProfileSchema,
+    updateUserSchema,
+    updateUserStatusSchema,
+    usersListQuerySchema,
+} from './schemas/users.schemas';
+import { usersController } from './users.composition';
+import { usersLimiters } from './users.limiters';
+export const usersRoutes = Router();
+usersRoutes.get(
+    '/',
+    authMiddleware,
+    authenticatedUserApiLimiter.middleware,
+    emailConfirmationMiddleware,
+    consentsComplianceMiddleware,
+    authorize([PERMISSIONS.USERS_SHOW]),
+    validateQueryMiddleware(usersListQuerySchema),
+    usersController.list,
+);
+usersRoutes.get('/me', authMiddleware, authenticatedUserApiLimiter.middleware, usersController.showProfile);
+usersRoutes.get('/me/permission', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, usersController.showPermissions);
+usersRoutes.get('/me/departments', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, usersController.showOwnDepartments);
+usersRoutes.patch(
+    '/me',
+    authMiddleware,
+    authenticatedUserApiLimiter.middleware,
+    emailConfirmationMiddleware,
+    consentsComplianceMiddleware,
+    validateDataMiddleware(updateOwnProfileSchema),
+    usersController.updateOwnProfile,
+);
+usersRoutes.get(
+    '/:id',
+    authMiddleware,
+    authenticatedUserApiLimiter.middleware,
+    emailConfirmationMiddleware,
+    consentsComplianceMiddleware,
+    authorize([PERMISSIONS.USERS_SHOW]),
+    validateParamsMiddleware(idParamSchema),
+    usersController.show,
+);
+usersRoutes.patch(
+    '/:id',
+    authMiddleware,
+    authenticatedUserApiLimiter.middleware,
+    emailConfirmationMiddleware,
+    consentsComplianceMiddleware,
+    authorize([PERMISSIONS.USERS_UPDATE]),
+    validateParamsMiddleware(idParamSchema),
+    validateDataMiddleware(updateUserSchema),
+    usersController.update,
+);
+usersRoutes.patch(
+    '/:id/status',
+    authMiddleware,
+    authenticatedUserApiLimiter.middleware,
+    emailConfirmationMiddleware,
+    consentsComplianceMiddleware,
+    authorize([PERMISSIONS.USERS_UPDATE]),
+    validateParamsMiddleware(idParamSchema),
+    validateDataMiddleware(updateUserStatusSchema),
+    usersController.updateStatus,
+);
+usersRoutes.patch(
+    '/:id/email',
+    authMiddleware,
+    authenticatedUserApiLimiter.middleware,
+    emailConfirmationMiddleware,
+    consentsComplianceMiddleware,
+    authorize([PERMISSIONS.USERS_CHANGE_EMAIL]),
+    validateParamsMiddleware(idParamSchema),
+    validateDataMiddleware(changeUserEmailSchema),
+    usersController.changeEmail,
+);
+usersRoutes.post(
+    '/:id/revoke-sessions',
+    authMiddleware,
+    authenticatedUserApiLimiter.middleware,
+    emailConfirmationMiddleware,
+    consentsComplianceMiddleware,
+    authorize([PERMISSIONS.USERS_UPDATE]),
+    validateParamsMiddleware(idParamSchema),
+    usersController.revokeSessions,
+);
+usersRoutes.delete(
+    '/:id',
+    authMiddleware,
+    authenticatedUserApiLimiter.middleware,
+    emailConfirmationMiddleware,
+    consentsComplianceMiddleware,
+    authorize([PERMISSIONS.USERS_DELETE]),
+    validateParamsMiddleware(idParamSchema),
+    usersController.delete,
+);
+usersRoutes.post(
+    '/register',
+    authMiddleware,
+    authenticatedUserApiLimiter.middleware,
+    emailConfirmationMiddleware,
+    consentsComplianceMiddleware,
+    authorize([PERMISSIONS.USERS_CREATE]),
+    usersLimiters.registerUser.middleware,
+    validateDataMiddleware(registerUserSchema),
+    usersController.registerUser,
+);
+usersRoutes.post('/confirm-email', usersLimiters.confirmEmailIp.middleware, validateDataMiddleware(confirmEmailSchema), usersController.confirmEmail);
+usersRoutes.post(
+    '/resend-confirmation-email',
+    authMiddleware,
+    authenticatedUserApiLimiter.middleware,
+    usersLimiters.resendConfirmationEmailUser.middleware,
+    usersController.resendConfirmationEmail,
+);
+</file>
+
+<file path="src/modules/users/users.service.ts">
+import { PERMISSIONS } from '@/common/constants/permissions';
+import { AppError } from '@/common/exceptions/AppError';
+import { IHashProvider } from '@/common/infra/providers/hash.provider';
+import { IMailProvider } from '@/common/infra/providers/mail.provider';
+import { ITokenProvider } from '@/common/infra/providers/token.provider';
+import { assertActorId } from '@/common/utils/assert-actor-id';
+import { TransactionClient } from '@/database';
+import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
+import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
+import { IUserSessionsRevocationProvider, persistGlobalRevocationInCache } from '@/modules/authentication/providers/authentication.provider';
+import { ILoginAttemptsRepository } from '@/modules/authentication/repositories/login-attempts.repository';
+import { IRefreshTokensRepository } from '@/modules/authentication/repositories/refresh-tokens.repository';
+import { ITrustedDevicesRepository } from '@/modules/authentication/repositories/trusted-devices.repository';
+import { IUserDepartmentsRepository } from '@/modules/departments/repositories/user-departments.repository';
+import { Department } from '@/modules/departments/types/departments.types';
+import { assertActorCoversTargetUserPermissions } from '@/modules/user-access/helpers/assert-actor-covers-target';
+import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
+import { PaginatedUsersResponse, SafeUser, toSafeUser, UpdateOwnProfileDTO, UpdateUserDTO, User, UsersFilters } from '@/modules/users/types/users.types';
+import { IUserEmailConfirmationProvider } from './providers/email-confirmation-cache.provider';
+import { IUsersRepository } from './repositories/users.repository';
+import { RegisterUserDTO } from './schemas/users.schemas';
+import { UserEmailVerificationService } from './services/user-email-verification.service';
+import { UserSelfService } from './services/user-self.service';
+export interface UserServiceDeps {
+    userRepository: IUsersRepository;
+    hashProvider: IHashProvider;
+    tokenProvider: ITokenProvider;
+    mailProvider: IMailProvider;
+    userPermissionsProvider: IUserPermissionsProvider;
+    userSessionRevocationProvider?: IUserSessionsRevocationProvider;
+    refreshTokenRepository?: IRefreshTokensRepository;
+    loginAttemptsRepository?: ILoginAttemptsRepository;
+    userEmailConfirmationProvider?: IUserEmailConfirmationProvider;
+    auditLogger?: IAuditLogger;
+    trustedDevicesRepository?: ITrustedDevicesRepository;
+    userDepartmentsRepository?: Pick<IUserDepartmentsRepository, 'getDepartmentsByUserId'>;
+}
+export class UserService {
+    private readonly userRepository: IUsersRepository;
+    private readonly hashProvider: IHashProvider;
+    private readonly tokenProvider: ITokenProvider;
+    private readonly mailProvider: IMailProvider;
+    private readonly userPermissionsProvider: IUserPermissionsProvider;
+    private readonly userSessionRevocationProvider?: IUserSessionsRevocationProvider;
+    private readonly refreshTokenRepository?: IRefreshTokensRepository;
+    private readonly loginAttemptsRepository?: ILoginAttemptsRepository;
+    private readonly userEmailConfirmationProvider?: IUserEmailConfirmationProvider;
+    private readonly auditLogger: IAuditLogger;
+    private readonly trustedDevicesRepository?: ITrustedDevicesRepository;
+    private readonly emailVerificationService: UserEmailVerificationService;
+    private readonly selfService: UserSelfService;
+    constructor(deps: UserServiceDeps) {
+        this.userRepository = deps.userRepository;
+        this.hashProvider = deps.hashProvider;
+        this.tokenProvider = deps.tokenProvider;
+        this.mailProvider = deps.mailProvider;
+        this.userPermissionsProvider = deps.userPermissionsProvider;
+        this.userSessionRevocationProvider = deps.userSessionRevocationProvider;
+        this.refreshTokenRepository = deps.refreshTokenRepository;
+        this.loginAttemptsRepository = deps.loginAttemptsRepository;
+        this.userEmailConfirmationProvider = deps.userEmailConfirmationProvider;
+        this.auditLogger = deps.auditLogger ?? noopAuditLogger;
+        this.trustedDevicesRepository = deps.trustedDevicesRepository;
+        this.emailVerificationService = new UserEmailVerificationService({
+            userRepository: deps.userRepository,
+            tokenProvider: deps.tokenProvider,
+            mailProvider: deps.mailProvider,
+            userEmailConfirmationProvider: deps.userEmailConfirmationProvider,
+            auditLogger: this.auditLogger,
+        });
+        this.selfService = new UserSelfService({
+            userRepository: deps.userRepository,
+            userPermissionsProvider: deps.userPermissionsProvider,
+            userDepartmentsRepository: deps.userDepartmentsRepository,
+            auditLogger: this.auditLogger,
+        });
+    }
+    private async assertCanManageTargetUser(targetUser: User, actorId: string, action: 'update' | 'delete'): Promise<void> {
+        assertActorId(actorId);
+        if (actorId === targetUser.id) {
+            return;
+        }
+        if (targetUser.isSuperUser) {
+            const isActorSuperAdmin = await this.userRepository.isUserSuperAdmin(actorId);
+            if (!isActorSuperAdmin) {
+                const message =
+                    action === 'delete'
+                        ? 'Acesso negado. Apenas Super Admins podem excluir um Super Admin.'
+                        : 'Acesso negado. Apenas Super Admins podem alterar outro Super Admin.';
+                throw new AppError(message, 403);
+            }
+            return;
+        }
+        await assertActorCoversTargetUserPermissions(actorId, targetUser.id, this.userPermissionsProvider, this.userRepository);
+    }
+    private async assertCanChangeUserEmail(actorId: string): Promise<void> {
+        assertActorId(actorId);
+        const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
+        if (actorPermissions.includes(PERMISSIONS.ALL) || actorPermissions.includes(PERMISSIONS.USERS_CHANGE_EMAIL)) {
+            return;
+        }
+        const isActorSuperAdmin = await this.userRepository.isUserSuperAdmin(actorId);
+        if (isActorSuperAdmin) {
+            return;
+        }
+        throw new AppError('Acesso negado. Você precisa da permissão users:change-email para alterar o e-mail de um usuário.', 403);
+    }
+    private async revokeSessionTokensAndDevices(userId: string, tx: TransactionClient): Promise<void> {
+        if (this.refreshTokenRepository) {
+            await this.refreshTokenRepository.revokeAllTokensByUser(userId, undefined, tx);
+        }
+        if (this.trustedDevicesRepository) {
+            await this.trustedDevicesRepository.revokeAllByUser(userId, undefined, tx);
+        }
+    }
+    async list(page: number, limit: number, filters?: UsersFilters): Promise<PaginatedUsersResponse> {
+        const { users, total } = await this.userRepository.findMany(page, limit, filters);
+        const totalPages = Math.ceil(total / limit) || 1;
+        return {
+            users: users.map((u) => toSafeUser(u)),
+            meta: {
+                page,
+                limit,
+                total,
+                totalPages,
+            },
+        };
+    }
+    getOwnPermissions(userId: string): Promise<{ isSuperUser: boolean; permissions: string[] }> {
+        return this.selfService.getOwnPermissions(userId);
+    }
+    getOwnDepartments(userId: string): Promise<{ departments: Department[] }> {
+        return this.selfService.getOwnDepartments(userId);
+    }
+    getProfile(userId: string): Promise<SafeUser> {
+        return this.selfService.getProfile(userId);
+    }
+    updateOwnProfile(userId: string, data: UpdateOwnProfileDTO): Promise<SafeUser> {
+        return this.selfService.updateOwnProfile(userId, data);
+    }
+    confirmEmail(confirmEmailToken: string): Promise<void> {
+        return this.emailVerificationService.confirmEmail(confirmEmailToken);
+    }
+    resendConfirmEmail(userId: string): Promise<void> {
+        return this.emailVerificationService.resendConfirmEmail(userId);
+    }
+    async registerUser(data: RegisterUserDTO, actorId: string): Promise<SafeUser> {
+        assertActorId(actorId);
+        const { password: rawPassword, passwordConfirmation: _passwordConfirmation, ...userData } = data;
+        const userAlreadyExists = await this.userRepository.findByEmail(data.email);
+        if (userAlreadyExists) {
+            throw new AppError('Esse e-mail já está vinculado a uma conta cadastrada no sistema.', 409);
+        }
+        if (data.departments && data.departments.length > 0) {
+            const departmentsExists = await this.userRepository.checkDepartmentsExist(data.departments);
+            if (!departmentsExists) {
+                throw new AppError('Um ou mais IDs de departamentos informados são inválidos ou não existem.', 400);
+            }
+            const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
+            if (!actorPermissions.includes(PERMISSIONS.ALL)) {
+                const departmentPermissionCodes = await this.userRepository.getDepartmentsPermissionCodes(data.departments);
+                const hasAllPermissions = departmentPermissionCodes.every((code) => actorPermissions.includes(code));
+                if (!hasAllPermissions) {
+                    throw new AppError('Você não pode vincular departamentos que concedam permissões que você não possui.', 403);
+                }
+            }
+        }
+        const hashedPassword = await this.hashProvider.hash(rawPassword);
+        const createdUser = await this.userRepository.transaction(async (tx) => {
+            const user = await this.userRepository.create(
+                {
+                    ...userData,
+                    passwordHash: hashedPassword,
+                },
+                actorId,
+                tx,
+            );
+            const confirmationToken = this.tokenProvider.generateEmailConfirmationToken(user.id, user.email, false);
+            await this.emailVerificationService.sendConfirmationEmail(user, confirmationToken, 'EMAIL CONFIRMATION - LINK', tx);
+            await this.auditLogger.record(
+                {
+                    actorId,
+                    action: AUDIT_ACTIONS.USER_CREATED,
+                    entityType: 'user',
+                    entityId: user.id,
+                    subjectId: user.id,
+                    metadata: { departmentIds: data.departments ?? [] },
+                },
+                tx,
+            );
+            return user;
+        });
+        this.mailProvider.notifyEnqueued?.();
+        return { ...toSafeUser(createdUser) };
+    }
+    private async applyAdminEmailChangeUpdate(
+        id: string,
+        updatePayload: UpdateUserDTO,
+        previousEmail: string,
+        changedFields: string[],
+        actorId: string,
+        revokedAt: Date,
+    ): Promise<User | null> {
+        return this.userRepository.transaction(async (tx) => {
+            const savedUser = await this.userRepository.update(id, updatePayload, tx);
+            if (!savedUser) {
+                return null;
+            }
+            if (this.userSessionRevocationProvider) {
+                await this.userRepository.setTokensRevokedAt(id, revokedAt, tx);
+            }
+            await this.revokeSessionTokensAndDevices(id, tx);
+            const confirmationToken = this.tokenProvider.generateEmailConfirmationToken(savedUser.id, savedUser.email, false);
+            await this.emailVerificationService.sendConfirmationEmail(savedUser, confirmationToken, 'EMAIL CHANGE CONFIRMATION - LINK', tx);
+            await this.emailVerificationService.sendEmailChangedSecurityNotice(
+                {
+                    previousEmail,
+                    newEmail: savedUser.email,
+                    firstName: savedUser.firstName,
+                    lastName: savedUser.lastName,
+                },
+                tx,
+            );
+            await this.auditLogger.record(
+                {
+                    actorId,
+                    action: AUDIT_ACTIONS.USER_EMAIL_CHANGED,
+                    entityType: 'user',
+                    entityId: id,
+                    subjectId: id,
+                    metadata: { changedFields },
+                },
+                tx,
+            );
+            return savedUser;
+        });
+    }
+    private async applyAdminProfileUpdate(id: string, updatePayload: UpdateUserDTO, changedFields: string[], actorId: string): Promise<User | null> {
+        return this.userRepository.transaction(async (tx) => {
+            const savedUser = await this.userRepository.update(id, updatePayload, tx);
+            if (!savedUser) {
+                return null;
+            }
+            await this.auditLogger.record(
+                {
+                    actorId,
+                    action: AUDIT_ACTIONS.USER_UPDATED,
+                    entityType: 'user',
+                    entityId: id,
+                    subjectId: id,
+                    metadata: { changedFields },
+                },
+                tx,
+            );
+            return savedUser;
+        });
+    }
+    async updateUser(id: string, data: UpdateUserDTO, actorId: string): Promise<SafeUser> {
+        assertActorId(actorId);
+        if (Object.keys(data).length === 0) {
+            throw new AppError('Nenhum campo foi enviado para atualização.', 400);
+        }
+        const targetUser = await this.userRepository.findById(id);
+        if (!targetUser) {
+            throw new AppError('Usuário não encontrado.', 404);
+        }
+        await this.assertCanManageTargetUser(targetUser, actorId, 'update');
+        const previousEmail = targetUser.email;
+        const emailChanged = Boolean(data.email && data.email !== previousEmail);
+        if (actorId === id && emailChanged) {
+            throw new AppError('Você não pode alterar seu próprio e-mail por esta rota.', 403);
+        }
+        if (emailChanged) {
+            await this.assertCanChangeUserEmail(actorId);
+        }
+        if (emailChanged && data.email) {
+            const existingEmail = await this.userRepository.findByEmail(data.email);
+            if (existingEmail && existingEmail.id !== id) {
+                throw new AppError('Esse e-mail já está vinculado a uma conta cadastrada no sistema.', 409);
+            }
+        }
+        const updatePayload: UpdateUserDTO = { ...data };
+        if (emailChanged) {
+            updatePayload.isEmailConfirmed = false;
+        }
+        const changedFields = Object.entries(updatePayload)
+            .filter(([key, value]) => value !== undefined && targetUser[key as keyof typeof targetUser] !== value)
+            .map(([key]) => key);
+        if (changedFields.length === 0) {
+            return { ...toSafeUser(targetUser) };
+        }
+        const revokedAt = emailChanged ? new Date() : null;
+        const updatedUser = emailChanged
+            ? await this.applyAdminEmailChangeUpdate(id, updatePayload, previousEmail, changedFields, actorId, revokedAt!)
+            : await this.applyAdminProfileUpdate(id, updatePayload, changedFields, actorId);
+        if (!updatedUser) {
+            throw new AppError('Ocorreu algum problema durante a atualização do usuário.', 500);
+        }
+        if (!emailChanged) {
+            return { ...toSafeUser(updatedUser) };
+        }
+        await Promise.all([
+            this.userEmailConfirmationProvider ? this.userEmailConfirmationProvider.invalidate(id) : Promise.resolve(),
+            revokedAt ? persistGlobalRevocationInCache(this.userSessionRevocationProvider, id, revokedAt) : Promise.resolve(),
+        ]);
+        this.mailProvider.notifyEnqueued?.();
+        return { ...toSafeUser(updatedUser) };
+    }
+    async deleteUser(id: string, actorId: string): Promise<void> {
+        assertActorId(actorId);
+        if (actorId === id) {
+            throw new AppError('Você não pode excluir sua própria conta por esta rota.', 400);
+        }
+        const targetUser = await this.userRepository.findById(id);
+        if (!targetUser) {
+            throw new AppError('Usuário não encontrado.', 404);
+        }
+        await this.assertCanManageTargetUser(targetUser, actorId, 'delete');
+        await this.userRepository.transaction(async (tx) => {
+            if (this.loginAttemptsRepository) {
+                await this.loginAttemptsRepository.anonymizeByUser(id, targetUser.email, tx);
+            }
+            await this.userRepository.delete(id, tx);
+            await this.auditLogger.record(
+                {
+                    actorId,
+                    action: AUDIT_ACTIONS.USER_DELETED,
+                    entityType: 'user',
+                    entityId: id,
+                    subjectId: id,
+                },
+                tx,
+            );
+        });
+        await Promise.all([
+            this.userPermissionsProvider.invalidatePermissions(id),
+            this.userEmailConfirmationProvider ? this.userEmailConfirmationProvider.invalidate(id) : Promise.resolve(),
+            this.userSessionRevocationProvider ? this.userSessionRevocationProvider.markUserRevokedInCache(id) : Promise.resolve(),
+        ]);
+    }
+    async updateUserStatus(id: string, isActive: boolean, actorId: string): Promise<SafeUser> {
+        assertActorId(actorId);
+        if (actorId === id) {
+            throw new AppError('Você não pode alterar o status da sua própria conta.', 400);
+        }
+        const targetUser = await this.userRepository.findById(id);
+        if (!targetUser) {
+            throw new AppError('Usuário não encontrado.', 404);
+        }
+        await this.assertCanManageTargetUser(targetUser, actorId, 'update');
+        if (targetUser.isActive === isActive) {
+            return { ...toSafeUser(targetUser) };
+        }
+        const revokedAt = new Date();
+        const updatedUser = await this.userRepository.transaction(async (tx) => {
+            const savedUser = await this.userRepository.updateStatus(id, isActive, tx);
+            if (!savedUser) {
+                return null;
+            }
+            if (!isActive) {
+                await this.userRepository.setTokensRevokedAt(id, revokedAt, tx);
+                await this.revokeSessionTokensAndDevices(id, tx);
+            }
+            await this.auditLogger.record(
+                {
+                    actorId,
+                    action: isActive ? AUDIT_ACTIONS.USER_REACTIVATED : AUDIT_ACTIONS.USER_SUSPENDED,
+                    entityType: 'user',
+                    entityId: id,
+                    subjectId: id,
+                    metadata: { isActive },
+                },
+                tx,
+            );
+            return savedUser;
+        });
+        if (!updatedUser) {
+            throw new AppError('Ocorreu algum problema durante a atualização do status do usuário.', 500);
+        }
+        if (this.userSessionRevocationProvider) {
+            if (!isActive) {
+                await this.userSessionRevocationProvider.markUserRevokedInCache(id, revokedAt);
+            } else {
+                await this.userSessionRevocationProvider.invalidateUserActiveCache(id);
+            }
+        }
+        return { ...toSafeUser(updatedUser) };
+    }
+    async revokeUserSessions(id: string, actorId: string): Promise<void> {
+        assertActorId(actorId);
+        if (actorId === id) {
+            throw new AppError('Para encerrar suas próprias sessões, utilize a rota de gerenciamento de sessões da sua conta.', 400);
+        }
+        const targetUser = await this.userRepository.findById(id);
+        if (!targetUser) {
+            throw new AppError('Usuário não encontrado.', 404);
+        }
+        await this.assertCanManageTargetUser(targetUser, actorId, 'update');
+        const revokedAt = new Date();
+        await this.userRepository.transaction(async (tx) => {
+            await this.userRepository.setTokensRevokedAt(id, revokedAt, tx);
+            await this.revokeSessionTokensAndDevices(id, tx);
+            await this.auditLogger.record(
+                {
+                    actorId,
+                    action: AUDIT_ACTIONS.USER_SESSIONS_REVOKED_BY_ADMIN,
+                    entityType: 'user',
+                    entityId: id,
+                    subjectId: id,
+                },
+                tx,
+            );
+        });
+        await persistGlobalRevocationInCache(this.userSessionRevocationProvider, id, revokedAt);
+    }
+}
+</file>
+
+</files>
