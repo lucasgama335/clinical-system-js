@@ -16,6 +16,8 @@ const KNOWN_POSTGRES_ERROR_CODES: Record<string, { status: number; message: stri
     '22P02': { status: 400, message: 'Um dos valores enviados tem formato inválido.' },
     '22001': { status: 400, message: 'Um dos valores enviados excede o tamanho máximo permitido.' },
     '22003': { status: 400, message: 'Um dos valores numéricos enviados está fora do intervalo permitido.' },
+    '22007': { status: 400, message: 'Formato de data/hora inválido.' },
+    '22008': { status: 400, message: 'Valor de data/hora fora do intervalo permitido.' },
 };
 
 const HTTP_CLIENT_ERROR_MESSAGES: Record<number, string> = {

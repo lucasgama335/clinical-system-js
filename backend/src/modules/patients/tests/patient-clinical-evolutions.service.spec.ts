@@ -61,7 +61,7 @@ describe('[UNIT TEST]: Módulo de Pacientes - PatientClinicalEvolutionsService',
     let permissionsByUser: Map<string, string[]>;
     let departmentIdsByUser: Map<string, string[]>;
     let departmentsById: Map<string, Department>;
-    let usersById: Map<string, { id: string; firstName: string; lastName: string }>;
+    let usersById: Map<string, { id: string; firstName: string; lastName: string; isActive?: boolean }>;
     let patientsById: Map<string, Patient>;
     let timelineRecorder: { record: ReturnType<typeof vi.fn> };
     let viewDedupeCache: IPatientViewDedupeCache;
@@ -401,5 +401,137 @@ describe('[UNIT TEST]: Módulo de Pacientes - PatientClinicalEvolutionsService',
 
         const ownForDoctorA = await service.listAvailableDepartments(DOCTOR_A_ID);
         expect(ownForDoctorA.map((d) => d.name)).toEqual(['Cardiologia', 'Neurologia']);
+
+        const allForGrantAdmin = await service.listAvailableDepartments(GRANT_ADMIN_ID);
+        expect(allForGrantAdmin.map((d) => d.name)).toEqual(['Cardiologia', 'Neurologia']);
+
+        const grantOnlyReaderId = randomUUID();
+        permissionsByUser.set(grantOnlyReaderId, ['patients:show']);
+        usersById.set(grantOnlyReaderId, { id: grantOnlyReaderId, firstName: 'Leitor', lastName: 'Concedido' });
+        await expect(service.listAvailableDepartments(grantOnlyReaderId)).rejects.toMatchObject({
+            statusCode: 403,
+        });
+
+        await service.createGrant(
+            {
+                granteeUserId: grantOnlyReaderId,
+                patientId: null,
+                targetType: 'department',
+                targetAuthorId: null,
+                targetDepartmentId: DEPT_CARDIO_ID,
+                expiresAt: null,
+                reason: null,
+            },
+            GRANT_ADMIN_ID,
+        );
+        const grantedForReader = await service.listAvailableDepartments(grantOnlyReaderId);
+        expect(grantedForReader.map((d) => d.name)).toEqual(['Cardiologia']);
+    });
+
+    it('update: deve mesclar patch parcial de vitalSigns e rejeitar PA diastólica >= sistólica após mesclagem', async () => {
+        const created = await service.create(PATIENT_A_ID, makeCreateDto(), DOCTOR_A_ID);
+
+        const patchedWeight = await service.update(
+            PATIENT_A_ID,
+            created.id,
+            { expectedUpdatedAt: created.updatedAt, vitalSigns: { weightKg: 72.5 } },
+            DOCTOR_A_ID,
+        );
+        expect(patchedWeight.vitalSigns).toMatchObject({
+            systolicBp: 130,
+            diastolicBp: 80,
+            heartRate: 76,
+            weightKg: 72.5,
+        });
+
+        await expect(
+            service.update(
+                PATIENT_A_ID,
+                created.id,
+                { expectedUpdatedAt: patchedWeight.updatedAt, vitalSigns: { diastolicBp: 140 } },
+                DOCTOR_A_ID,
+            ),
+        ).rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    it('delete: deve retornar 409 quando expectedUpdatedAt estiver defasado e excluir quando coincidir', async () => {
+        const created = await service.create(PATIENT_A_ID, makeCreateDto(), DOCTOR_A_ID);
+
+        await expect(
+            service.delete(PATIENT_A_ID, created.id, DOCTOR_A_ID, new Date(created.updatedAt.getTime() - 10_000)),
+        ).rejects.toMatchObject({ statusCode: 409 });
+        expect(evolutionsRepo.items).toHaveLength(1);
+
+        await service.delete(PATIENT_A_ID, created.id, DOCTOR_A_ID, created.updatedAt);
+        expect(evolutionsRepo.items).toHaveLength(0);
+    });
+
+    it('createGrant: deve bloquear beneficiário inativo (400), substituir concessão expirada e lançar 409 em concessão ativa duplicada', async () => {
+        const baseTime = new Date('2026-12-16T12:00:00.000Z');
+        vi.useFakeTimers();
+        vi.setSystemTime(baseTime);
+
+        const inactiveUserId = randomUUID();
+        usersById.set(inactiveUserId, { id: inactiveUserId, firstName: 'Inativo', lastName: 'Silva', isActive: false });
+        await expect(
+            service.createGrant(
+                {
+                    granteeUserId: inactiveUserId,
+                    patientId: PATIENT_A_ID,
+                    targetType: 'author',
+                    targetAuthorId: DOCTOR_A_ID,
+                    targetDepartmentId: null,
+                    expiresAt: null,
+                    reason: null,
+                },
+                GRANT_ADMIN_ID,
+            ),
+        ).rejects.toMatchObject({ statusCode: 400 });
+
+        const firstGrant = await service.createGrant(
+            {
+                granteeUserId: DOCTOR_B_ID,
+                patientId: PATIENT_A_ID,
+                targetType: 'author',
+                targetAuthorId: DOCTOR_A_ID,
+                targetDepartmentId: null,
+                expiresAt: new Date(baseTime.getTime() + 60 * 60 * 1000),
+                reason: 'Primeira leitura',
+            },
+            GRANT_ADMIN_ID,
+        );
+
+        // Concessão ainda ativa -> 409
+        await expect(
+            service.createGrant(
+                {
+                    granteeUserId: DOCTOR_B_ID,
+                    patientId: PATIENT_A_ID,
+                    targetType: 'author',
+                    targetAuthorId: DOCTOR_A_ID,
+                    targetDepartmentId: null,
+                    expiresAt: null,
+                    reason: null,
+                },
+                GRANT_ADMIN_ID,
+            ),
+        ).rejects.toMatchObject({ statusCode: 409 });
+
+        // Avança após expiração -> nova concessão substitui a expirada
+        vi.setSystemTime(new Date(baseTime.getTime() + 2 * 60 * 60 * 1000));
+        const renewed = await service.createGrant(
+            {
+                granteeUserId: DOCTOR_B_ID,
+                patientId: PATIENT_A_ID,
+                targetType: 'author',
+                targetAuthorId: DOCTOR_A_ID,
+                targetDepartmentId: null,
+                expiresAt: new Date(baseTime.getTime() + 5 * 60 * 60 * 1000),
+                reason: 'Renovação após expiração',
+            },
+            GRANT_ADMIN_ID,
+        );
+        expect(renewed.id).not.toBe(firstGrant.id);
+        expect(grantsRepo.items).toHaveLength(1);
     });
 });

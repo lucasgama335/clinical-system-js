@@ -3,10 +3,11 @@ import { Button } from '@/shared/components/ui/Button';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { useAppStore } from '@/shared/stores/appStore';
 import { Loader2, ShieldAlert } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { usePatientClinicalProfile } from '../api/patientsQueries';
 import { ClinicalProfileEditForm } from '../components/clinical-profile/ClinicalProfileEditForm';
 import { ClinicalProfileView } from '../components/clinical-profile/ClinicalProfileView';
+import type { ApiPatientClinicalProfile } from '../types';
 import { usePatientRecordContext } from './patientRecordContext';
 
 export function PatientClinicalProfileTab() {
@@ -14,9 +15,12 @@ export function PatientClinicalProfileTab() {
     const addToast = useAppStore((s) => s.addToast);
 
     const [isEditing, setIsEditing] = useState(false);
+    const [editingProfileSnapshot, setEditingProfileSnapshot] =
+        useState<ApiPatientClinicalProfile | null>(null);
     const [isPreparingEdit, setIsPreparingEdit] = useState(false);
     const [reloadVersion, setReloadVersion] = useState(0);
     const [isReloadingLatest, setIsReloadingLatest] = useState(false);
+    const editSessionIdRef = useRef(0);
 
     const {
         data: clinicalProfile,
@@ -29,14 +33,19 @@ export function PatientClinicalProfileTab() {
 
     // Se o cache já expirou (> 60s), revalida antes de abrir o formulário para reduzir conflitos 409
     const handleStartEdit = async () => {
+        if (!clinicalProfile) return;
         if (!isStale) {
+            editSessionIdRef.current += 1;
+            setEditingProfileSnapshot(clinicalProfile);
             setIsEditing(true);
             return;
         }
 
+        const sessionId = ++editSessionIdRef.current;
         setIsPreparingEdit(true);
         try {
             const result = await refetch();
+            if (editSessionIdRef.current !== sessionId) return;
             if (result.isError || !result.data) {
                 addToast({
                     variant: 'error',
@@ -48,17 +57,22 @@ export function PatientClinicalProfileTab() {
                 });
                 return;
             }
+            setEditingProfileSnapshot(result.data);
             setIsEditing(true);
         } finally {
-            setIsPreparingEdit(false);
+            if (editSessionIdRef.current === sessionId) {
+                setIsPreparingEdit(false);
+            }
         }
     };
 
     // Só reinicia o formulário quando o refetch realmente trouxer uma versão válida, preservando edições em caso de falha de rede
     const handleReloadLatest = async () => {
+        const sessionId = editSessionIdRef.current;
         setIsReloadingLatest(true);
         try {
             const result = await refetch();
+            if (editSessionIdRef.current !== sessionId) return;
             if (result.isError || !result.data) {
                 addToast({
                     variant: 'error',
@@ -70,6 +84,7 @@ export function PatientClinicalProfileTab() {
                 });
                 return;
             }
+            setEditingProfileSnapshot(result.data);
             setReloadVersion((prev) => prev + 1);
             addToast({
                 variant: 'info',
@@ -77,14 +92,28 @@ export function PatientClinicalProfileTab() {
                 description: 'O formulário foi atualizado com os dados mais recentes do servidor.',
             });
         } finally {
-            setIsReloadingLatest(false);
+            if (editSessionIdRef.current === sessionId) {
+                setIsReloadingLatest(false);
+            }
         }
+    };
+
+    const handleCloseEdit = () => {
+        editSessionIdRef.current += 1;
+        setIsEditing(false);
+        setEditingProfileSnapshot(null);
+        setIsReloadingLatest(false);
     };
 
     if (!canViewClinical) {
         return (
             <EmptyState
-                icon={<ShieldAlert className="h-6 w-6 text-red-600 dark:text-red-400" />}
+                icon={
+                    <ShieldAlert
+                        className="h-6 w-6 text-red-600 dark:text-red-400"
+                        aria-hidden="true"
+                    />
+                }
                 title="Acesso restrito"
                 description="Você precisa da permissão medical-records:show para visualizar o perfil clínico do paciente."
             />
@@ -103,7 +132,12 @@ export function PatientClinicalProfileTab() {
     if (isError || !clinicalProfile) {
         return (
             <EmptyState
-                icon={<ShieldAlert className="h-6 w-6 text-red-600 dark:text-red-400" />}
+                icon={
+                    <ShieldAlert
+                        className="h-6 w-6 text-red-600 dark:text-red-400"
+                        aria-hidden="true"
+                    />
+                }
                 title="Não foi possível carregar o perfil clínico"
                 description={getApiErrorMessage(error)}
                 action={
@@ -115,16 +149,16 @@ export function PatientClinicalProfileTab() {
         );
     }
 
-    if (isEditing && canUpdateClinical) {
+    if (isEditing && canUpdateClinical && editingProfileSnapshot) {
         return (
             <ClinicalProfileEditForm
                 key={`${patient.id}:${reloadVersion}`}
                 patientId={patient.id}
-                existingProfile={clinicalProfile}
+                existingProfile={editingProfileSnapshot}
                 isReloadingLatest={isReloadingLatest}
                 onReloadLatest={handleReloadLatest}
-                onCancel={() => setIsEditing(false)}
-                onSaved={() => setIsEditing(false)}
+                onCancel={handleCloseEdit}
+                onSaved={handleCloseEdit}
             />
         );
     }

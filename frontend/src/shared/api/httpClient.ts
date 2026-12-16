@@ -1,5 +1,10 @@
 import { useAuthStore } from '@/shared/stores/authStore';
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
+import { z } from 'zod';
+
+const refreshTokenResponseSchema = z.object({
+    accessToken: z.string().min(1),
+});
 
 const baseURL = import.meta.env.VITE_API_URL || '/api';
 
@@ -96,15 +101,16 @@ async function runCrossTabSafeRefresh(requestEpoch: number): Promise<string> {
             return currentToken;
         }
 
-        const { data } = await refreshClient.post<{ accessToken: string }>('/auth/refresh');
+        const { data } = await refreshClient.post<unknown>('/auth/refresh');
+        const parsed = refreshTokenResponseSchema.parse(data);
 
         if (requestEpoch !== authEpoch) {
             throw new Error('Sessão encerrada durante a renovação do token.');
         }
 
-        syncAccessToken(data.accessToken);
+        syncAccessToken(parsed.accessToken);
 
-        return data.accessToken;
+        return parsed.accessToken;
     };
 
     if (typeof navigator !== 'undefined' && 'locks' in navigator && navigator.locks) {
@@ -175,6 +181,12 @@ export function getApiErrorMessage(
     if (axios.isAxiosError<ApiErrorPayload>(error)) {
         if (error.response?.data?.message) {
             return error.response.data.message;
+        }
+        if (error.response?.status === 429) {
+            const retryAfter = error.response.headers?.['retry-after'];
+            return retryAfter
+                ? `Muitas requisições. Aguarde ${retryAfter}s antes de tentar novamente.`
+                : 'Muitas requisições em sequência. Aguarde alguns instantes e tente novamente.';
         }
         if (!error.response) {
             return 'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.';

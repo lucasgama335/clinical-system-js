@@ -67,7 +67,7 @@ export class PatientTimelineService implements IPatientTimelineRecorder {
         }
     }
 
-    private async resolveActorName(actorId: string | null, explicitActorName?: string | null): Promise<string | null> {
+    private async resolveActorName(actorId: string | null, explicitActorName?: string | null, tx?: TransactionClient): Promise<string | null> {
         if (explicitActorName !== undefined) {
             const trimmed = explicitActorName?.trim();
             return trimmed ? truncate(trimmed, MAX_ACTOR_NAME_LENGTH) : null;
@@ -75,7 +75,7 @@ export class PatientTimelineService implements IPatientTimelineRecorder {
         if (!actorId || !this.usersRepository) {
             return null;
         }
-        const actor = await this.usersRepository.findById(actorId);
+        const actor = await this.usersRepository.findById(actorId, tx);
         if (!actor) {
             return null;
         }
@@ -86,7 +86,7 @@ export class PatientTimelineService implements IPatientTimelineRecorder {
     async record(input: RecordPatientTimelineEventInput, tx?: TransactionClient): Promise<void> {
         const ctx = getRequestContext();
         const resolvedActorId = input.actorId !== undefined ? input.actorId : (ctx?.actorId ?? null);
-        const resolvedActorName = await this.resolveActorName(resolvedActorId, input.actorName);
+        const resolvedActorName = await this.resolveActorName(resolvedActorId, input.actorName, tx);
         const resolvedVisibility: PatientTimelineVisibility = input.category === 'clinical' ? 'clinical' : input.visibility;
         await this.patientTimelineRepository.create(
             {
@@ -144,7 +144,7 @@ export class PatientTimelineService implements IPatientTimelineRecorder {
             };
         }
         const auditAction = canViewClinical ? AUDIT_ACTIONS.PATIENT_CLINICAL_TIMELINE_VIEWED : AUDIT_ACTIONS.PATIENT_VIEWED;
-        const dedupeKey = canViewClinical ? `audit:patient-clinical-viewed:${actorId}:${patient.id}` : `audit:patient-viewed:${actorId}:${patient.id}`;
+        const dedupeKey = canViewClinical ? `audit:patient-clinical-viewed:${actorId}:${patient.id}` : `audit:patient-timeline-viewed:${actorId}:${patient.id}`;
         let shouldRecordAudit = true;
         if (this.viewDedupeCache) {
             try {

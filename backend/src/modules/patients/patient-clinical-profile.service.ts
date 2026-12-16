@@ -1,6 +1,8 @@
 import { AppError } from '@/common/exceptions/AppError';
+import { TransactionClient } from '@/database';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
+import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
 import { IUsersRepository } from '@/modules/users/repositories/users.repository';
 import { isDeepStrictEqual } from 'node:util';
 import { IPatientTimelineRecorder, noopPatientTimelineRecorder } from './patient-timeline.service';
@@ -134,6 +136,7 @@ export class PatientClinicalProfileService {
         private readonly viewDedupeCache?: IPatientViewDedupeCache,
         private readonly timelineRecorder: IPatientTimelineRecorder = noopPatientTimelineRecorder,
         private readonly usersRepository?: Pick<IUsersRepository, 'findById'>,
+        private readonly userPermissionsProvider?: IUserPermissionsProvider,
     ) {}
 
     private assertActorId(actorId: string): void {
@@ -142,11 +145,37 @@ export class PatientClinicalProfileService {
         }
     }
 
-    private async resolveActorDisplayName(actorId: string): Promise<string | null> {
+    private async assertClinicalProfilePermissions(actorId: string, patientId: string, requiredPermissions: readonly string[]): Promise<void> {
+        if (!this.userPermissionsProvider) {
+            return;
+        }
+        const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
+        if (actorPermissions.includes('*')) {
+            return;
+        }
+        const missing = requiredPermissions.filter((perm) => !actorPermissions.includes(perm));
+        if (missing.length > 0) {
+            await this.auditLogger.recordBestEffort({
+                actorId,
+                action: AUDIT_ACTIONS.ACCESS_DENIED,
+                status: 'failure',
+                entityType: 'patient_clinical_profile',
+                entityId: patientId,
+                subjectId: patientId,
+                metadata: {
+                    reason: 'missing_clinical_profile_permission',
+                    missingPermissions: missing,
+                },
+            });
+            throw new AppError('Acesso negado. Você não possui permissão para acessar ou editar o perfil clínico.', 403);
+        }
+    }
+
+    private async resolveActorDisplayName(actorId: string, tx?: TransactionClient): Promise<string | null> {
         if (!this.usersRepository) {
             return null;
         }
-        const actor = await this.usersRepository.findById(actorId);
+        const actor = await this.usersRepository.findById(actorId, tx);
         if (!actor) {
             return null;
         }
@@ -156,6 +185,7 @@ export class PatientClinicalProfileService {
 
     async show(patientId: string, actorId: string): Promise<PatientClinicalProfileView> {
         this.assertActorId(actorId);
+        await this.assertClinicalProfilePermissions(actorId, patientId, ['medical-records:show']);
 
         const patient = await this.patientsRepository.findById(patientId);
         if (!patient) {
@@ -196,8 +226,13 @@ export class PatientClinicalProfileService {
 
     async upsert(patientId: string, data: UpsertPatientClinicalProfileDTO, actorId: string): Promise<PatientClinicalProfileView> {
         this.assertActorId(actorId);
+        await this.assertClinicalProfilePermissions(actorId, patientId, ['medical-records:show', 'medical-records:update']);
 
         const { expectedUpdatedAt, ...fields } = data;
+
+        if (fields.hasKnownAllergies === false && fields.allergies.length > 0) {
+            throw new AppError('Remova as alergias listadas ou altere o status para "Possui alergias conhecidas".', 400);
+        }
 
         const normalizedPayload: Omit<UpsertPatientClinicalProfilePersistenceInput, 'patientId' | 'updatedById' | 'updatedByName'> = {
             bloodType: fields.bloodType ?? null,
@@ -248,13 +283,13 @@ export class PatientClinicalProfileService {
                     return buildEmptyProfileView(patient.id);
                 }
 
-                const preservedActorName = existing.updatedByName?.trim() || (existing.updatedById ? await this.resolveActorDisplayName(existing.updatedById) : null);
+                const preservedActorName = existing.updatedByName?.trim() || (existing.updatedById ? await this.resolveActorDisplayName(existing.updatedById, tx) : null);
 
                 return toProfileView(existing, preservedActorName);
             }
 
             // Só consulta o nome do operador quando haverá persistência efetiva
-            const actorDisplayName = await this.resolveActorDisplayName(actorId);
+            const actorDisplayName = await this.resolveActorDisplayName(actorId, tx);
             const isInitialCreation = existing === null;
             let saved: PatientClinicalProfileRecord;
 

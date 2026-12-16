@@ -197,7 +197,7 @@ describe('[UNIT TEST]: DrizzlePatientsRepository', () => {
             expect(setMock).toHaveBeenCalledWith(
                 expect.objectContaining({
                     city: 'Aracaju',
-                    updatedAt: expect.any(Date),
+                    updatedAt: expect.anything(),
                 }),
             );
 
@@ -210,6 +210,42 @@ describe('[UNIT TEST]: DrizzlePatientsRepository', () => {
             const notFoundInTx = await repository.update(VALID_UUID, { city: 'Aracaju' }, fakeTx);
             expect(txUpdate).toHaveBeenCalledOnce();
             expect(notFoundInTx).toBeNull();
+        });
+    });
+
+    describe('[method]: #hasClinicalRecords', () => {
+        it('SEGURANÇA (anti-22P02): deve retornar false sem consultar o banco para UUID malformado', async () => {
+            expect(await repository.hasClinicalRecords('nao-e-uuid')).toBe(false);
+            expect(selectMock).not.toHaveBeenCalled();
+        });
+
+        it('deve retornar true quando existir perfil clínico ou evolução clínica, e false quando ambos inexistirem (com db ou tx)', async () => {
+            const limitProfile = vi.fn().mockResolvedValueOnce([{ id: 'profile-1' }]);
+            const whereProfile = vi.fn(() => ({ limit: limitProfile }));
+            const fromProfile = vi.fn(() => ({ where: whereProfile }));
+            selectMock.mockReturnValueOnce({ from: fromProfile });
+
+            expect(await repository.hasClinicalRecords(VALID_UUID)).toBe(true);
+            expect(selectMock).toHaveBeenCalledTimes(1);
+
+            const txSelect = vi.fn();
+            const limitTx1 = vi.fn().mockResolvedValueOnce([]);
+            const limitTx2 = vi.fn().mockResolvedValueOnce([{ id: 'evolution-1' }]);
+            txSelect
+                .mockReturnValueOnce({ from: vi.fn(() => ({ where: vi.fn(() => ({ limit: limitTx1 })) })) })
+                .mockReturnValueOnce({ from: vi.fn(() => ({ where: vi.fn(() => ({ limit: limitTx2 })) })) });
+            const fakeTx = { select: txSelect } as unknown as TransactionClient;
+
+            expect(await repository.hasClinicalRecords(VALID_UUID, fakeTx)).toBe(true);
+            expect(txSelect).toHaveBeenCalledTimes(2);
+
+            const limitEmpty1 = vi.fn().mockResolvedValueOnce([]);
+            const limitEmpty2 = vi.fn().mockResolvedValueOnce([]);
+            selectMock
+                .mockReturnValueOnce({ from: vi.fn(() => ({ where: vi.fn(() => ({ limit: limitEmpty1 })) })) })
+                .mockReturnValueOnce({ from: vi.fn(() => ({ where: vi.fn(() => ({ limit: limitEmpty2 })) })) });
+
+            expect(await repository.hasClinicalRecords(VALID_UUID)).toBe(false);
         });
     });
 

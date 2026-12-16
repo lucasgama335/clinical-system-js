@@ -1,6 +1,6 @@
 import { Button } from '@/shared/components/ui/Button';
 import { formatDateBr, formatDateTime } from '@/shared/utils/date';
-import { formatCpfMask, formatPhoneMask } from '@/shared/utils/masks';
+import { formatCpfDisplay, formatPhoneMask } from '@/shared/utils/masks';
 import {
     Briefcase,
     HeartHandshake,
@@ -69,7 +69,8 @@ export function PatientRegistrationTab() {
         patient.legalGuardianName ||
         patient.legalGuardianRelationship ||
         patient.legalGuardianPhone ||
-        patient.legalGuardianCpf,
+        patient.legalGuardianCpf ||
+        patient.legalGuardianBirthDate,
     );
     const hasSpouse = Boolean(
         patient.spouseName || patient.spouseCpf || patient.spouseBirthDate || patient.spousePhone,
@@ -123,7 +124,7 @@ export function PatientRegistrationTab() {
                     <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <DetailRow label="Nome completo" value={patient.fullName} />
                         <DetailRow label="Nome social" value={patient.socialName} />
-                        <DetailRow label="CPF" value={formatCpfMask(patient.cpf)} mono />
+                        <DetailRow label="CPF" value={formatCpfDisplay(patient.cpf)} mono />
                         <DetailRow
                             label="Data de nascimento"
                             value={
@@ -289,7 +290,7 @@ export function PatientRegistrationTab() {
                                     label="CPF"
                                     value={
                                         patient.legalGuardianCpf
-                                            ? formatCpfMask(patient.legalGuardianCpf)
+                                            ? formatCpfDisplay(patient.legalGuardianCpf)
                                             : null
                                     }
                                     mono
@@ -329,7 +330,9 @@ export function PatientRegistrationTab() {
                                 <DetailRow
                                     label="CPF"
                                     value={
-                                        patient.spouseCpf ? formatCpfMask(patient.spouseCpf) : null
+                                        patient.spouseCpf
+                                            ? formatCpfDisplay(patient.spouseCpf)
+                                            : null
                                     }
                                     mono
                                 />

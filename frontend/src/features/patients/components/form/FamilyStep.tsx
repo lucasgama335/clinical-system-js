@@ -73,8 +73,9 @@ export function FamilyStep({
 
     const isMinor = isPatientMinor(birthDate);
     const requiresLegalGuardian = isMinor || Boolean(isIncapable);
-    // Mantém os campos visíveis sempre que houver valores preenchidos, evitando envio oculto acidental
-    const optionalGuardianChecked = showOptionalGuardian || hasGuardianValues;
+    // Só abre automaticamente pelos valores na montagem inicial (estado controlado em PatientFormContent),
+    // evitando desmontar a seção caso o usuário limpe o último campo preenchido enquanto digita.
+    const optionalGuardianChecked = showOptionalGuardian;
     const guardianSectionOpen = requiresLegalGuardian || optionalGuardianChecked;
     const optionalSpouseChecked = showOptionalSpouse || hasSpouseValues;
     const isMarriedOrUnion = maritalStatus === 'married' || maritalStatus === 'common_law_marriage';
@@ -185,6 +186,7 @@ export function FamilyStep({
                             <Input
                                 label="Nome completo do responsável"
                                 placeholder="Ex.: Fernanda Lima Souza"
+                                maxLength={180}
                                 requiredMark={requiresLegalGuardian}
                                 error={errors.legalGuardianName?.message}
                                 {...createCapitalizedFieldProps(form, 'legalGuardianName')}
@@ -213,6 +215,7 @@ export function FamilyStep({
                                 name={relName}
                                 label="Vínculo / parentesco"
                                 placeholder="Ex.: Mãe, Pai, Tutor, Curador..."
+                                maxLength={80}
                                 requiredMark={requiresLegalGuardian}
                                 error={errors.legalGuardianRelationship?.message}
                                 value={legalGuardianRelationship}
@@ -320,6 +323,7 @@ export function FamilyStep({
                             <Input
                                 label="Nome completo do cônjuge"
                                 placeholder="Ex.: Rafael Augusto Mendes"
+                                maxLength={180}
                                 error={errors.spouseName?.message}
                                 {...createCapitalizedFieldProps(form, 'spouseName')}
                             />

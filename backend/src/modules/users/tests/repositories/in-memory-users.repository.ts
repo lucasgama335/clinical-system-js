@@ -52,7 +52,7 @@ export class InMemoryUsersRepository implements IUsersRepository {
         return this.items.find((u) => u.email === email) || null;
     }
 
-    async findById(id: string): Promise<User | null> {
+    async findById(id: string, _db?: TransactionClient): Promise<User | null> {
         return this.items.find((u) => u.id === id) || null;
     }
 

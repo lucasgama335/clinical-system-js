@@ -2,6 +2,7 @@ import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Avatar } from '@/shared/components/ui/Avatar';
 import { Button } from '@/shared/components/ui/Button';
+import { buttonVariants } from '@/shared/components/ui/buttonVariants';
 import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { Pagination } from '@/shared/components/ui/Pagination';
@@ -9,8 +10,10 @@ import { SearchInput } from '@/shared/components/ui/SearchInput';
 import { useDebounce } from '@/shared/hooks/useDebounce';
 import { useAppStore } from '@/shared/stores/appStore';
 import { cn } from '@/shared/utils/cn';
-import { formatDate, formatDateBr } from '@/shared/utils/date';
+import { formatDate } from '@/shared/utils/date';
 import { formatCpfDisplay, formatPhoneMask } from '@/shared/utils/masks';
+import { useQueryClient } from '@tanstack/react-query';
+import axios from 'axios';
 import {
     ClipboardList,
     HeartPulse,
@@ -22,7 +25,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { useDeletePatient, usePatientsList } from '../api/patientsQueries';
+import { patientKeys, useDeletePatient, usePatientsList } from '../api/patientsQueries';
 import type { ApiPatientListItem, CoverageType } from '../types';
 import { calculateAge, getPatientDisplayName } from '../utils/clinical';
 
@@ -37,9 +40,11 @@ const COVERAGE_TABS: readonly { id: CoverageFilter; label: string }[] = [
 ];
 
 export function PatientsPage() {
+    const queryClient = useQueryClient();
     const navigate = useNavigate();
     const addToast = useAppStore((s) => s.addToast);
     const { isLoading: loadingMyPermissions, can } = useMyPermissions();
+    const [referenceDate] = useState(() => new Date());
 
     const canView = can('patients:show');
     const canCreate = can('patients:create');
@@ -58,6 +63,7 @@ export function PatientsPage() {
         data,
         isLoading: loadingList,
         isFetching,
+        isPlaceholderData,
         isError,
         error,
         refetch,
@@ -92,6 +98,10 @@ export function PatientsPage() {
             });
             setDeletingPatient(null);
         } catch (err) {
+            if (axios.isAxiosError(err) && err.response?.status === 404) {
+                void queryClient.invalidateQueries({ queryKey: patientKeys.lists() });
+                setDeletingPatient(null);
+            }
             addToast({
                 variant: 'error',
                 title: 'Falha ao excluir paciente',
@@ -116,10 +126,8 @@ export function PatientsPage() {
                 title="Acesso restrito"
                 description="Você não possui a permissão patients:show necessária para visualizar os pacientes."
                 action={
-                    <Link to="/app">
-                        <Button variant="secondary" size="sm">
-                            Voltar ao início
-                        </Button>
+                    <Link to="/app" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+                        Voltar ao início
                     </Link>
                 }
             />
@@ -153,6 +161,7 @@ export function PatientsPage() {
             <section className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <SearchInput
                     value={searchInput}
+                    maxLength={120}
                     onChange={(e) => {
                         setSearchInput(e.target.value);
                         setPage(1);
@@ -208,15 +217,45 @@ export function PatientsPage() {
                 </div>
             ) : isError ? (
                 <EmptyState
-                    icon={<ShieldAlert className="h-6 w-6 text-red-600 dark:text-red-400" />}
+                    icon={
+                        <ShieldAlert
+                            className="h-6 w-6 text-red-600 dark:text-red-400"
+                            aria-hidden="true"
+                        />
+                    }
                     title="Não foi possível carregar os pacientes"
                     description={getApiErrorMessage(error)}
                     action={
-                        <Button variant="secondary" size="sm" onClick={() => void refetch()}>
-                            Tentar novamente
-                        </Button>
+                        !(axios.isAxiosError(error) && error.response?.status === 403) ? (
+                            <Button variant="secondary" size="sm" onClick={() => void refetch()}>
+                                Tentar novamente
+                            </Button>
+                        ) : undefined
                     }
                 />
+            ) : patients.length === 0 && meta && meta.total > 0 && page > meta.totalPages ? (
+                <div className="space-y-4">
+                    <EmptyState
+                        icon={<HeartPulse className="h-6 w-6" aria-hidden="true" />}
+                        title="Página fora do intervalo atual"
+                        description={`Existem ${meta.total} pacientes distribuídos em ${meta.totalPages} ${meta.totalPages === 1 ? 'página' : 'páginas'}.`}
+                        action={
+                            <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => setPage(meta.totalPages)}
+                            >
+                                Ir para a última página
+                            </Button>
+                        }
+                    />
+                    <Pagination
+                        page={meta.page}
+                        totalPages={meta.totalPages}
+                        onPageChange={setPage}
+                        ariaLabel="Paginação de pacientes"
+                    />
+                </div>
             ) : patients.length === 0 ? (
                 <EmptyState
                     icon={<HeartPulse className="h-6 w-6" aria-hidden="true" />}
@@ -257,7 +296,12 @@ export function PatientsPage() {
             ) : (
                 <>
                     {/* Tabela Desktop */}
-                    <div className="hidden md:block overflow-x-auto rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+                    <div
+                        className={cn(
+                            'hidden md:block overflow-x-auto rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 transition-opacity',
+                            isPlaceholderData && 'opacity-60',
+                        )}
+                    >
                         <table className="w-full border-collapse text-left text-sm">
                             <thead>
                                 <tr className="border-b border-slate-200 bg-slate-50/80 dark:border-slate-800 dark:bg-slate-900/80">
@@ -296,7 +340,7 @@ export function PatientsPage() {
                             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                                 {patients.map((patient) => {
                                     const displayName = getPatientDisplayName(patient);
-                                    const age = calculateAge(patient.birthDate);
+                                    const age = calculateAge(patient.birthDate, referenceDate);
                                     const isConvenio = patient.coverageType === 'convenio';
 
                                     return (
@@ -341,9 +385,10 @@ export function PatientsPage() {
                                                             : 'Particular'}
                                                     </p>
                                                     <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                                                        {isConvenio && patient.insuranceCardNumber
-                                                            ? patient.insuranceCardNumber
-                                                            : formatDateBr(patient.birthDate)}
+                                                        {isConvenio
+                                                            ? patient.insuranceCardNumber ||
+                                                              'Carteirinha não informada'
+                                                            : 'Sem convênio vinculado'}
                                                     </p>
                                                 </div>
                                             </td>
@@ -399,10 +444,15 @@ export function PatientsPage() {
                     </div>
 
                     {/* Cards Mobile */}
-                    <div className="space-y-3 md:hidden">
+                    <div
+                        className={cn(
+                            'space-y-3 md:hidden transition-opacity',
+                            isPlaceholderData && 'opacity-60',
+                        )}
+                    >
                         {patients.map((patient) => {
                             const displayName = getPatientDisplayName(patient);
-                            const age = calculateAge(patient.birthDate);
+                            const age = calculateAge(patient.birthDate, referenceDate);
                             const coverageLabel =
                                 patient.coverageType === 'convenio'
                                     ? patient.insuranceName || 'Convênio'

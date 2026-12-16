@@ -238,7 +238,7 @@ export interface UpsertPatientClinicalProfilePayload {
 
 export type PatientConsultationType =
     'consultation' | 'follow_up' | 'urgent' | 'procedure' | 'telemedicine';
-export type ClinicalEvolutionVisibilityScope = 'own' | 'department' | 'all';
+export type ClinicalEvolutionVisibilityScope = 'none' | 'own' | 'department' | 'all';
 
 export interface ApiEvolutionDiagnosis {
     code: string;

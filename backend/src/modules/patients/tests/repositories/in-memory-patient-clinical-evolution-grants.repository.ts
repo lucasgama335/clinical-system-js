@@ -1,7 +1,10 @@
 import { TransactionClient } from '@/database';
 import { SQL, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
-import { IPatientClinicalEvolutionGrantsRepository } from '../../repositories/patient-clinical-evolution-grants.repository';
+import {
+    ClinicalEvolutionGrantKeyCriteria,
+    IPatientClinicalEvolutionGrantsRepository,
+} from '../../repositories/patient-clinical-evolution-grants.repository';
 import {
     ActiveClinicalEvolutionGrantMatchCriteria,
     ActiveClinicalEvolutionGrantTargetFilter,
@@ -18,6 +21,17 @@ export class InMemoryPatientClinicalEvolutionGrantsRepository implements IPatien
     public userNames = new Map<string, string>();
     public departmentNames = new Map<string, string>();
     public patientNames = new Map<string, string>();
+    private txQueue: Promise<unknown> = Promise.resolve();
+
+    private matchesKeyCriteria(grant: ClinicalEvolutionGrantRecord, criteria: ClinicalEvolutionGrantKeyCriteria): boolean {
+        if (grant.granteeUserId !== criteria.granteeUserId) return false;
+        if (grant.patientId !== criteria.patientId) return false;
+        if (grant.targetType !== criteria.targetType) return false;
+        if (criteria.targetType === 'author') {
+            return grant.targetAuthorId === criteria.targetAuthorId;
+        }
+        return grant.targetDepartmentId === criteria.targetDepartmentId;
+    }
 
     private isActiveAt(grant: ClinicalEvolutionGrantRecord, refDate: Date): boolean {
         return grant.expiresAt === null || grant.expiresAt.getTime() > refDate.getTime();
@@ -89,12 +103,32 @@ export class InMemoryPatientClinicalEvolutionGrantsRepository implements IPatien
         return found ? { ...found } : null;
     }
 
-    async findViewById(id: string): Promise<ClinicalEvolutionGrantView | null> {
+    async findViewById(id: string, _db?: TransactionClient): Promise<ClinicalEvolutionGrantView | null> {
         if (!UUID_REGEX.test(id)) {
             return null;
         }
         const found = this.items.find((item) => item.id === id);
         return found ? this.toView(found) : null;
+    }
+
+    async deleteExpiredMatching(criteria: ClinicalEvolutionGrantKeyCriteria, _db?: TransactionClient): Promise<number> {
+        const refDate = criteria.asOf ?? new Date();
+        const before = this.items.length;
+        this.items = this.items.filter((grant) => {
+            if (!this.matchesKeyCriteria(grant, criteria)) {
+                return true;
+            }
+            return this.isActiveAt(grant, refDate);
+        });
+        return before - this.items.length;
+    }
+
+    async findActiveMatching(criteria: ClinicalEvolutionGrantKeyCriteria, _db?: TransactionClient): Promise<ClinicalEvolutionGrantRecord | null> {
+        const refDate = criteria.asOf ?? new Date();
+        const found = this.items.find(
+            (grant) => this.matchesKeyCriteria(grant, criteria) && this.isActiveAt(grant, refDate),
+        );
+        return found ? { ...found } : null;
     }
 
     async deleteById(id: string, _db?: TransactionClient): Promise<ClinicalEvolutionGrantRecord | null> {
@@ -162,6 +196,12 @@ export class InMemoryPatientClinicalEvolutionGrantsRepository implements IPatien
     }
 
     async listGrants(filter: ListClinicalEvolutionGrantsFilter): Promise<ClinicalEvolutionGrantView[]> {
+        if (filter.granteeUserId && !UUID_REGEX.test(filter.granteeUserId)) {
+            return [];
+        }
+        if (filter.patientId && !UUID_REGEX.test(filter.patientId)) {
+            return [];
+        }
         const refDate = filter.asOf ?? new Date();
         const filtered = this.items
             .filter((grant) => {
@@ -175,6 +215,21 @@ export class InMemoryPatientClinicalEvolutionGrantsRepository implements IPatien
                 return timeDiff !== 0 ? timeDiff : b.id.localeCompare(a.id);
             });
 
-        return filtered.map((grant) => this.toView(grant));
+        const limited = typeof filter.limit === 'number' ? filtered.slice(0, filter.limit) : filtered;
+        return limited.map((grant) => this.toView(grant));
+    }
+
+    async transaction<T>(fn: (db: TransactionClient) => Promise<T>): Promise<T> {
+        const run = this.txQueue.then(async () => {
+            const snapshot = this.items.map((item) => ({ ...item }));
+            try {
+                return await fn({} as TransactionClient);
+            } catch (error) {
+                this.items = snapshot;
+                throw error;
+            }
+        });
+        this.txQueue = run.catch(() => undefined);
+        return run;
     }
 }

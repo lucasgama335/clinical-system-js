@@ -1,5 +1,6 @@
 import z from 'zod';
 import { decodePatientClinicalEvolutionCursor } from '../utils/patient-clinical-evolution-cursor';
+import { createQueryDateSchema, parseStrictIsoTimestamp } from './patients.schemas';
 
 export const PATIENT_CONSULTATION_TYPE_VALUES = ['consultation', 'follow_up', 'urgent', 'procedure', 'telemedicine'] as const;
 
@@ -20,10 +21,13 @@ const optionalNullableTrimmed = (maxLength: number, maxMessage: string) =>
     z.preprocess(emptyStringToNull, z.union([z.string().trim().max(maxLength, maxMessage), z.null()]).optional());
 
 // Evita coerção silenciosa de booleanos/arrays (ex.: true -> 1 em z.coerce.number)
-const optionalNullableIntInRange = (min: number, max: number, label: string) =>
+const baseOptionalNullableIntInRange = (min: number, max: number, label: string) =>
     z.preprocess(
         (val) => {
-            if (val === undefined || val === null) {
+            if (val === undefined) {
+                return undefined;
+            }
+            if (val === null) {
                 return null;
             }
             if (typeof val === 'string') {
@@ -35,22 +39,25 @@ const optionalNullableIntInRange = (min: number, max: number, label: string) =>
             }
             return val;
         },
-        z
-            .union([
-                z.null(),
-                z
-                    .number({ error: `${label} deve ser um número inteiro válido.` })
-                    .int(`${label} deve ser um número inteiro.`)
-                    .min(min, `${label} deve ser no mínimo ${min}.`)
-                    .max(max, `${label} deve ser no máximo ${max}.`),
-            ])
-            .default(null),
+        z.union([
+            z.null(),
+            z
+                .number({ error: `${label} deve ser um número inteiro válido.` })
+                .int(`${label} deve ser um número inteiro.`)
+                .min(min, `${label} deve ser no mínimo ${min}.`)
+                .max(max, `${label} deve ser no máximo ${max}.`),
+        ]),
     );
 
-const optionalNullableFloatInRange = (min: number, max: number, label: string) =>
+const optionalNullableIntInRange = (min: number, max: number, label: string) => baseOptionalNullableIntInRange(min, max, label).default(null);
+
+const baseOptionalNullableFloatInRange = (min: number, max: number, label: string) =>
     z.preprocess(
         (val) => {
-            if (val === undefined || val === null) {
+            if (val === undefined) {
+                return undefined;
+            }
+            if (val === null) {
                 return null;
             }
             if (typeof val === 'string') {
@@ -62,17 +69,17 @@ const optionalNullableFloatInRange = (min: number, max: number, label: string) =
             }
             return val;
         },
-        z
-            .union([
-                z.null(),
-                z
-                    .number({ error: `${label} deve ser um número válido.` })
-                    .finite(`${label} deve ser um número válido.`)
-                    .min(min, `${label} deve ser no mínimo ${min}.`)
-                    .max(max, `${label} deve ser no máximo ${max}.`),
-            ])
-            .default(null),
+        z.union([
+            z.null(),
+            z
+                .number({ error: `${label} deve ser um número válido.` })
+                .finite(`${label} deve ser um número válido.`)
+                .min(min, `${label} deve ser no mínimo ${min}.`)
+                .max(max, `${label} deve ser no máximo ${max}.`),
+        ]),
     );
+
+const optionalNullableFloatInRange = (min: number, max: number, label: string) => baseOptionalNullableFloatInRange(min, max, label).default(null);
 
 const requiredExpectedUpdatedAtSchema = z.union(
     [
@@ -81,8 +88,8 @@ const requiredExpectedUpdatedAtSchema = z.union(
             .string()
             .trim()
             .min(1)
-            .refine((val) => !Number.isNaN(Date.parse(val)), 'expectedUpdatedAt deve ser uma data ISO 8601 válida.')
-            .transform((val) => new Date(val)),
+            .refine((val) => parseStrictIsoTimestamp(val) !== null, 'expectedUpdatedAt deve ser uma data ISO 8601 válida.')
+            .transform((val) => parseStrictIsoTimestamp(val)!),
     ],
     {
         error: 'Informe expectedUpdatedAt com a data ISO 8601 da versão atual da evolução.',
@@ -96,8 +103,8 @@ const occurredAtSchema = z
             .string()
             .trim()
             .min(1)
-            .refine((val) => !Number.isNaN(Date.parse(val)), 'Informe uma data e hora válidas para o atendimento.')
-            .transform((val) => new Date(val)),
+            .refine((val) => parseStrictIsoTimestamp(val) !== null, 'Informe uma data e hora válidas para o atendimento.')
+            .transform((val) => parseStrictIsoTimestamp(val)!),
     ])
     .refine((date) => !Number.isNaN(date.getTime()) && date.getTime() >= MIN_OCCURRED_AT_MS, 'A data do atendimento deve ser posterior a 01/01/1900.')
     .refine((date) => date.getTime() <= Date.now() + MAX_FUTURE_CLOCK_SKEW_MS, 'A data e hora do atendimento não podem ser futuras.');
@@ -153,6 +160,28 @@ export const patientVitalSignsSchema = z
     })
     .superRefine((data, ctx) => {
         if (data.systolicBp !== null && data.diastolicBp !== null && data.diastolicBp >= data.systolicBp) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['diastolicBp'],
+                message: 'A pressão diastólica deve ser menor que a pressão sistólica.',
+            });
+        }
+    });
+
+export const patchPatientVitalSignsSchema = z
+    .object({
+        systolicBp: baseOptionalNullableIntInRange(40, 300, 'Pressão arterial sistólica').optional(),
+        diastolicBp: baseOptionalNullableIntInRange(20, 200, 'Pressão arterial diastólica').optional(),
+        heartRate: baseOptionalNullableIntInRange(20, 300, 'Frequência cardíaca').optional(),
+        respiratoryRate: baseOptionalNullableIntInRange(4, 80, 'Frequência respiratória').optional(),
+        temperatureCelsius: baseOptionalNullableFloatInRange(30, 45, 'Temperatura axilar').optional(),
+        oxygenSaturation: baseOptionalNullableIntInRange(40, 100, 'Saturação de oxigênio (SpO2)').optional(),
+        weightKg: baseOptionalNullableFloatInRange(0.3, 500, 'Peso').optional(),
+        heightCm: baseOptionalNullableFloatInRange(20, 260, 'Altura').optional(),
+        capillaryGlucoseMgDl: baseOptionalNullableIntInRange(10, 1500, 'Glicemia capilar').optional(),
+    })
+    .superRefine((data, ctx) => {
+        if (typeof data.systolicBp === 'number' && typeof data.diastolicBp === 'number' && data.diastolicBp >= data.systolicBp) {
             ctx.addIssue({
                 code: 'custom',
                 path: ['diastolicBp'],
@@ -223,42 +252,52 @@ export const updatePatientClinicalEvolutionSchema = z
         assessment: requiredSoapSectionSchema('Avaliação (A)').optional(),
         plan: requiredSoapSectionSchema('Plano (P)').optional(),
         diagnoses: patientEvolutionDiagnosesArraySchema.optional(),
-        vitalSigns: z.union([patientVitalSignsSchema, z.null()]).optional(),
+        vitalSigns: z.union([patchPatientVitalSignsSchema, z.null()]).optional(),
     })
     .refine((data) => Object.entries(data).some(([key, value]) => key !== 'expectedUpdatedAt' && value !== undefined), {
         message: 'Nenhum campo foi enviado para atualização.',
     });
 
-export const patientClinicalEvolutionsListQuerySchema = z.object({
-    limit: z.coerce
-        .number()
-        .int('O limite por página deve ser um número inteiro.')
-        .min(1, 'O limite mínimo por página é 1.')
-        .max(50, 'O limite máximo por página é 50.')
-        .default(20),
-    cursor: z
-        .string()
-        .trim()
-        .min(1, 'Cursor de paginação inválido.')
-        .max(512, 'Cursor de paginação inválido.')
-        .refine((value) => decodePatientClinicalEvolutionCursor(value) !== null, {
-            message: 'Cursor de paginação inválido.',
-        })
-        .optional(),
-    consultationType: z
-        .enum(PATIENT_CONSULTATION_TYPE_VALUES, {
-            message: 'Tipo de atendimento inválido. Valores aceitos: consultation, follow_up, urgent, procedure, telemedicine.',
-        })
-        .optional(),
-    departmentId: z.uuid('O ID do departamento informado não é um UUID válido.').optional(),
-    onlyMine: z
-        .enum(['true', 'false'])
-        .transform((val) => val === 'true')
-        .optional(),
-    search: z.string().trim().max(100, 'A busca deve ter no máximo 100 caracteres.').optional(),
-    startDate: z.coerce.date().optional(),
-    endDate: z.coerce.date().optional(),
-});
+export const patientClinicalEvolutionsListQuerySchema = z
+    .object({
+        limit: z.coerce
+            .number()
+            .int('O limite por página deve ser um número inteiro.')
+            .min(1, 'O limite mínimo por página é 1.')
+            .max(50, 'O limite máximo por página é 50.')
+            .default(20),
+        cursor: z
+            .string()
+            .trim()
+            .min(1, 'Cursor de paginação inválido.')
+            .max(512, 'Cursor de paginação inválido.')
+            .refine((value) => decodePatientClinicalEvolutionCursor(value) !== null, {
+                message: 'Cursor de paginação inválido.',
+            })
+            .optional(),
+        consultationType: z
+            .enum(PATIENT_CONSULTATION_TYPE_VALUES, {
+                message: 'Tipo de atendimento inválido. Valores aceitos: consultation, follow_up, urgent, procedure, telemedicine.',
+            })
+            .optional(),
+        departmentId: z.uuid('O ID do departamento informado não é um UUID válido.').optional(),
+        onlyMine: z
+            .enum(['true', 'false'])
+            .transform((val) => val === 'true')
+            .optional(),
+        search: z.string().trim().max(100, 'A busca deve ter no máximo 100 caracteres.').optional(),
+        startDate: createQueryDateSchema('start', 'startDate'),
+        endDate: createQueryDateSchema('end', 'endDate'),
+    })
+    .superRefine((data, ctx) => {
+        if (data.startDate && data.endDate && data.startDate.getTime() > data.endDate.getTime()) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['startDate'],
+                message: 'A data inicial não pode ser posterior à data final.',
+            });
+        }
+    });
 
 export type CreatePatientClinicalEvolutionDTO = z.infer<typeof createPatientClinicalEvolutionSchema>;
 export type UpdatePatientClinicalEvolutionDTO = z.infer<typeof updatePatientClinicalEvolutionSchema>;

@@ -343,7 +343,7 @@ describe('[UNIT TEST]: Timeline do Prontuário - Service', () => {
             });
         });
 
-        it('AUDITORIA LGPD: deve separar patient.clinical_timeline_viewed (chave própria) de patient.viewed (administrativo), deduplicar por 30s e operar fail-open', async () => {
+        it('AUDITORIA LGPD: deve separar patient.clinical_timeline_viewed e patient-timeline-viewed por ator+paciente, deduplicar por 30s e operar fail-open', async () => {
             const patient = await patientsRepository.create(makeCreatePatientPersistence());
             const seenKeys = new Set<string>();
             const dedupeCache: IPatientViewDedupeCache = {
@@ -356,10 +356,10 @@ describe('[UNIT TEST]: Timeline do Prontuário - Service', () => {
 
             const serviceWithDedupe = new PatientTimelineService(timelineRepository, patientsRepository, userPermissionsProvider, auditLogsService, dedupeCache, usersRepository);
 
-            // 1. Perfil administrativo -> grava patient.viewed com chave compartilhada
+            // 1. Perfil administrativo -> grava patient.viewed com chave própria da timeline
             vi.mocked(userPermissionsProvider.getPermissions).mockResolvedValue(['patients:show']);
             await serviceWithDedupe.listByPatient(patient.id, ACTOR_ID, 20);
-            expect(dedupeCache.set).toHaveBeenCalledWith(`audit:patient-viewed:${ACTOR_ID}:${patient.id}`, '1', 'EX', 30, 'NX');
+            expect(dedupeCache.set).toHaveBeenCalledWith(`audit:patient-timeline-viewed:${ACTOR_ID}:${patient.id}`, '1', 'EX', 30, 'NX');
             expect(auditLogsRepository.items).toHaveLength(1);
             expect(auditLogsRepository.items[0]).toMatchObject({
                 actorId: ACTOR_ID,

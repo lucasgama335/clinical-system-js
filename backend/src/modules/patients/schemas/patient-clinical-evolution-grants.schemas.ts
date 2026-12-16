@@ -1,4 +1,5 @@
 import z from 'zod';
+import { parseStrictIsoTimestamp } from './patients.schemas';
 
 const MIN_EXPIRATION_SKEW_MS = 30 * 1000;
 
@@ -27,8 +28,8 @@ const optionalNullableExpiresAtSchema = z.preprocess(
             if (trimmed === '') {
                 return null;
             }
-            const parsedMs = Date.parse(trimmed);
-            return Number.isNaN(parsedMs) ? val : new Date(parsedMs);
+            const parsed = parseStrictIsoTimestamp(trimmed);
+            return parsed ?? val;
         }
         return val;
     },
@@ -116,6 +117,12 @@ export const listClinicalEvolutionGrantsQuerySchema = z.object({
         .transform((val) => val === 'true')
         .optional()
         .default(false),
+    limit: z.coerce
+        .number()
+        .int('O limite por página deve ser um número inteiro.')
+        .min(1, 'O limite mínimo por página é 1.')
+        .max(200, 'O limite máximo por página é 200.')
+        .default(100),
 });
 
 export type CreateClinicalEvolutionGrantDTO = z.infer<typeof createClinicalEvolutionGrantSchema>;

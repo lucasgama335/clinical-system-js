@@ -8,19 +8,23 @@ import {
     useQueryClient,
 } from '@tanstack/react-query';
 import { useEffect } from 'react';
+import {
+    clinicalEvolutionDepartmentsResponseSchema,
+    clinicalEvolutionGrantResponseSchema,
+    clinicalEvolutionGrantsListResponseSchema,
+    cursorPaginatedPatientClinicalEvolutionsResponseSchema,
+    cursorPaginatedPatientTimelineResponseSchema,
+    paginatedPatientsResponseSchema,
+    patientClinicalEvolutionResponseSchema,
+    patientClinicalProfileResponseSchema,
+    patientDetailResponseSchema,
+} from '../schemas/patientResponseSchemas';
 import type {
-    ApiClinicalEvolutionDepartmentOption,
-    ApiClinicalEvolutionGrant,
-    ApiPatient,
-    ApiPatientClinicalEvolution,
-    ApiPatientClinicalProfile,
     CreateClinicalEvolutionGrantPayload,
     CreatePatientClinicalEvolutionPayload,
     CreatePatientPayload,
-    CursorPaginatedPatientClinicalEvolutionsResponse,
     CursorPaginatedPatientTimelineResponse,
     ListClinicalEvolutionGrantsParams,
-    PaginatedPatientsResponse,
     PatientClinicalEvolutionsFilterParams,
     PatientsListParams,
     PatientTimelineFilterParams,
@@ -39,17 +43,20 @@ export const patientKeys = {
     lists: () => [...patientKeys.all, 'list'] as const,
     list: (params: PatientsListParams) => [...patientKeys.lists(), params] as const,
     detail: (id: string) => [...patientKeys.all, 'detail', id] as const,
-    timelines: (id: string) => [...patientKeys.all, 'timeline', id] as const,
+    timelinesAll: () => [...patientKeys.all, 'timeline'] as const,
+    timelines: (id: string) => [...patientKeys.timelinesAll(), id] as const,
     timeline: (id: string, params: PatientTimelineFilterParams) =>
         [...patientKeys.timelines(id), params] as const,
     clinicalProfile: (id: string) => [...patientKeys.all, 'clinical-profile', id] as const,
-    evolutionDepartments: () => [...patientKeys.all, 'evolutions', 'departments'] as const,
-    evolutionGrantsAll: () => [...patientKeys.all, 'evolutions', 'grants'] as const,
+    evolutionDepartments: () => [...patientKeys.all, 'evolution-departments'] as const,
+    evolutionGrantsAll: () => [...patientKeys.all, 'evolution-grants'] as const,
     evolutionGrants: (params: ListClinicalEvolutionGrantsParams) =>
         [...patientKeys.evolutionGrantsAll(), params] as const,
-    evolutions: (id: string) => [...patientKeys.all, 'evolutions', id] as const,
+    evolutionsAll: () => [...patientKeys.all, 'evolutions'] as const,
+    evolutions: (id: string) => [...patientKeys.evolutionsAll(), id] as const,
+    evolutionLists: (id: string) => [...patientKeys.evolutions(id), 'list'] as const,
     evolutionList: (id: string, params: PatientClinicalEvolutionsFilterParams) =>
-        [...patientKeys.evolutions(id), 'list', params] as const,
+        [...patientKeys.evolutionLists(id), params] as const,
     evolutionDetail: (id: string, evolutionId: string) =>
         [...patientKeys.evolutions(id), 'detail', evolutionId] as const,
 };
@@ -110,16 +117,13 @@ function buildPatientTimelineInfiniteQueryOptions(
         queryKey: patientKeys.timeline(patientId, normalizedFilters),
         initialPageParam: undefined as string | undefined,
         queryFn: async ({ pageParam }: { pageParam: string | undefined }) => {
-            const { data } = await apiClient.get<CursorPaginatedPatientTimelineResponse>(
-                `/patients/${patientId}/timeline`,
-                {
-                    params: {
-                        ...normalizedFilters,
-                        ...(pageParam ? { cursor: pageParam } : {}),
-                    },
+            const { data } = await apiClient.get<unknown>(`/patients/${patientId}/timeline`, {
+                params: {
+                    ...normalizedFilters,
+                    ...(pageParam ? { cursor: pageParam } : {}),
                 },
-            );
-            return data;
+            });
+            return cursorPaginatedPatientTimelineResponseSchema.parse(data);
         },
         getNextPageParam: (lastPage: CursorPaginatedPatientTimelineResponse) =>
             lastPage.meta.hasMore ? (lastPage.meta.nextCursor ?? undefined) : undefined,
@@ -136,7 +140,7 @@ export function usePatientsList(params: PatientsListParams, enabled = true) {
     return useQuery({
         queryKey: patientKeys.list({ page, limit, search, coverageType }),
         queryFn: async () => {
-            const { data } = await apiClient.get<PaginatedPatientsResponse>('/patients', {
+            const { data } = await apiClient.get<unknown>('/patients', {
                 params: {
                     page,
                     limit,
@@ -144,7 +148,7 @@ export function usePatientsList(params: PatientsListParams, enabled = true) {
                     ...(coverageType ? { coverageType } : {}),
                 },
             });
-            return data;
+            return paginatedPatientsResponseSchema.parse(data);
         },
         enabled: status === 'authenticated' && enabled,
         placeholderData: keepPreviousData,
@@ -157,8 +161,8 @@ export function usePatientDetail(id: string | undefined, enabled = true) {
     return useQuery({
         queryKey: patientKeys.detail(id ?? ''),
         queryFn: async () => {
-            const { data } = await apiClient.get<{ patient: ApiPatient }>(`/patients/${id}`);
-            return data.patient;
+            const { data } = await apiClient.get<unknown>(`/patients/${id}`);
+            return patientDetailResponseSchema.parse(data).patient;
         },
         enabled: status === 'authenticated' && Boolean(id) && enabled,
         staleTime: 60 * 1000,
@@ -198,10 +202,8 @@ export function usePatientClinicalProfile(patientId: string | undefined, enabled
     return useQuery({
         queryKey: patientKeys.clinicalProfile(patientId ?? ''),
         queryFn: async () => {
-            const { data } = await apiClient.get<{ clinicalProfile: ApiPatientClinicalProfile }>(
-                `/patients/${patientId}/clinical-profile`,
-            );
-            return data.clinicalProfile;
+            const { data } = await apiClient.get<unknown>(`/patients/${patientId}/clinical-profile`);
+            return patientClinicalProfileResponseSchema.parse(data).clinicalProfile;
         },
         enabled: status === 'authenticated' && Boolean(patientId) && enabled,
         staleTime: 60 * 1000,
@@ -218,11 +220,11 @@ export function useUpsertPatientClinicalProfile() {
             id: string;
             payload: UpsertPatientClinicalProfilePayload;
         }) => {
-            const { data } = await apiClient.put<{ clinicalProfile: ApiPatientClinicalProfile }>(
+            const { data } = await apiClient.put<unknown>(
                 `/patients/${id}/clinical-profile`,
                 payload,
             );
-            return data.clinicalProfile;
+            return patientClinicalProfileResponseSchema.parse(data).clinicalProfile;
         },
         onSuccess: (savedProfile, variables) => {
             queryClient.setQueryData(patientKeys.clinicalProfile(variables.id), savedProfile);
@@ -236,10 +238,8 @@ export function useClinicalEvolutionDepartments(enabled = true) {
     return useQuery({
         queryKey: patientKeys.evolutionDepartments(),
         queryFn: async () => {
-            const { data } = await apiClient.get<{
-                departments: ApiClinicalEvolutionDepartmentOption[];
-            }>('/patients/evolutions/departments');
-            return data.departments;
+            const { data } = await apiClient.get<unknown>('/patients/evolutions/departments');
+            return clinicalEvolutionDepartmentsResponseSchema.parse(data).departments;
         },
         enabled: status === 'authenticated' && enabled,
         staleTime: 60 * 1000,
@@ -255,16 +255,13 @@ export function useClinicalEvolutionGrants(
     return useQuery({
         queryKey: patientKeys.evolutionGrants(normalized),
         queryFn: async () => {
-            const { data } = await apiClient.get<{ grants: ApiClinicalEvolutionGrant[] }>(
-                '/patients/evolutions/grants',
-                {
-                    params: {
-                        ...normalized,
-                        ...(normalized.includeExpired ? { includeExpired: 'true' } : {}),
-                    },
+            const { data } = await apiClient.get<unknown>('/patients/evolutions/grants', {
+                params: {
+                    ...normalized,
+                    ...(normalized.includeExpired ? { includeExpired: 'true' } : {}),
                 },
-            );
-            return data.grants;
+            });
+            return clinicalEvolutionGrantsListResponseSchema.parse(data).grants;
         },
         enabled: status === 'authenticated' && enabled,
         staleTime: 15 * 1000,
@@ -275,14 +272,17 @@ export function useCreateClinicalEvolutionGrant(patientIdForContext?: string) {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (payload: CreateClinicalEvolutionGrantPayload) => {
-            const { data } = await apiClient.post<{ grant: ApiClinicalEvolutionGrant }>(
-                '/patients/evolutions/grants',
-                payload,
-            );
-            return data.grant;
+            const { data } = await apiClient.post<unknown>('/patients/evolutions/grants', payload);
+            return clinicalEvolutionGrantResponseSchema.parse(data).grant;
         },
         onSuccess: (created) => {
             void queryClient.invalidateQueries({ queryKey: patientKeys.evolutionGrantsAll() });
+            void queryClient.invalidateQueries({ queryKey: patientKeys.evolutionDepartments() });
+            if (created.scopeType === 'global') {
+                void queryClient.invalidateQueries({ queryKey: patientKeys.evolutionsAll() });
+                void queryClient.invalidateQueries({ queryKey: patientKeys.timelinesAll() });
+                return;
+            }
             const targetPatientId = created.patient?.id ?? patientIdForContext;
             if (targetPatientId) {
                 void queryClient.invalidateQueries({
@@ -299,14 +299,24 @@ export function useCreateClinicalEvolutionGrant(patientIdForContext?: string) {
 export function useRevokeClinicalEvolutionGrant(patientIdForContext?: string) {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async (grantId: string) => {
+        mutationFn: async ({
+            grantId,
+        }: {
+            grantId: string;
+            patientId?: string | null;
+            scopeType?: 'global' | 'patient';
+        }) => {
             await apiClient.delete(`/patients/evolutions/grants/${grantId}`);
         },
-        onSuccess: (_, __, context) => {
+        onSuccess: (_, variables) => {
             void queryClient.invalidateQueries({ queryKey: patientKeys.evolutionGrantsAll() });
-            const revokedPatientId =
-                (context as { revokedPatientId?: string | null } | undefined)?.revokedPatientId ??
-                patientIdForContext;
+            void queryClient.invalidateQueries({ queryKey: patientKeys.evolutionDepartments() });
+            if (variables.scopeType === 'global' || variables.patientId === null) {
+                void queryClient.invalidateQueries({ queryKey: patientKeys.evolutionsAll() });
+                void queryClient.invalidateQueries({ queryKey: patientKeys.timelinesAll() });
+                return;
+            }
+            const revokedPatientId = variables.patientId ?? patientIdForContext;
             if (revokedPatientId) {
                 void queryClient.invalidateQueries({
                     queryKey: patientKeys.evolutions(revokedPatientId),
@@ -330,17 +340,14 @@ export function usePatientClinicalEvolutionsInfinite(
         queryKey: patientKeys.evolutionList(patientId ?? '', normalizedFilters),
         initialPageParam: undefined as string | undefined,
         queryFn: async ({ pageParam }) => {
-            const { data } = await apiClient.get<CursorPaginatedPatientClinicalEvolutionsResponse>(
-                `/patients/${patientId}/evolutions`,
-                {
-                    params: {
-                        ...normalizedFilters,
-                        ...(normalizedFilters.onlyMine ? { onlyMine: 'true' } : {}),
-                        ...(pageParam ? { cursor: pageParam } : {}),
-                    },
+            const { data } = await apiClient.get<unknown>(`/patients/${patientId}/evolutions`, {
+                params: {
+                    ...normalizedFilters,
+                    ...(normalizedFilters.onlyMine ? { onlyMine: 'true' } : {}),
+                    ...(pageParam ? { cursor: pageParam } : {}),
                 },
-            );
-            return data;
+            });
+            return cursorPaginatedPatientClinicalEvolutionsResponseSchema.parse(data);
         },
         getNextPageParam: (lastPage) =>
             lastPage.meta.hasMore ? (lastPage.meta.nextCursor ?? undefined) : undefined,
@@ -358,10 +365,10 @@ export function usePatientClinicalEvolutionDetail(
     return useQuery({
         queryKey: patientKeys.evolutionDetail(patientId ?? '', evolutionId ?? ''),
         queryFn: async () => {
-            const { data } = await apiClient.get<{ evolution: ApiPatientClinicalEvolution }>(
+            const { data } = await apiClient.get<unknown>(
                 `/patients/${patientId}/evolutions/${evolutionId}`,
             );
-            return data.evolution;
+            return patientClinicalEvolutionResponseSchema.parse(data).evolution;
         },
         enabled:
             status === 'authenticated' && Boolean(patientId) && Boolean(evolutionId) && enabled,
@@ -379,11 +386,11 @@ export function useCreatePatientClinicalEvolution() {
             patientId: string;
             payload: CreatePatientClinicalEvolutionPayload;
         }) => {
-            const { data } = await apiClient.post<{ evolution: ApiPatientClinicalEvolution }>(
+            const { data } = await apiClient.post<unknown>(
                 `/patients/${patientId}/evolutions`,
                 payload,
             );
-            return data.evolution;
+            return patientClinicalEvolutionResponseSchema.parse(data).evolution;
         },
         onSuccess: (created, variables) => {
             queryClient.setQueryData(
@@ -391,7 +398,7 @@ export function useCreatePatientClinicalEvolution() {
                 created,
             );
             void queryClient.invalidateQueries({
-                queryKey: patientKeys.evolutions(variables.patientId),
+                queryKey: patientKeys.evolutionLists(variables.patientId),
             });
             void queryClient.invalidateQueries({
                 queryKey: patientKeys.timelines(variables.patientId),
@@ -412,11 +419,11 @@ export function useUpdatePatientClinicalEvolution() {
             evolutionId: string;
             payload: UpdatePatientClinicalEvolutionPayload;
         }) => {
-            const { data } = await apiClient.patch<{ evolution: ApiPatientClinicalEvolution }>(
+            const { data } = await apiClient.patch<unknown>(
                 `/patients/${patientId}/evolutions/${evolutionId}`,
                 payload,
             );
-            return data.evolution;
+            return patientClinicalEvolutionResponseSchema.parse(data).evolution;
         },
         onSuccess: (updated, variables) => {
             queryClient.setQueryData(
@@ -424,7 +431,7 @@ export function useUpdatePatientClinicalEvolution() {
                 updated,
             );
             void queryClient.invalidateQueries({
-                queryKey: patientKeys.evolutions(variables.patientId),
+                queryKey: patientKeys.evolutionLists(variables.patientId),
             });
             void queryClient.invalidateQueries({
                 queryKey: patientKeys.timelines(variables.patientId),
@@ -450,7 +457,7 @@ export function useDeletePatientClinicalEvolution() {
                 queryKey: patientKeys.evolutionDetail(variables.patientId, variables.evolutionId),
             });
             void queryClient.invalidateQueries({
-                queryKey: patientKeys.evolutions(variables.patientId),
+                queryKey: patientKeys.evolutionLists(variables.patientId),
             });
             void queryClient.invalidateQueries({
                 queryKey: patientKeys.timelines(variables.patientId),
@@ -463,8 +470,8 @@ export function useCreatePatient() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (payload: CreatePatientPayload) => {
-            const { data } = await apiClient.post<{ patient: ApiPatient }>('/patients', payload);
-            return data.patient;
+            const { data } = await apiClient.post<unknown>('/patients', payload);
+            return patientDetailResponseSchema.parse(data).patient;
         },
         onSuccess: (createdPatient) => {
             queryClient.setQueryData(patientKeys.detail(createdPatient.id), createdPatient);
@@ -477,16 +484,14 @@ export function useUpdatePatient() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async ({ id, payload }: { id: string; payload: UpdatePatientPayload }) => {
-            const { data } = await apiClient.patch<{ patient: ApiPatient }>(
-                `/patients/${id}`,
-                payload,
-            );
-            return data.patient;
+            const { data } = await apiClient.patch<unknown>(`/patients/${id}`, payload);
+            return patientDetailResponseSchema.parse(data).patient;
         },
         onSuccess: (updatedPatient, variables) => {
             queryClient.setQueryData(patientKeys.detail(variables.id), updatedPatient);
             void queryClient.invalidateQueries({ queryKey: patientKeys.lists() });
             void queryClient.invalidateQueries({ queryKey: patientKeys.timelines(variables.id) });
+            void queryClient.invalidateQueries({ queryKey: patientKeys.evolutionGrantsAll() });
         },
     });
 }
@@ -503,6 +508,7 @@ export function useDeletePatient() {
             queryClient.removeQueries({ queryKey: patientKeys.clinicalProfile(id) });
             queryClient.removeQueries({ queryKey: patientKeys.evolutions(id) });
             void queryClient.invalidateQueries({ queryKey: patientKeys.lists() });
+            void queryClient.invalidateQueries({ queryKey: patientKeys.evolutionGrantsAll() });
         },
     });
 }

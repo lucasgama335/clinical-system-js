@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { getCurrentClinicYear } from '../utils/clinical';
 import type {
     ApiPatientAlcoholUse,
     ApiPatientBloodType,
@@ -64,7 +65,7 @@ const optionalYearStringField = z
     .trim()
     .superRefine((raw, ctx) => {
         if (raw === '') return;
-        const currentYear = new Date().getFullYear();
+        const currentYear = getCurrentClinicYear();
         const isValid =
             /^\d{4}$/.test(raw) && Number(raw) >= MIN_CLINICAL_YEAR && Number(raw) <= currentYear;
 

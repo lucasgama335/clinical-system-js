@@ -1,8 +1,8 @@
 import { normalizeDigits } from '@/common/utils/cpf';
 import { escapeLikePattern } from '@/common/utils/escape-like';
 import { DatabaseType, TransactionClient } from '@/database';
-import { patients } from '@/database/schema';
-import { and, count, desc, eq, gte, ilike, like, lte, or } from 'drizzle-orm';
+import { patientClinicalEvolutions, patientClinicalProfiles, patients } from '@/database/schema';
+import { and, count, desc, eq, gte, ilike, like, lte, or, SQL, sql } from 'drizzle-orm';
 import { CreatePatientPersistenceInput, Patient, PatientsFilters, PatientsFindManyResponse, UpdatePatientPersistenceInput } from '../types/patients.types';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -31,6 +31,7 @@ export interface IPatientsRepository {
     findMany(page: number, limit: number, filters?: PatientsFilters): Promise<PatientsFindManyResponse>;
     findById(id: string): Promise<Patient | null>;
     findByIdForUpdate(id: string, db: TransactionClient): Promise<Patient | null>;
+    hasClinicalRecords(patientId: string, db?: TransactionClient): Promise<boolean>;
     create(data: CreatePatientPersistenceInput, db?: TransactionClient): Promise<Patient>;
     update(id: string, data: UpdatePatientPersistenceInput, db?: TransactionClient): Promise<Patient | null>;
     delete(id: string, db?: TransactionClient): Promise<boolean>;
@@ -50,10 +51,19 @@ export class DrizzlePatientsRepository implements IPatientsRepository {
             const isNumericOnlySearch = NUMERIC_SEARCH_REGEX.test(rawSearch);
 
             if (isNumericOnlySearch && searchDigits.length >= 2) {
-                // Busca puramente numérica: evita varrer índices textuais e usa B-tree exato quando CPF completo (11 dígitos)
-                const cpfCondition = searchDigits.length === 11 ? eq(patients.cpf, searchDigits) : like(patients.cpf, `%${searchDigits}%`);
-
-                conditions.push(or(cpfCondition, like(patients.phone, `%${searchDigits}%`)));
+                // Busca puramente numérica: só casa CPF por igualdade exata (11 dígitos), evitando oráculo de reconstrução parcial de CPF
+                const numericOrConditions: SQL[] = [];
+                if (searchDigits.length === 11) {
+                    numericOrConditions.push(eq(patients.cpf, searchDigits));
+                }
+                if (searchDigits.length >= 3) {
+                    numericOrConditions.push(like(patients.phone, `%${searchDigits}%`));
+                }
+                if (numericOrConditions.length > 0) {
+                    conditions.push(numericOrConditions.length === 1 ? numericOrConditions[0] : or(...numericOrConditions));
+                } else {
+                    conditions.push(sql`false`);
+                }
             } else {
                 const textPattern = `%${escapeLikePattern(rawSearch)}%`;
                 // Todas as colunas abaixo possuem índice GIN (gin_trgm_ops) para permitir BitmapOr sem Seq Scan
@@ -66,7 +76,7 @@ export class DrizzlePatientsRepository implements IPatientsRepository {
 
                 if (searchDigits.length >= 3) {
                     const digitsPattern = `%${searchDigits}%`;
-                    searchOrConditions.push(like(patients.cpf, digitsPattern), like(patients.phone, digitsPattern));
+                    searchOrConditions.push(like(patients.phone, digitsPattern));
                 }
 
                 conditions.push(or(...searchOrConditions));
@@ -120,6 +130,29 @@ export class DrizzlePatientsRepository implements IPatientsRepository {
         return result || null;
     }
 
+    async hasClinicalRecords(patientId: string, db?: TransactionClient): Promise<boolean> {
+        if (!UUID_REGEX.test(patientId)) {
+            return false;
+        }
+
+        const executor = db || this.db;
+        const [profile] = await executor
+            .select({ id: patientClinicalProfiles.id })
+            .from(patientClinicalProfiles)
+            .where(eq(patientClinicalProfiles.patientId, patientId))
+            .limit(1);
+        if (profile) {
+            return true;
+        }
+
+        const [evolution] = await executor
+            .select({ id: patientClinicalEvolutions.id })
+            .from(patientClinicalEvolutions)
+            .where(eq(patientClinicalEvolutions.patientId, patientId))
+            .limit(1);
+        return Boolean(evolution);
+    }
+
     async create(data: CreatePatientPersistenceInput, db?: TransactionClient): Promise<Patient> {
         const executor = db || this.db;
         const [created] = await executor.insert(patients).values(data).returning();
@@ -134,7 +167,7 @@ export class DrizzlePatientsRepository implements IPatientsRepository {
         const executor = db || this.db;
         const [updated] = await executor
             .update(patients)
-            .set({ ...data, updatedAt: new Date() })
+            .set({ ...data, updatedAt: sql`GREATEST(now(), ${patients.updatedAt} + interval '1 millisecond')` })
             .where(eq(patients.id, id))
             .returning();
 

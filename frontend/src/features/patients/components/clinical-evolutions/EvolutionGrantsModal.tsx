@@ -1,15 +1,19 @@
+import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { useUsersList } from '@/features/users/api/usersQueries';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
 import { Input, Select } from '@/shared/components/ui/FormFields';
 import { Modal } from '@/shared/components/ui/Modal';
+import { SearchInput } from '@/shared/components/ui/SearchInput';
+import { useDebounce } from '@/shared/hooks/useDebounce';
 import { useAppStore } from '@/shared/stores/appStore';
 import { cn } from '@/shared/utils/cn';
 import { formatDateTime } from '@/shared/utils/date';
 import { zodResolver } from '@hookform/resolvers/zod';
+import axios from 'axios';
 import { Building2, Clock, Globe, Loader2, Plus, ShieldCheck, Trash2, User } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import {
@@ -34,7 +38,14 @@ const grantFormSchema = z
         targetDepartmentId: z.string().trim(),
         hasExpiration: z.boolean(),
         expiresAt: z.string().trim(),
-        reason: z.string().trim().max(300, 'Máximo de 300 caracteres.'),
+        reason: z
+            .string()
+            .trim()
+            .max(300, 'Máximo de 300 caracteres.')
+            .refine(
+                (val) => val === '' || val.length >= 3,
+                'Se informado, o motivo deve ter pelo menos 3 caracteres.',
+            ),
     })
     .superRefine((data, ctx) => {
         if (data.targetType === 'author') {
@@ -69,17 +80,40 @@ const grantFormSchema = z
                 return;
             }
             const parsed = new Date(data.expiresAt);
-            if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= Date.now()) {
+            if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= Date.now() + 30_000) {
                 ctx.addIssue({
                     code: 'custom',
                     path: ['expiresAt'],
-                    message: 'A data de expiração deve estar no futuro.',
+                    message: 'A data de expiração deve estar no futuro (mínimo de 30 segundos).',
                 });
             }
         }
     });
 
 type GrantFormValues = z.infer<typeof grantFormSchema>;
+
+const GRANT_FORM_DEFAULT_VALUES: GrantFormValues = {
+    granteeUserId: '',
+    scopeType: 'patient',
+    targetType: 'author',
+    targetAuthorId: '',
+    targetDepartmentId: '',
+    hasExpiration: false,
+    expiresAt: '',
+    reason: '',
+};
+
+const GRANT_FORM_FIELDS = new Set<keyof GrantFormValues>([
+    'granteeUserId',
+    'targetAuthorId',
+    'targetDepartmentId',
+    'expiresAt',
+    'reason',
+]);
+
+interface BackendGrantValidationErrorResponse {
+    errors?: Array<{ field?: string; message?: string }>;
+}
 
 interface EvolutionGrantsModalProps {
     open: boolean;
@@ -97,17 +131,34 @@ export function EvolutionGrantsModal({
     onClose,
 }: EvolutionGrantsModalProps) {
     const addToast = useAppStore((s) => s.addToast);
+    const { can } = useMyPermissions();
+    const canReadUsers = can('users:show');
     const [includeExpired, setIncludeExpired] = useState(false);
+    const [userSearch, setUserSearch] = useState('');
+    const debouncedUserSearch = useDebounce(userSearch.trim(), 300);
+    const [nowMs] = useState(() => Date.now());
     const [grantToRevoke, setGrantToRevoke] = useState<ApiClinicalEvolutionGrant | null>(null);
 
-    const { data: usersData, isLoading: loadingUsers } = useUsersList(
-        { page: 1, limit: 100, isActive: true },
-        open,
+    const {
+        data: usersData,
+        isLoading: loadingUsers,
+        isError: usersError,
+        error: usersErrorObj,
+        refetch: refetchUsers,
+    } = useUsersList(
+        {
+            page: 1,
+            limit: 100,
+            ...(debouncedUserSearch ? { search: debouncedUserSearch } : {}),
+            isActive: true,
+        },
+        open && canReadUsers,
     );
     const usersList = usersData?.users ?? [];
 
     const {
         data: grants = [],
+        dataUpdatedAt: grantsUpdatedAt,
         isLoading: loadingGrants,
         isError: grantsError,
         error: grantsErrorObj,
@@ -117,19 +168,27 @@ export function EvolutionGrantsModal({
     const createGrantMutation = useCreateClinicalEvolutionGrant(patientId);
     const revokeGrantMutation = useRevokeClinicalEvolutionGrant(patientId);
 
+    const isBusy = createGrantMutation.isPending || revokeGrantMutation.isPending;
+    const referenceNowMs = grantsUpdatedAt > 0 ? grantsUpdatedAt : nowMs;
+
     const form = useForm<GrantFormValues>({
         resolver: zodResolver(grantFormSchema),
-        defaultValues: {
-            granteeUserId: '',
-            scopeType: 'patient',
-            targetType: 'author',
-            targetAuthorId: '',
-            targetDepartmentId: '',
-            hasExpiration: false,
-            expiresAt: '',
-            reason: '',
-        },
+        defaultValues: GRANT_FORM_DEFAULT_VALUES,
     });
+
+    const handleCloseModal = () => {
+        if (isBusy) return;
+        form.reset(GRANT_FORM_DEFAULT_VALUES);
+        setUserSearch('');
+        setGrantToRevoke(null);
+        onClose();
+    };
+
+    useEffect(() => {
+        if (!open) {
+            form.reset(GRANT_FORM_DEFAULT_VALUES);
+        }
+    }, [open, form]);
 
     const scopeType = useWatch({ control: form.control, name: 'scopeType' });
     const targetType = useWatch({ control: form.control, name: 'targetType' });
@@ -151,14 +210,9 @@ export function EvolutionGrantsModal({
                 reason: values.reason ? values.reason : null,
             });
             form.reset({
-                granteeUserId: '',
+                ...GRANT_FORM_DEFAULT_VALUES,
                 scopeType: values.scopeType,
                 targetType: values.targetType,
-                targetAuthorId: '',
-                targetDepartmentId: '',
-                hasExpiration: false,
-                expiresAt: '',
-                reason: '',
             });
             addToast({
                 variant: 'success',
@@ -166,6 +220,18 @@ export function EvolutionGrantsModal({
                 description: 'A permissão de visualização foi registrada na auditoria.',
             });
         } catch (err) {
+            if (axios.isAxiosError<BackendGrantValidationErrorResponse>(err)) {
+                const fieldErrors = err.response?.data?.errors;
+                if (Array.isArray(fieldErrors)) {
+                    for (const item of fieldErrors) {
+                        if (!item.field || !item.message) continue;
+                        const fieldName = item.field as keyof GrantFormValues;
+                        if (GRANT_FORM_FIELDS.has(fieldName)) {
+                            form.setError(fieldName, { type: 'server', message: item.message });
+                        }
+                    }
+                }
+            }
             addToast({
                 variant: 'error',
                 title: 'Não foi possível conceder a autorização',
@@ -177,7 +243,11 @@ export function EvolutionGrantsModal({
     const handleConfirmRevoke = async () => {
         if (!grantToRevoke) return;
         try {
-            await revokeGrantMutation.mutateAsync(grantToRevoke.id);
+            await revokeGrantMutation.mutateAsync({
+                grantId: grantToRevoke.id,
+                patientId: grantToRevoke.patient?.id ?? null,
+                scopeType: grantToRevoke.scopeType,
+            });
             addToast({
                 variant: 'info',
                 title: 'Autorização revogada',
@@ -197,8 +267,8 @@ export function EvolutionGrantsModal({
         <>
             <Modal
                 open={open}
-                onClose={onClose}
-                dismissible={!createGrantMutation.isPending && !revokeGrantMutation.isPending}
+                onClose={handleCloseModal}
+                dismissible={!isBusy}
                 title="Autorizações de leitura de evoluções"
                 description={`Conceda ou revogue acesso de leitura (somente visualização) para evoluções de outro profissional ou departamento. Paciente atual: ${patientDisplayName}.`}
                 size="lg"
@@ -224,7 +294,11 @@ export function EvolutionGrantsModal({
                                 <span className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                                     Abrangência
                                 </span>
-                                <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-slate-200/70 p-1 dark:bg-slate-800">
+                                <div
+                                    role="group"
+                                    aria-label="Abrangência da autorização"
+                                    className="grid grid-cols-2 gap-1.5 rounded-lg bg-slate-200/70 p-1 dark:bg-slate-800"
+                                >
                                     {(
                                         [
                                             ['patient', 'Este paciente'],
@@ -260,7 +334,11 @@ export function EvolutionGrantsModal({
                                 <span className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                                     Alvo liberado
                                 </span>
-                                <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-slate-200/70 p-1 dark:bg-slate-800">
+                                <div
+                                    role="group"
+                                    aria-label="Tipo de alvo liberado"
+                                    className="grid grid-cols-2 gap-1.5 rounded-lg bg-slate-200/70 p-1 dark:bg-slate-800"
+                                >
                                     {(
                                         [
                                             ['author', 'Por profissional'],
@@ -278,6 +356,15 @@ export function EvolutionGrantsModal({
                                                 form.setValue('targetType', val, {
                                                     shouldDirty: true,
                                                 });
+                                                if (val === 'author') {
+                                                    form.setValue('targetDepartmentId', '', {
+                                                        shouldDirty: false,
+                                                    });
+                                                } else {
+                                                    form.setValue('targetAuthorId', '', {
+                                                        shouldDirty: false,
+                                                    });
+                                                }
                                                 form.clearErrors([
                                                     'targetAuthorId',
                                                     'targetDepartmentId',
@@ -297,18 +384,61 @@ export function EvolutionGrantsModal({
                             </div>
                         </div>
 
+                        {!canReadUsers ? (
+                            <div
+                                role="alert"
+                                className="rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200"
+                            >
+                                Seu perfil não possui permissão para listar usuários ativos (
+                                <code className="font-mono">users:show</code>). Solicite ao
+                                administrador para selecionar beneficiários ou autores alvo.
+                            </div>
+                        ) : (
+                            <div className="space-y-2">
+                                <SearchInput
+                                    surface="subtle"
+                                    value={userSearch}
+                                    maxLength={100}
+                                    onChange={(e) => setUserSearch(e.target.value)}
+                                    placeholder="Filtrar profissionais ativos por nome ou e-mail..."
+                                    aria-label="Filtrar profissionais ativos"
+                                />
+                                {usersError && (
+                                    <div
+                                        role="alert"
+                                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50/80 px-3 py-2 text-xs text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200"
+                                    >
+                                        <span>
+                                            Erro ao carregar profissionais:{' '}
+                                            {getApiErrorMessage(usersErrorObj)}
+                                        </span>
+                                        <Button
+                                            type="button"
+                                            variant="secondary"
+                                            size="sm"
+                                            onClick={() => void refetchUsers()}
+                                        >
+                                            Tentar novamente
+                                        </Button>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <Select
                                 label="Beneficiário (quem receberá acesso)"
                                 requiredMark
-                                disabled={loadingUsers}
+                                disabled={!canReadUsers || loadingUsers}
                                 error={form.formState.errors.granteeUserId?.message}
                                 {...form.register('granteeUserId')}
                             >
                                 <option value="">
-                                    {loadingUsers
-                                        ? 'Carregando profissionais...'
-                                        : 'Selecione o profissional...'}
+                                    {!canReadUsers
+                                        ? 'Lista de profissionais indisponível'
+                                        : loadingUsers
+                                          ? 'Carregando profissionais...'
+                                          : 'Selecione o profissional...'}
                                 </option>
                                 {usersList.map((u) => (
                                     <option key={u.id} value={u.id}>
@@ -321,14 +451,16 @@ export function EvolutionGrantsModal({
                                 <Select
                                     label="Evoluções do profissional"
                                     requiredMark
-                                    disabled={loadingUsers}
+                                    disabled={!canReadUsers || loadingUsers}
                                     error={form.formState.errors.targetAuthorId?.message}
                                     {...form.register('targetAuthorId')}
                                 >
                                     <option value="">
-                                        {loadingUsers
-                                            ? 'Carregando profissionais...'
-                                            : 'Selecione o autor alvo...'}
+                                        {!canReadUsers
+                                            ? 'Lista de profissionais indisponível'
+                                            : loadingUsers
+                                              ? 'Carregando profissionais...'
+                                              : 'Selecione o autor alvo...'}
                                     </option>
                                     {usersList.map((u) => (
                                         <option key={u.id} value={u.id}>
@@ -407,7 +539,10 @@ export function EvolutionGrantsModal({
                     <div className="space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                                Concessões ativas para este contexto ({grants.length})
+                                {includeExpired
+                                    ? 'Concessões registradas para este contexto'
+                                    : 'Concessões ativas para este contexto'}{' '}
+                                ({grants.length})
                             </h3>
                             <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 cursor-pointer select-none">
                                 <input
@@ -426,7 +561,10 @@ export function EvolutionGrantsModal({
                                 <span>Carregando concessões...</span>
                             </div>
                         ) : grantsError ? (
-                            <div className="rounded-xl border border-red-200 bg-red-50/70 p-4 text-xs text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200 space-y-2">
+                            <div
+                                role="alert"
+                                className="rounded-xl border border-red-200 bg-red-50/70 p-4 text-xs text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200 space-y-2"
+                            >
                                 <p>{getApiErrorMessage(grantsErrorObj)}</p>
                                 <Button
                                     type="button"
@@ -445,7 +583,8 @@ export function EvolutionGrantsModal({
                             <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
                                 {grants.map((grant) => {
                                     const isExpired = Boolean(
-                                        grant.expiresAt && new Date(grant.expiresAt) <= new Date(),
+                                        grant.expiresAt &&
+                                        new Date(grant.expiresAt).getTime() <= referenceNowMs,
                                     );
                                     const targetLabel =
                                         grant.targetType === 'author'
@@ -465,7 +604,9 @@ export function EvolutionGrantsModal({
                                                         />
                                                         <span>{grant.grantee.name}</span>
                                                     </span>
-                                                    <span className="text-slate-400">→</span>
+                                                    <span className="text-slate-400" aria-hidden="true">
+                                                        →
+                                                    </span>
                                                     <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                                                         {grant.targetType === 'department' && (
                                                             <Building2
@@ -538,7 +679,12 @@ export function EvolutionGrantsModal({
                     </div>
 
                     <div className="flex justify-end pt-2 border-t border-slate-200 dark:border-slate-800">
-                        <Button type="button" variant="secondary" onClick={onClose}>
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            disabled={isBusy}
+                            onClick={handleCloseModal}
+                        >
                             Fechar
                         </Button>
                     </div>

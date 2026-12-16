@@ -64,6 +64,13 @@
       "when": 1797429705777,
       "tag": "0008_amused_fat_cobra",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797434961361,
+      "tag": "0009_restrict_clinical_records_delete_and_indexes",
+      "breakpoints": true
     }
   ]
 }

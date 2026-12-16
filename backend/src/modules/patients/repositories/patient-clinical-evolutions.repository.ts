@@ -43,12 +43,18 @@ function buildScopeCondition(accessPolicy: PatientClinicalEvolutionAccessPolicy)
         return undefined;
     }
 
-    const allowedAuthorIds = new Set<string>([accessPolicy.actorId, ...(accessPolicy.grantedAuthorIds ?? [])]);
+    const allowedAuthorIds = new Set<string>([...(accessPolicy.scope !== 'none' ? [accessPolicy.actorId] : []), ...(accessPolicy.grantedAuthorIds ?? [])]);
     const allowedDepartmentIds = new Set<string>([...(accessPolicy.scope === 'department' ? accessPolicy.departmentIds : []), ...(accessPolicy.grantedDepartmentIds ?? [])]);
 
-    const branches: SQL[] = [inArray(patientClinicalEvolutions.authorId, [...allowedAuthorIds])];
+    const branches: SQL[] = [];
+    if (allowedAuthorIds.size > 0) {
+        branches.push(inArray(patientClinicalEvolutions.authorId, [...allowedAuthorIds]));
+    }
     if (allowedDepartmentIds.size > 0) {
         branches.push(inArray(patientClinicalEvolutions.departmentId, [...allowedDepartmentIds]));
+    }
+    if (branches.length === 0) {
+        return sql`false`;
     }
     return branches.length === 1 ? branches[0] : or(...branches);
 }
@@ -70,6 +76,9 @@ export class DrizzlePatientClinicalEvolutionsRepository implements IPatientClini
         const editorUsers = alias(users, 'evolution_editor_users');
         const conditions: SQL[] = [eq(patientClinicalEvolutions.patientId, patientId)];
         if (filters?.onlyMine) {
+            if (accessPolicy.scope === 'none') {
+                return { evolutions: [], hasMore: false };
+            }
             conditions.push(eq(patientClinicalEvolutions.authorId, accessPolicy.actorId));
         } else {
             const scopeCondition = buildScopeCondition(accessPolicy);
@@ -225,7 +234,7 @@ export class DrizzlePatientClinicalEvolutionsRepository implements IPatientClini
         const executor = db || this.db;
         const [updated] = await executor
             .update(patientClinicalEvolutions)
-            .set({ ...data, updatedAt: new Date() })
+            .set({ ...data, updatedAt: sql`GREATEST(now(), ${patientClinicalEvolutions.updatedAt} + interval '1 millisecond')` })
             .where(and(eq(patientClinicalEvolutions.id, id), eq(patientClinicalEvolutions.patientId, patientId)))
             .returning();
         return updated ?? null;

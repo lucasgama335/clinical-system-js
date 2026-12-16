@@ -391,7 +391,7 @@ describe('[UNIT TEST]: Perfil Clínico Fixo - Service', () => {
             });
         });
 
-        it('deve limpar allergies quando hasKnownAllergies for false (NKDA) e resumir corretamente alterações acima de 4 seções', async () => {
+        it('deve rejeitar allergies preenchido com hasKnownAllergies false (400) e resumir corretamente alterações acima de 4 seções', async () => {
             const patient = await patientsRepository.create(makeCreatePatientPersistence());
 
             const initial = await service.upsert(
@@ -405,13 +405,27 @@ describe('[UNIT TEST]: Perfil Clínico Fixo - Service', () => {
             timelineRepository.items = [];
             auditLogsRepository.items = [];
 
+            await expect(
+                service.upsert(
+                    patient.id,
+                    makeUpsertClinicalProfileDTO({
+                        expectedUpdatedAt: initial.updatedAt,
+                        hasKnownAllergies: false,
+                        allergies: [{ substance: 'Resíduo', category: 'other', reaction: null, severity: 'mild' }],
+                    }),
+                    doctorId,
+                ),
+            ).rejects.toMatchObject({
+                statusCode: 400,
+            });
+
             const updated = await service.upsert(
                 patient.id,
                 makeUpsertClinicalProfileDTO({
                     expectedUpdatedAt: initial.updatedAt,
                     bloodType: 'A+',
                     hasKnownAllergies: false,
-                    allergies: [{ substance: 'Resíduo', category: 'other', reaction: null, severity: 'mild' }],
+                    allergies: [],
                     clinicalAlerts: 'Risco de queda',
                     chronicConditions: [{ name: 'Diabetes tipo 2', diagnosedYear: 2020, status: 'controlled', notes: null }],
                     continuousMedications: [{ name: 'Metformina', dosage: '850 mg', frequency: '2x/dia', notes: null }],
@@ -564,6 +578,42 @@ describe('[UNIT TEST]: Perfil Clínico Fixo - Service', () => {
                 'Audit write failed',
             );
             expect(await clinicalProfileRepository.findByPatientId(patient.id)).toBeNull();
+        });
+    });
+
+    describe('[security]: defense-in-depth RBAC', () => {
+        it('deve bloquear com 403 e auditar ACCESS_DENIED quando userPermissionsProvider negar leitura ou escrita do perfil clínico', async () => {
+            const patient = await patientsRepository.create(makeCreatePatientPersistence());
+            const restrictedPermissionsProvider: IUserPermissionsProvider = {
+                getPermissions: vi.fn().mockResolvedValue(['patients:show']),
+                invalidatePermissions: vi.fn(),
+                invalidatePermissionsForUsers: vi.fn(),
+                getAffectedUserIdsByDepartment: vi.fn(),
+                getAffectedUserIdsByPermission: vi.fn(),
+                invalidatePermissionsByDepartment: vi.fn(),
+                invalidatePermissionsByPermission: vi.fn(),
+            };
+
+            const protectedService = new PatientClinicalProfileService(
+                clinicalProfileRepository,
+                patientsRepository,
+                auditLogsService,
+                undefined,
+                timelineService,
+                usersRepository,
+                restrictedPermissionsProvider,
+            );
+
+            await expect(protectedService.show(patient.id, doctorId)).rejects.toMatchObject({
+                statusCode: 403,
+            });
+            expect(auditLogsRepository.items.at(-1)?.action).toBe(AUDIT_ACTIONS.ACCESS_DENIED);
+
+            vi.mocked(restrictedPermissionsProvider.getPermissions).mockResolvedValueOnce(['patients:show', 'medical-records:show']);
+            await expect(protectedService.upsert(patient.id, makeUpsertClinicalProfileDTO({ bloodType: 'O+' }), doctorId)).rejects.toMatchObject({
+                statusCode: 403,
+            });
+            expect(auditLogsRepository.items.at(-1)?.action).toBe(AUDIT_ACTIONS.ACCESS_DENIED);
         });
     });
 });

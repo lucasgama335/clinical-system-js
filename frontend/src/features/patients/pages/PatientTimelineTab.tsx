@@ -56,7 +56,6 @@ const CATEGORY_META: Record<
 
 export function PatientTimelineTab() {
     const { patient, canViewClinical, canViewEvolutions } = usePatientRecordContext();
-    const canSeeClinicalTimeline = canViewClinical || canViewEvolutions;
     const [categoryFilter, setCategoryFilter] = useState<TimelineCategoryFilter>('all');
     const categoryParam = categoryFilter === 'all' ? undefined : categoryFilter;
     const {
@@ -74,10 +73,14 @@ export function PatientTimelineTab() {
         category: categoryParam,
     });
 
+    const pages = data?.pages;
+    const canSeeClinicalTimeline =
+        canViewClinical || canViewEvolutions || Boolean(pages?.[0]?.meta.canViewClinical);
+
     const events = useMemo(() => {
         const seen = new Set<string>();
         const merged: ApiPatientTimelineEvent[] = [];
-        for (const page of data?.pages ?? []) {
+        for (const page of pages ?? []) {
             for (const item of page.events) {
                 if (!seen.has(item.id)) {
                     seen.add(item.id);
@@ -86,7 +89,7 @@ export function PatientTimelineTab() {
             }
         }
         return merged;
-    }, [data?.pages]);
+    }, [pages]);
 
     const filterTabs = useMemo(() => {
         const base: { id: TimelineCategoryFilter; label: string }[] = [
@@ -146,9 +149,14 @@ export function PatientTimelineTab() {
                     <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
                     <span>Carregando histórico do paciente...</span>
                 </div>
-            ) : isError ? (
+            ) : isError && events.length === 0 ? (
                 <EmptyState
-                    icon={<ShieldAlert className="h-6 w-6 text-red-600 dark:text-red-400" />}
+                    icon={
+                        <ShieldAlert
+                            className="h-6 w-6 text-red-600 dark:text-red-400"
+                            aria-hidden="true"
+                        />
+                    }
                     title="Não foi possível carregar a timeline"
                     description={getApiErrorMessage(error)}
                     action={
@@ -268,6 +276,23 @@ export function PatientTimelineTab() {
                             </Button>
                         )}
                     </div>
+                    {isError && events.length > 0 && (
+                        <div
+                            role="alert"
+                            className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-red-200 bg-red-50/80 px-4 py-3 text-xs text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200"
+                        >
+                            <span>{getApiErrorMessage(error, 'Erro ao carregar mais atividades.')}</span>
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                loading={isFetchingNextPage}
+                                onClick={() => void fetchNextPage()}
+                            >
+                                Tentar novamente
+                            </Button>
+                        </div>
+                    )}
                 </>
             )}
         </div>

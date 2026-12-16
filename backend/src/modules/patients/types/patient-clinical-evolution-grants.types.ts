@@ -58,6 +58,7 @@ export interface ListClinicalEvolutionGrantsFilter {
     patientId?: string;
     includeExpired: boolean;
     asOf?: Date;
+    limit?: number;
 }
 
 export type CreateClinicalEvolutionGrantPersistenceInput = Omit<ClinicalEvolutionGrantRecord, 'id' | 'createdAt'>;

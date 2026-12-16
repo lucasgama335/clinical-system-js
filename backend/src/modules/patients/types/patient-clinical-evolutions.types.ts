@@ -4,7 +4,7 @@ export type PatientConsultationType = (typeof patientConsultationType.enumValues
 export type PatientEvolutionDiagnosis = PatientEvolutionDiagnosisJson;
 export type PatientVitalSigns = PatientVitalSignsJson;
 export type PatientClinicalEvolutionRecord = typeof patientClinicalEvolutions.$inferSelect;
-export type ClinicalEvolutionVisibilityScope = 'own' | 'department' | 'all';
+export type ClinicalEvolutionVisibilityScope = 'none' | 'own' | 'department' | 'all';
 
 export interface ClinicalEvolutionActorSummary {
     id: string | null;

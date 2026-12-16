@@ -4,6 +4,7 @@ import { IPatientTimelineRepository } from '../../repositories/patient-timeline.
 import {
     CreatePatientTimelineEventInput,
     PatientTimelineActor,
+    PatientTimelineClinicalAccessPolicy,
     PatientTimelineCursor,
     PatientTimelineEvent,
     PatientTimelineEventRow,
@@ -12,6 +13,9 @@ import {
     PatientTimelineVisibility,
 } from '../../types/patient-timeline.types';
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CLINICAL_EVOLUTION_ENTITY_TYPE = 'patient_clinical_evolution';
+
 export interface StoredTimelineEvent extends PatientTimelineEvent {
     occurredAtRaw?: string;
 }
@@ -19,6 +23,7 @@ export interface StoredTimelineEvent extends PatientTimelineEvent {
 export class InMemoryPatientTimelineRepository implements IPatientTimelineRepository {
     public items: StoredTimelineEvent[] = [];
     public actorsById = new Map<string, PatientTimelineActor>();
+    public evolutionsById = new Map<string, { authorId: string | null; departmentId: string | null }>();
 
     async create(data: CreatePatientTimelineEventInput, _db?: TransactionClient): Promise<PatientTimelineEvent> {
         const record: StoredTimelineEvent = {
@@ -42,19 +47,82 @@ export class InMemoryPatientTimelineRepository implements IPatientTimelineReposi
         return { ...record };
     }
 
+    private resolveLastKnownDepartmentId(entityId: string | null, fallbackDeptId: string | null): string | null {
+        if (!entityId) return fallbackDeptId;
+        const candidates = this.items
+            .filter(
+                (entry) =>
+                    entry.entityType === CLINICAL_EVOLUTION_ENTITY_TYPE &&
+                    entry.entityId === entityId &&
+                    entry.metadata &&
+                    Object.prototype.hasOwnProperty.call(entry.metadata, 'departmentId'),
+            )
+            .sort((a, b) => {
+                const timeDiff = b.occurredAt.getTime() - a.occurredAt.getTime();
+                return timeDiff !== 0 ? timeDiff : b.id.localeCompare(a.id);
+            });
+        const latestDept = candidates[0]?.metadata?.departmentId;
+        return typeof latestDept === 'string' ? latestDept : fallbackDeptId;
+    }
+
+    private matchesClinicalPolicy(item: StoredTimelineEvent, policy: PatientTimelineClinicalAccessPolicy): boolean {
+        if (item.entityType !== CLINICAL_EVOLUTION_ENTITY_TYPE) {
+            return policy.canViewGeneralClinical;
+        }
+        if (policy.evolutionScope === 'all') {
+            return true;
+        }
+        const allowedAuthorIds = new Set<string>([
+            ...(policy.evolutionScope !== 'none' ? [policy.actorId] : []),
+            ...(policy.grantedAuthorIds ?? []),
+        ]);
+        const allowedDepartmentIds = new Set<string>([
+            ...(policy.evolutionScope === 'department' ? policy.departmentIds : []),
+            ...(policy.grantedDepartmentIds ?? []),
+        ]);
+        if (allowedAuthorIds.size === 0 && allowedDepartmentIds.size === 0) {
+            return false;
+        }
+
+        const liveEvolution = item.entityId ? this.evolutionsById.get(item.entityId) : undefined;
+        if (liveEvolution) {
+            return Boolean(
+                (liveEvolution.authorId && allowedAuthorIds.has(liveEvolution.authorId)) ||
+                    (liveEvolution.departmentId && allowedDepartmentIds.has(liveEvolution.departmentId)),
+            );
+        }
+
+        const metaAuthorId = typeof item.metadata?.authorId === 'string' ? item.metadata.authorId : null;
+        const rawMetaDeptId = typeof item.metadata?.departmentId === 'string' ? item.metadata.departmentId : null;
+        const resolvedDeptId = this.resolveLastKnownDepartmentId(item.entityId, rawMetaDeptId);
+        return Boolean(
+            (metaAuthorId && allowedAuthorIds.has(metaAuthorId)) ||
+                (resolvedDeptId && allowedDepartmentIds.has(resolvedDeptId)),
+        );
+    }
+
     async findManyByPatient(
         patientId: string,
         allowedVisibilities: readonly PatientTimelineVisibility[],
         limit: number,
         filters?: PatientTimelineFilters,
         cursor?: PatientTimelineCursor,
+        clinicalAccessPolicy?: PatientTimelineClinicalAccessPolicy,
     ): Promise<PatientTimelineFindManyResponse> {
-        if (allowedVisibilities.length === 0) {
+        if (!UUID_REGEX.test(patientId) || allowedVisibilities.length === 0) {
             return { events: [], hasMore: false };
         }
 
         const visibilitySet = new Set(allowedVisibilities);
-        let filtered = this.items.filter((item) => item.patientId === patientId && visibilitySet.has(item.visibility));
+        let filtered = this.items.filter((item) => {
+            if (item.patientId !== patientId || !visibilitySet.has(item.visibility)) {
+                return false;
+            }
+            if (item.visibility === 'clinical' && clinicalAccessPolicy) {
+                return this.matchesClinicalPolicy(item, clinicalAccessPolicy);
+            }
+            return true;
+        });
 
         if (filters?.category) {
             filtered = filtered.filter((item) => item.category === filters.category);

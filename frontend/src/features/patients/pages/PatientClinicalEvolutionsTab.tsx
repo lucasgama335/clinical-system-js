@@ -32,6 +32,7 @@ import {
 import { ClinicalEvolutionCard } from '../components/clinical-evolutions/ClinicalEvolutionCard';
 import { ClinicalEvolutionForm } from '../components/clinical-evolutions/ClinicalEvolutionForm';
 import { EvolutionGrantsModal } from '../components/clinical-evolutions/EvolutionGrantsModal';
+import { patientClinicalEvolutionResponseSchema } from '../schemas/patientResponseSchemas';
 import type {
     ApiClinicalEvolutionDepartmentOption,
     ApiPatientClinicalEvolution,
@@ -86,7 +87,8 @@ export function PatientClinicalEvolutionsTab() {
         canViewEvolutions || canCreateEvolution || canManageEvolutionGrants,
     );
     const { data: myDepartments = [] } = useMyDepartments(
-        !canUpdateAllEvolutions && (canCreateEvolution || canUpdateOwnEvolution),
+        evolutionVisibilityScope === 'department' ||
+            (!canUpdateAllEvolutions && (canCreateEvolution || canUpdateOwnEvolution)),
     );
 
     const [viewMode, setViewMode] = useState<EvolutionViewMode>('list');
@@ -123,6 +125,8 @@ export function PatientClinicalEvolutionsTab() {
               }),
     };
 
+    const canRunEvolutionsQuery = !isDateRangeInvalid;
+
     const {
         data,
         isLoading,
@@ -133,7 +137,7 @@ export function PatientClinicalEvolutionsTab() {
         isError,
         error,
         refetch,
-    } = usePatientClinicalEvolutionsInfinite(patient.id, queryParams, canViewEvolutions);
+    } = usePatientClinicalEvolutionsInfinite(patient.id, queryParams, canRunEvolutionsQuery);
 
     const deleteMutation = useDeletePatientClinicalEvolution();
 
@@ -153,28 +157,47 @@ export function PatientClinicalEvolutionsTab() {
     }, [pages]);
 
     const effectiveScope =
-        data?.pages[0]?.meta.visibilityScope ?? evolutionVisibilityScope ?? 'own';
+        data?.pages[0]?.meta.visibilityScope ?? evolutionVisibilityScope ?? 'none';
     const hasActiveGrants = Boolean(data?.pages[0]?.meta.hasActiveGrants);
+    const hasReadAccess = canViewEvolutions || effectiveScope !== 'none' || hasActiveGrants;
 
-    const formDepartments: ApiClinicalEvolutionDepartmentOption[] = canUpdateAllEvolutions
-        ? evolutionDepartments
-        : myDepartments.map((dept) => ({ id: dept.id, name: dept.name }));
-
-    const filterDepartmentsMap = new Map<string, ApiClinicalEvolutionDepartmentOption>();
-    for (const dept of evolutionDepartments) {
-        filterDepartmentsMap.set(dept.id, dept);
-    }
-    for (const ev of evolutions) {
-        if (ev.department?.id && !filterDepartmentsMap.has(ev.department.id)) {
-            filterDepartmentsMap.set(ev.department.id, {
-                id: ev.department.id,
-                name: ev.department.name,
-            });
-        }
-    }
-    const filterDepartments = Array.from(filterDepartmentsMap.values()).sort((a, b) =>
-        a.name.localeCompare(b.name, 'pt-BR'),
+    const { data: grantedDepartments = [] } = useClinicalEvolutionDepartments(
+        hasActiveGrants && !canViewEvolutions && !canCreateEvolution && !canManageEvolutionGrants,
     );
+
+    const resolvedEvolutionDepartments =
+        evolutionDepartments.length > 0 ? evolutionDepartments : grantedDepartments;
+
+    const formDepartments: ApiClinicalEvolutionDepartmentOption[] = useMemo(
+        () =>
+            canUpdateAllEvolutions
+                ? resolvedEvolutionDepartments
+                : myDepartments.map((dept) => ({ id: dept.id, name: dept.name })),
+        [canUpdateAllEvolutions, myDepartments, resolvedEvolutionDepartments],
+    );
+
+    const myDepartmentIds = useMemo(
+        () => new Set(myDepartments.map((dept) => dept.id)),
+        [myDepartments],
+    );
+
+    const filterDepartments = useMemo(() => {
+        const filterDepartmentsMap = new Map<string, ApiClinicalEvolutionDepartmentOption>();
+        for (const dept of resolvedEvolutionDepartments) {
+            filterDepartmentsMap.set(dept.id, dept);
+        }
+        for (const ev of evolutions) {
+            if (ev.department?.id && !filterDepartmentsMap.has(ev.department.id)) {
+                filterDepartmentsMap.set(ev.department.id, {
+                    id: ev.department.id,
+                    name: ev.department.name,
+                });
+            }
+        }
+        return Array.from(filterDepartmentsMap.values()).sort((a, b) =>
+            a.name.localeCompare(b.name, 'pt-BR'),
+        );
+    }, [resolvedEvolutionDepartments, evolutions]);
 
     const defaultDepartmentId =
         !canUpdateAllEvolutions && myDepartments.length === 1 ? myDepartments[0].id : '';
@@ -194,10 +217,10 @@ export function PatientClinicalEvolutionsTab() {
         const fresh = await queryClient.fetchQuery({
             queryKey: patientKeys.evolutionDetail(patient.id, evolutionId),
             queryFn: async () => {
-                const { data: response } = await apiClient.get<{
-                    evolution: ApiPatientClinicalEvolution;
-                }>(`/patients/${patient.id}/evolutions/${evolutionId}`);
-                return response.evolution;
+                const { data: response } = await apiClient.get<unknown>(
+                    `/patients/${patient.id}/evolutions/${evolutionId}`,
+                );
+                return patientClinicalEvolutionResponseSchema.parse(response).evolution;
             },
             staleTime: 0,
         });
@@ -229,10 +252,12 @@ export function PatientClinicalEvolutionsTab() {
     };
 
     const handleReloadLatest = async () => {
-        if (!editingEvolution) return;
+        if (!editingEvolution || isReloadingLatest) return;
+        const requestId = ++editRequestIdRef.current;
         setIsReloadingLatest(true);
         try {
             const latest = await fetchFreshEvolution(editingEvolution.id);
+            if (editRequestIdRef.current !== requestId) return;
             setEditingEvolution(latest);
             setReloadVersion((prev) => prev + 1);
             addToast({
@@ -241,6 +266,7 @@ export function PatientClinicalEvolutionsTab() {
                 description: 'O formulário foi atualizado com os dados mais recentes do servidor.',
             });
         } catch (err) {
+            if (editRequestIdRef.current !== requestId) return;
             addToast({
                 variant: 'error',
                 title: 'Não foi possível recarregar a evolução',
@@ -250,7 +276,9 @@ export function PatientClinicalEvolutionsTab() {
                 ),
             });
         } finally {
-            setIsReloadingLatest(false);
+            if (editRequestIdRef.current === requestId) {
+                setIsReloadingLatest(false);
+            }
         }
     };
 
@@ -277,16 +305,28 @@ export function PatientClinicalEvolutionsTab() {
     };
 
     const handleCloseForm = () => {
+        if (isReloadingLatest) return;
+        editRequestIdRef.current += 1;
+        setPreparingEditId(null);
         setViewMode('list');
         setEditingEvolution(null);
     };
 
-    if (!canViewEvolutions) {
+    if (
+        !isLoading &&
+        !isError &&
+        !canViewEvolutions &&
+        !canCreateEvolution &&
+        !canManageEvolutionGrants &&
+        effectiveScope === 'none' &&
+        !hasActiveGrants &&
+        evolutions.length === 0
+    ) {
         return (
             <EmptyState
-                icon={<ShieldAlert className="h-6 w-6 text-red-600 dark:text-red-400" />}
+                icon={<ShieldAlert className="h-6 w-6 text-red-600 dark:text-red-400" aria-hidden="true" />}
                 title="Acesso restrito"
-                description="Você precisa de permissão de visualização de evoluções clínicas para acessar esta seção do prontuário."
+                description="Você precisa de permissão de visualização de evoluções clínicas ou de uma autorização de leitura ativa para acessar esta seção do prontuário."
             />
         );
     }
@@ -325,7 +365,8 @@ export function PatientClinicalEvolutionsTab() {
     }
 
     const scopeCopy = VISIBILITY_SCOPE_LABELS[effectiveScope];
-    const showExtendedFilters = effectiveScope !== 'own' || hasActiveGrants;
+    const showExtendedFilters =
+        effectiveScope === 'department' || effectiveScope === 'all' || hasActiveGrants;
     const isDeletingThirdParty = Boolean(
         deletingEvolution &&
         currentUser?.id &&
@@ -371,6 +412,7 @@ export function PatientClinicalEvolutionsTab() {
                         <Button
                             type="button"
                             size="sm"
+                            disabled={preparingEditId !== null}
                             onClick={() => setViewMode('create')}
                             leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
                         >
@@ -402,6 +444,7 @@ export function PatientClinicalEvolutionsTab() {
                     <SearchInput
                         surface="subtle"
                         value={filters.search}
+                        maxLength={100}
                         onChange={(e) =>
                             setFilters((prev) => ({ ...prev, search: e.target.value }))
                         }
@@ -511,6 +554,9 @@ export function PatientClinicalEvolutionsTab() {
                                     setFilters((prev) => ({ ...prev, startDate: e.target.value }))
                                 }
                                 aria-invalid={isDateRangeInvalid || undefined}
+                                aria-describedby={
+                                    isDateRangeInvalid ? 'evolutions-date-range-error' : undefined
+                                }
                                 className={cn(
                                     'block w-full min-h-10 rounded-lg border bg-slate-50 px-3 text-xs text-slate-900 focus:bg-white dark:bg-slate-950 dark:text-slate-100',
                                     isDateRangeInvalid
@@ -534,6 +580,9 @@ export function PatientClinicalEvolutionsTab() {
                                     setFilters((prev) => ({ ...prev, endDate: e.target.value }))
                                 }
                                 aria-invalid={isDateRangeInvalid || undefined}
+                                aria-describedby={
+                                    isDateRangeInvalid ? 'evolutions-date-range-error' : undefined
+                                }
                                 className={cn(
                                     'block w-full min-h-10 rounded-lg border bg-slate-50 px-3 text-xs text-slate-900 focus:bg-white dark:bg-slate-950 dark:text-slate-100',
                                     isDateRangeInvalid
@@ -543,6 +592,7 @@ export function PatientClinicalEvolutionsTab() {
                             />
                             {isDateRangeInvalid && (
                                 <p
+                                    id="evolutions-date-range-error"
                                     role="alert"
                                     className="text-[11px] text-red-600 dark:text-red-400"
                                 >
@@ -552,6 +602,16 @@ export function PatientClinicalEvolutionsTab() {
                         </div>
                     </div>
                 )}
+                {isDateRangeInvalid && !showDateFilters && (
+                    <p
+                        id="evolutions-date-range-error"
+                        role="alert"
+                        className="text-xs text-red-600 dark:text-red-400"
+                    >
+                        A data final deve ser igual ou posterior à data inicial. Ajuste o período nos
+                        filtros para atualizar a listagem.
+                    </p>
+                )}
             </section>
 
             {isLoading ? (
@@ -559,15 +619,38 @@ export function PatientClinicalEvolutionsTab() {
                     <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
                     <span>Carregando evoluções clínicas...</span>
                 </div>
-            ) : isError ? (
+            ) : isError && evolutions.length === 0 ? (
                 <EmptyState
-                    icon={<ShieldAlert className="h-6 w-6 text-red-600 dark:text-red-400" />}
+                    icon={
+                        <ShieldAlert
+                            className="h-6 w-6 text-red-600 dark:text-red-400"
+                            aria-hidden="true"
+                        />
+                    }
                     title="Não foi possível carregar as evoluções clínicas"
                     description={getApiErrorMessage(error)}
                     action={
                         <Button variant="secondary" size="sm" onClick={() => void refetch()}>
                             Tentar novamente
                         </Button>
+                    }
+                />
+            ) : !hasReadAccess && evolutions.length === 0 ? (
+                <EmptyState
+                    icon={<ClipboardPlus className="h-6 w-6" aria-hidden="true" />}
+                    title="Sem permissão de leitura do histórico clínico"
+                    description="Seu perfil não permite visualizar evoluções anteriores neste escopo, mas você pode executar as ações habilitadas acima."
+                    action={
+                        canCreateEvolution ? (
+                            <Button
+                                size="sm"
+                                disabled={preparingEditId !== null}
+                                leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+                                onClick={() => setViewMode('create')}
+                            >
+                                Nova evolução
+                            </Button>
+                        ) : undefined
                     }
                 />
             ) : evolutions.length === 0 ? (
@@ -595,6 +678,7 @@ export function PatientClinicalEvolutionsTab() {
                         ) : canCreateEvolution ? (
                             <Button
                                 size="sm"
+                                disabled={preparingEditId !== null}
                                 leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
                                 onClick={() => setViewMode('create')}
                             >
@@ -610,10 +694,21 @@ export function PatientClinicalEvolutionsTab() {
                             const isOwn = Boolean(
                                 currentUser?.id && evolution.author?.id === currentUser.id,
                             );
+                            const isWithinStaticReadScope =
+                                effectiveScope === 'all' ||
+                                (effectiveScope === 'department' &&
+                                    (isOwn ||
+                                        Boolean(
+                                            evolution.department?.id &&
+                                            myDepartmentIds.has(evolution.department.id),
+                                        ))) ||
+                                (effectiveScope === 'own' && isOwn);
                             const canEdit =
-                                canUpdateAllEvolutions || (canUpdateOwnEvolution && isOwn);
+                                isWithinStaticReadScope &&
+                                (canUpdateAllEvolutions || (canUpdateOwnEvolution && isOwn));
                             const canDelete =
-                                canDeleteAllEvolutions || (canDeleteOwnEvolution && isOwn);
+                                isWithinStaticReadScope &&
+                                (canDeleteAllEvolutions || (canDeleteOwnEvolution && isOwn));
                             return (
                                 <ClinicalEvolutionCard
                                     key={evolution.id}
@@ -632,6 +727,25 @@ export function PatientClinicalEvolutionsTab() {
                             );
                         })}
                     </div>
+
+                    {isError && (
+                        <div
+                            role="alert"
+                            className="flex flex-col gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700 sm:flex-row sm:items-center sm:justify-between dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300"
+                        >
+                            <span>
+                                Não foi possível carregar mais evoluções: {getApiErrorMessage(error)}
+                            </span>
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => void fetchNextPage()}
+                            >
+                                Tentar novamente
+                            </Button>
+                        </div>
+                    )}
 
                     <div className="flex flex-col items-center justify-between gap-3 sm:flex-row rounded-2xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
                         <p className="text-xs text-slate-600 dark:text-slate-400 tabular-nums">
@@ -659,7 +773,7 @@ export function PatientClinicalEvolutionsTab() {
                 open={grantsModalOpen}
                 patientId={patient.id}
                 patientDisplayName={getPatientDisplayName(patient)}
-                departments={evolutionDepartments}
+                departments={resolvedEvolutionDepartments}
                 onClose={() => setGrantsModalOpen(false)}
             />
 

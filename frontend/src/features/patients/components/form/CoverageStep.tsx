@@ -71,7 +71,11 @@ export function CoverageStep({
                 <span className="block text-sm font-medium text-slate-800 dark:text-slate-200">
                     Tipo de atendimento
                 </span>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div
+                    role="group"
+                    aria-label="Tipo de atendimento"
+                    className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+                >
                     <button
                         type="button"
                         aria-pressed={coverageType === 'particular'}
@@ -171,6 +175,7 @@ export function CoverageStep({
                                     : 'Número da carteirinha'
                             }
                             requiredMark
+                            maxLength={80}
                             placeholder={
                                 selectedHealthPlanOption === 'SUS'
                                     ? 'Ex.: 700 0000 0000 0000'
@@ -185,6 +190,7 @@ export function CoverageStep({
                         <Input
                             label="Nome do convênio alternativo"
                             requiredMark
+                            maxLength={150}
                             placeholder="Digite o nome da operadora ou convênio"
                             helperText="Informe como aparece na carteirinha do paciente."
                             error={errors.insuranceName?.message}
@@ -195,6 +201,7 @@ export function CoverageStep({
                     <Input
                         label="Plano / categoria do convênio (opcional)"
                         placeholder="Ex.: Enfermaria, Apartamento, Executivo, Nacional..."
+                        maxLength={100}
                         error={errors.insurancePlan?.message}
                         {...createCapitalizedFieldProps(form, 'insurancePlan')}
                     />
@@ -206,12 +213,14 @@ export function CoverageStep({
                     <Input
                         label="Ocupação (opcional)"
                         placeholder="Ex.: Professora, engenheiro, estudante..."
+                        maxLength={120}
                         error={errors.occupation?.message}
                         {...createCapitalizedFieldProps(form, 'occupation')}
                     />
                     <Input
                         label="Local de trabalho (opcional)"
                         placeholder="Ex.: Empresa, escola ou instituição"
+                        maxLength={180}
                         error={errors.workplace?.message}
                         {...createCapitalizedFieldProps(form, 'workplace')}
                     />
@@ -220,6 +229,7 @@ export function CoverageStep({
                 <Textarea
                     label="Observação administrativa (opcional)"
                     rows={3}
+                    maxLength={500}
                     placeholder="Ex.: Prefere contato por WhatsApp pela manhã, precisa de sala acessível no térreo..."
                     helperText="Apenas informações operacionais de recepção. Dados clínicos devem ser registrados no prontuário."
                     error={errors.administrativeNotes?.message}

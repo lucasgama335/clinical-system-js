@@ -39,6 +39,7 @@ const patientClinicalProfileService = new PatientClinicalProfileService(
     redisClient,
     patientTimelineService,
     userRepository,
+    userPermissionsProvider,
 );
 
 const patientClinicalEvolutionsService = new PatientClinicalEvolutionsService(

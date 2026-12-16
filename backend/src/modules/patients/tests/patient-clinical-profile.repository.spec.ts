@@ -185,7 +185,7 @@ describe('[UNIT TEST]: DrizzlePatientClinicalProfileRepository', () => {
             const updated = await repository.update(VALID_PATIENT_UUID, updateData);
             expect(updated).toEqual(updatedRow);
             expect(setMock.mock.calls[0]?.[0]).toMatchObject(updateData);
-            expect(setMock.mock.calls[0]?.[0]?.updatedAt).toBeInstanceOf(Date);
+            expect(setMock.mock.calls[0]?.[0]?.updatedAt).toBeDefined();
         });
 
         it('transaction: deve delegar execução para db.transaction', async () => {

@@ -44,7 +44,87 @@ export const BRAZILIAN_UFS = [
 ] as const;
 
 const ISO_DATE_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/;
+const STRICT_ISO_TIMESTAMP_REGEX = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,6}))?(Z|[+-]\d{2}:?\d{2})$/;
 const MIN_BIRTH_YEAR = 1900;
+const MAX_SUPPORTED_YEAR = 9999;
+
+export function parseStrictIsoTimestamp(value: string): Date | null {
+    const trimmed = value.trim();
+    const match = STRICT_ISO_TIMESTAMP_REGEX.exec(trimmed);
+    if (!match) {
+        return null;
+    }
+    const year = Number(match[1]);
+    if (year < MIN_BIRTH_YEAR || year > MAX_SUPPORTED_YEAR) {
+        return null;
+    }
+    const parsed = new Date(trimmed);
+    if (Number.isNaN(parsed.getTime())) {
+        return null;
+    }
+    return parsed;
+}
+
+function parseIsoCalendarDate(value: string): { year: number; iso: string } | null {
+    const match = ISO_DATE_REGEX.exec(value);
+    if (!match) {
+        return null;
+    }
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    if (year < MIN_BIRTH_YEAR || year > MAX_SUPPORTED_YEAR) {
+        return null;
+    }
+    const utcDate = new Date(Date.UTC(year, month - 1, day));
+    if (utcDate.getUTCFullYear() !== year || utcDate.getUTCMonth() !== month - 1 || utcDate.getUTCDate() !== day) {
+        return null;
+    }
+    return { year, iso: value };
+}
+
+export function createQueryDateSchema(boundary: 'start' | 'end', label: string) {
+    return z.preprocess(
+        (val) => {
+            if (val === undefined || val === null) {
+                return undefined;
+            }
+            if (val instanceof Date) {
+                return val;
+            }
+            if (typeof val === 'string') {
+                const trimmed = val.trim();
+                if (trimmed === '') {
+                    return undefined;
+                }
+                const dateOnly = parseIsoCalendarDate(trimmed);
+                if (dateOnly) {
+                    const suffix = boundary === 'start' ? 'T00:00:00.000-03:00' : 'T23:59:59.999-03:00';
+                    return new Date(`${dateOnly.iso}${suffix}`);
+                }
+                const timestamp = parseStrictIsoTimestamp(trimmed);
+                return timestamp ?? val;
+            }
+            return val;
+        },
+        z
+            .date({ error: `${label} deve ser uma data ISO 8601 válida.` })
+            .refine((d) => {
+                const y = d.getUTCFullYear();
+                return !Number.isNaN(d.getTime()) && y >= MIN_BIRTH_YEAR && y <= MAX_SUPPORTED_YEAR;
+            }, `${label} está fora do intervalo permitido.`)
+            .optional(),
+    );
+}
+
+function normalizePhoneDigits(raw: string): string {
+    const trimmed = raw.trim();
+    const digits = normalizeDigits(trimmed);
+    if (trimmed.startsWith('+') && digits.startsWith('55') && digits.length >= 12 && digits.length <= 13) {
+        return digits.slice(2);
+    }
+    return digits;
+}
 
 const clinicDateFormatter = new Intl.DateTimeFormat('en-CA', {
     timeZone: CLINIC_TIMEZONE,
@@ -132,6 +212,7 @@ const optionalNullableTrimmedField = (maxLength: number, maxMessage: string) =>
 const requiredCpfField = z
     .string({ error: 'O CPF é obrigatório.' })
     .trim()
+    .regex(/^[0-9.\-\s]+$/, 'Informe um CPF válido.')
     .transform((val) => normalizeDigits(val))
     .refine((val) => isValidCpf(val), 'Informe um CPF válido.');
 
@@ -142,6 +223,7 @@ const optionalNullableCpfField = z.preprocess(
             z
                 .string()
                 .trim()
+                .regex(/^[0-9.\-\s]+$/, 'Informe um CPF válido.')
                 .transform((val) => normalizeDigits(val))
                 .refine((val) => isValidCpf(val), 'Informe um CPF válido.'),
             z.null(),
@@ -171,7 +253,7 @@ const requiredPhoneField = z
     .string({ error: 'O telefone principal é obrigatório.' })
     .trim()
     .regex(/^[0-9+()\-\s]+$/, 'Formato de telefone inválido.')
-    .transform((val) => normalizeDigits(val))
+    .transform((val) => normalizePhoneDigits(val))
     .refine((val) => val.length >= 8 && val.length <= 11, 'O telefone deve conter entre 8 e 11 dígitos (com DDD).');
 
 const optionalNullablePhoneField = z.preprocess(
@@ -182,7 +264,7 @@ const optionalNullablePhoneField = z.preprocess(
                 .string()
                 .trim()
                 .regex(/^[0-9+()\-\s]+$/, 'Formato de telefone inválido.')
-                .transform((val) => normalizeDigits(val))
+                .transform((val) => normalizePhoneDigits(val))
                 .refine((val) => val.length >= 8 && val.length <= 11, 'O telefone deve conter entre 8 e 11 dígitos (com DDD).'),
             z.null(),
         ])
@@ -198,6 +280,7 @@ const optionalNullableZipCodeField = z.preprocess(
             z
                 .string()
                 .trim()
+                .regex(/^[0-9.\-\s]+$/, 'O CEP deve conter apenas dígitos.')
                 .transform((val) => normalizeDigits(val))
                 .refine((val) => val.length === 8, 'O CEP deve conter exatamente 8 dígitos.'),
             z.null(),
@@ -325,7 +408,20 @@ export const createPatientSchema = z.object(basePatientFields).superRefine((data
 export const updatePatientSchema = z
     .object({
         // Concorrência otimista: quando informado, garante que o registro não foi alterado por outro operador
-        expectedUpdatedAt: z.coerce.date({ error: 'expectedUpdatedAt deve ser uma data ISO 8601 válida.' }).optional(),
+        expectedUpdatedAt: z
+            .union(
+                [
+                    z.date(),
+                    z
+                        .string()
+                        .trim()
+                        .min(1)
+                        .refine((val) => parseStrictIsoTimestamp(val) !== null, 'expectedUpdatedAt deve ser uma data ISO 8601 válida.')
+                        .transform((val) => parseStrictIsoTimestamp(val)!),
+                ],
+                { error: 'expectedUpdatedAt deve ser uma data ISO 8601 válida.' },
+            )
+            .optional(),
 
         fullName: patientFullNameField.optional(),
         socialName: basePatientFields.socialName,
@@ -382,16 +478,26 @@ export const updatePatientSchema = z
     });
 
 // Teto reduzido para 50 registros por página como mitigação contra exfiltração em massa de PII (LGPD)
-export const patientsListQuerySchema = createPaginationSchema(20, 50).extend({
-    search: z.string().trim().max(120, 'A busca deve ter no máximo 120 caracteres.').optional(),
-    coverageType: z
-        .enum(PATIENT_COVERAGE_TYPE_VALUES, {
-            message: 'Tipo de atendimento inválido. Valores aceitos: particular, convenio.',
-        })
-        .optional(),
-    startDate: z.coerce.date().optional(),
-    endDate: z.coerce.date().optional(),
-});
+export const patientsListQuerySchema = createPaginationSchema(20, 50)
+    .extend({
+        search: z.string().trim().max(120, 'A busca deve ter no máximo 120 caracteres.').optional(),
+        coverageType: z
+            .enum(PATIENT_COVERAGE_TYPE_VALUES, {
+                message: 'Tipo de atendimento inválido. Valores aceitos: particular, convenio.',
+            })
+            .optional(),
+        startDate: createQueryDateSchema('start', 'startDate'),
+        endDate: createQueryDateSchema('end', 'endDate'),
+    })
+    .superRefine((data, ctx) => {
+        if (data.startDate && data.endDate && data.startDate.getTime() > data.endDate.getTime()) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['startDate'],
+                message: 'A data inicial não pode ser posterior à data final.',
+            });
+        }
+    });
 
 export type CreatePatientDTO = z.infer<typeof createPatientSchema>;
 export type UpdatePatientDTO = z.infer<typeof updatePatientSchema>;

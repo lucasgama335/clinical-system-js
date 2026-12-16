@@ -1,0 +1,223 @@
+import express from 'express';
+import type { Server } from 'node:http';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const PATIENT_UUID = '11111111-1111-4111-8111-111111111111';
+const EVOLUTION_UUID = '22222222-2222-4222-8222-222222222222';
+const GRANT_UUID = '33333333-3333-4333-8333-333333333333';
+const USER_UUID_B = '44444444-4444-4444-8444-444444444444';
+
+vi.mock('@/common/utils/logger', () => ({
+    logger: {
+        info: vi.fn(),
+        warn: vi.fn(),
+        error: vi.fn(),
+        fatal: vi.fn(),
+    },
+}));
+
+vi.mock('@sentry/node', () => ({
+    init: vi.fn(),
+    captureException: vi.fn(),
+}));
+
+vi.mock('@/common/infra/redis-client.provider', () => ({
+    redisClient: {
+        ping: vi.fn().mockResolvedValue('PONG'),
+        call: vi.fn().mockRejectedValue(new Error('Redis offline (simulado)')),
+        get: vi.fn().mockRejectedValue(new Error('Redis offline (simulado)')),
+        mget: vi.fn().mockRejectedValue(new Error('Redis offline (simulado)')),
+        set: vi.fn().mockRejectedValue(new Error('Redis offline (simulado)')),
+        del: vi.fn().mockRejectedValue(new Error('Redis offline (simulado)')),
+        eval: vi.fn().mockRejectedValue(new Error('Redis offline (simulado)')),
+    },
+}));
+
+const authState = vi.hoisted(() => ({
+    actorId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    permissions: [] as string[],
+}));
+
+const controllerMocks = vi.hoisted(() => ({
+    patients: {
+        list: vi.fn((_req, res) => res.status(200).json({ patients: [], meta: {} })),
+        show: vi.fn((_req, res) => res.status(200).json({ patient: { id: 'ok' } })),
+        create: vi.fn((_req, res) => res.status(201).json({ patient: { id: 'created' } })),
+        update: vi.fn((_req, res) => res.status(200).json({ patient: { id: 'updated' } })),
+        delete: vi.fn((_req, res) => res.status(204).send()),
+    },
+    timeline: {
+        list: vi.fn((_req, res) => res.status(200).json({ events: [], meta: {} })),
+    },
+    clinicalProfile: {
+        show: vi.fn((_req, res) => res.status(200).json({ clinicalProfile: null })),
+        upsert: vi.fn((_req, res) => res.status(200).json({ clinicalProfile: {} })),
+    },
+    evolutions: {
+        listDepartments: vi.fn((_req, res) => res.status(200).json({ departments: [] })),
+        listGrants: vi.fn((_req, res) => res.status(200).json({ grants: [] })),
+        createGrant: vi.fn((_req, res) => res.status(201).json({ grant: {} })),
+        revokeGrant: vi.fn((_req, res) => res.status(204).send()),
+        list: vi.fn((_req, res) => res.status(200).json({ evolutions: [], meta: {} })),
+        show: vi.fn((_req, res) => res.status(200).json({ evolution: {} })),
+        create: vi.fn((_req, res) => res.status(201).json({ evolution: {} })),
+        update: vi.fn((_req, res) => res.status(200).json({ evolution: {} })),
+        delete: vi.fn((_req, res) => res.status(204).send()),
+    },
+}));
+
+vi.mock('@/common/composition-root', async () => {
+    const { createRateLimiterFactory } = await import('@/common/http/middlewares/rate-limiter.middleware');
+    const { redisClient } = await import('@/common/infra/redis-client.provider');
+    const { AppError } = await import('@/common/exceptions/AppError');
+
+    const checkPermissions = (mode: 'all' | 'any', required: string[]) => {
+        return (_req: express.Request, _res: express.Response, next: express.NextFunction) => {
+            const perms = authState.permissions;
+            if (perms.includes('*')) {
+                return next();
+            }
+            const allowed = mode === 'all' ? required.every((p) => perms.includes(p)) : required.some((p) => perms.includes(p));
+            if (!allowed) {
+                return next(new AppError('Acesso negado.', 403));
+            }
+            return next();
+        };
+    };
+
+    return {
+        createRateLimiter: createRateLimiterFactory(redisClient),
+        authorize: (required: string[]) => checkPermissions('all', required),
+        authorizeAny: (required: string[]) => checkPermissions('any', required),
+    };
+});
+
+vi.mock('../patients.composition', () => ({
+    patientsController: controllerMocks.patients,
+    patientTimelineController: controllerMocks.timeline,
+    patientClinicalProfileController: controllerMocks.clinicalProfile,
+    patientClinicalEvolutionsController: controllerMocks.evolutions,
+}));
+
+import { errorHandler } from '@/common/http/middlewares/error-handler-middleware';
+import { patientsRoutes } from '../patients.routes';
+
+describe('[INTEGRATION TEST]: Patients Routes - Ordenação de Rotas, RBAC, Validação Zod e Rate Limit', () => {
+    let server: Server;
+
+    beforeAll(() => {
+        const app = express();
+        app.set('trust proxy', 1);
+        app.use(express.json());
+        app.use('/api/patients', (req, _res, next) => {
+            const headerUserId = req.headers['x-test-user-id'];
+            req.user = {
+                id: typeof headerUserId === 'string' && headerUserId ? headerUserId : authState.actorId,
+                roleId: null,
+            } as express.Request['user'];
+            next();
+        });
+        app.use('/api/patients', patientsRoutes);
+        app.use(errorHandler);
+        server = app.listen(0);
+    });
+
+    afterAll(async () => {
+        await new Promise<void>((resolve) => {
+            server.close(() => resolve());
+        });
+    });
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        authState.actorId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+        authState.permissions = [];
+    });
+
+    it('ORDENAÇÃO DE ROTAS: /evolutions/departments e /evolutions/grants não devem ser capturadas por /:id', async () => {
+        authState.permissions = ['patients:show', 'clinical-evolutions:grants-manage'];
+
+        const deptRes = await request(server).get('/api/patients/evolutions/departments');
+        expect(deptRes.status).toBe(200);
+        expect(controllerMocks.evolutions.listDepartments).toHaveBeenCalledOnce();
+        expect(controllerMocks.patients.show).not.toHaveBeenCalled();
+
+        const grantsRes = await request(server).get('/api/patients/evolutions/grants');
+        expect(grantsRes.status).toBe(200);
+        expect(controllerMocks.evolutions.listGrants).toHaveBeenCalledOnce();
+        expect(controllerMocks.patients.show).not.toHaveBeenCalled();
+    });
+
+    it('RBAC PATCH /:id: deve exigir patients:show além de patients:update', async () => {
+        authState.permissions = ['patients:update'];
+        const deniedRes = await request(server).patch(`/api/patients/${PATIENT_UUID}`).send({ city: 'Aracaju' });
+        expect(deniedRes.status).toBe(403);
+        expect(controllerMocks.patients.update).not.toHaveBeenCalled();
+
+        authState.permissions = ['patients:show', 'patients:update'];
+        const allowedRes = await request(server).patch(`/api/patients/${PATIENT_UUID}`).send({ city: 'Aracaju' });
+        expect(allowedRes.status).toBe(200);
+        expect(controllerMocks.patients.update).toHaveBeenCalledOnce();
+    });
+
+    it('RBAC Evoluções & Concessões: usuário apenas com patients:show pode consultar evoluções/departamentos para uso de concessões de leitura', async () => {
+        authState.permissions = ['patients:show'];
+
+        expect((await request(server).get('/api/patients/evolutions/departments')).status).toBe(200);
+        expect((await request(server).get(`/api/patients/${PATIENT_UUID}/evolutions`)).status).toBe(200);
+        expect((await request(server).get(`/api/patients/${PATIENT_UUID}/evolutions/${EVOLUTION_UUID}`)).status).toBe(200);
+
+        // Escrita continua bloqueada para apenas patients:show
+        expect(
+            (await request(server).post('/api/patients/evolutions/grants').send({ granteeUserId: USER_UUID_B, targetType: 'author', targetAuthorId: PATIENT_UUID })).status,
+        ).toBe(403);
+        expect((await request(server).delete(`/api/patients/evolutions/grants/${GRANT_UUID}`)).status).toBe(403);
+        expect((await request(server).patch(`/api/patients/${PATIENT_UUID}/evolutions/${EVOLUTION_UUID}`).send({ plan: 'Novo' })).status).toBe(403);
+        expect((await request(server).delete(`/api/patients/${PATIENT_UUID}/evolutions/${EVOLUTION_UUID}`)).status).toBe(403);
+
+        // grants-manage libera endpoints de concessão
+        authState.permissions = ['clinical-evolutions:grants-manage'];
+        expect(
+            (await request(server).post('/api/patients/evolutions/grants').send({ granteeUserId: USER_UUID_B, targetType: 'author', targetAuthorId: PATIENT_UUID })).status,
+        ).toBe(201);
+        expect((await request(server).delete(`/api/patients/evolutions/grants/${GRANT_UUID}`)).status).toBe(204);
+
+        // PATCH / DELETE de evolução exigem patients:show + permissão específica
+        authState.permissions = ['patients:show', 'clinical-evolutions:update'];
+        expect(
+            (
+                await request(server)
+                    .patch(`/api/patients/${PATIENT_UUID}/evolutions/${EVOLUTION_UUID}`)
+                    .send({ expectedUpdatedAt: '2026-12-16T10:00:00.000Z', plan: 'Plano terapêutico atualizado com segurança.' })
+            ).status,
+        ).toBe(200);
+
+        authState.permissions = ['patients:show', 'clinical-evolutions:delete-all'];
+        expect((await request(server).delete(`/api/patients/${PATIENT_UUID}/evolutions/${EVOLUTION_UUID}`)).status).toBe(204);
+    });
+
+    it('VALIDAÇÃO ZOD: deve barrar UUIDs inválidos, intervalo de datas invertido, expectedUpdatedAt nulo e limit fora da faixa com HTTP 400', async () => {
+        authState.permissions = ['patients:show', 'patients:update', 'clinical-evolutions:grants-manage'];
+
+        expect((await request(server).get('/api/patients/nao-uuid')).status).toBe(400);
+        expect((await request(server).get(`/api/patients/${PATIENT_UUID}/evolutions/nao-uuid`)).status).toBe(400);
+        expect((await request(server).delete('/api/patients/evolutions/grants/nao-uuid')).status).toBe(400);
+        expect((await request(server).get('/api/patients?startDate=2026-12-20&endDate=2026-12-01')).status).toBe(400);
+        expect((await request(server).patch(`/api/patients/${PATIENT_UUID}`).send({ expectedUpdatedAt: null, city: 'Aracaju' })).status).toBe(400);
+        expect((await request(server).get('/api/patients/evolutions/grants?limit=999')).status).toBe(400);
+    });
+
+    it('RATE LIMIT (readDetailUser): GET /api/patients/:id deve limitar a 60 req/min por userId e retornar 429 na 61ª', async () => {
+        authState.permissions = ['patients:show'];
+        const rlUserId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+        for (let i = 0; i < 60; i++) {
+            const res = await request(server).get(`/api/patients/${PATIENT_UUID}`).set('x-test-user-id', rlUserId);
+            expect(res.status).toBe(200);
+        }
+
+        const blocked = await request(server).get(`/api/patients/${PATIENT_UUID}`).set('x-test-user-id', rlUserId);
+        expect(blocked.status).toBe(429);
+    });
+});

@@ -4,10 +4,11 @@ import { ErrorPage } from '@/shared/components/errors/ErrorPage';
 import { ErrorBoundary } from '@/shared/components/feedback/ErrorBoundary';
 import { Avatar } from '@/shared/components/ui/Avatar';
 import { Button } from '@/shared/components/ui/Button';
+import { buttonVariants } from '@/shared/components/ui/buttonVariants';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { cn } from '@/shared/utils/cn';
 import { formatDateBr } from '@/shared/utils/date';
-import { formatCpfMask, formatPhoneMask } from '@/shared/utils/masks';
+import { formatCpfDisplay, formatPhoneMask } from '@/shared/utils/masks';
 import axios from 'axios';
 import {
     AlertTriangle,
@@ -28,14 +29,20 @@ import {
     Wallet,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { Suspense } from 'react';
+import { Suspense, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useMatch, useParams } from 'react-router';
 import {
+    PATIENT_TIMELINE_DEFAULT_LIMIT,
+    patientKeys,
     usePatientClinicalProfile,
     usePatientDetail,
     usePrefetchPatientTimeline,
 } from '../api/patientsQueries';
-import type { ClinicalEvolutionVisibilityScope } from '../types';
+import type {
+    ClinicalEvolutionVisibilityScope,
+    CursorPaginatedPatientTimelineResponse,
+} from '../types';
+import { useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import {
     BIOLOGICAL_SEX_LABELS,
     calculateAge,
@@ -50,9 +57,14 @@ import {
 } from '../utils/clinicalProfile';
 import type { PatientRecordOutletContext } from './patientRecordContext';
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function PatientRecordLayout() {
     const { patientId } = useParams<{ patientId: string }>();
     const location = useLocation();
+    const queryClient = useQueryClient();
+    const [referenceDate] = useState(() => new Date());
+    const isValidPatientId = Boolean(patientId && UUID_REGEX.test(patientId));
     const isTimelineRoute = Boolean(
         useMatch({ path: '/app/patients/:patientId/prontuario', end: true }),
     );
@@ -62,12 +74,11 @@ export function PatientRecordLayout() {
     const canViewClinical = can('medical-records:show');
     const canUpdateClinical = can('medical-records:update');
     const canManageEvolutionGrants = can('clinical-evolutions:grants-manage');
-    const canViewEvolutions =
-        canAny([
-            'clinical-evolutions:show',
-            'clinical-evolutions:show-department',
-            'clinical-evolutions:show-all',
-        ]) || canManageEvolutionGrants;
+    const canViewEvolutions = canAny([
+        'clinical-evolutions:show',
+        'clinical-evolutions:show-department',
+        'clinical-evolutions:show-all',
+    ]);
     const canCreateEvolution = can('clinical-evolutions:create');
     const canUpdateOwnEvolution = can('clinical-evolutions:update');
     const canUpdateAllEvolutions = can('clinical-evolutions:update-all');
@@ -80,27 +91,41 @@ export function PatientRecordLayout() {
         ? 'all'
         : can('clinical-evolutions:show-department')
           ? 'department'
-          : can('clinical-evolutions:show') || canManageEvolutionGrants
+          : can('clinical-evolutions:show')
             ? 'own'
             : null;
 
-    usePrefetchPatientTimeline(patientId, !loadingMyPermissions && canView && isTimelineRoute);
+    usePrefetchPatientTimeline(
+        patientId,
+        isValidPatientId && !loadingMyPermissions && canView && isTimelineRoute,
+    );
     const {
         data: patient,
         isLoading: loadingDetail,
         isError,
         error,
         refetch,
-    } = usePatientDetail(patientId, !loadingMyPermissions && canView);
+    } = usePatientDetail(patientId, isValidPatientId && !loadingMyPermissions && canView);
     const {
         data: clinicalProfile,
         isLoading: loadingClinicalProfile,
         isFetching: fetchingClinicalProfile,
         isError: clinicalProfileError,
         refetch: refetchClinicalProfile,
-    } = usePatientClinicalProfile(patientId, !loadingMyPermissions && canView && canViewClinical);
+    } = usePatientClinicalProfile(
+        patientId,
+        isValidPatientId && !loadingMyPermissions && canView && canViewClinical,
+    );
 
-    if (loadingMyPermissions || loadingDetail) {
+    const cachedTimeline = isValidPatientId
+        ? queryClient.getQueryData<InfiniteData<CursorPaginatedPatientTimelineResponse>>(
+              patientKeys.timeline(patientId!, { limit: PATIENT_TIMELINE_DEFAULT_LIMIT }),
+          )
+        : undefined;
+    const hasTimelineClinicalViaGrant =
+        !canViewClinical && Boolean(cachedTimeline?.pages[0]?.meta.canViewClinical);
+
+    if (loadingMyPermissions || (isValidPatientId && loadingDetail)) {
         return (
             <div className="flex items-center justify-center gap-2 py-20 text-sm text-slate-500 dark:text-slate-400">
                 <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
@@ -112,45 +137,57 @@ export function PatientRecordLayout() {
     if (!canView) {
         return (
             <EmptyState
-                icon={<ShieldAlert className="h-6 w-6 text-red-600 dark:text-red-400" />}
+                icon={
+                    <ShieldAlert
+                        className="h-6 w-6 text-red-600 dark:text-red-400"
+                        aria-hidden="true"
+                    />
+                }
                 title="Acesso restrito"
                 description="Você não possui a permissão patients:show necessária para acessar o prontuário."
                 action={
-                    <Link to="/app/patients">
-                        <Button variant="secondary" size="sm">
-                            Voltar para Pacientes
-                        </Button>
+                    <Link to="/app" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+                        Voltar ao início
                     </Link>
                 }
             />
         );
     }
 
-    if (isError || !patient) {
-        const isNotFound = axios.isAxiosError(error) && error.response?.status === 404;
+    if (!isValidPatientId || isError || !patient) {
+        const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+        const isNotFound = !isValidPatientId || status === 404;
+        const isForbidden = status === 403;
         return (
             <EmptyState
                 icon={<HeartPulse className="h-6 w-6" aria-hidden="true" />}
                 title={
                     isNotFound
                         ? 'Paciente não encontrado'
-                        : 'Não foi possível carregar o prontuário'
+                        : isForbidden
+                          ? 'Acesso restrito'
+                          : 'Não foi possível carregar o prontuário'
                 }
-                description={getApiErrorMessage(
-                    error,
-                    'O cadastro solicitado não está disponível ou foi removido.',
-                )}
+                description={
+                    !isValidPatientId
+                        ? 'O identificador de paciente informado na URL não é válido.'
+                        : getApiErrorMessage(
+                              error,
+                              'O cadastro solicitado não está disponível ou foi removido.',
+                          )
+                }
                 action={
                     <div className="flex items-center gap-2">
-                        {!isNotFound && (
+                        {!isNotFound && !isForbidden && (
                             <Button variant="secondary" size="sm" onClick={() => void refetch()}>
                                 Tentar novamente
                             </Button>
                         )}
-                        <Link to="/app/patients">
-                            <Button variant="secondary" size="sm">
-                                Voltar para Pacientes
-                            </Button>
+                        <Link
+                            to="/app/patients"
+                            className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+                        >
+                            Voltar para Pacientes
                         </Link>
                     </div>
                 }
@@ -160,8 +197,8 @@ export function PatientRecordLayout() {
 
     const displayName = getPatientDisplayName(patient);
     const hasSocialName = Boolean(patient.socialName?.trim());
-    const age = calculateAge(patient.birthDate);
-    const isMinor = isPatientMinor(patient.birthDate);
+    const age = calculateAge(patient.birthDate, referenceDate);
+    const isMinor = isPatientMinor(patient.birthDate, referenceDate);
     const requiresGuardian = isMinor || patient.isIncapable;
     const isConvenio = patient.coverageType === 'convenio';
     const sortedAllergies = clinicalProfile?.allergies
@@ -197,7 +234,10 @@ export function PatientRecordLayout() {
                   },
               ]
             : []),
-        ...(canViewEvolutions
+        ...(canViewEvolutions ||
+        canCreateEvolution ||
+        canManageEvolutionGrants ||
+        hasTimelineClinicalViaGrant
             ? [
                   {
                       to: `/app/patients/${patient.id}/prontuario/evolucoes`,
@@ -221,6 +261,7 @@ export function PatientRecordLayout() {
         canDeleteOwnEvolution,
         canDeleteAllEvolutions,
         canManageEvolutionGrants,
+        canReadPatientsList: canView,
         evolutionVisibilityScope,
     };
 
@@ -284,7 +325,7 @@ export function PatientRecordLayout() {
                                 )}
                                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-xs text-slate-600 dark:text-slate-300">
                                     <span className="font-mono tabular-nums">
-                                        CPF {formatCpfMask(patient.cpf)}
+                                        CPF {formatCpfDisplay(patient.cpf)}
                                     </span>
                                     <span className="inline-flex items-center gap-1 tabular-nums">
                                         <User

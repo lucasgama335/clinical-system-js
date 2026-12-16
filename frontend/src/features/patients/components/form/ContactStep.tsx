@@ -54,6 +54,7 @@ export function ContactStep({ form }: ContactStepProps) {
                 <Input
                     label="E-mail (opcional)"
                     type="email"
+                    maxLength={254}
                     placeholder="paciente@email.com.br"
                     helperText="Para envio de recibos e confirmações."
                     error={errors.email?.message}
@@ -69,6 +70,7 @@ export function ContactStep({ form }: ContactStepProps) {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <Input
                         label="Nome do contato de emergência"
+                        maxLength={180}
                         placeholder="Ex.: Ana Paula Souza (mãe)"
                         error={errors.emergencyContactName?.message}
                         {...createCapitalizedFieldProps(form, 'emergencyContactName')}
@@ -107,6 +109,7 @@ export function ContactStep({ form }: ContactStepProps) {
                     <div className="sm:col-span-6">
                         <Input
                             label="Logradouro / endereço"
+                            maxLength={200}
                             placeholder="Rua, avenida ou travessa"
                             error={errors.street?.message}
                             {...createCapitalizedFieldProps(form, 'street')}
@@ -115,6 +118,7 @@ export function ContactStep({ form }: ContactStepProps) {
                     <div className="sm:col-span-3">
                         <Input
                             label="Número"
+                            maxLength={20}
                             placeholder="120, 12A, S/N"
                             error={errors.streetNumber?.message}
                             {...form.register('streetNumber')}
@@ -126,6 +130,7 @@ export function ContactStep({ form }: ContactStepProps) {
                     <div className="sm:col-span-4">
                         <Input
                             label="Bairro"
+                            maxLength={120}
                             placeholder="Ex.: Jardins"
                             error={errors.neighborhood?.message}
                             {...createCapitalizedFieldProps(form, 'neighborhood')}
@@ -134,6 +139,7 @@ export function ContactStep({ form }: ContactStepProps) {
                     <div className="sm:col-span-5">
                         <Input
                             label="Cidade"
+                            maxLength={120}
                             placeholder="Ex.: Aracaju"
                             error={errors.city?.message}
                             {...createCapitalizedFieldProps(form, 'city')}

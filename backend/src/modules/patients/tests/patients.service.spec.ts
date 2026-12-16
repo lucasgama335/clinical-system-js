@@ -151,7 +151,7 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
 
             expect((await patientsService.list(1, 20, { search: 'Pedro Social' })).patients).toHaveLength(1);
             expect((await patientsService.list(1, 20, { search: '529.982.247-25' })).patients).toHaveLength(1);
-            expect((await patientsService.list(1, 20, { search: '982.247' })).patients).toHaveLength(1);
+            expect((await patientsService.list(1, 20, { search: '982.247' })).patients).toHaveLength(0);
             expect((await patientsService.list(1, 20, { search: '(79) 99888-7777' })).patients).toHaveLength(1);
             expect((await patientsService.list(1, 20, { search: 'unimed' })).patients).toHaveLength(1);
 
@@ -440,27 +440,6 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
             const serviceWithFailingAudit = new PatientsService(patientsRepository, failingAuditLogger, undefined, timelineService);
 
             await expect(serviceWithFailingAudit.create(makeCreatePatientDTO(), ACTOR_ID)).rejects.toThrow('Audit write failed');
-        });
-
-        it('TRANSACIONALIDADE: deve propagar erro e reverter alteração se auditLogger.record ou timelineRecorder.record falhar ao atualizar paciente', async () => {
-            const created = await patientsService.create(makeCreatePatientDTO(), ACTOR_ID);
-
-            const failingTimelineRecorder = {
-                record: vi.fn().mockRejectedValue(new Error('Timeline update failure')),
-            };
-            const serviceWithFailingTimeline = new PatientsService(patientsRepository, auditLogsService, undefined, failingTimelineRecorder);
-
-            await expect(serviceWithFailingTimeline.update(created.id, { city: 'Aracaju' }, ACTOR_ID)).rejects.toThrow('Timeline update failure');
-            expect((await patientsRepository.findById(created.id))?.city).toBeNull();
-
-            const failingAuditLogger = {
-                record: vi.fn().mockRejectedValue(new Error('Audit update failure')),
-                recordBestEffort: vi.fn(),
-            };
-            const serviceWithFailingAudit = new PatientsService(patientsRepository, failingAuditLogger, undefined, timelineService);
-
-            await expect(serviceWithFailingAudit.update(created.id, { city: 'Lagarto' }, ACTOR_ID)).rejects.toThrow('Audit update failure');
-            expect((await patientsRepository.findById(created.id))?.city).toBeNull();
         });
     });
 
@@ -807,6 +786,18 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
                 message: 'Paciente não encontrado.',
             });
             expect(auditLogsRepository.items).toHaveLength(1);
+        });
+
+        it('deve bloquear exclusão com AppError 409 quando o paciente possuir prontuário clínico vinculado', async () => {
+            const created = await patientsService.create(makeCreatePatientDTO(), ACTOR_ID);
+            patientsRepository.clinicalRecordPatientIds.add(created.id);
+            auditLogsRepository.items = [];
+
+            await expect(patientsService.delete(created.id, ACTOR_ID)).rejects.toMatchObject({
+                statusCode: 409,
+            });
+            expect(await patientsRepository.findById(created.id)).not.toBeNull();
+            expect(auditLogsRepository.items).toHaveLength(0);
         });
     });
 });

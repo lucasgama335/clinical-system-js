@@ -1,6 +1,6 @@
 import { TransactionClient } from '@/database';
 import { Permission } from '@/modules/permissions/types/permissions.types';
-import { IDepartmentsRepository } from '../../repositories/departments.repository';
+import { DepartmentSummary, IDepartmentsRepository } from '../../repositories/departments.repository';
 import { CreateDepartmentDTO, Department, DepartmentsFilters, DepartmentsFindManyResponse, DepartmentWithPermissions, UpdateDepartmentDTO } from '../../types/departments.types';
 
 export class InMemoryDepartmentsRepository implements IDepartmentsRepository {
@@ -76,6 +76,14 @@ export class InMemoryDepartmentsRepository implements IDepartmentsRepository {
             departments: departmentsWithPermissions,
             total,
         } as unknown as DepartmentsFindManyResponse<T>;
+    }
+
+    async listSummary(limit = 200): Promise<DepartmentSummary[]> {
+        const boundedLimit = Math.max(1, Math.min(limit, 500));
+        return [...this.items]
+            .map((dep) => ({ id: dep.id, name: dep.name }))
+            .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+            .slice(0, boundedLimit);
     }
 
     async checkPermissionsExist(ids: string[]): Promise<boolean> {

@@ -5,6 +5,7 @@ import { formatDateBr } from '@/shared/utils/date';
 import { formatCpfMask } from '@/shared/utils/masks';
 import { AlertCircle, Info, ShieldAlert } from 'lucide-react';
 import { motion } from 'motion/react';
+import { useId } from 'react';
 import { useWatch, type UseFormReturn } from 'react-hook-form';
 import type { PatientFormValues } from '../../schemas/patientSchemas';
 import type { GenderIdentity, MaritalStatus } from '../../types';
@@ -21,10 +22,11 @@ import { createCapitalizedFieldProps, createMaskedFieldProps } from './patientFo
 
 interface IdentificationStepProps {
     form: UseFormReturn<PatientFormValues>;
-    onSuggestSpouseOpen: () => void;
+    onSuggestSpouseOpen: (open: boolean | null) => void;
 }
 
 export function IdentificationStep({ form, onSuggestSpouseOpen }: IdentificationStepProps) {
+    const biologicalSexErrorId = useId();
     const [
         cpf = '',
         birthDate = '',
@@ -95,6 +97,7 @@ export function IdentificationStep({ form, onSuggestSpouseOpen }: Identification
                         label="Nome completo"
                         placeholder="Ex.: Maria Clara Souza"
                         autoComplete="name"
+                        maxLength={180}
                         requiredMark
                         error={errors.fullName?.message}
                         {...createCapitalizedFieldProps(form, 'fullName')}
@@ -102,6 +105,7 @@ export function IdentificationStep({ form, onSuggestSpouseOpen }: Identification
                     <Input
                         label="Nome social (opcional)"
                         placeholder="Como prefere ser chamado(a)"
+                        maxLength={180}
                         helperText="Usado na chamada e no cabeçalho do prontuário."
                         error={errors.socialName?.message}
                         {...createCapitalizedFieldProps(form, 'socialName')}
@@ -160,6 +164,8 @@ export function IdentificationStep({ form, onSuggestSpouseOpen }: Identification
                     <div
                         role="group"
                         aria-label="Sexo biológico"
+                        aria-invalid={Boolean(errors.biologicalSex) || undefined}
+                        aria-describedby={errors.biologicalSex ? biologicalSexErrorId : undefined}
                         className="grid grid-cols-3 gap-2.5"
                     >
                         {BIOLOGICAL_SEX_OPTIONS.map((sex) => {
@@ -172,6 +178,7 @@ export function IdentificationStep({ form, onSuggestSpouseOpen }: Identification
                                     onClick={() =>
                                         form.setValue('biologicalSex', sex, {
                                             shouldDirty: true,
+                                            shouldTouch: true,
                                             shouldValidate: true,
                                         })
                                     }
@@ -191,6 +198,7 @@ export function IdentificationStep({ form, onSuggestSpouseOpen }: Identification
                     </div>
                     {errors.biologicalSex?.message && (
                         <p
+                            id={biologicalSexErrorId}
                             role="alert"
                             className="flex items-start gap-1.5 text-xs font-medium text-red-600 dark:text-red-400"
                         >
@@ -210,7 +218,10 @@ export function IdentificationStep({ form, onSuggestSpouseOpen }: Identification
                         value={genderIdentity}
                         onChange={(e) => {
                             const nextGender = e.target.value as GenderIdentity;
-                            form.setValue('genderIdentity', nextGender, { shouldDirty: true });
+                            form.setValue('genderIdentity', nextGender, {
+                                shouldDirty: true,
+                                shouldTouch: true,
+                            });
                             if (nextGender !== 'other') {
                                 form.setValue('genderIdentityOther', '', { shouldDirty: true });
                                 form.clearErrors('genderIdentityOther');
@@ -231,9 +242,14 @@ export function IdentificationStep({ form, onSuggestSpouseOpen }: Identification
                         value={maritalStatus}
                         onChange={(e) => {
                             const nextStatus = e.target.value as MaritalStatus;
-                            form.setValue('maritalStatus', nextStatus, { shouldDirty: true });
+                            form.setValue('maritalStatus', nextStatus, {
+                                shouldDirty: true,
+                                shouldTouch: true,
+                            });
                             if (nextStatus === 'married' || nextStatus === 'common_law_marriage') {
-                                onSuggestSpouseOpen();
+                                onSuggestSpouseOpen(true);
+                            } else {
+                                onSuggestSpouseOpen(null);
                             }
                         }}
                     >
@@ -250,6 +266,7 @@ export function IdentificationStep({ form, onSuggestSpouseOpen }: Identification
                     <Input
                         label="Especificar identidade de gênero (opcional)"
                         placeholder="Informe como prefere se identificar"
+                        maxLength={100}
                         error={errors.genderIdentityOther?.message}
                         {...createCapitalizedFieldProps(form, 'genderIdentityOther')}
                     />

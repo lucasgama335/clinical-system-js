@@ -1,6 +1,6 @@
 import { DatabaseType, TransactionClient } from '@/database';
 import { patientClinicalProfiles, users } from '@/database/schema';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { PatientClinicalProfileRecord, UpsertPatientClinicalProfilePersistenceInput } from '../types/patient-clinical-profile.types';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -73,7 +73,7 @@ export class DrizzlePatientClinicalProfileRepository implements IPatientClinical
         const executor = db || this.db;
         const [updated] = await executor
             .update(patientClinicalProfiles)
-            .set({ ...data, updatedAt: new Date() })
+            .set({ ...data, updatedAt: sql`GREATEST(now(), ${patientClinicalProfiles.updatedAt} + interval '1 millisecond')` })
             .where(eq(patientClinicalProfiles.patientId, patientId))
             .returning();
 

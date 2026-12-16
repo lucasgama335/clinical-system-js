@@ -28,6 +28,7 @@ function toPatientListItem(patient: Patient): PatientListItem {
 
 export class InMemoryPatientsRepository implements IPatientsRepository {
     public items: Patient[] = [];
+    public clinicalRecordPatientIds = new Set<string>();
     private txQueue: Promise<unknown> = Promise.resolve();
 
     async findMany(page: number, limit: number, filters?: PatientsFilters): Promise<PatientsFindManyResponse> {
@@ -40,8 +41,9 @@ export class InMemoryPatientsRepository implements IPatientsRepository {
 
             if (isNumericOnlySearch && searchDigits.length >= 2) {
                 filtered = filtered.filter((patient) => {
-                    const cpfMatch = searchDigits.length === 11 ? patient.cpf === searchDigits : patient.cpf.includes(searchDigits);
-                    return cpfMatch || patient.phone.includes(searchDigits);
+                    const cpfMatch = searchDigits.length === 11 ? patient.cpf === searchDigits : false;
+                    const phoneMatch = searchDigits.length >= 3 ? patient.phone.includes(searchDigits) : false;
+                    return cpfMatch || phoneMatch;
                 });
             } else {
                 const term = rawSearch.toLowerCase();
@@ -57,7 +59,8 @@ export class InMemoryPatientsRepository implements IPatientsRepository {
                     }
 
                     if (searchDigits.length >= 3) {
-                        return patient.cpf.includes(searchDigits) || patient.phone.includes(searchDigits);
+                        const cpfMatch = searchDigits.length === 11 ? patient.cpf === searchDigits : false;
+                        return cpfMatch || patient.phone.includes(searchDigits);
                     }
 
                     return false;
@@ -159,13 +162,18 @@ export class InMemoryPatientsRepository implements IPatientsRepository {
             return null;
         }
 
+        const current = this.items[index];
         const updated: Patient = {
-            ...this.items[index],
+            ...current,
             ...data,
-            updatedAt: new Date(),
+            updatedAt: new Date(Math.max(Date.now(), current.updatedAt.getTime() + 1)),
         };
         this.items[index] = updated;
         return { ...updated };
+    }
+
+    async hasClinicalRecords(patientId: string, _db?: TransactionClient): Promise<boolean> {
+        return this.clinicalRecordPatientIds.has(patientId);
     }
 
     async delete(id: string, _db?: TransactionClient): Promise<boolean> {

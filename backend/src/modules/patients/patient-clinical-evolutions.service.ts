@@ -81,6 +81,38 @@ function normalizeVitalSigns(vitalSigns: PatientVitalSigns | null | undefined): 
     return hasAnyValue ? vitalSigns : null;
 }
 
+function mergeVitalSigns(existing: PatientVitalSigns | null, patch: Partial<PatientVitalSigns> | null | undefined): PatientVitalSigns | null {
+    if (patch === undefined) {
+        return existing;
+    }
+    if (patch === null) {
+        return null;
+    }
+    const base: PatientVitalSigns = existing ?? {
+        systolicBp: null,
+        diastolicBp: null,
+        heartRate: null,
+        respiratoryRate: null,
+        temperatureCelsius: null,
+        oxygenSaturation: null,
+        weightKg: null,
+        heightCm: null,
+        capillaryGlucoseMgDl: null,
+    };
+    const merged: PatientVitalSigns = {
+        systolicBp: patch.systolicBp !== undefined ? patch.systolicBp : base.systolicBp,
+        diastolicBp: patch.diastolicBp !== undefined ? patch.diastolicBp : base.diastolicBp,
+        heartRate: patch.heartRate !== undefined ? patch.heartRate : base.heartRate,
+        respiratoryRate: patch.respiratoryRate !== undefined ? patch.respiratoryRate : base.respiratoryRate,
+        temperatureCelsius: patch.temperatureCelsius !== undefined ? patch.temperatureCelsius : base.temperatureCelsius,
+        oxygenSaturation: patch.oxygenSaturation !== undefined ? patch.oxygenSaturation : base.oxygenSaturation,
+        weightKg: patch.weightKg !== undefined ? patch.weightKg : base.weightKg,
+        heightCm: patch.heightCm !== undefined ? patch.heightCm : base.heightCm,
+        capillaryGlucoseMgDl: patch.capillaryGlucoseMgDl !== undefined ? patch.capillaryGlucoseMgDl : base.capillaryGlucoseMgDl,
+    };
+    return normalizeVitalSigns(merged);
+}
+
 function toEvolutionView(
     record: PatientClinicalEvolutionRecord,
     authorName: string | null,
@@ -147,7 +179,7 @@ export class PatientClinicalEvolutionsService {
         private readonly auditLogger: IAuditLogger = noopAuditLogger,
         private readonly viewDedupeCache?: IPatientViewDedupeCache,
         private readonly timelineRecorder: IPatientTimelineRecorder = noopPatientTimelineRecorder,
-        private readonly usersRepository?: Pick<IUsersRepository, 'findById'>,
+        private readonly usersRepository?: Pick<IUsersRepository, 'findById'> & { findById(id: string, db?: import('@/database').TransactionClient): Promise<{ id: string; firstName: string; lastName: string; isActive?: boolean } | null> },
         private readonly grantsRepository?: IPatientClinicalEvolutionGrantsRepository,
     ) {}
 
@@ -219,7 +251,7 @@ export class PatientClinicalEvolutionsService {
             throw new AppError('Acesso negado. Você não possui permissão para visualizar evoluções clínicas.', 403);
         }
 
-        const effectiveScope: ClinicalEvolutionVisibilityScope = scope ?? 'own';
+        const effectiveScope: ClinicalEvolutionVisibilityScope = scope ?? 'none';
         const departmentIds = effectiveScope === 'department' ? await this.userDepartmentsRepository.getDepartmentsIdsByUserId(actorId) : [];
 
         return {
@@ -238,7 +270,7 @@ export class PatientClinicalEvolutionsService {
         if (policy.scope === 'all') {
             return true;
         }
-        if (evolution.authorId !== null && evolution.authorId === policy.actorId) {
+        if (policy.scope !== 'none' && evolution.authorId !== null && evolution.authorId === policy.actorId) {
             return true;
         }
         if (policy.scope === 'department' && evolution.departmentId !== null && policy.departmentIds.includes(evolution.departmentId)) {
@@ -290,9 +322,25 @@ export class PatientClinicalEvolutionsService {
             throw new AppError('Repositório de concessões de evoluções clínicas não configurado.', 500);
         }
 
+        if (data.targetType === 'author' && (!data.targetAuthorId || data.targetDepartmentId)) {
+            throw new AppError('Concessão por autor exige targetAuthorId e não aceita targetDepartmentId.', 400);
+        }
+        if (data.targetType === 'department' && (!data.targetDepartmentId || data.targetAuthorId)) {
+            throw new AppError('Concessão por departamento exige targetDepartmentId e não aceita targetAuthorId.', 400);
+        }
+        if (data.targetType === 'author' && data.targetAuthorId === data.granteeUserId) {
+            throw new AppError('Não é necessário criar concessão de leitura das próprias evoluções para o mesmo usuário.', 400);
+        }
+        if (data.expiresAt && data.expiresAt.getTime() <= Date.now()) {
+            throw new AppError('A data de expiração deve estar no futuro.', 400);
+        }
+
         const granteeUser = this.usersRepository ? await this.usersRepository.findById(data.granteeUserId) : null;
         if (this.usersRepository && !granteeUser) {
             throw new AppError('Usuário beneficiário não encontrado.', 404);
+        }
+        if (granteeUser && granteeUser.isActive === false) {
+            throw new AppError('Não é possível conceder acesso de leitura a um usuário inativo.', 400);
         }
 
         if (data.patientId) {
@@ -316,56 +364,83 @@ export class PatientClinicalEvolutionsService {
             }
         }
 
-        const created = await this.grantsRepository.create({
-            granteeUserId: data.granteeUserId,
-            patientId: data.patientId ?? null,
-            targetType: data.targetType,
-            targetAuthorId: data.targetType === 'author' ? (data.targetAuthorId ?? null) : null,
-            targetDepartmentId: data.targetType === 'department' ? (data.targetDepartmentId ?? null) : null,
-            expiresAt: data.expiresAt ?? null,
-            reason: data.reason ?? null,
-            grantedById: actorId,
-        });
+        const targetAuthorId = data.targetType === 'author' ? (data.targetAuthorId ?? null) : null;
+        const targetDepartmentId = data.targetType === 'department' ? (data.targetDepartmentId ?? null) : null;
+        const patientId = data.patientId ?? null;
 
-        await this.auditLogger.recordBestEffort({
-            actorId,
-            action: AUDIT_ACTIONS.CLINICAL_EVOLUTION_GRANT_CREATED,
-            entityType: 'clinical_evolution_grant',
-            entityId: created.id,
-            subjectId: created.patientId ?? created.granteeUserId,
-            metadata: {
-                granteeUserId: created.granteeUserId,
+        return this.grantsRepository.transaction(async (tx) => {
+            const keyCriteria = {
+                granteeUserId: data.granteeUserId,
+                patientId,
+                targetType: data.targetType,
+                targetAuthorId,
+                targetDepartmentId,
+            };
+
+            await this.grantsRepository!.deleteExpiredMatching(keyCriteria, tx);
+
+            const existingActive = await this.grantsRepository!.findActiveMatching(keyCriteria, tx);
+            if (existingActive) {
+                throw new AppError('Já existe uma concessão ativa equivalente para este profissional.', 409);
+            }
+
+            const created = await this.grantsRepository!.create(
+                {
+                    granteeUserId: data.granteeUserId,
+                    patientId,
+                    targetType: data.targetType,
+                    targetAuthorId,
+                    targetDepartmentId,
+                    expiresAt: data.expiresAt ?? null,
+                    reason: data.reason ?? null,
+                    grantedById: actorId,
+                },
+                tx,
+            );
+
+            await this.auditLogger.record(
+                {
+                    actorId,
+                    action: AUDIT_ACTIONS.CLINICAL_EVOLUTION_GRANT_CREATED,
+                    entityType: 'clinical_evolution_grant',
+                    entityId: created.id,
+                    subjectId: created.patientId ?? created.granteeUserId,
+                    metadata: {
+                        granteeUserId: created.granteeUserId,
+                        scopeType: created.patientId ? 'patient' : 'global',
+                        patientId: created.patientId,
+                        targetType: created.targetType,
+                        targetAuthorId: created.targetAuthorId,
+                        targetDepartmentId: created.targetDepartmentId,
+                        hasExpiration: Boolean(created.expiresAt),
+                        expiresAt: created.expiresAt ? created.expiresAt.toISOString() : null,
+                    },
+                },
+                tx,
+            );
+
+            const view = await this.grantsRepository!.findViewById(created.id, tx);
+            if (view) {
+                return view;
+            }
+
+            return {
+                id: created.id,
                 scopeType: created.patientId ? 'patient' : 'global',
-                patientId: created.patientId,
                 targetType: created.targetType,
-                targetAuthorId: created.targetAuthorId,
-                targetDepartmentId: created.targetDepartmentId,
-                hasExpiration: Boolean(created.expiresAt),
-                expiresAt: created.expiresAt ? created.expiresAt.toISOString() : null,
-            },
+                grantee: { id: created.granteeUserId, name: 'Profissional' },
+                patient: created.patientId ? { id: created.patientId, displayName: 'Paciente' } : null,
+                targetAuthor: created.targetAuthorId ? { id: created.targetAuthorId, name: 'Profissional' } : null,
+                targetDepartment: created.targetDepartmentId ? { id: created.targetDepartmentId, name: 'Departamento' } : null,
+                expiresAt: created.expiresAt,
+                reason: created.reason,
+                grantedBy: { id: actorId, name: 'Administrador' },
+                createdAt: created.createdAt,
+            };
         });
-
-        const view = await this.grantsRepository.findViewById(created.id);
-        if (view) {
-            return view;
-        }
-
-        return {
-            id: created.id,
-            scopeType: created.patientId ? 'patient' : 'global',
-            targetType: created.targetType,
-            grantee: { id: created.granteeUserId, name: 'Profissional' },
-            patient: created.patientId ? { id: created.patientId, displayName: 'Paciente' } : null,
-            targetAuthor: created.targetAuthorId ? { id: created.targetAuthorId, name: 'Profissional' } : null,
-            targetDepartment: created.targetDepartmentId ? { id: created.targetDepartmentId, name: 'Departamento' } : null,
-            expiresAt: created.expiresAt,
-            reason: created.reason,
-            grantedBy: { id: actorId, name: 'Administrador' },
-            createdAt: created.createdAt,
-        };
     }
 
-    async listGrants(filters: ListClinicalEvolutionGrantsQuery, actorId: string): Promise<ClinicalEvolutionGrantView[]> {
+    async listGrants(filters: Omit<ListClinicalEvolutionGrantsQuery, 'limit'> & { limit?: number }, actorId: string): Promise<ClinicalEvolutionGrantView[]> {
         await this.assertCanManageGrants(actorId);
         if (!this.grantsRepository) {
             throw new AppError('Repositório de concessões de evoluções clínicas não configurado.', 500);
@@ -374,6 +449,7 @@ export class PatientClinicalEvolutionsService {
             granteeUserId: filters.granteeUserId,
             patientId: filters.patientId,
             includeExpired: filters.includeExpired,
+            limit: filters.limit ?? 100,
         });
     }
 
@@ -383,49 +459,67 @@ export class PatientClinicalEvolutionsService {
             throw new AppError('Repositório de concessões de evoluções clínicas não configurado.', 500);
         }
 
-        const revoked = await this.grantsRepository.deleteById(grantId);
-        if (!revoked) {
-            throw new AppError('Concessão de leitura não encontrada.', 404);
-        }
+        await this.grantsRepository.transaction(async (tx) => {
+            const revoked = await this.grantsRepository!.deleteById(grantId, tx);
+            if (!revoked) {
+                throw new AppError('Concessão de leitura não encontrada.', 404);
+            }
 
-        await this.auditLogger.recordBestEffort({
-            actorId,
-            action: AUDIT_ACTIONS.CLINICAL_EVOLUTION_GRANT_REVOKED,
-            entityType: 'clinical_evolution_grant',
-            entityId: revoked.id,
-            subjectId: revoked.patientId ?? revoked.granteeUserId,
-            metadata: {
-                granteeUserId: revoked.granteeUserId,
-                scopeType: revoked.patientId ? 'patient' : 'global',
-                patientId: revoked.patientId,
-                targetType: revoked.targetType,
-                targetAuthorId: revoked.targetAuthorId,
-                targetDepartmentId: revoked.targetDepartmentId,
-            },
+            await this.auditLogger.record(
+                {
+                    actorId,
+                    action: AUDIT_ACTIONS.CLINICAL_EVOLUTION_GRANT_REVOKED,
+                    entityType: 'clinical_evolution_grant',
+                    entityId: revoked.id,
+                    subjectId: revoked.patientId ?? revoked.granteeUserId,
+                    metadata: {
+                        granteeUserId: revoked.granteeUserId,
+                        scopeType: revoked.patientId ? 'patient' : 'global',
+                        patientId: revoked.patientId,
+                        targetType: revoked.targetType,
+                        targetAuthorId: revoked.targetAuthorId,
+                        targetDepartmentId: revoked.targetDepartmentId,
+                    },
+                },
+                tx,
+            );
         });
     }
 
     async listAvailableDepartments(actorId: string): Promise<DepartmentSummary[]> {
         this.assertActorId(actorId);
         const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
-        const hasAnyEvolutionPermission =
+        const canAccessAllDepartments =
             actorPermissions.includes('*') ||
+            actorPermissions.includes('clinical-evolutions:show-all') ||
+            actorPermissions.includes('clinical-evolutions:update-all') ||
+            actorPermissions.includes('clinical-evolutions:grants-manage');
+        if (canAccessAllDepartments) {
+            return this.departmentsRepository.listSummary(500);
+        }
+        const hasAnyEvolutionPermission =
             actorPermissions.includes('clinical-evolutions:show') ||
             actorPermissions.includes('clinical-evolutions:show-department') ||
-            actorPermissions.includes('clinical-evolutions:show-all') ||
             actorPermissions.includes('clinical-evolutions:create') ||
-            actorPermissions.includes('clinical-evolutions:update') ||
-            actorPermissions.includes('clinical-evolutions:update-all');
-        if (!hasAnyEvolutionPermission) {
+            actorPermissions.includes('clinical-evolutions:update');
+        const ownDepartments = await this.userDepartmentsRepository.getDepartmentsByUserId(actorId);
+        const grantedGrants = this.grantsRepository ? await this.grantsRepository.listGrants({ granteeUserId: actorId, includeExpired: false, limit: 200 }) : [];
+        const grantedDepartments = grantedGrants
+            .filter((g) => g.targetType === 'department' && g.targetDepartment)
+            .map((g) => g.targetDepartment!);
+
+        if (!hasAnyEvolutionPermission && grantedGrants.length === 0) {
             throw new AppError('Acesso negado. Você não possui permissão para listar departamentos clínicos.', 403);
         }
-        const canAccessAllDepartments =
-            actorPermissions.includes('*') || actorPermissions.includes('clinical-evolutions:show-all') || actorPermissions.includes('clinical-evolutions:update-all');
-        if (canAccessAllDepartments) {
-            return this.departmentsRepository.listSummary(200);
+
+        const merged = new Map<string, DepartmentSummary>();
+        for (const dept of ownDepartments) {
+            merged.set(dept.id, { id: dept.id, name: dept.name });
         }
-        const ownDepartments = await this.userDepartmentsRepository.getDepartmentsByUserId(actorId);
-        return ownDepartments.map((dept) => ({ id: dept.id, name: dept.name })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+        for (const dept of grantedDepartments) {
+            merged.set(dept.id, { id: dept.id, name: dept.name });
+        }
+        return [...merged.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
     }
 
     async listByPatient(
@@ -550,6 +644,23 @@ export class PatientClinicalEvolutionsService {
     async create(patientId: string, data: CreatePatientClinicalEvolutionDTO, actorId: string): Promise<PatientClinicalEvolutionView> {
         this.assertActorId(actorId);
         const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
+        const canCreate = actorPermissions.includes('*') || actorPermissions.includes('clinical-evolutions:create');
+        if (!canCreate) {
+            await this.auditLogger.recordBestEffort({
+                actorId,
+                action: AUDIT_ACTIONS.ACCESS_DENIED,
+                status: 'failure',
+                entityType: 'patient_clinical_evolution',
+                entityId: patientId,
+                subjectId: patientId,
+                metadata: { reason: 'missing_clinical_evolution_create_permission' },
+            });
+            throw new AppError('Acesso negado. Você não possui permissão para registrar evoluções clínicas.', 403);
+        }
+        const existingPatient = await this.patientsRepository.findById(patientId);
+        if (!existingPatient) {
+            throw new AppError('Paciente não encontrado.', 404);
+        }
         const canBypassDepartmentMembership = actorPermissions.includes('*') || actorPermissions.includes('clinical-evolutions:update-all');
         const departmentSnapshot = await this.resolveAndValidateDepartment(data.departmentId, actorId, canBypassDepartmentMembership);
         const actorDisplayName = await this.resolveActorDisplayName(actorId);
@@ -659,10 +770,6 @@ export class PatientClinicalEvolutionsService {
             typeof rawFields.departmentId === 'string' ? this.departmentsRepository.findById(rawFields.departmentId) : Promise.resolve(null),
         ]);
 
-        if (typeof rawFields.departmentId === 'string' && !preloadedDepartment) {
-            throw new AppError('Departamento ou especialidade informado não encontrado.', 400);
-        }
-
         const readPolicy: PatientClinicalEvolutionAccessPolicy = {
             actorId,
             scope: readScope,
@@ -673,6 +780,8 @@ export class PatientClinicalEvolutionsService {
             | { status: 'patient_not_found' }
             | { status: 'evolution_not_found' }
             | { status: 'conflict' }
+            | { status: 'department_not_found' }
+            | { status: 'invalid_vital_signs' }
             | { status: 'denied'; reason: string; message: string; entityId: string; patientId: string }
             | { status: 'denied_department'; departmentId: string; patientId: string }
             | { status: 'no_op'; record: PatientClinicalEvolutionRecord }
@@ -709,6 +818,10 @@ export class PatientClinicalEvolutionsService {
                 return { status: 'conflict' };
             }
 
+            if (typeof rawFields.departmentId === 'string' && !preloadedDepartment) {
+                return { status: 'department_not_found' };
+            }
+
             let nextDepartmentSnapshot: { id: string | null; name: string | null } | undefined;
             if (rawFields.departmentId !== undefined && rawFields.departmentId !== existing.departmentId) {
                 if (rawFields.departmentId === null) {
@@ -728,7 +841,10 @@ export class PatientClinicalEvolutionsService {
                 }
             }
 
-            const nextVitalSigns = rawFields.vitalSigns !== undefined ? normalizeVitalSigns(rawFields.vitalSigns) : existing.vitalSigns;
+            const nextVitalSigns = mergeVitalSigns(existing.vitalSigns, rawFields.vitalSigns);
+            if (nextVitalSigns && nextVitalSigns.systolicBp !== null && nextVitalSigns.diastolicBp !== null && nextVitalSigns.diastolicBp >= nextVitalSigns.systolicBp) {
+                return { status: 'invalid_vital_signs' };
+            }
             const candidateValues: Record<EvolutionComparableField, unknown> = {
                 consultationType: rawFields.consultationType ?? existing.consultationType,
                 departmentId: nextDepartmentSnapshot !== undefined ? nextDepartmentSnapshot.id : existing.departmentId,
@@ -821,6 +937,12 @@ export class PatientClinicalEvolutionsService {
         if (outcome.status === 'conflict') {
             throw new AppError('Esta evolução clínica foi alterada por outro profissional enquanto você editava. Recarregue os dados e tente novamente.', 409);
         }
+        if (outcome.status === 'department_not_found') {
+            throw new AppError('Departamento ou especialidade informado não encontrado.', 400);
+        }
+        if (outcome.status === 'invalid_vital_signs') {
+            throw new AppError('A pressão diastólica deve ser menor que a pressão sistólica.', 400);
+        }
         if (outcome.status === 'denied') {
             await this.auditLogger.recordBestEffort({
                 actorId,
@@ -858,7 +980,7 @@ export class PatientClinicalEvolutionsService {
         return outcome.view;
     }
 
-    async delete(patientId: string, evolutionId: string, actorId: string): Promise<void> {
+    async delete(patientId: string, evolutionId: string, actorId: string, expectedUpdatedAt?: Date): Promise<void> {
         this.assertActorId(actorId);
         const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
         const canDeleteAll = actorPermissions.includes('*') || actorPermissions.includes('clinical-evolutions:delete-all');
@@ -894,6 +1016,7 @@ export class PatientClinicalEvolutionsService {
         type DeleteTransactionOutcome =
             | { status: 'patient_not_found' }
             | { status: 'evolution_not_found' }
+            | { status: 'conflict' }
             | { status: 'denied'; reason: string; message: string; entityId: string; patientId: string }
             | { status: 'deleted' };
 
@@ -923,6 +1046,9 @@ export class PatientClinicalEvolutionsService {
                     entityId: existing.id,
                     patientId: patient.id,
                 };
+            }
+            if (expectedUpdatedAt && existing.updatedAt.getTime() !== expectedUpdatedAt.getTime()) {
+                return { status: 'conflict' };
             }
             const deleted = await this.evolutionsRepository.delete(existing.id, patient.id, tx);
             if (!deleted) {
@@ -973,6 +1099,9 @@ export class PatientClinicalEvolutionsService {
         }
         if (outcome.status === 'evolution_not_found') {
             throw new AppError('Evolução clínica não encontrada.', 404);
+        }
+        if (outcome.status === 'conflict') {
+            throw new AppError('Esta evolução clínica foi alterada por outro profissional antes da exclusão. Recarregue os dados e tente novamente.', 409);
         }
         if (outcome.status === 'denied') {
             await this.auditLogger.recordBestEffort({

@@ -190,19 +190,7 @@ const appRouter = createBrowserRouter([
                             },
                             {
                                 path: 'evolucoes',
-                                element: (
-                                    <PermissionRoute
-                                        requiredPermissions={[
-                                            'clinical-evolutions:show',
-                                            'clinical-evolutions:show-department',
-                                            'clinical-evolutions:show-all',
-                                            'clinical-evolutions:grants-manage',
-                                        ]}
-                                        mode="any"
-                                    >
-                                        <PatientClinicalEvolutionsTab />
-                                    </PermissionRoute>
-                                ),
+                                element: <PatientClinicalEvolutionsTab />,
                             },
                         ],
                     },

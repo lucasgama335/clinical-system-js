@@ -19,6 +19,18 @@ const SIZE_CLASSES: Record<NonNullable<ModalProps['size']>, string> = {
     lg: 'sm:max-w-2xl',
 };
 
+const openModalStack: string[] = [];
+let savedBodyOverflow: string | null = null;
+
+const FOCUSABLE_SELECTOR = [
+    'a[href]',
+    'button:not([disabled])',
+    'textarea:not([disabled])',
+    'input:not([disabled])',
+    'select:not([disabled])',
+    '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
 export function Modal({
     open,
     onClose,
@@ -28,6 +40,7 @@ export function Modal({
     size = 'md',
     dismissible = true,
 }: ModalProps) {
+    const modalId = useId();
     const titleId = useId();
     const descriptionId = useId();
     const panelRef = useRef<HTMLDivElement>(null);
@@ -35,27 +48,70 @@ export function Modal({
     useEffect(() => {
         if (!open) return;
 
+        openModalStack.push(modalId);
+        if (openModalStack.length === 1) {
+            savedBodyOverflow = document.body.style.overflow;
+            document.body.style.overflow = 'hidden';
+        }
+
         const previousActiveElement = document.activeElement as HTMLElement | null;
         if (panelRef.current && !panelRef.current.contains(document.activeElement)) {
             panelRef.current.focus();
         }
 
         const handleKeyDown = (event: KeyboardEvent) => {
+            if (openModalStack[openModalStack.length - 1] !== modalId) {
+                return;
+            }
+
             if (event.key === 'Escape' && dismissible) {
+                event.stopPropagation();
                 onClose();
+                return;
+            }
+
+            if (event.key === 'Tab' && panelRef.current) {
+                const focusables = Array.from(
+                    panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+                ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+
+                if (focusables.length === 0) {
+                    event.preventDefault();
+                    panelRef.current.focus();
+                    return;
+                }
+
+                const first = focusables[0];
+                const last = focusables[focusables.length - 1];
+                const active = document.activeElement as HTMLElement | null;
+
+                if (event.shiftKey) {
+                    if (!active || active === first || !panelRef.current.contains(active)) {
+                        event.preventDefault();
+                        last.focus();
+                    }
+                } else if (!active || active === last || !panelRef.current.contains(active)) {
+                    event.preventDefault();
+                    first.focus();
+                }
             }
         };
 
         document.addEventListener('keydown', handleKeyDown);
-        const originalOverflow = document.body.style.overflow;
-        document.body.style.overflow = 'hidden';
 
         return () => {
             document.removeEventListener('keydown', handleKeyDown);
-            document.body.style.overflow = originalOverflow;
+            const idx = openModalStack.lastIndexOf(modalId);
+            if (idx !== -1) {
+                openModalStack.splice(idx, 1);
+            }
+            if (openModalStack.length === 0 && savedBodyOverflow !== null) {
+                document.body.style.overflow = savedBodyOverflow;
+                savedBodyOverflow = null;
+            }
             previousActiveElement?.focus?.();
         };
-    }, [open, onClose, dismissible]);
+    }, [open, onClose, dismissible, modalId]);
 
     return (
         <AnimatePresence>

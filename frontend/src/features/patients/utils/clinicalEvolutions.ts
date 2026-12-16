@@ -33,6 +33,11 @@ export const VISIBILITY_SCOPE_LABELS: Record<
     ClinicalEvolutionVisibilityScope,
     { label: string; description: string }
 > = {
+    none: {
+        label: 'Acesso via autorizações de leitura',
+        description:
+            'Você visualiza exclusivamente evoluções clínicas liberadas por autorizações pontuais de leitura (somente leitura).',
+    },
     own: {
         label: 'Apenas suas evoluções',
         description:

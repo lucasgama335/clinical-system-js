@@ -4,7 +4,7 @@ import { CreditCard, Phone, User, Users } from 'lucide-react';
 import type { ChangeEvent, FocusEvent } from 'react';
 import type { FieldErrors, UseFormReturn } from 'react-hook-form';
 import type { PatientFormValues } from '../../schemas/patientSchemas';
-import { isPatientMinor } from '../../utils/clinical';
+import { calculateAge, isPatientMinor } from '../../utils/clinical';
 
 export type IntakeStep = 0 | 1 | 2 | 3;
 
@@ -138,23 +138,27 @@ export function evaluatePatientStepsCompletion(input: {
 }): PatientStepsCompletion {
     const requiresLegalGuardian = isPatientMinor(input.birthDate) || input.isIncapable;
 
+    const phoneDigits = normalizeDigits(input.phone);
+    const guardianPhoneDigits = normalizeDigits(input.legalGuardianPhone);
+
     const isStep0Complete =
         input.fullName.trim().length >= 3 &&
         isValidCpf(input.cpf) &&
-        Boolean(input.birthDate) &&
+        calculateAge(input.birthDate) !== null &&
         Boolean(input.biologicalSex);
 
-    const isStep1Complete = normalizeDigits(input.phone).length >= 8;
+    const isStep1Complete = phoneDigits.length >= 8 && phoneDigits.length <= 11;
 
     const isStep2Complete =
         input.coverageType === 'particular' ||
-        (Boolean(input.insuranceName.trim()) && Boolean(input.insuranceCardNumber.trim()));
+        (input.insuranceName.trim().length >= 2 && input.insuranceCardNumber.trim().length >= 2);
 
     const isStep3Complete =
         !requiresLegalGuardian ||
         (input.legalGuardianName.trim().length >= 3 &&
             input.legalGuardianRelationship.trim().length >= 2 &&
-            normalizeDigits(input.legalGuardianPhone).length >= 8);
+            guardianPhoneDigits.length >= 8 &&
+            guardianPhoneDigits.length <= 11);
 
     return {
         requiresLegalGuardian,

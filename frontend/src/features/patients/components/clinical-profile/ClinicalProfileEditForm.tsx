@@ -1,5 +1,6 @@
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
+import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
 import { Input, Select } from '@/shared/components/ui/FormFields';
 import { useAppStore } from '@/shared/stores/appStore';
 import { cn } from '@/shared/utils/cn';
@@ -19,8 +20,9 @@ import {
     Trash2,
     X,
 } from 'lucide-react';
-import { useEffect, useId, useMemo, useState, type TextareaHTMLAttributes } from 'react';
+import { useEffect, useId, useState, type TextareaHTMLAttributes } from 'react';
 import { useFieldArray, useForm, useWatch, type FieldPath } from 'react-hook-form';
+import { useBlocker } from 'react-router';
 import { useUpsertPatientClinicalProfile } from '../../api/patientsQueries';
 import {
     buildClinicalProfileFormValues,
@@ -112,6 +114,8 @@ function FieldTextarea({
 }: FieldTextareaProps) {
     const id = useId();
     const errorId = `${id}-error`;
+    const helperId = `${id}-helper`;
+    const describedBy = error ? errorId : helperText ? helperId : undefined;
 
     return (
         <div className="space-y-1.5">
@@ -124,8 +128,8 @@ function FieldTextarea({
             <textarea
                 id={id}
                 rows={rows}
-                aria-invalid={Boolean(error)}
-                aria-describedby={error ? errorId : undefined}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={describedBy}
                 className={cn(
                     'w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:outline-none focus:ring-2 dark:bg-slate-950/60 dark:text-white dark:placeholder:text-slate-500',
                     error
@@ -145,7 +149,9 @@ function FieldTextarea({
                     <span>{error}</span>
                 </p>
             ) : helperText ? (
-                <p className="text-xs text-slate-500 dark:text-slate-400">{helperText}</p>
+                <p id={helperId} className="text-xs text-slate-500 dark:text-slate-400">
+                    {helperText}
+                </p>
             ) : null}
         </div>
     );
@@ -172,21 +178,15 @@ export function ClinicalProfileEditForm({
     const upsertMutation = useUpsertPatientClinicalProfile();
     const [conflictMessage, setConflictMessage] = useState<string | null>(null);
     const [confirmingDiscard, setConfirmingDiscard] = useState(false);
-
-    const serverValues = useMemo<ClinicalProfileFormValues>(
-        () => buildClinicalProfileFormValues(existingProfile),
-        [existingProfile],
+    const [confirmingReloadOnConflict, setConfirmingReloadOnConflict] = useState(false);
+    const [initialValues] = useState<ClinicalProfileFormValues>(() =>
+        buildClinicalProfileFormValues(existingProfile),
     );
 
     const form = useForm<ClinicalProfileFormValues>({
         resolver: zodResolver(clinicalProfileFormSchema),
         mode: 'onTouched',
-        values: serverValues,
-        // Preserva edições em andamento caso uma revalidação em segundo plano atualize o cache
-        resetOptions: {
-            keepDirtyValues: true,
-            keepErrors: true,
-        },
+        defaultValues: initialValues,
     });
 
     const allergyStatus = useWatch({ control: form.control, name: 'allergyStatus' });
@@ -201,6 +201,11 @@ export function ClinicalProfileEditForm({
 
     const { errors, isDirty } = form.formState;
     const allergiesListError = errors.allergies?.message ?? errors.allergies?.root?.message;
+
+    const blocker = useBlocker(
+        ({ currentLocation, nextLocation }) =>
+            isDirty && currentLocation.pathname !== nextLocation.pathname,
+    );
 
     // Protege contra fechamento/recarregamento acidental da aba enquanto houver alterações clínicas pendentes
     useEffect(() => {
@@ -294,14 +299,22 @@ export function ClinicalProfileEditForm({
 
         try {
             const payload = toClinicalProfileApiPayload(values, existingProfile);
-            await upsertMutation.mutateAsync({ id: patientId, payload });
+            const savedProfile = await upsertMutation.mutateAsync({ id: patientId, payload });
 
-            addToast({
-                variant: 'success',
-                title: 'Perfil clínico atualizado',
-                description:
-                    'As informações clínicas foram salvas e registradas na timeline do prontuário.',
-            });
+            if (savedProfile.updatedAt === existingProfile.updatedAt) {
+                addToast({
+                    variant: 'info',
+                    title: 'Nenhuma alteração efetiva',
+                    description: 'O perfil clínico do paciente já estava com esses dados.',
+                });
+            } else {
+                addToast({
+                    variant: 'success',
+                    title: 'Perfil clínico atualizado',
+                    description:
+                        'As informações clínicas foram salvas e registradas na timeline do prontuário.',
+                });
+            }
             onSaved();
         } catch (err) {
             if (axios.isAxiosError(err) && err.response?.status === 409) {
@@ -435,7 +448,13 @@ export function ClinicalProfileEditForm({
                         variant="secondary"
                         size="sm"
                         loading={isReloadingLatest}
-                        onClick={() => void onReloadLatest()}
+                        onClick={() => {
+                            if (isDirty) {
+                                setConfirmingReloadOnConflict(true);
+                            } else {
+                                void onReloadLatest();
+                            }
+                        }}
                         leftIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
                         className="self-start sm:self-auto shrink-0"
                     >
@@ -560,6 +579,7 @@ export function ClinicalProfileEditForm({
                                             <Input
                                                 label="Substância / agente"
                                                 placeholder="Ex.: Dipirona, Penicilina, Látex..."
+                                                maxLength={120}
                                                 requiredMark
                                                 error={
                                                     errors.allergies?.[index]?.substance?.message
@@ -607,6 +627,7 @@ export function ClinicalProfileEditForm({
                                     <Input
                                         label="Reação observada (opcional)"
                                         placeholder="Ex.: Urticária generalizada, angioedema, broncoespasmo..."
+                                        maxLength={200}
                                         error={errors.allergies?.[index]?.reaction?.message}
                                         {...form.register(`allergies.${index}.reaction`)}
                                     />
@@ -674,6 +695,7 @@ export function ClinicalProfileEditForm({
                                         <Input
                                             label="Medicamento"
                                             placeholder="Ex.: Losartana potássica"
+                                            maxLength={150}
                                             requiredMark
                                             error={
                                                 errors.continuousMedications?.[index]?.name?.message
@@ -687,6 +709,7 @@ export function ClinicalProfileEditForm({
                                         <Input
                                             label="Dosagem (opcional)"
                                             placeholder="Ex.: 50 mg"
+                                            maxLength={80}
                                             error={
                                                 errors.continuousMedications?.[index]?.dosage
                                                     ?.message
@@ -700,6 +723,7 @@ export function ClinicalProfileEditForm({
                                         <Input
                                             label="Frequência (opcional)"
                                             placeholder="Ex.: 1x ao dia (manhã)"
+                                            maxLength={100}
                                             error={
                                                 errors.continuousMedications?.[index]?.frequency
                                                     ?.message
@@ -723,6 +747,7 @@ export function ClinicalProfileEditForm({
                                 <Input
                                     label="Observações (opcional)"
                                     placeholder="Ex.: Tomar em jejum, ajuste recente de dose..."
+                                    maxLength={300}
                                     error={errors.continuousMedications?.[index]?.notes?.message}
                                     {...form.register(`continuousMedications.${index}.notes`)}
                                 />
@@ -779,6 +804,7 @@ export function ClinicalProfileEditForm({
                                         <Input
                                             label="Condição / diagnóstico"
                                             placeholder="Ex.: Hipertensão Arterial Sistêmica, DM tipo 2..."
+                                            maxLength={150}
                                             requiredMark
                                             error={errors.chronicConditions?.[index]?.name?.message}
                                             {...form.register(`chronicConditions.${index}.name`)}
@@ -828,6 +854,7 @@ export function ClinicalProfileEditForm({
                                 <Input
                                     label="Observações (opcional)"
                                     placeholder="Ex.: Acompanhamento semestral com cardiologista..."
+                                    maxLength={300}
                                     error={errors.chronicConditions?.[index]?.notes?.message}
                                     {...form.register(`chronicConditions.${index}.notes`)}
                                 />
@@ -883,6 +910,7 @@ export function ClinicalProfileEditForm({
                                         <Input
                                             label="Procedimento ou internação"
                                             placeholder="Ex.: Colecistectomia videolaparoscópica, Apendicectomia..."
+                                            maxLength={160}
                                             requiredMark
                                             error={
                                                 errors.pastSurgeries?.[index]?.procedure?.message
@@ -914,6 +942,7 @@ export function ClinicalProfileEditForm({
                                 <Input
                                     label="Observações (opcional)"
                                     placeholder="Ex.: Sem intercorrências no pós-operatório..."
+                                    maxLength={300}
                                     error={errors.pastSurgeries?.[index]?.notes?.message}
                                     {...form.register(`pastSurgeries.${index}.notes`)}
                                 />
@@ -1029,6 +1058,32 @@ export function ClinicalProfileEditForm({
                     </Button>
                 </div>
             </div>
+
+            <ConfirmDialog
+                open={blocker.state === 'blocked'}
+                onClose={() => blocker.reset?.()}
+                onConfirm={() => blocker.proceed?.()}
+                title="Sair sem salvar alterações clínicas?"
+                description="Você possui alterações não salvas no perfil clínico do paciente. Se sair agora, o conteúdo preenchido será perdido."
+                confirmLabel="Sair e descartar"
+                cancelLabel="Continuar editando"
+                variant="danger"
+            />
+
+            <ConfirmDialog
+                open={confirmingReloadOnConflict}
+                onClose={() => setConfirmingReloadOnConflict(false)}
+                onConfirm={() => {
+                    setConfirmingReloadOnConflict(false);
+                    void onReloadLatest();
+                }}
+                title="Recarregar versão do servidor?"
+                description="Ao recarregar a versão mais recente, as alterações digitadas nesta sessão serão substituídas."
+                confirmLabel="Recarregar e descartar"
+                cancelLabel="Continuar revisando"
+                variant="danger"
+                loading={isReloadingLatest}
+            />
         </form>
     );
 }

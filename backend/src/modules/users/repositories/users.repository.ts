@@ -35,7 +35,7 @@ export interface IUsersRepository {
 
     findMany(page: number, limit: number, filters?: UsersFilters): Promise<UsersFindManyResponse>;
     findByEmail(email: string): Promise<User | null>;
-    findById(id: string): Promise<User | null>;
+    findById(id: string, db?: TransactionClient): Promise<User | null>;
     findByIdForUpdate(id: string, db: TransactionClient): Promise<User | null>;
 
     create(data: CreateUserDTO, grantedById?: string, db?: TransactionClient): Promise<User>;
@@ -130,13 +130,14 @@ export class DrizzleUsersRepository implements IUsersRepository {
         return result || null;
     }
 
-    async findById(id: string): Promise<User | null> {
+    async findById(id: string, db?: TransactionClient): Promise<User | null> {
         // Evita erro SQLSTATE 22P02 no Postgres quando `sub` de um JWT malformado/forjado não é UUID
         if (!UUID_REGEX.test(id)) {
             return null;
         }
 
-        const [result] = await this.db.select().from(users).where(eq(users.id, id));
+        const executor = db || this.db;
+        const [result] = await executor.select().from(users).where(eq(users.id, id));
         return result || null;
     }
 

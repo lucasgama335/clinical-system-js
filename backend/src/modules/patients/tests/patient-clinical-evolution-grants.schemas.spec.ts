@@ -119,6 +119,21 @@ describe('[UNIT TEST]: Módulo de Pacientes - Concessões de Leitura (Schemas)',
             granteeUserId: VALID_UUID_A,
             patientId: VALID_UUID_C,
             includeExpired: true,
+            limit: 100,
         });
+
+        expect(
+            listClinicalEvolutionGrantsQuerySchema.parse({
+                limit: '25',
+            }),
+        ).toEqual({
+            includeExpired: false,
+            limit: 25,
+        });
+        expect(
+            listClinicalEvolutionGrantsQuerySchema.safeParse({
+                limit: '500',
+            }).success,
+        ).toBe(false);
     });
 });

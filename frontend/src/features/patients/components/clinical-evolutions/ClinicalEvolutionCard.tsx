@@ -12,7 +12,7 @@ import {
     Trash2,
     User,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { ApiPatientClinicalEvolution } from '../../types';
 import {
     CONSULTATION_TYPE_BADGE_CLASSES,
@@ -78,6 +78,8 @@ export function ClinicalEvolutionCard({
     onDelete,
 }: ClinicalEvolutionCardProps) {
     const [expanded, setExpanded] = useState(defaultExpanded);
+    const soapPanelId = useId();
+    const occurredLabel = formatDateTime(evolution.occurredAt);
     const vitalItems = formatVitalSignsSummary(evolution.vitalSigns);
     const wasEdited = Boolean(evolution.updatedBy) && evolution.updatedAt !== evolution.createdAt;
     const sortedDiagnoses = [...evolution.diagnoses].sort(
@@ -110,17 +112,14 @@ export function ClinicalEvolutionCard({
                                 </span>
                             )}
                         </div>
-                        {evolution.chiefComplaint && (
-                            <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white wrap-break-word">
-                                {evolution.chiefComplaint}
-                            </h3>
-                        )}
+                        <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white wrap-break-word">
+                            {evolution.chiefComplaint ||
+                                `Evolução — ${CONSULTATION_TYPE_LABELS[evolution.consultationType]}`}
+                        </h3>
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                             <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
                                 <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                                <time dateTime={evolution.occurredAt}>
-                                    {formatDateTime(evolution.occurredAt)}
-                                </time>
+                                <time dateTime={evolution.occurredAt}>{occurredLabel}</time>
                             </span>
                             <span className="inline-flex items-center gap-1.5">
                                 <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -138,7 +137,7 @@ export function ClinicalEvolutionCard({
                                 disabled={disableEdit}
                                 loading={isPreparingEdit}
                                 onClick={() => onEdit(evolution)}
-                                aria-label="Editar evolução clínica"
+                                aria-label={`Editar evolução de ${occurredLabel}`}
                                 leftIcon={<Pencil className="h-3.5 w-3.5" aria-hidden="true" />}
                             >
                                 <span className="hidden sm:inline">Editar</span>
@@ -148,7 +147,7 @@ export function ClinicalEvolutionCard({
                             <button
                                 type="button"
                                 onClick={() => onDelete(evolution)}
-                                aria-label="Excluir evolução clínica"
+                                aria-label={`Excluir evolução de ${occurredLabel}`}
                                 className="flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-transparent text-slate-500 hover:bg-red-50 hover:text-red-700 dark:text-slate-400 dark:hover:bg-red-950/40 dark:hover:text-red-400 cursor-pointer transition-colors"
                             >
                                 <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -159,6 +158,7 @@ export function ClinicalEvolutionCard({
                             variant="ghost"
                             size="sm"
                             aria-expanded={expanded}
+                            aria-controls={soapPanelId}
                             onClick={() => setExpanded((prev) => !prev)}
                             rightIcon={
                                 expanded ? (
@@ -187,6 +187,7 @@ export function ClinicalEvolutionCard({
                             >
                                 {diagnosis.isPrimary && (
                                     <Star
+                                        role="img"
                                         className="h-3 w-3 fill-current text-brand-600 dark:text-brand-300 shrink-0"
                                         aria-label="Diagnóstico principal"
                                     />
@@ -236,7 +237,7 @@ export function ClinicalEvolutionCard({
                 )}
 
                 {expanded && (
-                    <div className="grid grid-cols-1 gap-3 pt-1 lg:grid-cols-2">
+                    <div id={soapPanelId} className="grid grid-cols-1 gap-3 pt-1 lg:grid-cols-2">
                         <SoapSection
                             letter="S"
                             title="Subjetivo"

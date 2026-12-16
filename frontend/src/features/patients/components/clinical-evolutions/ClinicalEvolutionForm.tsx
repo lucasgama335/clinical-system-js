@@ -21,7 +21,7 @@ import {
     X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { useFieldArray, useForm, useWatch, type Control, type FieldPath } from 'react-hook-form';
+import { useFieldArray, useForm, useWatch, type Control, type FieldErrors, type FieldPath } from 'react-hook-form';
 import { useBlocker } from 'react-router';
 import {
     useCreatePatientClinicalEvolution,
@@ -181,8 +181,17 @@ export function ClinicalEvolutionForm({
     const [initialOccurredAt] = useState<string>(() => toDateTimeLocalInputValue(new Date()));
     const [conflictMessage, setConflictMessage] = useState<string | null>(null);
     const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+    const [confirmingReload, setConfirmingReload] = useState(false);
     const [showVitals, setShowVitals] = useState<boolean>(() =>
         Boolean(existingEvolution?.vitalSigns),
+    );
+
+    const [initialFormValues] = useState<ClinicalEvolutionFormValues>(() =>
+        buildClinicalEvolutionFormValues(
+            existingEvolution,
+            defaultDepartmentId,
+            initialOccurredAt,
+        ),
     );
 
     const editServerValues = useMemo<ClinicalEvolutionFormValues | undefined>(
@@ -193,11 +202,7 @@ export function ClinicalEvolutionForm({
     const form = useForm<ClinicalEvolutionFormValues>({
         resolver: zodResolver(clinicalEvolutionFormSchema),
         mode: 'onTouched',
-        defaultValues: buildClinicalEvolutionFormValues(
-            existingEvolution,
-            defaultDepartmentId,
-            initialOccurredAt,
-        ),
+        defaultValues: initialFormValues,
         values: editServerValues,
         resetOptions: {
             keepDirtyValues: true,
@@ -256,9 +261,10 @@ export function ClinicalEvolutionForm({
         currentItems.forEach((_, idx) => {
             setValue(`diagnoses.${idx}.isPrimary`, idx === targetIndex ? nextChecked : false, {
                 shouldDirty: true,
-                shouldValidate: true,
+                shouldValidate: false,
             });
         });
+        void form.trigger('diagnoses');
     };
 
     const applyBackendValidationErrors = (error: unknown): boolean => {
@@ -289,8 +295,8 @@ export function ClinicalEvolutionForm({
         return mappedAny;
     };
 
-    const onInvalid = () => {
-        if (errors.vitalSigns) {
+    const onInvalid = (fieldErrors: FieldErrors<ClinicalEvolutionFormValues>) => {
+        if (fieldErrors.vitalSigns) {
             setShowVitals(true);
         }
         addToast({
@@ -495,7 +501,14 @@ export function ClinicalEvolutionForm({
                             variant="secondary"
                             size="sm"
                             loading={isReloadingLatest}
-                            onClick={() => void onReloadLatest()}
+                            onClick={() => {
+                                if (isDirty) {
+                                    setConfirmingReload(true);
+                                    return;
+                                }
+                                setConflictMessage(null);
+                                void onReloadLatest();
+                            }}
                             leftIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
                             className="self-start sm:self-auto shrink-0"
                         >
@@ -829,6 +842,22 @@ export function ClinicalEvolutionForm({
                     </div>
                 </div>
             </form>
+
+            <ConfirmDialog
+                open={confirmingReload}
+                onClose={() => setConfirmingReload(false)}
+                onConfirm={() => {
+                    setConfirmingReload(false);
+                    setConflictMessage(null);
+                    void onReloadLatest();
+                }}
+                title="Recarregar versão atual do servidor?"
+                description="As alterações preenchidas neste formulário podem ser sobrescritas pelos dados mais recentes gravados por outro profissional."
+                cancelLabel="Continuar revisando"
+                confirmLabel="Recarregar dados atuais"
+                variant="danger"
+                loading={isReloadingLatest}
+            />
 
             <ConfirmDialog
                 open={blocker.state === 'blocked'}

@@ -1,5 +1,4 @@
 import { capitalizeWords } from '@/shared/utils/capitalizeWords';
-import { getTodayIsoDate } from '@/shared/utils/date';
 import {
     formatCpfMask,
     formatPhoneMask,
@@ -14,7 +13,12 @@ import type {
     CreatePatientPayload,
     UpdatePatientPayload,
 } from '../types';
-import { calculateAge, isPatientMinor } from '../utils/clinical';
+import {
+    BRAZILIAN_UF_CODES,
+    calculateAge,
+    getTodayClinicIsoDate,
+    isPatientMinor,
+} from '../utils/clinical';
 
 const BIOLOGICAL_SEX_VALUES = ['', 'male', 'female', 'intersex'] as const;
 
@@ -54,7 +58,9 @@ const optionalDateField = z
     .refine(
         (val) =>
             val === '' ||
-            (ISO_DATE_REGEX.test(val) && val <= getTodayIsoDate() && calculateAge(val) !== null),
+            (ISO_DATE_REGEX.test(val) &&
+                val <= getTodayClinicIsoDate() &&
+                calculateAge(val) !== null),
         'Informe uma data válida e não futura.',
     );
 
@@ -99,7 +105,7 @@ export const patientSchema = z
             .refine(
                 (val) =>
                     ISO_DATE_REGEX.test(val) &&
-                    val <= getTodayIsoDate() &&
+                    val <= getTodayClinicIsoDate() &&
                     calculateAge(val) !== null,
                 'Informe uma data de nascimento válida e não futura.',
             ),
@@ -128,7 +134,8 @@ export const patientSchema = z
             .toLowerCase()
             .refine(
                 (val) =>
-                    val === '' || (val.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)),
+                    val === '' ||
+                    (val.length <= 254 && z.email().safeParse(val).success),
                 'Informe um endereço de e-mail válido ou deixe em branco.',
             ),
         emergencyContactName: optionalCapitalizedField(
@@ -153,7 +160,10 @@ export const patientSchema = z
             .string()
             .trim()
             .toUpperCase()
-            .refine((val) => val === '' || /^[A-Z]{2}$/.test(val), 'Selecione uma UF válida.'),
+            .refine(
+                (val) => val === '' || (BRAZILIAN_UF_CODES as readonly string[]).includes(val),
+                'Selecione uma UF válida.',
+            ),
 
         // Convênio / atendimento
         coverageType: z.enum(['particular', 'convenio']),
@@ -402,6 +412,29 @@ export function toPatientApiPayload(values: PatientFormValues): CreatePatientPay
     };
 }
 
+function normalizeBaselinePayloadForDiff(payload: CreatePatientPayload): CreatePatientPayload {
+    const cap = (value: string | null): string | null =>
+        value && value.trim() ? capitalizeWords(value) : null;
+    return {
+        ...payload,
+        fullName: capitalizeWords(payload.fullName),
+        socialName: cap(payload.socialName),
+        genderIdentityOther: cap(payload.genderIdentityOther),
+        email: payload.email ? payload.email.trim().toLowerCase() : null,
+        emergencyContactName: cap(payload.emergencyContactName),
+        street: cap(payload.street),
+        neighborhood: cap(payload.neighborhood),
+        city: cap(payload.city),
+        state: payload.state ? payload.state.trim().toUpperCase() : null,
+        insurancePlan: cap(payload.insurancePlan),
+        occupation: cap(payload.occupation),
+        workplace: cap(payload.workplace),
+        spouseName: cap(payload.spouseName),
+        legalGuardianName: cap(payload.legalGuardianName),
+        legalGuardianRelationship: cap(payload.legalGuardianRelationship),
+    };
+}
+
 /**
  * Monta um payload de PATCH contendo exclusivamente os campos que mudaram em relação ao registro
  * carregado do servidor, acompanhado de `expectedUpdatedAt` para concorrência otimista.
@@ -412,7 +445,9 @@ export function toPatientUpdatePayload(
     existingPatient: ApiPatient,
 ): UpdatePatientPayload | null {
     const nextPayload = toPatientApiPayload(values);
-    const baselinePayload = toPatientApiPayload(buildPatientFormValues(existingPatient));
+    const baselinePayload = normalizeBaselinePayloadForDiff(
+        toPatientApiPayload(buildPatientFormValues(existingPatient)),
+    );
 
     const diff: UpdatePatientPayload = {};
     let hasChanges = false;

@@ -54,7 +54,7 @@ export class InMemoryPatientClinicalEvolutionsRepository implements IPatientClin
         if (policy.scope === 'all') {
             return true;
         }
-        if (item.authorId !== null && item.authorId === policy.actorId) {
+        if (policy.scope !== 'none' && item.authorId !== null && item.authorId === policy.actorId) {
             return true;
         }
         if (policy.scope === 'department' && item.departmentId !== null && policy.departmentIds.includes(item.departmentId)) {
@@ -80,12 +80,13 @@ export class InMemoryPatientClinicalEvolutionsRepository implements IPatientClin
             return { evolutions: [], hasMore: false };
         }
 
-        let filtered = this.items.filter((item) => item.patientId === patientId);
+        let filtered = this.items.filter((item) => item.patientId === patientId && this.matchesAccessPolicy(item, accessPolicy));
 
         if (filters?.onlyMine) {
+            if (accessPolicy.scope === 'none') {
+                return { evolutions: [], hasMore: false };
+            }
             filtered = filtered.filter((item) => item.authorId === accessPolicy.actorId);
-        } else {
-            filtered = filtered.filter((item) => this.matchesAccessPolicy(item, accessPolicy));
         }
 
         if (filters?.consultationType) {

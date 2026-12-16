@@ -48,7 +48,12 @@ export function AuditLogDetailModal({ log, canViewUsers, onClose }: AuditLogDeta
                   key: 'subjectId',
                   label: 'ID do titular (LGPD)',
                   value: log.subjectId,
-                  userLink: PATIENT_SUBJECT_ENTITY_TYPES.has(log.entityType) ? null : log.subjectId,
+                  userLink:
+                      PATIENT_SUBJECT_ENTITY_TYPES.has(log.entityType) ||
+                      (log.entityType === 'clinical_evolution_grant' &&
+                          Boolean(log.metadata?.patientId))
+                          ? null
+                          : log.subjectId,
               },
               {
                   key: 'entityId',

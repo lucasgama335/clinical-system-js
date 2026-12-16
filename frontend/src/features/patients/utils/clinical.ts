@@ -2,6 +2,27 @@ import { formatZipCodeMask } from '@/shared/utils/masks';
 import type { ApiGenderIdentity, ApiMaritalStatus, ApiPatient, BiologicalSex } from '../types';
 
 const MIN_BIRTH_YEAR = 1900;
+export const CLINIC_TIMEZONE = 'America/Sao_Paulo';
+
+const clinicDateFormatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: CLINIC_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+});
+
+export function getTodayClinicIsoDate(referenceDate: Date = new Date()): string {
+    return clinicDateFormatter.format(referenceDate);
+}
+
+export function getCurrentClinicYear(referenceDate: Date = new Date()): number {
+    return Number(
+        new Intl.DateTimeFormat('en-CA', {
+            timeZone: CLINIC_TIMEZONE,
+            year: 'numeric',
+        }).format(referenceDate),
+    );
+}
 
 export const BIOLOGICAL_SEX_OPTIONS: readonly BiologicalSex[] = ['female', 'male', 'intersex'];
 
@@ -70,6 +91,36 @@ export const BRAZILIAN_STATES: readonly { uf: string; name: string }[] = [
     { uf: 'SE', name: 'Sergipe' },
     { uf: 'TO', name: 'Tocantins' },
 ];
+
+export const BRAZILIAN_UF_CODES = [
+    'AC',
+    'AL',
+    'AP',
+    'AM',
+    'BA',
+    'CE',
+    'DF',
+    'ES',
+    'GO',
+    'MA',
+    'MT',
+    'MS',
+    'MG',
+    'PA',
+    'PB',
+    'PR',
+    'PE',
+    'PI',
+    'RJ',
+    'RN',
+    'RS',
+    'RO',
+    'RR',
+    'SC',
+    'SP',
+    'SE',
+    'TO',
+] as const;
 
 export const OTHER_HEALTH_PLAN_VALUE = '__outro__';
 

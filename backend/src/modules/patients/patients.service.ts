@@ -378,6 +378,16 @@ export class PatientsService {
         this.assertActorId(actorId);
 
         await this.patientsRepository.transaction(async (tx) => {
+            const existing = await this.patientsRepository.findByIdForUpdate(id, tx);
+            if (!existing) {
+                throw new AppError('Paciente não encontrado.', 404);
+            }
+
+            const hasClinicalRecords = await this.patientsRepository.hasClinicalRecords(id, tx);
+            if (hasClinicalRecords) {
+                throw new AppError('Não é possível excluir este paciente pois existem registros clínicos vinculados ao prontuário.', 409);
+            }
+
             const deleted = await this.patientsRepository.delete(id, tx);
             if (!deleted) {
                 throw new AppError('Paciente não encontrado.', 404);

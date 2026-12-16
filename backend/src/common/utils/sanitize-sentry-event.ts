@@ -23,6 +23,7 @@ const URL_WITH_QUERY_REGEX = /(https?:\/\/[^\s?#]+)\?[^\s#]*/gi;
 const DRIZZLE_PARAMS_SUFFIX_REGEX = /\bparams:\s*[\s\S]*$/i;
 const POSTGRES_KEY_DETAIL_REGEX = /\bKey\s*\([^)]+\)=\([^)]*\)/gi;
 const EMAIL_ADDRESS_REGEX = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
+const CPF_LITERAL_REGEX = /\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g;
 
 export interface SentryRequestLike {
     cookies?: unknown;
@@ -61,7 +62,8 @@ export function sanitizeSensitiveErrorText(value: string): string {
     return value
         .replace(DRIZZLE_PARAMS_SUFFIX_REGEX, 'params: [REDACTED]')
         .replace(POSTGRES_KEY_DETAIL_REGEX, 'Key ([REDACTED])=([REDACTED])')
-        .replace(EMAIL_ADDRESS_REGEX, '[REDACTED_EMAIL]');
+        .replace(EMAIL_ADDRESS_REGEX, '[REDACTED_EMAIL]')
+        .replace(CPF_LITERAL_REGEX, '[REDACTED_CPF]');
 }
 
 function stripQueryFromUrl(value: string): string {

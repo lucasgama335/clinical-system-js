@@ -122,6 +122,9 @@ export const patients = pgTable(
         index('patients_email_trgm_idx').using('gin', table.email.op('gin_trgm_ops')),
         index('patients_insurance_name_trgm_idx').using('gin', table.insuranceName.op('gin_trgm_ops')),
         index('patients_created_at_id_idx').on(table.createdAt, table.id),
+        index('patients_coverage_created_id_idx').on(table.coverageType, table.createdAt, table.id),
+        index('patients_created_by_id_idx').on(table.createdById),
+        index('patients_updated_by_id_idx').on(table.updatedById),
     ],
 );
 
@@ -159,7 +162,7 @@ export const patientClinicalProfiles = pgTable(
         id: uuid('id').defaultRandom().primaryKey(),
         patientId: uuid('patient_id')
             .notNull()
-            .references(() => patients.id, { onDelete: 'cascade' }),
+            .references(() => patients.id, { onDelete: 'restrict' }),
         bloodType: patientBloodType('blood_type'),
         hasKnownAllergies: boolean('has_known_allergies'),
         allergies: jsonb('allergies').$type<PatientClinicalAllergyJson[]>().default([]).notNull(),
@@ -186,7 +189,7 @@ export const patientClinicalEvolutions = pgTable(
         id: uuid('id').defaultRandom().primaryKey(),
         patientId: uuid('patient_id')
             .notNull()
-            .references(() => patients.id, { onDelete: 'cascade' }),
+            .references(() => patients.id, { onDelete: 'restrict' }),
         authorId: uuid('author_id').references(() => users.id, { onDelete: 'set null' }),
         authorName: varchar('author_name', { length: 200 }),
         departmentId: uuid('department_id').references(() => departments.id, { onDelete: 'set null' }),

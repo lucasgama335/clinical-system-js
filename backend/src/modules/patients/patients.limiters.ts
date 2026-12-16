@@ -10,6 +10,12 @@ export const patientsLimiters = {
         max: 60,
         prefix: 'rl:patients:user_id:list:',
     }),
+    readDetailUser: createRateLimiter({
+        scope: 'userId',
+        windowMs: READ_WINDOW_MS,
+        max: 60,
+        prefix: 'rl:patients:user_id:detail:',
+    }),
     readTimelineUser: createRateLimiter({
         scope: 'userId',
         windowMs: READ_WINDOW_MS,

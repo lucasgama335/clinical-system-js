@@ -270,5 +270,75 @@ describe('[UNIT TEST]: DrizzlePatientTimelineRepository', () => {
             expect(result.events[0]).not.toHaveProperty('actorLastName');
             expect(result.events[0]).not.toHaveProperty('actorName');
         });
+
+        it('POLÍTICA CLÍNICA: não deve fazer LEFT JOIN em grants (anti-produto cartesiano) e deve omitir join de evoluções quando scope=none sem grants', async () => {
+            const limitMock = vi.fn().mockResolvedValueOnce([]);
+            const orderByMock = vi.fn(() => ({ limit: limitMock }));
+            const whereMock = vi.fn((_where?: unknown) => ({ orderBy: orderByMock }));
+            const secondLeftJoinMock = vi.fn(() => ({ where: whereMock }));
+            const firstLeftJoinMock = vi.fn(() => ({ leftJoin: secondLeftJoinMock, where: whereMock }));
+            const fromMock = vi.fn(() => ({ leftJoin: firstLeftJoinMock }));
+            selectMock.mockReturnValueOnce({ from: fromMock });
+
+            await repository.findManyByPatient(
+                VALID_PATIENT_UUID,
+                ['administrative', 'clinical'],
+                20,
+                undefined,
+                undefined,
+                {
+                    canViewGeneralClinical: false,
+                    evolutionScope: 'none',
+                    actorId: VALID_ACTOR_UUID,
+                    departmentIds: [],
+                    grantedAuthorIds: [],
+                    grantedDepartmentIds: [],
+                },
+            );
+
+            // Apenas users LEFT JOIN; nenhum join em patient_clinical_evolutions ou grants
+            expect(firstLeftJoinMock).toHaveBeenCalledOnce();
+            expect(secondLeftJoinMock).not.toHaveBeenCalled();
+
+            const cols = collectReferencedColumns(whereMock.mock.calls[0]?.[0]);
+            expect(cols.has('patient_id')).toBe(true);
+            expect(cols.has('visibility')).toBe(true);
+        });
+
+        it('POLÍTICA CLÍNICA: com scope=department + grants deve juntar patient_clinical_evolutions (sem grants) e filtrar por author_id/department_id', async () => {
+            const limitMock = vi.fn().mockResolvedValueOnce([]);
+            const orderByMock = vi.fn(() => ({ limit: limitMock }));
+            const whereMock = vi.fn((_where?: unknown) => ({ orderBy: orderByMock }));
+            const secondLeftJoinMock = vi.fn((_table?: unknown) => ({ where: whereMock }));
+            const firstLeftJoinMock = vi.fn((_table?: unknown) => ({ leftJoin: secondLeftJoinMock, where: whereMock }));
+            const fromMock = vi.fn(() => ({ leftJoin: firstLeftJoinMock }));
+            selectMock.mockReturnValueOnce({ from: fromMock });
+
+            await repository.findManyByPatient(
+                VALID_PATIENT_UUID,
+                ['administrative', 'clinical'],
+                20,
+                undefined,
+                undefined,
+                {
+                    canViewGeneralClinical: true,
+                    evolutionScope: 'department',
+                    actorId: VALID_ACTOR_UUID,
+                    departmentIds: ['770e8400-e29b-41d4-a716-446655440001'],
+                    grantedAuthorIds: ['880e8400-e29b-41d4-a716-446655440002'],
+                    grantedDepartmentIds: ['990e8400-e29b-41d4-a716-446655440003'],
+                },
+            );
+
+            expect(firstLeftJoinMock).toHaveBeenCalledOnce();
+            expect(secondLeftJoinMock).toHaveBeenCalledOnce();
+            expect(secondLeftJoinMock.mock.calls[0]?.[0]).toMatchObject({});
+
+            const whereCols = collectReferencedColumns(whereMock.mock.calls[0]?.[0]);
+            expect(whereCols.has('author_id')).toBe(true);
+            expect(whereCols.has('department_id')).toBe(true);
+            expect(whereCols.has('entity_type')).toBe(true);
+            expect(whereCols.has('grantee_user_id')).toBe(false);
+        });
     });
 });

@@ -1,5 +1,5 @@
 import z from 'zod';
-import { CLINIC_TIMEZONE } from './patients.schemas';
+import { CLINIC_TIMEZONE, parseStrictIsoTimestamp } from './patients.schemas';
 
 export const PATIENT_BLOOD_TYPE_VALUES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'unknown'] as const;
 export const PATIENT_SMOKING_STATUS_VALUES = ['never', 'former', 'current', 'not_informed'] as const;
@@ -31,15 +31,26 @@ const emptyStringToNull = (val: unknown): unknown => {
 const optionalNullableTrimmed = (maxLength: number, maxMessage: string) =>
     z.preprocess(emptyStringToNull, z.union([z.string().trim().max(maxLength, maxMessage), z.null()]).default(null));
 
+const STRICT_YEAR_STRING_REGEX = /^\d{4}$/;
+
 const optionalNullableYear = z.preprocess(
     (val) => {
-        if (val === '' || val === undefined) return null;
+        if (val === undefined || val === null) {
+            return null;
+        }
+        if (typeof val === 'string') {
+            const trimmed = val.trim();
+            if (trimmed === '') {
+                return null;
+            }
+            return STRICT_YEAR_STRING_REGEX.test(trimmed) ? Number(trimmed) : val;
+        }
         return val;
     },
     z
         .union([
-            z.coerce
-                .number()
+            z
+                .number({ error: 'Informe um ano válido com 4 dígitos.' })
                 .int('Informe um ano válido com 4 dígitos.')
                 .min(MIN_CLINICAL_YEAR, `O ano deve ser igual ou posterior a ${MIN_CLINICAL_YEAR}.`)
                 .refine((year) => year <= getCurrentClinicYear(), 'O ano informado não pode ser futuro.'),
@@ -62,8 +73,8 @@ const expectedUpdatedAtSchema = z.union(
             .string()
             .trim()
             .min(1)
-            .refine((val) => !Number.isNaN(Date.parse(val)), 'expectedUpdatedAt deve ser uma data ISO 8601 válida ou null.')
-            .transform((val) => new Date(val)),
+            .refine((val) => parseStrictIsoTimestamp(val) !== null, 'expectedUpdatedAt deve ser uma data ISO 8601 válida ou null.')
+            .transform((val) => parseStrictIsoTimestamp(val)!),
     ],
     {
         error: 'Informe expectedUpdatedAt (data ISO 8601 da versão atual ou null para o primeiro preenchimento).',

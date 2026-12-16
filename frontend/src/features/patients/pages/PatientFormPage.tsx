@@ -1,6 +1,8 @@
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
+import { buttonVariants } from '@/shared/components/ui/buttonVariants';
+import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { useAppStore } from '@/shared/stores/appStore';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -14,9 +16,9 @@ import {
     RefreshCw,
     ShieldAlert,
 } from 'lucide-react';
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useForm, type FieldErrors } from 'react-hook-form';
-import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { Link, useBlocker, useLocation, useNavigate, useParams } from 'react-router';
 import { useCreatePatient, usePatientDetail, useUpdatePatient } from '../api/patientsQueries';
 import { ContactStep } from '../components/form/ContactStep';
 import { CoverageStep } from '../components/form/CoverageStep';
@@ -56,9 +58,9 @@ interface PatientFormNavigationState {
     returnTo?: unknown;
 }
 
-function resolveSafeReturnPath(state: unknown): string {
+function resolveSafeReturnPath(state: unknown, fallbackPath: string): string {
     if (!state || typeof state !== 'object') {
-        return '/app/patients';
+        return fallbackPath;
     }
 
     const { returnTo } = state as PatientFormNavigationState;
@@ -71,19 +73,21 @@ function resolveSafeReturnPath(state: unknown): string {
         return returnTo;
     }
 
-    return '/app/patients';
+    return fallbackPath;
 }
 
 interface PatientFormContentProps {
     patientId?: string;
-    existingPatient: ApiPatient | null;
+    initialPatient: ApiPatient | null;
+    canViewPatients: boolean;
     isReloadingLatest: boolean;
     onReloadLatest: () => Promise<void>;
 }
 
 function PatientFormContent({
     patientId,
-    existingPatient,
+    initialPatient,
+    canViewPatients,
     isReloadingLatest,
     onReloadLatest,
 }: PatientFormContentProps) {
@@ -91,50 +95,79 @@ function PatientFormContent({
     const location = useLocation();
     const addToast = useAppStore((s) => s.addToast);
     const isEditing = Boolean(patientId);
+    const fallbackReturnPath = canViewPatients ? '/app/patients' : '/app';
 
-    const returnTo = isEditing ? resolveSafeReturnPath(location.state) : '/app/patients';
+    const returnTo = isEditing
+        ? resolveSafeReturnPath(location.state, fallbackReturnPath)
+        : fallbackReturnPath;
     const isReturningToRecord = returnTo.includes('/prontuario');
 
     const createMutation = useCreatePatient();
     const updateMutation = useUpdatePatient();
 
+    // Congela a baseline do servidor nesta montagem para que refetches em segundo plano
+    // não avancem silenciosamente o `expectedUpdatedAt` nem burlem o bloqueio 409.
+    const [baselinePatient] = useState<ApiPatient | null>(() => initialPatient);
+    const [initialValues] = useState<PatientFormValues>(() =>
+        buildPatientFormValues(baselinePatient),
+    );
+
     const [currentStep, setCurrentStep] = useState<IntakeStep>(0);
     const [healthPlanOptionOverride, setHealthPlanOptionOverride] = useState<string | null>(null);
     const [spouseOverride, setSpouseOverride] = useState<boolean | null>(null);
-    const [showOptionalGuardian, setShowOptionalGuardian] = useState<boolean>(false);
-    const [conflictMessage, setConflictMessage] = useState<string | null>(null);
-
-    const serverValues = useMemo<PatientFormValues>(
-        () => buildPatientFormValues(existingPatient),
-        [existingPatient],
+    const [showOptionalGuardian, setShowOptionalGuardian] = useState<boolean>(() =>
+        Boolean(
+            baselinePatient?.legalGuardianName?.trim() ||
+            baselinePatient?.legalGuardianRelationship?.trim() ||
+            baselinePatient?.legalGuardianCpf?.trim() ||
+            baselinePatient?.legalGuardianBirthDate?.trim() ||
+            baselinePatient?.legalGuardianPhone?.trim(),
+        ),
     );
+    const [conflictMessage, setConflictMessage] = useState<string | null>(null);
+    const [confirmingReloadOnConflict, setConfirmingReloadOnConflict] = useState(false);
+    const allowNavigationRef = useRef(false);
 
     const form = useForm<PatientFormValues>({
         resolver: zodResolver(patientSchema),
         mode: 'onTouched',
-        values: serverValues,
-        // Preserva campos já editados caso o cache do detalhe seja sincronizado em segundo plano
-        resetOptions: {
-            keepDirtyValues: true,
-            keepErrors: true,
-        },
+        defaultValues: initialValues,
     });
+
+    const { isDirty } = form.formState;
+
+    const blocker = useBlocker(
+        ({ currentLocation, nextLocation }) =>
+            isDirty &&
+            !allowNavigationRef.current &&
+            currentLocation.pathname !== nextLocation.pathname,
+    );
+
+    useEffect(() => {
+        if (!isDirty) return;
+        const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+            event.preventDefault();
+            event.returnValue = '';
+        };
+        window.addEventListener('beforeunload', handleBeforeUnload);
+        return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+    }, [isDirty]);
 
     const selectedHealthPlanOption =
         healthPlanOptionOverride ??
-        (existingPatient?.coverageType === 'convenio'
-            ? resolveHealthPlanOption(existingPatient.insuranceName)
+        (baselinePatient?.coverageType === 'convenio'
+            ? resolveHealthPlanOption(baselinePatient.insuranceName)
             : '');
 
     const showOptionalSpouse =
         spouseOverride ??
         Boolean(
-            existingPatient?.spouseName?.trim() ||
-            existingPatient?.spouseCpf?.trim() ||
-            existingPatient?.spouseBirthDate?.trim() ||
-            existingPatient?.spousePhone?.trim() ||
-            existingPatient?.maritalStatus === 'married' ||
-            existingPatient?.maritalStatus === 'common_law_marriage',
+            baselinePatient?.spouseName?.trim() ||
+            baselinePatient?.spouseCpf?.trim() ||
+            baselinePatient?.spouseBirthDate?.trim() ||
+            baselinePatient?.spousePhone?.trim() ||
+            baselinePatient?.maritalStatus === 'married' ||
+            baselinePatient?.maritalStatus === 'common_law_marriage',
         );
 
     const isSubmitting = createMutation.isPending || updateMutation.isPending;
@@ -174,7 +207,7 @@ function PatientFormContent({
     const handleFormKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
         if (event.key !== 'Enter') return;
         const tagName = (event.target as HTMLElement).tagName;
-        if (tagName === 'TEXTAREA' || tagName === 'BUTTON') return;
+        if (tagName === 'TEXTAREA' || tagName === 'BUTTON' || tagName === 'SELECT') return;
 
         if (currentStep < 3) {
             event.preventDefault();
@@ -197,10 +230,10 @@ function PatientFormContent({
         });
     };
 
-    const applyBackendValidationErrors = (error: unknown): boolean => {
-        if (!axios.isAxiosError<BackendErrorResponse>(error)) return false;
+    const applyBackendValidationErrors = (error: unknown): string | null => {
+        if (!axios.isAxiosError<BackendErrorResponse>(error)) return null;
         const fieldErrors = error.response?.data?.errors;
-        if (!Array.isArray(fieldErrors) || fieldErrors.length === 0) return false;
+        if (!Array.isArray(fieldErrors) || fieldErrors.length === 0) return null;
 
         let firstStep: IntakeStep | null = null;
         let mappedAny = false;
@@ -222,22 +255,30 @@ function PatientFormContent({
             moveToStep(firstStep);
         }
 
-        return mappedAny;
+        if (mappedAny) {
+            return 'Revise os campos destacados no formulário.';
+        }
+        return fieldErrors.find((item) => Boolean(item.message))?.message ?? null;
+    };
+
+    const navigateSafely = (targetPath: string) => {
+        allowNavigationRef.current = true;
+        navigate(targetPath);
     };
 
     const onSubmit = async (values: PatientFormValues) => {
         setConflictMessage(null);
 
         try {
-            if (isEditing && patientId && existingPatient) {
-                const patchPayload = toPatientUpdatePayload(values, existingPatient);
+            if (isEditing && patientId && baselinePatient) {
+                const patchPayload = toPatientUpdatePayload(values, baselinePatient);
                 if (!patchPayload) {
                     addToast({
                         variant: 'info',
                         title: 'Nenhuma alteração detectada',
                         description: 'Os dados do paciente já estão atualizados.',
                     });
-                    navigate(returnTo);
+                    navigateSafely(returnTo);
                     return;
                 }
 
@@ -250,7 +291,7 @@ function PatientFormContent({
                     title: 'Paciente atualizado',
                     description: `Os dados de ${getPatientDisplayName(updated)} foram salvos com sucesso.`,
                 });
-                navigate(returnTo);
+                navigateSafely(returnTo);
             } else {
                 const payload = toPatientApiPayload(values);
                 const created = await createMutation.mutateAsync(payload);
@@ -259,7 +300,9 @@ function PatientFormContent({
                     title: 'Paciente cadastrado',
                     description: `${getPatientDisplayName(created)} foi registrado com sucesso.`,
                 });
-                navigate('/app/patients');
+                navigateSafely(
+                    canViewPatients ? `/app/patients/${created.id}/prontuario` : '/app',
+                );
             }
         } catch (err) {
             if (isEditing && axios.isAxiosError(err) && err.response?.status === 409) {
@@ -279,15 +322,13 @@ function PatientFormContent({
                 return;
             }
 
-            const mappedFields = applyBackendValidationErrors(err);
+            const validationDescription = applyBackendValidationErrors(err);
             addToast({
                 variant: 'error',
                 title: isEditing
                     ? 'Não foi possível atualizar o paciente'
                     : 'Não foi possível cadastrar o paciente',
-                description: mappedFields
-                    ? 'Revise os campos destacados no formulário.'
-                    : getApiErrorMessage(err),
+                description: validationDescription ?? getApiErrorMessage(err),
             });
         }
     };
@@ -309,7 +350,11 @@ function PatientFormContent({
                 >
                     <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                     <span>
-                        {isReturningToRecord ? 'Voltar para o prontuário' : 'Voltar para Pacientes'}
+                        {isReturningToRecord
+                            ? 'Voltar para o prontuário'
+                            : canViewPatients
+                              ? 'Voltar para Pacientes'
+                              : 'Voltar ao início'}
                     </span>
                 </Link>
 
@@ -328,16 +373,14 @@ function PatientFormContent({
                     {isEditing && patientId && (
                         <Link
                             to={`/app/patients/${patientId}/prontuario`}
-                            className="self-start sm:self-auto"
+                            className={buttonVariants({
+                                variant: 'secondary',
+                                size: 'sm',
+                                className: 'self-start sm:self-auto',
+                            })}
                         >
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                leftIcon={<ClipboardList className="h-4 w-4" aria-hidden="true" />}
-                            >
-                                Abrir prontuário
-                            </Button>
+                            <ClipboardList className="h-4 w-4" aria-hidden="true" />
+                            <span>Abrir prontuário</span>
                         </Link>
                     )}
                 </div>
@@ -363,7 +406,13 @@ function PatientFormContent({
                         variant="secondary"
                         size="sm"
                         loading={isReloadingLatest}
-                        onClick={() => void onReloadLatest()}
+                        onClick={() => {
+                            if (isDirty) {
+                                setConfirmingReloadOnConflict(true);
+                            } else {
+                                void onReloadLatest();
+                            }
+                        }}
                         leftIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
                         className="self-start sm:self-auto shrink-0"
                     >
@@ -380,7 +429,9 @@ function PatientFormContent({
             />
 
             <form
-                onSubmit={form.handleSubmit(onSubmit, onInvalid)}
+                onSubmit={(event) => {
+                    void form.handleSubmit(onSubmit, onInvalid)(event);
+                }}
                 onKeyDown={handleFormKeyDown}
                 noValidate
                 className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
@@ -389,7 +440,7 @@ function PatientFormContent({
                     {currentStep === 0 && (
                         <IdentificationStep
                             form={form}
-                            onSuggestSpouseOpen={() => setSpouseOverride(true)}
+                            onSuggestSpouseOpen={(open) => setSpouseOverride(open)}
                         />
                     )}
 
@@ -425,6 +476,32 @@ function PatientFormContent({
                     onQuickSave={handleQuickSave}
                 />
             </form>
+
+            <ConfirmDialog
+                open={blocker.state === 'blocked'}
+                onClose={() => blocker.reset?.()}
+                onConfirm={() => blocker.proceed?.()}
+                title="Sair sem salvar alterações?"
+                description="Você possui alterações não salvas neste cadastro de paciente. Se sair agora, o rascunho em tela será perdido."
+                confirmLabel="Sair e descartar"
+                cancelLabel="Continuar editando"
+                variant="danger"
+            />
+
+            <ConfirmDialog
+                open={confirmingReloadOnConflict}
+                onClose={() => setConfirmingReloadOnConflict(false)}
+                onConfirm={() => {
+                    setConfirmingReloadOnConflict(false);
+                    void onReloadLatest();
+                }}
+                title="Recarregar versão do servidor?"
+                description="Ao recarregar a versão mais recente, as alterações digitadas nesta sessão serão substituídas."
+                confirmLabel="Recarregar e descartar"
+                cancelLabel="Continuar revisando"
+                variant="danger"
+                loading={isReloadingLatest}
+            />
         </div>
     );
 }
@@ -433,9 +510,11 @@ export function PatientFormPage() {
     const { patientId } = useParams<{ patientId?: string }>();
     const isEditing = Boolean(patientId);
 
+    const addToast = useAppStore((s) => s.addToast);
     const { isLoading: loadingMyPermissions, can } = useMyPermissions();
+    const canViewPatients = can('patients:show');
     const canAccessForm = isEditing
-        ? can('patients:show') && can('patients:update')
+        ? canViewPatients && can('patients:update')
         : can('patients:create');
 
     const [reloadVersion, setReloadVersion] = useState(0);
@@ -454,8 +533,24 @@ export function PatientFormPage() {
     const handleReloadLatest = async () => {
         setIsReloadingLatest(true);
         try {
-            await refetch();
+            const result = await refetch();
+            if (result.isError || !result.data) {
+                addToast({
+                    variant: 'error',
+                    title: 'Não foi possível recarregar o cadastro',
+                    description: getApiErrorMessage(
+                        result.error,
+                        'Suas alterações em tela foram mantidas. Tente novamente em instantes.',
+                    ),
+                });
+                return;
+            }
             setReloadVersion((prev) => prev + 1);
+            addToast({
+                variant: 'info',
+                title: 'Versão atual carregada',
+                description: 'O formulário foi atualizado com os dados mais recentes do servidor.',
+            });
         } finally {
             setIsReloadingLatest(false);
         }
@@ -478,9 +573,15 @@ export function PatientFormPage() {
     }
 
     if (!canAccessForm) {
+        const backPath = canViewPatients ? '/app/patients' : '/app';
         return (
             <EmptyState
-                icon={<ShieldAlert className="h-6 w-6 text-red-600 dark:text-red-400" />}
+                icon={
+                    <ShieldAlert
+                        className="h-6 w-6 text-red-600 dark:text-red-400"
+                        aria-hidden="true"
+                    />
+                }
                 title="Acesso restrito"
                 description={
                     isEditing
@@ -488,10 +589,8 @@ export function PatientFormPage() {
                         : 'Você precisa da permissão patients:create para cadastrar novos pacientes.'
                 }
                 action={
-                    <Link to="/app/patients">
-                        <Button variant="secondary" size="sm">
-                            Voltar para Pacientes
-                        </Button>
+                    <Link to={backPath} className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+                        {canViewPatients ? 'Voltar para Pacientes' : 'Voltar ao início'}
                     </Link>
                 }
             />
@@ -499,14 +598,21 @@ export function PatientFormPage() {
     }
 
     if (isEditing && (detailError || !patientDetail)) {
-        const isNotFound =
-            axios.isAxiosError(detailErrorObj) && detailErrorObj.response?.status === 404;
+        const status = axios.isAxiosError(detailErrorObj)
+            ? detailErrorObj.response?.status
+            : undefined;
+        const isNotFound = status === 404;
+        const isForbidden = status === 403;
 
         return (
             <EmptyState
                 icon={<HeartPulse className="h-6 w-6" aria-hidden="true" />}
                 title={
-                    isNotFound ? 'Paciente não encontrado' : 'Não foi possível carregar o paciente'
+                    isNotFound
+                        ? 'Paciente não encontrado'
+                        : isForbidden
+                          ? 'Acesso restrito'
+                          : 'Não foi possível carregar o paciente'
                 }
                 description={getApiErrorMessage(
                     detailErrorObj,
@@ -514,15 +620,16 @@ export function PatientFormPage() {
                 )}
                 action={
                     <div className="flex items-center gap-2">
-                        {!isNotFound && (
+                        {!isNotFound && !isForbidden && (
                             <Button variant="secondary" size="sm" onClick={() => void refetch()}>
                                 Tentar novamente
                             </Button>
                         )}
-                        <Link to="/app/patients">
-                            <Button variant="secondary" size="sm">
-                                Voltar para Pacientes
-                            </Button>
+                        <Link
+                            to={canViewPatients ? '/app/patients' : '/app'}
+                            className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+                        >
+                            {canViewPatients ? 'Voltar para Pacientes' : 'Voltar ao início'}
                         </Link>
                     </div>
                 }
@@ -534,7 +641,8 @@ export function PatientFormPage() {
         <PatientFormContent
             key={`${patientDetail?.id ?? 'new'}:${reloadVersion}`}
             patientId={patientId}
-            existingPatient={patientDetail ?? null}
+            initialPatient={patientDetail ?? null}
+            canViewPatients={canViewPatients}
             isReloadingLatest={isReloadingLatest}
             onReloadLatest={handleReloadLatest}
         />
