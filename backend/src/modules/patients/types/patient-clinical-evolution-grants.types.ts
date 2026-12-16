@@ -40,10 +40,24 @@ export interface ActiveClinicalEvolutionGrantsFilter {
 }
 
 export interface ActiveClinicalEvolutionGrantMatchCriteria {
-    actorId: string;
+    granteeUserId: string;
     patientId: string;
-    authorIds: readonly string[];
-    departmentIds: readonly string[];
+    authorId: string | null;
+    departmentId: string | null;
+    asOf?: Date;
+}
+
+export interface ActiveClinicalEvolutionGrantTargetFilter {
+    granteeUserId: string;
+    patientId: string;
+    asOf?: Date;
+}
+
+export interface ListClinicalEvolutionGrantsFilter {
+    granteeUserId?: string;
+    patientId?: string;
+    includeExpired: boolean;
+    asOf?: Date;
 }
 
 export type CreateClinicalEvolutionGrantPersistenceInput = Omit<ClinicalEvolutionGrantRecord, 'id' | 'createdAt'>;

@@ -345,13 +345,9 @@ export class PatientClinicalEvolutionsService {
             },
         });
 
-        const views = await this.grantsRepository.listGrants({
-            granteeUserId: created.granteeUserId,
-            includeExpired: true,
-        });
-        const matched = views.find((v) => v.id === created.id);
-        if (matched) {
-            return matched;
+        const view = await this.grantsRepository.findViewById(created.id);
+        if (view) {
+            return view;
         }
 
         return {
@@ -667,7 +663,6 @@ export class PatientClinicalEvolutionsService {
             throw new AppError('Departamento ou especialidade informado não encontrado.', 400);
         }
 
-        // Concessões de leitura delegada não concedem permissão de edição.
         const readPolicy: PatientClinicalEvolutionAccessPolicy = {
             actorId,
             scope: readScope,

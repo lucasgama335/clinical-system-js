@@ -1,9 +1,15 @@
 import { TransactionClient } from '@/database';
-import { clinicalEvolutionAccessGrants } from '@/database/schema';
 import { SQL, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { IPatientClinicalEvolutionGrantsRepository } from '../../repositories/patient-clinical-evolution-grants.repository';
-import { ClinicalEvolutionGrantRecord, ClinicalEvolutionGrantView, CreateClinicalEvolutionGrantPersistenceInput } from '../../types/patient-clinical-evolution-grants.types';
+import {
+    ActiveClinicalEvolutionGrantMatchCriteria,
+    ActiveClinicalEvolutionGrantTargetFilter,
+    ClinicalEvolutionGrantRecord,
+    ClinicalEvolutionGrantView,
+    CreateClinicalEvolutionGrantPersistenceInput,
+    ListClinicalEvolutionGrantsFilter,
+} from '../../types/patient-clinical-evolution-grants.types';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -17,122 +23,8 @@ export class InMemoryPatientClinicalEvolutionGrantsRepository implements IPatien
         return grant.expiresAt === null || grant.expiresAt.getTime() > refDate.getTime();
     }
 
-    async create(data: CreateClinicalEvolutionGrantPersistenceInput, _db?: TransactionClient): Promise<ClinicalEvolutionGrantRecord> {
-        const record: ClinicalEvolutionGrantRecord = {
-            id: randomUUID(),
-            granteeUserId: data.granteeUserId,
-            patientId: data.patientId,
-            targetType: data.targetType,
-            targetAuthorId: data.targetAuthorId,
-            targetDepartmentId: data.targetDepartmentId,
-            expiresAt: data.expiresAt,
-            reason: data.reason,
-            grantedById: data.grantedById,
-            createdAt: new Date(),
-        };
-        this.items.push(record);
-        return { ...record };
-    }
-
-    async findById(id: string): Promise<ClinicalEvolutionGrantRecord | null> {
-        if (!UUID_REGEX.test(id)) {
-            return null;
-        }
-        const found = this.items.find((item) => item.id === id);
-        return found ? { ...found } : null;
-    }
-
-    async deleteById(id: string, _db?: TransactionClient): Promise<ClinicalEvolutionGrantRecord | null> {
-        if (!UUID_REGEX.test(id)) {
-            return null;
-        }
-        const index = this.items.findIndex((item) => item.id === id);
-        if (index === -1) {
-            return null;
-        }
-        const [deleted] = this.items.splice(index, 1);
-        return { ...deleted };
-    }
-
-    buildActiveGrantSqlCondition(_options: {
-        granteeUserIdColumn: typeof clinicalEvolutionAccessGrants.granteeUserId;
-        patientIdColumn: typeof clinicalEvolutionAccessGrants.patientId;
-        targetTypeColumn: typeof clinicalEvolutionAccessGrants.targetType;
-        targetAuthorIdColumn: typeof clinicalEvolutionAccessGrants.targetAuthorId;
-        targetDepartmentIdColumn: typeof clinicalEvolutionAccessGrants.targetDepartmentId;
-        expiresAtColumn: typeof clinicalEvolutionAccessGrants.expiresAt;
-        granteeUserId: string;
-        patientId: string;
-        authorId: string | null;
-        departmentId: string | null;
-        asOf?: Date;
-    }): SQL {
-        return sql`true`;
-    }
-
-    async hasActiveReadGrant(options: { granteeUserId: string; patientId: string; authorId: string | null; departmentId: string | null; asOf?: Date }): Promise<boolean> {
-        if (!UUID_REGEX.test(options.granteeUserId) || !UUID_REGEX.test(options.patientId)) {
-            return false;
-        }
-        if (!options.authorId && !options.departmentId) {
-            return false;
-        }
-        const refDate = options.asOf ?? new Date();
-        return this.items.some((grant) => {
-            if (grant.granteeUserId !== options.granteeUserId) return false;
-            if (!this.isActiveAt(grant, refDate)) return false;
-            if (grant.patientId !== null && grant.patientId !== options.patientId) return false;
-            if (grant.targetType === 'author' && options.authorId && grant.targetAuthorId === options.authorId) {
-                return true;
-            }
-            if (grant.targetType === 'department' && options.departmentId && grant.targetDepartmentId === options.departmentId) {
-                return true;
-            }
-            return false;
-        });
-    }
-
-    async findActiveAuthorAndDepartmentIds(options: { granteeUserId: string; patientId: string; asOf?: Date }): Promise<{ authorIds: string[]; departmentIds: string[] }> {
-        if (!UUID_REGEX.test(options.granteeUserId) || !UUID_REGEX.test(options.patientId)) {
-            return { authorIds: [], departmentIds: [] };
-        }
-        const refDate = options.asOf ?? new Date();
-        const authorIds = new Set<string>();
-        const departmentIds = new Set<string>();
-
-        for (const grant of this.items) {
-            if (grant.granteeUserId !== options.granteeUserId) continue;
-            if (!this.isActiveAt(grant, refDate)) continue;
-            if (grant.patientId !== null && grant.patientId !== options.patientId) continue;
-
-            if (grant.targetType === 'author' && grant.targetAuthorId) {
-                authorIds.add(grant.targetAuthorId);
-            } else if (grant.targetType === 'department' && grant.targetDepartmentId) {
-                departmentIds.add(grant.targetDepartmentId);
-            }
-        }
-
+    private toView(grant: ClinicalEvolutionGrantRecord): ClinicalEvolutionGrantView {
         return {
-            authorIds: [...authorIds],
-            departmentIds: [...departmentIds],
-        };
-    }
-
-    async listGrants(options: { granteeUserId?: string; patientId?: string; includeExpired: boolean; asOf?: Date }): Promise<ClinicalEvolutionGrantView[]> {
-        const refDate = options.asOf ?? new Date();
-        const filtered = this.items
-            .filter((grant) => {
-                if (options.granteeUserId && grant.granteeUserId !== options.granteeUserId) return false;
-                if (options.patientId && grant.patientId !== null && grant.patientId !== options.patientId) return false;
-                if (!options.includeExpired && !this.isActiveAt(grant, refDate)) return false;
-                return true;
-            })
-            .sort((a, b) => {
-                const timeDiff = b.createdAt.getTime() - a.createdAt.getTime();
-                return timeDiff !== 0 ? timeDiff : b.id.localeCompare(a.id);
-            });
-
-        return filtered.map((grant) => ({
             id: grant.id,
             scopeType: grant.patientId ? 'patient' : 'global',
             targetType: grant.targetType,
@@ -169,6 +61,120 @@ export class InMemoryPatientClinicalEvolutionGrantsRepository implements IPatien
                   }
                 : null,
             createdAt: grant.createdAt,
-        }));
+        };
+    }
+
+    async create(data: CreateClinicalEvolutionGrantPersistenceInput, _db?: TransactionClient): Promise<ClinicalEvolutionGrantRecord> {
+        const record: ClinicalEvolutionGrantRecord = {
+            id: randomUUID(),
+            granteeUserId: data.granteeUserId,
+            patientId: data.patientId,
+            targetType: data.targetType,
+            targetAuthorId: data.targetAuthorId,
+            targetDepartmentId: data.targetDepartmentId,
+            expiresAt: data.expiresAt,
+            reason: data.reason,
+            grantedById: data.grantedById,
+            createdAt: new Date(),
+        };
+        this.items.push(record);
+        return { ...record };
+    }
+
+    async findById(id: string): Promise<ClinicalEvolutionGrantRecord | null> {
+        if (!UUID_REGEX.test(id)) {
+            return null;
+        }
+        const found = this.items.find((item) => item.id === id);
+        return found ? { ...found } : null;
+    }
+
+    async findViewById(id: string): Promise<ClinicalEvolutionGrantView | null> {
+        if (!UUID_REGEX.test(id)) {
+            return null;
+        }
+        const found = this.items.find((item) => item.id === id);
+        return found ? this.toView(found) : null;
+    }
+
+    async deleteById(id: string, _db?: TransactionClient): Promise<ClinicalEvolutionGrantRecord | null> {
+        if (!UUID_REGEX.test(id)) {
+            return null;
+        }
+        const index = this.items.findIndex((item) => item.id === id);
+        if (index === -1) {
+            return null;
+        }
+        const [deleted] = this.items.splice(index, 1);
+        return { ...deleted };
+    }
+
+    buildActiveGrantSqlCondition(_criteria: ActiveClinicalEvolutionGrantMatchCriteria): SQL {
+        return sql`true`;
+    }
+
+    async hasActiveReadGrant(criteria: ActiveClinicalEvolutionGrantMatchCriteria): Promise<boolean> {
+        if (!UUID_REGEX.test(criteria.granteeUserId) || !UUID_REGEX.test(criteria.patientId)) {
+            return false;
+        }
+        if (!criteria.authorId && !criteria.departmentId) {
+            return false;
+        }
+        const refDate = criteria.asOf ?? new Date();
+        return this.items.some((grant) => {
+            if (grant.granteeUserId !== criteria.granteeUserId) return false;
+            if (!this.isActiveAt(grant, refDate)) return false;
+            if (grant.patientId !== null && grant.patientId !== criteria.patientId) return false;
+            if (grant.targetType === 'author' && criteria.authorId && grant.targetAuthorId === criteria.authorId) {
+                return true;
+            }
+            if (grant.targetType === 'department' && criteria.departmentId && grant.targetDepartmentId === criteria.departmentId) {
+                return true;
+            }
+            return false;
+        });
+    }
+
+    async findActiveAuthorAndDepartmentIds(filter: ActiveClinicalEvolutionGrantTargetFilter): Promise<{ authorIds: string[]; departmentIds: string[] }> {
+        if (!UUID_REGEX.test(filter.granteeUserId) || !UUID_REGEX.test(filter.patientId)) {
+            return { authorIds: [], departmentIds: [] };
+        }
+        const refDate = filter.asOf ?? new Date();
+        const authorIds = new Set<string>();
+        const departmentIds = new Set<string>();
+
+        for (const grant of this.items) {
+            if (grant.granteeUserId !== filter.granteeUserId) continue;
+            if (!this.isActiveAt(grant, refDate)) continue;
+            if (grant.patientId !== null && grant.patientId !== filter.patientId) continue;
+
+            if (grant.targetType === 'author' && grant.targetAuthorId) {
+                authorIds.add(grant.targetAuthorId);
+            } else if (grant.targetType === 'department' && grant.targetDepartmentId) {
+                departmentIds.add(grant.targetDepartmentId);
+            }
+        }
+
+        return {
+            authorIds: [...authorIds],
+            departmentIds: [...departmentIds],
+        };
+    }
+
+    async listGrants(filter: ListClinicalEvolutionGrantsFilter): Promise<ClinicalEvolutionGrantView[]> {
+        const refDate = filter.asOf ?? new Date();
+        const filtered = this.items
+            .filter((grant) => {
+                if (filter.granteeUserId && grant.granteeUserId !== filter.granteeUserId) return false;
+                if (filter.patientId && grant.patientId !== null && grant.patientId !== filter.patientId) return false;
+                if (!filter.includeExpired && !this.isActiveAt(grant, refDate)) return false;
+                return true;
+            })
+            .sort((a, b) => {
+                const timeDiff = b.createdAt.getTime() - a.createdAt.getTime();
+                return timeDiff !== 0 ? timeDiff : b.id.localeCompare(a.id);
+            });
+
+        return filtered.map((grant) => this.toView(grant));
     }
 }

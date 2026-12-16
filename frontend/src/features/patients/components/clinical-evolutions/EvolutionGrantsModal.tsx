@@ -358,8 +358,18 @@ export function EvolutionGrantsModal({
                                 <label className="inline-flex min-h-10 items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer select-none">
                                     <input
                                         type="checkbox"
+                                        checked={hasExpiration}
+                                        onChange={(e) => {
+                                            const checked = e.target.checked;
+                                            form.setValue('hasExpiration', checked, {
+                                                shouldDirty: true,
+                                            });
+                                            if (!checked) {
+                                                form.setValue('expiresAt', '');
+                                                form.clearErrors('expiresAt');
+                                            }
+                                        }}
                                         className="h-4 w-4 rounded border-slate-300 accent-brand-700"
-                                        {...form.register('hasExpiration')}
                                     />
                                     <span>Definir data de expiração (opcional)</span>
                                 </label>
