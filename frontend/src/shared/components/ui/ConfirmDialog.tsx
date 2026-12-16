@@ -1,3 +1,4 @@
+import { cn } from '@/shared/utils/cn';
 import type { ReactNode } from 'react';
 import { Button } from './Button';
 import { Modal } from './Modal';
@@ -41,7 +42,12 @@ export function ConfirmDialog({
                     <div className="text-sm text-slate-600 dark:text-slate-300">{children}</div>
                 )}
 
-                <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+                <div
+                    className={cn(
+                        'flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5',
+                        Boolean(children) && 'pt-2 border-t border-slate-200 dark:border-slate-800',
+                    )}
+                >
                     <Button
                         type="button"
                         variant="secondary"
