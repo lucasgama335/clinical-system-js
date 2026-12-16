@@ -1,4 +1,4 @@
-import { boolean, date, index, jsonb, pgEnum, pgTable, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
+import { boolean, date, index, jsonb, pgEnum, pgTable, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
 import { users } from './auth.schema';
 
 // Enums de Pacientes (Clínica Médica Geral)
@@ -19,7 +19,40 @@ export const patientCoverageType = pgEnum('patient_coverage_type', ['particular'
 export const patientTimelineCategory = pgEnum('patient_timeline_category', ['registration', 'appointment', 'clinical', 'document', 'financial']);
 export const patientTimelineVisibility = pgEnum('patient_timeline_visibility', ['administrative', 'clinical']);
 
-// Tabela de Pacientes
+// Enums do Perfil Clínico Fixo (LGPD Art. 5º, II - dados sensíveis de saúde)
+export const patientBloodType = pgEnum('patient_blood_type', ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'unknown']);
+export const patientSmokingStatus = pgEnum('patient_smoking_status', ['never', 'former', 'current', 'not_informed']);
+export const patientAlcoholUse = pgEnum('patient_alcohol_use', ['none', 'occasional', 'regular', 'heavy', 'not_informed']);
+export const patientPhysicalActivity = pgEnum('patient_physical_activity', ['sedentary', 'light', 'moderate', 'active', 'not_informed']);
+
+export interface PatientClinicalAllergyJson {
+    substance: string;
+    category: 'medication' | 'food' | 'environmental' | 'latex' | 'contrast' | 'other';
+    reaction: string | null;
+    severity: 'mild' | 'moderate' | 'severe';
+}
+
+export interface PatientClinicalConditionJson {
+    name: string;
+    diagnosedYear: number | null;
+    status: 'active' | 'controlled' | 'remission';
+    notes: string | null;
+}
+
+export interface PatientClinicalMedicationJson {
+    name: string;
+    dosage: string | null;
+    frequency: string | null;
+    notes: string | null;
+}
+
+export interface PatientClinicalSurgeryJson {
+    procedure: string;
+    year: number | null;
+    notes: string | null;
+}
+
+// Tabela de Pacientes (dados administrativos e demográficos)
 export const patients = pgTable(
     'patients',
     {
@@ -122,4 +155,44 @@ export const patientTimelineEvents = pgTable(
         index('patient_timeline_events_patient_cat_occurred_id_idx').on(table.patientId, table.category, table.occurredAt, table.id),
         index('patient_timeline_events_entity_idx').on(table.entityType, table.entityId),
     ],
+);
+
+// Tabela de Perfil Clínico Fixo (1:1 com paciente, desacoplada do cadastro administrativo e protegida por sigilo clínico)
+export const patientClinicalProfiles = pgTable(
+    'patient_clinical_profiles',
+    {
+        id: uuid('id').defaultRandom().primaryKey(),
+        patientId: uuid('patient_id')
+            .notNull()
+            .references(() => patients.id, { onDelete: 'cascade' }),
+
+        // Dados clínicos críticos (exibidos também no cabeçalho do prontuário para perfis clínicos)
+        bloodType: patientBloodType('blood_type'),
+        // null = não avaliado | false = nega alergias conhecidas (NKDA) | true = possui alergias listadas
+        hasKnownAllergies: boolean('has_known_allergies'),
+        allergies: jsonb('allergies').$type<PatientClinicalAllergyJson[]>().default([]).notNull(),
+        clinicalAlerts: varchar('clinical_alerts', { length: 500 }),
+
+        // Antecedentes estruturados
+        chronicConditions: jsonb('chronic_conditions').$type<PatientClinicalConditionJson[]>().default([]).notNull(),
+        continuousMedications: jsonb('continuous_medications').$type<PatientClinicalMedicationJson[]>().default([]).notNull(),
+        pastSurgeries: jsonb('past_surgeries').$type<PatientClinicalSurgeryJson[]>().default([]).notNull(),
+        familyHistory: varchar('family_history', { length: 1000 }),
+
+        // Hábitos de vida
+        smokingStatus: patientSmokingStatus('smoking_status'),
+        alcoholUse: patientAlcoholUse('alcohol_use'),
+        physicalActivity: patientPhysicalActivity('physical_activity'),
+
+        // Observações clínicas gerais fixas
+        generalClinicalNotes: varchar('general_clinical_notes', { length: 2000 }),
+
+        // Rastreabilidade e timestamps
+        updatedById: uuid('updated_by_id').references(() => users.id, { onDelete: 'set null' }),
+        // Snapshot histórico do profissional para preservar autoria caso a conta seja removida
+        updatedByName: varchar('updated_by_name', { length: 200 }),
+        createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+        updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    },
+    (table) => [uniqueIndex('patient_clinical_profiles_patient_id_uidx').on(table.patientId)],
 );

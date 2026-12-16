@@ -7,6 +7,7 @@ export type PatientTimelineEvent = typeof patientTimelineEvents.$inferSelect;
 export const PATIENT_TIMELINE_ACTIONS = {
     PATIENT_CREATED: 'patient.created',
     PATIENT_UPDATED: 'patient.updated',
+    CLINICAL_PROFILE_UPDATED: 'clinical_profile.updated',
 } as const;
 
 export type PatientTimelineAction = (typeof PATIENT_TIMELINE_ACTIONS)[keyof typeof PATIENT_TIMELINE_ACTIONS] | (string & {});

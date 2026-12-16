@@ -56,6 +56,18 @@ const SENSITIVE_KEYS = new Set([
     'legalguardiancpf',
     'legalguardianbirthdate',
     'legalguardianphone',
+    'bloodtype',
+    'hasknownallergies',
+    'allergies',
+    'clinicalalerts',
+    'chronicconditions',
+    'continuousmedications',
+    'pastsurgeries',
+    'familyhistory',
+    'smokingstatus',
+    'alcoholuse',
+    'physicalactivity',
+    'generalclinicalnotes',
 ]);
 
 export function sanitizeBody(body: unknown): unknown {

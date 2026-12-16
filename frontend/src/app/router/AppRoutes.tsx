@@ -79,6 +79,11 @@ const PatientRegistrationTab = lazy(() =>
         default: m.PatientRegistrationTab,
     })),
 );
+const PatientClinicalProfileTab = lazy(() =>
+    import('@/features/patients/pages/PatientClinicalProfileTab').then((m) => ({
+        default: m.PatientClinicalProfileTab,
+    })),
+);
 
 function RouteErrorBoundary({ children }: { children: ReactNode }) {
     const location = useLocation();
@@ -156,6 +161,14 @@ export function AppRoutes() {
                         >
                             <Route index element={<PatientTimelineTab />} />
                             <Route path="cadastro" element={<PatientRegistrationTab />} />
+                            <Route
+                                path="perfil-clinico"
+                                element={
+                                    <PermissionRoute requiredPermissions={['medical-records:show']}>
+                                        <PatientClinicalProfileTab />
+                                    </PermissionRoute>
+                                }
+                            />
                         </Route>
 
                         {/* Departamentos */}

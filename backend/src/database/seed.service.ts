@@ -34,7 +34,8 @@ export const REQUIRED_PERMISSIONS: readonly RequiredPermissionDefinition[] = [
     { code: 'patients:create', description: 'Cadastrar novos pacientes no sistema' },
     { code: 'patients:update', description: 'Editar dados cadastrais de pacientes' },
     { code: 'patients:delete', description: 'Excluir cadastros de pacientes' },
-    { code: 'medical-records:show', description: 'Visualizar registros e eventos clínicos no prontuário de pacientes' },
+    { code: 'medical-records:show', description: 'Visualizar registros, perfil clínico e eventos clínicos no prontuário de pacientes' },
+    { code: 'medical-records:update', description: 'Editar perfil clínico fixo e registros clínicos do prontuário de pacientes' },
 ] as const;
 
 export const REQUIRED_DEPARTMENTS: readonly RequiredDepartmentDefinition[] = [

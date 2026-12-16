@@ -4,8 +4,9 @@ import { validateParamsMiddleware } from '@/common/http/middlewares/validate-par
 import { validateQueryMiddleware } from '@/common/http/middlewares/validate-query-middleware';
 import { idParamSchema } from '@/common/schemas/common.schemas';
 import { Router } from 'express';
-import { patientsController, patientTimelineController } from './patients.composition';
+import { patientClinicalProfileController, patientsController, patientTimelineController } from './patients.composition';
 import { patientsLimiters } from './patients.limiters';
+import { upsertPatientClinicalProfileSchema } from './schemas/patient-clinical-profile.schemas';
 import { patientTimelineListQuerySchema } from './schemas/patient-timeline.schemas';
 import { createPatientSchema, patientsListQuerySchema, updatePatientSchema } from './schemas/patients.schemas';
 
@@ -19,6 +20,24 @@ patientsRoutes.get(
     validateParamsMiddleware(idParamSchema),
     validateQueryMiddleware(patientTimelineListQuerySchema),
     patientTimelineController.list,
+);
+patientsRoutes.get(
+    '/:id/clinical-profile',
+    authorize(['patients:show']),
+    authorize(['medical-records:show']),
+    patientsLimiters.readClinicalProfileUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    patientClinicalProfileController.show,
+);
+patientsRoutes.put(
+    '/:id/clinical-profile',
+    authorize(['patients:show']),
+    authorize(['medical-records:show']),
+    authorize(['medical-records:update']),
+    patientsLimiters.writeUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    validateDataMiddleware(upsertPatientClinicalProfileSchema),
+    patientClinicalProfileController.upsert,
 );
 patientsRoutes.get('/:id', authorize(['patients:show']), validateParamsMiddleware(idParamSchema), patientsController.show);
 patientsRoutes.post('/', authorize(['patients:create']), patientsLimiters.writeUser.middleware, validateDataMiddleware(createPatientSchema), patientsController.create);

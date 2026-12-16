@@ -1,0 +1,1 @@
+ALTER TABLE "patient_clinical_profiles" ADD COLUMN "updated_by_name" varchar(200);

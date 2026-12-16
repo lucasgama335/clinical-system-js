@@ -36,6 +36,20 @@
       "when": 1797386658341,
       "tag": "0004_married_gabe_jones",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797388132001,
+      "tag": "0005_mature_donald_blake",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797389383615,
+      "tag": "0006_wise_shaman",
+      "breakpoints": true
     }
   ]
 }

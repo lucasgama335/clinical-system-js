@@ -10,12 +10,14 @@ import {
 import { useEffect } from 'react';
 import type {
     ApiPatient,
+    ApiPatientClinicalProfile,
     CreatePatientPayload,
     CursorPaginatedPatientTimelineResponse,
     PaginatedPatientsResponse,
     PatientsListParams,
     PatientTimelineFilterParams,
     UpdatePatientPayload,
+    UpsertPatientClinicalProfilePayload,
 } from '../types';
 
 export const PATIENT_TIMELINE_DEFAULT_LIMIT = 20;
@@ -30,6 +32,7 @@ export const patientKeys = {
     timelines: (id: string) => [...patientKeys.all, 'timeline', id] as const,
     timeline: (id: string, params: PatientTimelineFilterParams) =>
         [...patientKeys.timelines(id), params] as const,
+    clinicalProfile: (id: string) => [...patientKeys.all, 'clinical-profile', id] as const,
 };
 
 function normalizeTimelineParams(params: PatientTimelineFilterParams): PatientTimelineFilterParams {
@@ -149,6 +152,47 @@ export function usePrefetchPatientTimeline(patientId: string | undefined, enable
     }, [status, patientId, enabled, queryClient]);
 }
 
+export function usePatientClinicalProfile(patientId: string | undefined, enabled = true) {
+    const status = useAuthStore((s) => s.status);
+
+    return useQuery({
+        queryKey: patientKeys.clinicalProfile(patientId ?? ''),
+        queryFn: async () => {
+            const { data } = await apiClient.get<{ clinicalProfile: ApiPatientClinicalProfile }>(
+                `/patients/${patientId}/clinical-profile`,
+            );
+            return data.clinicalProfile;
+        },
+        enabled: status === 'authenticated' && Boolean(patientId) && enabled,
+        // Evita refetches redundantes em trocas de aba já que a leitura audita patient.clinical_profile_viewed
+        staleTime: 60 * 1000,
+    });
+}
+
+export function useUpsertPatientClinicalProfile() {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: async ({
+            id,
+            payload,
+        }: {
+            id: string;
+            payload: UpsertPatientClinicalProfilePayload;
+        }) => {
+            const { data } = await apiClient.put<{ clinicalProfile: ApiPatientClinicalProfile }>(
+                `/patients/${id}/clinical-profile`,
+                payload,
+            );
+            return data.clinicalProfile;
+        },
+        onSuccess: (savedProfile, variables) => {
+            queryClient.setQueryData(patientKeys.clinicalProfile(variables.id), savedProfile);
+            void queryClient.invalidateQueries({ queryKey: patientKeys.timelines(variables.id) });
+        },
+    });
+}
+
 export function useCreatePatient() {
     const queryClient = useQueryClient();
 
@@ -193,6 +237,7 @@ export function useDeletePatient() {
         onSuccess: (_, id) => {
             queryClient.removeQueries({ queryKey: patientKeys.detail(id) });
             queryClient.removeQueries({ queryKey: patientKeys.timelines(id) });
+            queryClient.removeQueries({ queryKey: patientKeys.clinicalProfile(id) });
             void queryClient.invalidateQueries({ queryKey: patientKeys.lists() });
         },
     });

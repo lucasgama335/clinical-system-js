@@ -17,6 +17,8 @@ const ACTION_LABEL_MAP: Record<string, string> = {
     'patient.created': 'Paciente cadastrado',
     'patient.viewed': 'Cadastro de paciente visualizado',
     'patient.clinical_timeline_viewed': 'Timeline clínica do paciente visualizada',
+    'patient.clinical_profile_viewed': 'Perfil clínico do paciente visualizado',
+    'patient.clinical_profile_updated': 'Perfil clínico do paciente atualizado',
     'patient.updated': 'Paciente atualizado',
     'patient.deleted': 'Paciente excluído',
 

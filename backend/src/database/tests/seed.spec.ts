@@ -97,7 +97,7 @@ describe('[UNIT TEST]: Database Seed Service', () => {
         const codes = REQUIRED_PERMISSIONS.map((perm) => perm.code);
 
         expect(new Set(codes).size).toBe(REQUIRED_PERMISSIONS.length);
-        expect(codes).toEqual(expect.arrayContaining(['patients:show', 'patients:create', 'patients:update', 'patients:delete', 'medical-records:show']));
+        expect(codes).toEqual(expect.arrayContaining(['patients:show', 'patients:create', 'patients:update', 'patients:delete', 'medical-records:show', 'medical-records:update']));
     });
 
     it('deve garantir que REQUIRED_DEPARTMENTS não contém duplicatas case-insensitive e inclui Dermatologia corrigido', () => {

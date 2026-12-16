@@ -201,6 +201,14 @@ const BREADCRUMB_RULES: readonly {
         match: (p) => /^\/app\/patients\/[^/]+\/prontuario$/.test(p),
         segments: [{ label: 'Pacientes', to: '/app/patients' }, { label: 'Prontuário' }],
     },
+    {
+        match: (p) => /^\/app\/patients\/[^/]+\/prontuario\/perfil-clinico$/.test(p),
+        segments: [
+            { label: 'Pacientes', to: '/app/patients' },
+            { label: 'Prontuário' },
+            { label: 'Perfil clínico' },
+        ],
+    },
     { match: (p) => p.startsWith('/app/departamentos'), segments: [{ label: 'Departamentos' }] },
     { match: (p) => p.startsWith('/app/permissoes'), segments: [{ label: 'Permissões' }] },
     { match: (p) => p.startsWith('/app/usuarios'), segments: [{ label: 'Usuários' }] },

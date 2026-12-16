@@ -10,21 +10,30 @@ import { formatDateBr } from '@/shared/utils/date';
 import { formatCpfMask, formatPhoneMask } from '@/shared/utils/masks';
 import axios from 'axios';
 import {
+    AlertTriangle,
     ArrowLeft,
+    CheckCircle2,
     Clock,
+    Droplet,
     HeartPulse,
     IdCard,
     Loader2,
     Phone,
+    RefreshCw,
     ShieldAlert,
     ShieldCheck,
+    Stethoscope,
     User,
     Wallet,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Suspense } from 'react';
 import { Link, NavLink, Outlet, useLocation, useMatch, useParams } from 'react-router';
-import { usePatientDetail, usePrefetchPatientTimeline } from '../api/patientsQueries';
+import {
+    usePatientClinicalProfile,
+    usePatientDetail,
+    usePrefetchPatientTimeline,
+} from '../api/patientsQueries';
 import {
     BIOLOGICAL_SEX_LABELS,
     calculateAge,
@@ -32,6 +41,11 @@ import {
     getPatientDisplayName,
     isPatientMinor,
 } from '../utils/clinical';
+import {
+    ALLERGY_SEVERITY_BADGE_CLASSES,
+    ALLERGY_SEVERITY_LABELS,
+    sortAllergiesBySeverity,
+} from '../utils/clinicalProfile';
 import type { PatientRecordOutletContext } from './patientRecordContext';
 
 export function PatientRecordLayout() {
@@ -45,8 +59,9 @@ export function PatientRecordLayout() {
     const canView = can('patients:show');
     const canUpdate = can('patients:update');
     const canViewClinical = can('medical-records:show');
+    const canUpdateClinical = can('medical-records:update');
 
-    // Dispara a timeline em paralelo ao detalhe do paciente ao abrir o hub, evitando waterfall e duplo spinner
+    // Carrega timeline e perfil clínico (quando autorizado) em paralelo ao detalhe do paciente
     usePrefetchPatientTimeline(patientId, !loadingMyPermissions && canView && isTimelineRoute);
 
     const {
@@ -56,6 +71,14 @@ export function PatientRecordLayout() {
         error,
         refetch,
     } = usePatientDetail(patientId, !loadingMyPermissions && canView);
+
+    const {
+        data: clinicalProfile,
+        isLoading: loadingClinicalProfile,
+        isFetching: fetchingClinicalProfile,
+        isError: clinicalProfileError,
+        refetch: refetchClinicalProfile,
+    } = usePatientClinicalProfile(patientId, !loadingMyPermissions && canView && canViewClinical);
 
     if (loadingMyPermissions || loadingDetail) {
         return (
@@ -123,6 +146,16 @@ export function PatientRecordLayout() {
     const requiresGuardian = isMinor || patient.isIncapable;
     const isConvenio = patient.coverageType === 'convenio';
 
+    const sortedAllergies = clinicalProfile?.allergies
+        ? sortAllergiesBySeverity(clinicalProfile.allergies)
+        : [];
+    const hasSevereAllergy = sortedAllergies.some((item) => item.severity === 'severe');
+    const knownBloodType =
+        clinicalProfile?.bloodType && clinicalProfile.bloodType !== 'unknown'
+            ? clinicalProfile.bloodType
+            : null;
+    const clinicalAlertsText = clinicalProfile?.clinicalAlerts?.trim() || null;
+
     const tabs = [
         {
             to: `/app/patients/${patient.id}/prontuario`,
@@ -136,12 +169,23 @@ export function PatientRecordLayout() {
             icon: IdCard,
             end: true,
         },
+        ...(canViewClinical
+            ? [
+                  {
+                      to: `/app/patients/${patient.id}/prontuario/perfil-clinico`,
+                      label: 'Perfil clínico',
+                      icon: Stethoscope,
+                      end: true,
+                  },
+              ]
+            : []),
     ] as const;
 
     const outletContext: PatientRecordOutletContext = {
         patient,
         canUpdate,
         canViewClinical,
+        canUpdateClinical,
     };
 
     return (
@@ -189,6 +233,16 @@ export function PatientRecordLayout() {
                                                 : 'Particular'}
                                         </span>
                                     </span>
+
+                                    {canViewClinical && knownBloodType && (
+                                        <span
+                                            title="Tipo sanguíneo registrado no perfil clínico"
+                                            className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-rose-800 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-200 whitespace-nowrap"
+                                        >
+                                            <Droplet className="h-3 w-3" aria-hidden="true" />
+                                            <span>{knownBloodType}</span>
+                                        </span>
+                                    )}
                                 </div>
 
                                 {hasSocialName && (
@@ -244,6 +298,172 @@ export function PatientRecordLayout() {
                                     ? ` · Responsável: ${patient.legalGuardianName}${patient.legalGuardianRelationship ? ` (${patient.legalGuardianRelationship})` : ''}${patient.legalGuardianPhone ? ` · ${formatPhoneMask(patient.legalGuardianPhone)}` : ''}.`
                                     : '.'}
                             </p>
+                        </div>
+                    )}
+
+                    {/* Alertas clínicos persistentes (fail-visible) — visíveis exclusivamente com medical-records:show */}
+                    {canViewClinical && (
+                        <div className="space-y-2.5">
+                            {loadingClinicalProfile ? (
+                                <div
+                                    role="status"
+                                    className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-400"
+                                >
+                                    <Loader2
+                                        className="h-3.5 w-3.5 animate-spin"
+                                        aria-hidden="true"
+                                    />
+                                    <span>Carregando alergias e alertas clínicos...</span>
+                                </div>
+                            ) : clinicalProfileError || !clinicalProfile ? (
+                                <div
+                                    role="alert"
+                                    className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-red-300 bg-red-50/90 px-3.5 py-2.5 text-xs text-red-950 dark:border-red-800/80 dark:bg-red-950/40 dark:text-red-100"
+                                >
+                                    <div className="flex items-start gap-2">
+                                        <AlertTriangle
+                                            className="h-4 w-4 shrink-0 mt-0.5 text-red-700 dark:text-red-400"
+                                            aria-hidden="true"
+                                        />
+                                        <p>
+                                            <strong className="font-semibold">
+                                                Atenção — alertas clínicos indisponíveis:
+                                            </strong>{' '}
+                                            Não foi possível carregar alergias e alertas críticos do
+                                            paciente. Confirme diretamente antes de prescrever ou
+                                            administrar medicações.
+                                        </p>
+                                    </div>
+                                    <Button
+                                        type="button"
+                                        variant="secondary"
+                                        size="sm"
+                                        loading={fetchingClinicalProfile}
+                                        onClick={() => void refetchClinicalProfile()}
+                                        leftIcon={
+                                            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                                        }
+                                        className="self-start sm:self-auto shrink-0"
+                                    >
+                                        Tentar novamente
+                                    </Button>
+                                </div>
+                            ) : (
+                                <>
+                                    {clinicalProfile.hasKnownAllergies === true &&
+                                    sortedAllergies.length > 0 ? (
+                                        <div
+                                            role="alert"
+                                            className={cn(
+                                                'flex flex-col gap-2 rounded-xl border px-3.5 py-2.5 text-xs',
+                                                hasSevereAllergy
+                                                    ? 'border-red-300 bg-red-50/90 text-red-950 dark:border-red-800/80 dark:bg-red-950/40 dark:text-red-100'
+                                                    : 'border-amber-300 bg-amber-50/80 text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/30 dark:text-amber-100',
+                                            )}
+                                        >
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className="inline-flex items-center gap-1.5 font-semibold">
+                                                    <AlertTriangle
+                                                        className={cn(
+                                                            'h-4 w-4 shrink-0',
+                                                            hasSevereAllergy
+                                                                ? 'text-red-700 dark:text-red-400'
+                                                                : 'text-amber-700 dark:text-amber-400',
+                                                        )}
+                                                        aria-hidden="true"
+                                                    />
+                                                    <span>
+                                                        Alergias conhecidas (
+                                                        {sortedAllergies.length})
+                                                    </span>
+                                                </span>
+                                                <Link
+                                                    to={`/app/patients/${patient.id}/prontuario/perfil-clinico`}
+                                                    className="text-[11px] font-semibold underline underline-offset-2 opacity-80 hover:opacity-100"
+                                                >
+                                                    Ver detalhes
+                                                </Link>
+                                            </div>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {sortedAllergies
+                                                    .slice(0, 5)
+                                                    .map((allergy, index) => (
+                                                        <span
+                                                            key={`${allergy.substance}-${index}`}
+                                                            className={cn(
+                                                                'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium',
+                                                                ALLERGY_SEVERITY_BADGE_CLASSES[
+                                                                    allergy.severity
+                                                                ],
+                                                            )}
+                                                        >
+                                                            <span className="font-semibold">
+                                                                {allergy.substance}
+                                                            </span>
+                                                            <span className="opacity-75">
+                                                                ·{' '}
+                                                                {
+                                                                    ALLERGY_SEVERITY_LABELS[
+                                                                        allergy.severity
+                                                                    ]
+                                                                }
+                                                            </span>
+                                                        </span>
+                                                    ))}
+                                                {sortedAllergies.length > 5 && (
+                                                    <span className="inline-flex items-center rounded-md bg-white/70 px-2 py-0.5 text-[11px] font-medium dark:bg-slate-900/60">
+                                                        +{sortedAllergies.length - 5} mais
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+                                    ) : clinicalProfile.hasKnownAllergies === false ? (
+                                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                                            <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1 font-medium text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300">
+                                                <CheckCircle2
+                                                    className="h-3.5 w-3.5"
+                                                    aria-hidden="true"
+                                                />
+                                                <span>Nega alergias conhecidas (NKDA)</span>
+                                            </span>
+                                        </div>
+                                    ) : (
+                                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                                            <Link
+                                                to={`/app/patients/${patient.id}/prontuario/perfil-clinico`}
+                                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-medium text-slate-600 hover:border-brand-300 hover:text-brand-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300 dark:hover:border-brand-500/60 dark:hover:text-brand-300 transition-colors"
+                                            >
+                                                <Stethoscope
+                                                    className="h-3.5 w-3.5"
+                                                    aria-hidden="true"
+                                                />
+                                                <span>
+                                                    Alergias ainda não avaliadas — abrir perfil
+                                                    clínico
+                                                </span>
+                                            </Link>
+                                        </div>
+                                    )}
+
+                                    {clinicalAlertsText && (
+                                        <div
+                                            role="alert"
+                                            className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50/80 px-3.5 py-2.5 text-xs text-rose-950 dark:border-rose-900/70 dark:bg-rose-950/35 dark:text-rose-100"
+                                        >
+                                            <AlertTriangle
+                                                className="h-4 w-4 shrink-0 mt-0.5 text-rose-700 dark:text-rose-400"
+                                                aria-hidden="true"
+                                            />
+                                            <p>
+                                                <strong className="font-semibold">
+                                                    Alerta clínico:
+                                                </strong>{' '}
+                                                {clinicalAlertsText}
+                                            </p>
+                                        </div>
+                                    )}
+                                </>
+                            )}
                         </div>
                     )}
                 </div>

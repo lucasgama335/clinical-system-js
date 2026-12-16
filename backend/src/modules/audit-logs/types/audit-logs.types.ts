@@ -60,6 +60,8 @@ export const AUDIT_ACTIONS = {
     PATIENT_CREATED: 'patient.created',
     PATIENT_VIEWED: 'patient.viewed',
     PATIENT_CLINICAL_TIMELINE_VIEWED: 'patient.clinical_timeline_viewed',
+    PATIENT_CLINICAL_PROFILE_VIEWED: 'patient.clinical_profile_viewed',
+    PATIENT_CLINICAL_PROFILE_UPDATED: 'patient.clinical_profile_updated',
     PATIENT_UPDATED: 'patient.updated',
     PATIENT_DELETED: 'patient.deleted',
 

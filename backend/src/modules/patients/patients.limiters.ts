@@ -17,6 +17,12 @@ export const patientsLimiters = {
         max: 90,
         prefix: 'rl:patients:user_id:timeline:',
     }),
+    readClinicalProfileUser: createRateLimiter({
+        scope: 'userId',
+        windowMs: READ_WINDOW_MS,
+        max: 90,
+        prefix: 'rl:patients:user_id:clinical_profile:read:',
+    }),
     writeUser: createRateLimiter({
         scope: 'userId',
         windowMs: WRITE_WINDOW_MS,

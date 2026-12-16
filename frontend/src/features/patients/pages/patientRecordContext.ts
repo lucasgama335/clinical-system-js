@@ -5,6 +5,7 @@ export interface PatientRecordOutletContext {
     patient: ApiPatient;
     canUpdate: boolean;
     canViewClinical: boolean;
+    canUpdateClinical: boolean;
 }
 
 export function usePatientRecordContext(): PatientRecordOutletContext {

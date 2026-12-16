@@ -144,6 +144,7 @@ npx dumpall src/modules/authentication -o ../context-backend-full-part3.xml --fo
 npx dumpall src/modules/audit-logs src/modules/consents -o ../context-backend-full-part4.xml --format xml -e "**/*.md" --tokens
 npx dumpall src/modules/users src/modules/user-access -o ../context-backend-full-part5.xml --format xml -e "**/*.md" --tokens
 npx dumpall src/modules/departments src/modules/permissions -o ../context-backend-full-part6.xml --format xml --tokens
+npx dumpall src/modules/patients -o ../context-backend-full-part7.xml --format xml --tokens
 
 Via GitHub
 $env:GITHUB_TOKEN="TOKEN_HERE"
