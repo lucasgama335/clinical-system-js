@@ -1,8 +1,8 @@
 import { Button } from '@/shared/components/ui/Button';
 import { useCopyToClipboard } from '@/shared/hooks/useCopyToClipboard';
+import { useDocumentTitle } from '@/shared/hooks/useDocumentTitle';
 import { useResolvedTheme } from '@/shared/hooks/useResolvedTheme';
 import { useAppStore } from '@/shared/stores/appStore';
-import { cn } from '@/shared/utils/cn';
 import {
     ArrowLeft,
     Check,
@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { ERROR_CODE_LIST, ERROR_PAGE_CONFIGS, type ErrorCode } from './errorConfigs';
+import { ERROR_PAGE_CONFIGS, type ErrorCode } from './errorConfigs';
 
 const ERROR_ICONS: Record<ErrorCode, typeof FileQuestion> = {
     '401': LockKeyhole,
@@ -45,6 +45,8 @@ export function ErrorPage({ code, referenceId }: ErrorPageProps) {
 
     const config = ERROR_PAGE_CONFIGS[code];
     const Icon = ERROR_ICONS[code];
+
+    useDocumentTitle(`${config.code} · ${config.title}`);
 
     const homePath = '/app';
     const showAttemptedPath = code === '404' && location.pathname !== '/erro/404';
@@ -261,43 +263,6 @@ export function ErrorPage({ code, referenceId }: ErrorPageProps) {
                     </div>
                 </motion.section>
             </main>
-
-            {import.meta.env.DEV && (
-                <footer className="border-t border-slate-200/80 dark:border-slate-800/80 px-5 py-4 sm:px-8">
-                    <nav
-                        aria-label="Visualizar páginas de erro (desenvolvimento)"
-                        className="mx-auto flex max-w-xl flex-wrap items-center justify-center gap-x-3 gap-y-2 text-xs text-slate-500 dark:text-slate-400"
-                    >
-                        {ERROR_CODE_LIST.map((errCode, idx) => {
-                            const active = code === errCode;
-                            return (
-                                <span key={errCode} className="inline-flex items-center gap-3">
-                                    {idx > 0 && (
-                                        <span
-                                            aria-hidden="true"
-                                            className="text-slate-300 dark:text-slate-700"
-                                        >
-                                            ·
-                                        </span>
-                                    )}
-                                    <Link
-                                        to={`/erro/${errCode}`}
-                                        aria-current={active ? 'page' : undefined}
-                                        className={cn(
-                                            'py-1 font-mono tabular-nums transition-colors whitespace-nowrap',
-                                            active
-                                                ? 'font-semibold text-brand-700 dark:text-brand-300 underline underline-offset-4'
-                                                : 'hover:text-slate-900 dark:hover:text-slate-200',
-                                        )}
-                                    >
-                                        {errCode}
-                                    </Link>
-                                </span>
-                            );
-                        })}
-                    </nav>
-                </footer>
-            )}
         </div>
     );
 }

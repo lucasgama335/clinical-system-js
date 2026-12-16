@@ -9,6 +9,7 @@ import { GuestRoute } from './GuestRoute';
 import { PermissionRoute } from './PermissionRoute';
 import { ProtectedRoute } from './ProtectedRoute';
 import { RootEntry } from './RootEntry';
+import { RouteTitleManager } from './RouteTitleManager';
 
 const ConfirmEmailPage = lazy(() =>
     import('@/features/auth/pages/ConfirmEmailPage').then((m) => ({ default: m.ConfirmEmailPage })),
@@ -99,6 +100,7 @@ export function AppRoutes() {
     return (
         <RouteErrorBoundary>
             <Suspense fallback={<FullScreenSpinner />}>
+                <RouteTitleManager />
                 <Routes>
                     <Route path="/" element={<RootEntry />} />
 
