@@ -36,9 +36,10 @@ npx dumpall GITHBUB_LINK
 npx repomix --style xml --remove-comments --remove-empty-lines --ignore "**/*.spec.*,**/*.test.*,**/tests/**,**/__tests__/**,src/features/seasonal/**,src/assets/**" -o context-frontend.xml
 
 #Por Partes
-npx repomix --style xml --remove-comments --remove-empty-lines --include "src/main.tsx,src/index.css,index.html,src/app/**,src/shared/**,package.json,tsconfig*.json,vite.config.ts" --ignore "**/*.spec.*,**/*.test.*,**/tests/**,**/__tests__/**" -o frontend-01-core-shared.xml
-npx repomix --style xml --remove-comments --remove-empty-lines --include "src/features/auth/**,src/features/consents/**,src/features/profile/**,src/features/audit-logs/**,src/features/dashboard/**" --ignore "**/*.spec.*,**/*.test.*,**/tests/**,**/__tests__/**" -o frontend-02-auth-compliance.xml
-npx repomix --style xml --remove-comments --remove-empty-lines --include "src/features/patients/api,src/features/patients/hooks,src/features/patients/schemas,src/features/patients/types,src/features/patients/utils" --ignore "**/*.spec.*,**/*.test.*,**/tests/**,**/__tests__/**" -o frontend-03-patients.xml
-npx repomix --style xml --remove-comments --remove-empty-lines --include "src/features/patients/pages,src/features/patients/components" --ignore "**/*.spec.*,**/*.test.*,**/tests/**,**/__tests__/**" -o frontend-04-patients.xml
-npx repomix --style xml --remove-comments --remove-empty-lines --include "src/features/users/**,src/features/departments/**,src/features/permissions/**" --ignore "**/*.spec.*,**/*.test.*,**/tests/**,**/__tests__/**" -o frontend-05-rbac-admin.xml
+npx repomix --style xml --remove-comments --remove-empty-lines --include "src/main.tsx,src/index.css,index.html,src/app/**,src/shared/**,package.json,tsconfig*.json,vite.config.ts" --ignore "**/*.spec.*,**/*.test.*,**/tests/**,**/__tests__/**" -o frontend-01.xml
+npx repomix --style xml --remove-comments --remove-empty-lines --include "src/features/auth/**,src/features/consents/**,src/features/profile/**,src/features/audit-logs/**,src/features/dashboard/**" --ignore "**/*.spec.*,**/*.test.*,**/tests/**,**/__tests__/**" -o frontend-02.xml
+npx repomix --style xml --remove-comments --remove-empty-lines --include "src/features/patients/api/** */,src/features/patients/hooks/**,src/features/patients/schemas/**,src/features/patients/types/**,src/features/patients/utils/**,src/features/patients/pages/**" --ignore "**/*.spec.*,**/*.test.*,**/tests/**,**/__tests__/**" -o frontend-03.xml
+npx repomix --style xml --remove-comments --remove-empty-lines --include "src/features/patients/components/**" --ignore "**/*.spec.*,**/*.test.*,**/tests/**,**/__tests__/**" -o frontend-04.xml
+npx repomix --style xml --remove-comments --remove-empty-lines --include "src/features/users/**,src/features/departments/**,src/features/permissions/**" --ignore "**/*.spec.*,**/*.test.*,**/tests/**,**/__tests__/**" -o frontend-05.xml
+npx repomix --style xml --remove-comments --remove-empty-lines --include "src/features/appointments/**" --ignore "**/*.spec.*,**/*.test.*,**/tests/**,**/__tests__/**" -o frontend-06.xml
 ```

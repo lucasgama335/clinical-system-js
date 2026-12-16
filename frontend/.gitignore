@@ -8,8 +8,9 @@ coverage/
 !.env.example
 context.md
 context-frontend.md
-frontend-01-core-shared.xml
-frontend-02-auth-compliance.xml
-frontend-03-patients.xml
-frontend-04-patients.xml
-frontend-05-rbac-admin.xml
+frontend-01.xml
+frontend-02.xml
+frontend-03.xml
+frontend-04.xml
+frontend-05.xml
+frontend-06.xml

@@ -12,10 +12,10 @@ context.md
 repomix-output.md
 prompt.pdf
 context.md
-backend-01-core-infra.xml
-backend-02-auth-compliance.xml
-backend-03-domains-rbac.xml
-backend-04-domains-rbac.xml
-backend-05-tests.xml
+backend-01.xml
+backend-02.xml
+backend-03.xml
+backend-04.xml
+backend-05.xml
 
 test.md
