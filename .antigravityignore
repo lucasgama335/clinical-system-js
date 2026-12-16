@@ -1,0 +1,28 @@
+# Dependências
+**/node_modules/
+**/bower_components/
+
+# Migrations e docs pesados (economiza tokens)
+**/drizzle/
+**/docs/
+
+# Builds e artefatos
+**/dist/
+**/build/
+**/.next/
+**/coverage/
+
+# Mídia pesada (não precisa estar só em /assets)
+**/*.png
+**/*.jpg
+**/*.jpeg
+**/*.webp
+**/*.mp4
+**/*.svg
+
+# Logs e lockfiles
+**/*.log
+**/package-lock.json
+**/yarn.lock
+**/pnpm-lock.yaml
+**/*.xml
