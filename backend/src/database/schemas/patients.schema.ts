@@ -154,6 +154,52 @@ export interface PatientOdontogramToothJson {
 
 export type PatientOdontogramTeethMapJson = Record<string, PatientOdontogramToothJson>;
 
+export type AnthropometrySkinfoldProtocol = 'none' | 'pollock_3' | 'pollock_7';
+
+export interface PatientAnthropometryCircumferencesJson {
+    waistCm: number | null;
+    abdomenCm: number | null;
+    hipCm: number | null;
+    neckCm: number | null;
+    chestCm: number | null;
+    rightArmRelaxedCm: number | null;
+    leftArmRelaxedCm: number | null;
+    rightArmContractedCm: number | null;
+    leftArmContractedCm: number | null;
+    rightForearmCm: number | null;
+    leftForearmCm: number | null;
+    rightThighCm: number | null;
+    leftThighCm: number | null;
+    rightCalfCm: number | null;
+    leftCalfCm: number | null;
+}
+
+export interface PatientAnthropometrySkinfoldsJson {
+    protocol: AnthropometrySkinfoldProtocol;
+    tricepsMm: number | null;
+    subscapularMm: number | null;
+    chestMm: number | null;
+    midaxillaryMm: number | null;
+    suprailiacMm: number | null;
+    abdominalMm: number | null;
+    thighMm: number | null;
+}
+
+export interface PatientAnthropometryBioimpedanceJson {
+    bodyFatPercent: number | null;
+    muscleMassKg: number | null;
+    bodyWaterPercent: number | null;
+    visceralFatLevel: number | null;
+}
+
+export interface PatientAnthropometryMeasurementsJson {
+    weightKg: number | null;
+    heightCm: number | null;
+    circumferences: PatientAnthropometryCircumferencesJson;
+    skinfolds: PatientAnthropometrySkinfoldsJson;
+    bioimpedance: PatientAnthropometryBioimpedanceJson;
+}
+
 export const patients = pgTable(
     'patients',
     {
@@ -412,5 +458,29 @@ export const patientOdontograms = pgTable(
     (table) => [
         index('patient_odontograms_patient_recorded_id_idx').on(table.patientId, table.recordedAt, table.id),
         index('patient_odontograms_created_by_id_idx').on(table.createdById),
+    ],
+);
+
+export const patientAnthropometricAssessments = pgTable(
+    'patient_anthropometric_assessments',
+    {
+        id: uuid('id').defaultRandom().primaryKey(),
+        patientId: uuid('patient_id')
+            .notNull()
+            .references(() => patients.id, { onDelete: 'restrict' }),
+        title: varchar('title', { length: 200 }).default('Avaliação Antropométrica').notNull(),
+        recordedAt: timestamp('recorded_at', { withTimezone: true }).defaultNow().notNull(),
+        measurements: jsonb('measurements').$type<PatientAnthropometryMeasurementsJson>().notNull(),
+        notes: varchar('notes', { length: 2000 }),
+        createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+        createdByName: varchar('created_by_name', { length: 200 }),
+        updatedById: uuid('updated_by_id').references(() => users.id, { onDelete: 'set null' }),
+        updatedByName: varchar('updated_by_name', { length: 200 }),
+        createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+        updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    },
+    (table) => [
+        index('patient_anthropometric_patient_recorded_id_idx').on(table.patientId, table.recordedAt, table.id),
+        index('patient_anthropometric_created_by_id_idx').on(table.createdById),
     ],
 );

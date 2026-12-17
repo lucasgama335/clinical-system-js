@@ -4,6 +4,7 @@ import {
     appointmentsRepository,
     departmentsRepository,
     patientAccessGrantsRepository,
+    patientAnthropometryRepository,
     patientClinicalEvolutionGrantsRepository,
     patientClinicalEvolutionsRepository,
     patientClinicalProfileRepository,
@@ -14,6 +15,8 @@ import {
     userDepartmentsRepository,
     userRepository,
 } from '@/database/repositories';
+import { PatientAnthropometryController } from './anthropometry/patient-anthropometry.controller';
+import { PatientAnthropometryService } from './anthropometry/patient-anthropometry.service';
 import { PatientClinicalEvolutionsController } from './clinical-evolutions/patient-clinical-evolutions.controller';
 import { PatientClinicalEvolutionsService } from './clinical-evolutions/patient-clinical-evolutions.service';
 import { PatientClinicalProfileController } from './clinical-profile/patient-clinical-profile.controller';
@@ -104,6 +107,17 @@ const patientOdontogramService = new PatientOdontogramService(
     patientAccessPolicy,
 );
 
+const patientAnthropometryService = new PatientAnthropometryService(
+    patientAnthropometryRepository,
+    patientsRepository,
+    userPermissionsProvider,
+    auditLogsService,
+    redisClient,
+    patientTimelineService,
+    userRepository,
+    patientAccessPolicy,
+);
+
 export const patientsController = new PatientsController(patientsService);
 export const patientTimelineController = new PatientTimelineController(patientTimelineService);
 export const patientClinicalProfileController = new PatientClinicalProfileController(patientClinicalProfileService);
@@ -111,3 +125,4 @@ export const patientClinicalEvolutionsController = new PatientClinicalEvolutions
 export const patientAccessGrantsController = new PatientAccessGrantsController(patientAccessGrantsService);
 export const patientDocumentsController = new PatientDocumentsController(patientDocumentsService);
 export const patientOdontogramController = new PatientOdontogramController(patientOdontogramService);
+export const patientAnthropometryController = new PatientAnthropometryController(patientAnthropometryService);

@@ -6,6 +6,11 @@ import { validateQueryMiddleware } from '@/common/http/middlewares/validate-quer
 import { idParamSchema } from '@/common/schemas/common.schemas';
 import { Router } from 'express';
 import {
+    createPatientAnthropometrySchema,
+    patientAnthropometryParamsSchema,
+    updatePatientAnthropometrySchema,
+} from './anthropometry/patient-anthropometry.schemas';
+import {
     createPatientClinicalEvolutionSchema,
     patientClinicalEvolutionParamsSchema,
     patientClinicalEvolutionsListQuerySchema,
@@ -28,6 +33,7 @@ import { createPatientAccessGrantSchema, listPatientAccessGrantsQuerySchema, pat
 import { createClinicalEvolutionGrantSchema, grantIdParamSchema, listClinicalEvolutionGrantsQuerySchema } from './grants/patient-clinical-evolution-grants.schemas';
 import {
     patientAccessGrantsController,
+    patientAnthropometryController,
     patientClinicalEvolutionsController,
     patientClinicalProfileController,
     patientDocumentsController,
@@ -251,6 +257,43 @@ patientsRoutes.delete(
     patientsLimiters.deleteUser.middleware,
     validateParamsMiddleware(patientOdontogramParamsSchema),
     patientOdontogramController.delete,
+);
+patientsRoutes.get(
+    '/:id/anthropometry',
+    authorize([PERMISSIONS.MEDICAL_RECORDS_SHOW]),
+    patientsLimiters.readClinicalProfileUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    patientAnthropometryController.list,
+);
+patientsRoutes.get(
+    '/:id/anthropometry/:assessmentId',
+    authorize([PERMISSIONS.MEDICAL_RECORDS_SHOW]),
+    patientsLimiters.readClinicalProfileUser.middleware,
+    validateParamsMiddleware(patientAnthropometryParamsSchema),
+    patientAnthropometryController.show,
+);
+patientsRoutes.post(
+    '/:id/anthropometry',
+    authorize([PERMISSIONS.MEDICAL_RECORDS_SHOW, PERMISSIONS.MEDICAL_RECORDS_UPDATE]),
+    patientsLimiters.writeUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    validateDataMiddleware(createPatientAnthropometrySchema),
+    patientAnthropometryController.create,
+);
+patientsRoutes.patch(
+    '/:id/anthropometry/:assessmentId',
+    authorize([PERMISSIONS.MEDICAL_RECORDS_SHOW, PERMISSIONS.MEDICAL_RECORDS_UPDATE]),
+    patientsLimiters.writeUser.middleware,
+    validateParamsMiddleware(patientAnthropometryParamsSchema),
+    validateDataMiddleware(updatePatientAnthropometrySchema),
+    patientAnthropometryController.update,
+);
+patientsRoutes.delete(
+    '/:id/anthropometry/:assessmentId',
+    authorize([PERMISSIONS.MEDICAL_RECORDS_SHOW, PERMISSIONS.MEDICAL_RECORDS_UPDATE]),
+    patientsLimiters.deleteUser.middleware,
+    validateParamsMiddleware(patientAnthropometryParamsSchema),
+    patientAnthropometryController.delete,
 );
 patientsRoutes.get('/:id', patientsLimiters.readDetailUser.middleware, validateParamsMiddleware(idParamSchema), patientsController.show);
 patientsRoutes.post('/', authorize([PERMISSIONS.PATIENTS_CREATE]), patientsLimiters.writeUser.middleware, validateDataMiddleware(createPatientSchema), patientsController.create);

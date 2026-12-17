@@ -109,6 +109,11 @@ const PatientOdontogramTab = lazy(() =>
         default: m.PatientOdontogramTab,
     })),
 );
+const PatientAnthropometryTab = lazy(() =>
+    import('@/features/patients/pages/PatientAnthropometryTab').then((m) => ({
+        default: m.PatientAnthropometryTab,
+    })),
+);
 function RouteErrorBoundary({ children }: { children: ReactNode }) {
     const location = useLocation();
     return (
@@ -238,6 +243,16 @@ const appRouter = createBrowserRouter([
                                         requiredPermissions={[PERMISSIONS.MEDICAL_RECORDS_SHOW]}
                                     >
                                         <PatientOdontogramTab />
+                                    </PermissionRoute>
+                                ),
+                            },
+                            {
+                                path: 'ferramentas/antropometria',
+                                element: (
+                                    <PermissionRoute
+                                        requiredPermissions={[PERMISSIONS.MEDICAL_RECORDS_SHOW]}
+                                    >
+                                        <PatientAnthropometryTab />
                                     </PermissionRoute>
                                 ),
                             },

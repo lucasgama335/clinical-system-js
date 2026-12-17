@@ -39,4 +39,5 @@ export const patientKeys = {
     documentList: (id: string, params: PatientDocumentsFilterParams) =>
         [...patientKeys.documents(id), 'list', params] as const,
     odontograms: (id: string) => [...patientKeys.all, 'odontograms', id] as const,
+    anthropometry: (id: string) => [...patientKeys.all, 'anthropometry', id] as const,
 };

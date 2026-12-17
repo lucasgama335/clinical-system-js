@@ -9,8 +9,8 @@ import type {
 } from '../types';
 
 export interface PatientToolNavItem {
-    id: 'odontogram';
-    slug: 'odontograma';
+    id: 'odontogram' | 'anthropometry';
+    slug: 'odontograma' | 'antropometria';
     label: string;
     area: string;
     description: string;
@@ -23,6 +23,13 @@ export const PATIENT_TOOLS_LIST: readonly PatientToolNavItem[] = [
         label: 'Odontograma',
         area: 'Odontologia',
         description: 'Mapa dental interativo no padrão FDI com marcação por faces e condições clínicas.',
+    },
+    {
+        id: 'anthropometry',
+        slug: 'antropometria',
+        label: 'Avaliação Antropométrica',
+        area: 'Nutrição · Educação Física',
+        description: 'IMC, perímetros, dobras cutâneas (Pollock 3/7), bioimpedância e evolução corporal.',
     },
 ] as const;
 

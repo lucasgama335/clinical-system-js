@@ -15,6 +15,7 @@ import { DrizzlePatientClinicalProfileRepository } from '@/modules/patients/clin
 import { DrizzlePatientDocumentsRepository } from '@/modules/patients/documents/patient-documents.repository';
 import { DrizzlePatientOdontogramRepository } from '@/modules/patients/odontogram/patient-odontogram.repository';
 import { DrizzlePatientAccessGrantsRepository } from '@/modules/patients/grants/patient-access-grants.repository';
+import { DrizzlePatientAnthropometryRepository } from '@/modules/patients/anthropometry/patient-anthropometry.repository';
 import { DrizzlePatientClinicalEvolutionGrantsRepository } from '@/modules/patients/grants/patient-clinical-evolution-grants.repository';
 import { DrizzlePatientsRepository } from '@/modules/patients/registration/patients.repository';
 import { DrizzlePatientTimelineRepository } from '@/modules/patients/timeline/patient-timeline.repository';
@@ -43,6 +44,7 @@ export const patientTimelineRepository = new DrizzlePatientTimelineRepository(da
 export const patientClinicalProfileRepository = new DrizzlePatientClinicalProfileRepository(databaseInstance);
 export const patientDocumentsRepository = new DrizzlePatientDocumentsRepository(databaseInstance);
 export const patientOdontogramRepository = new DrizzlePatientOdontogramRepository(databaseInstance);
+export const patientAnthropometryRepository = new DrizzlePatientAnthropometryRepository(databaseInstance);
 export const patientClinicalEvolutionsRepository = new DrizzlePatientClinicalEvolutionsRepository(databaseInstance);
 export const patientClinicalEvolutionGrantsRepository = new DrizzlePatientClinicalEvolutionGrantsRepository(databaseInstance);
 export const patientAccessGrantsRepository = new DrizzlePatientAccessGrantsRepository(databaseInstance);

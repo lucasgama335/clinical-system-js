@@ -281,6 +281,14 @@ const BREADCRUMB_RULES: readonly {
         ],
     },
     {
+        match: (p) => /^\/app\/patients\/[^/]+\/prontuario\/ferramentas\/antropometria$/.test(p),
+        segments: [
+            { label: 'Pacientes', to: '/app/patients' },
+            { label: 'Prontuário' },
+            { label: 'Avaliação Antropométrica' },
+        ],
+    },
+    {
         match: (p) => /^\/app\/patients\/[^/]+\/prontuario\/ferramentas$/.test(p),
         segments: [
             { label: 'Pacientes', to: '/app/patients' },
