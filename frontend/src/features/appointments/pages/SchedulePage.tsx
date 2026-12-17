@@ -780,9 +780,9 @@ export function SchedulePage() {
         pendingStartAppointment !== null &&
         pendingStartAppointment.attendanceDurationSeconds !== null;
     return (
-        <div className="space-y-4">
-            <header className="flex flex-col gap-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-4 min-w-0">
+            <header className="flex flex-col gap-3 min-w-0">
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between min-w-0">
                     <div className="flex flex-wrap items-center gap-3 min-w-0">
                         <h1 className="font-display text-2xl font-bold tracking-tight text-slate-950 dark:text-white">
                             Agenda
@@ -822,7 +822,7 @@ export function SchedulePage() {
                             )}
                         </p>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto min-w-0">
                         <div
                             role="group"
                             aria-label="Modo de visualização"
@@ -873,6 +873,7 @@ export function SchedulePage() {
                                 type="button"
                                 variant="secondary"
                                 size="sm"
+                                className="flex-1 sm:flex-initial justify-center"
                                 leftIcon={<KeyRound className="h-3.5 w-3.5" aria-hidden="true" />}
                                 onClick={() => setGrantsModalOpen(true)}
                             >
@@ -883,6 +884,7 @@ export function SchedulePage() {
                             <Button
                                 type="button"
                                 size="sm"
+                                className="flex-1 sm:flex-initial justify-center"
                                 leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
                                 onClick={() => handleOpenCreate(selectedDate, '09:00')}
                             >
@@ -936,8 +938,8 @@ export function SchedulePage() {
                             favoriteIds={favoriteProfessionalIds}
                             onToggleFavorite={handleToggleFavoriteProfessional}
                         />
-                        <div className="flex items-center gap-2 lg:w-85 xl:w-95 shrink-0">
-                            <div className="relative flex-1">
+                        <div className="flex items-center gap-2 w-full min-w-0 lg:w-85 xl:w-95 lg:shrink-0">
+                            <div className="relative flex-1 min-w-0">
                                 <Search
                                     className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
                                     aria-hidden="true"

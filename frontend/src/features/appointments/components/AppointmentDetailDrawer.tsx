@@ -312,14 +312,14 @@ export function AppointmentDetailDrawer({
                         role="dialog"
                         aria-modal="true"
                         aria-labelledby={titleId}
-                        className="relative flex max-h-[92dvh] sm:max-h-[88dvh] w-full sm:max-w-3xl flex-col overflow-hidden rounded-t-3xl sm:rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+                        className="relative flex max-h-[92dvh] sm:max-h-[88dvh] w-full max-w-[100vw] sm:max-w-3xl flex-col overflow-hidden rounded-t-3xl sm:rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
                     >
                         <div
                             className="mx-auto mt-3 h-1.5 w-10 rounded-full bg-slate-200 dark:bg-slate-700 sm:hidden shrink-0"
                             aria-hidden="true"
                         />
 
-                        <div className="border-b border-slate-200 px-5 py-4 sm:px-6 dark:border-slate-800 shrink-0 space-y-3">
+                        <div className="border-b border-slate-200 px-4 py-4 sm:px-6 dark:border-slate-800 shrink-0 space-y-3">
                             <div className="flex items-start justify-between gap-3">
                                 <div className="flex items-center gap-3.5 min-w-0">
                                     <Avatar name={appointment.patientName} size="lg" />

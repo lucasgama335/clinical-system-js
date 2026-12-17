@@ -374,7 +374,7 @@ function AppointmentGrantsModalContent({ onClose }: { onClose: () => void }) {
                             <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
                                 <SearchInput
                                     surface="subtle"
-                                    containerClassName="flex-1 min-w-[200px]"
+                                    containerClassName="w-full sm:flex-1 sm:min-w-[200px]"
                                     className="min-h-10"
                                     value={listSearch}
                                     onChange={(e) => setListSearch(e.target.value)}

@@ -572,14 +572,14 @@ function AppointmentFormDrawerContent({
                         role="dialog"
                         aria-modal="true"
                         aria-labelledby={titleId}
-                        className="relative flex max-h-[92dvh] sm:max-h-[88dvh] w-full sm:max-w-3xl flex-col overflow-hidden rounded-t-3xl sm:rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+                        className="relative flex max-h-[92dvh] sm:max-h-[88dvh] w-full max-w-[100vw] sm:max-w-3xl flex-col overflow-hidden rounded-t-3xl sm:rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
                     >
                         <div
                             className="mx-auto mt-3 h-1.5 w-10 rounded-full bg-slate-200 dark:bg-slate-700 sm:hidden shrink-0"
                             aria-hidden="true"
                         />
 
-                        <div className="border-b border-slate-200 px-5 py-4 sm:px-6 dark:border-slate-800 shrink-0 space-y-3">
+                        <div className="border-b border-slate-200 px-4 py-4 sm:px-6 dark:border-slate-800 shrink-0 space-y-3">
                             <div className="flex items-start justify-between gap-4">
                                 <div className="min-w-0">
                                     <h2
@@ -691,7 +691,7 @@ function AppointmentFormDrawerContent({
                             id="appointment-drawer-form"
                             onSubmit={handleSubmit(onSubmit, handleInvalidSubmit)}
                             noValidate
-                            className="sidebar-scroll flex-1 overflow-y-auto px-5 py-5 sm:px-6 min-h-[340px] space-y-5"
+                            className="sidebar-scroll flex-1 overflow-y-auto overflow-x-hidden px-4 py-5 sm:px-6 min-h-[340px] space-y-5"
                         >
                             {staleVersionBanner && activeEditing && (
                                 <div
@@ -1004,7 +1004,7 @@ function AppointmentFormDrawerContent({
                                                     : 'Horário inválido'}
                                             </span>
                                         </div>
-                                        <div className="grid grid-cols-5 gap-1.5">
+                                        <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
                                             {DURATION_PRESETS.map((mins) => {
                                                 const isActive = currentDuration === mins;
                                                 return (
@@ -1201,7 +1201,7 @@ function AppointmentFormDrawerContent({
                             </div>
                         </form>
 
-                        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50/80 px-5 py-3.5 sm:px-6 dark:border-slate-800 dark:bg-slate-900 shrink-0">
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50/80 px-4 py-3.5 sm:px-6 dark:border-slate-800 dark:bg-slate-900 shrink-0">
                             <div className="hidden sm:flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums">
                                 <span>
                                     {watchedDate ? formatDateBr(watchedDate) : '--/--/----'} ·{' '}
@@ -1220,7 +1220,7 @@ function AppointmentFormDrawerContent({
                                     </>
                                 )}
                             </div>
-                            <div className="flex items-center justify-end gap-2.5 ml-auto">
+                            <div className="flex flex-wrap items-center justify-end gap-2.5 w-full sm:w-auto sm:ml-auto">
                                 <Button
                                     type="button"
                                     variant="secondary"
