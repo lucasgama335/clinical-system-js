@@ -6,11 +6,5 @@ coverage/
 *.log
 .env*
 !.env.example
-context.md
-context-frontend.md
-frontend-01.xml
-frontend-02.xml
-frontend-03.xml
-frontend-04.xml
-frontend-05.xml
-frontend-06.xml
+dumps/*.xml
+dumps/*.md

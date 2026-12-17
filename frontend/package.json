@@ -10,7 +10,8 @@
         "lint": "tsc --noEmit && eslint .",
         "lint:fix": "eslint . --fix",
         "format": "prettier --write .",
-        "format:check": "prettier --check ."
+        "format:check": "prettier --check .",
+        "dump": "node scripts/dump.mjs"
     },
     "dependencies": {
         "@hookform/resolvers": "^7.0.20",

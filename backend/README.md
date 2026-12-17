@@ -157,10 +157,13 @@ npx repomix --style xml --remove-comments --remove-empty-lines --ignore "**/*.sp
 npx repomix --style xml --remove-comments --remove-empty-lines --include "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts,vitest.config.*,jest.config.*" -o context-backend-tests.xml
 
 # Por Partes
-npx repomix --style xml --remove-comments --remove-empty-lines --include "src/@types/**,src/common/**,src/database/**,src/env/**,src/instrument.ts,src/routes.ts,src/server.ts,src/worker.ts" --ignore "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts" -o backend-01.xml
-npx repomix --style xml --remove-comments --remove-empty-lines --include "src/modules/authentication/**,src/modules/consents/**,src/modules/audit-logs/**" --ignore "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts" -o backend-02.xml
-npx repomix --style xml --remove-comments --remove-empty-lines --include "src/modules/patients/**" --ignore "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts" -o backend-03.xml
-npx repomix --style xml --remove-comments --remove-empty-lines --include "src/modules/appointments/**, src/modules/departments/**,src/modules/permissions/**,src/modules/user-access/**,src/modules/users/**" --ignore "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts" -o backend-04.xml
+npx repomix --style xml --remove-comments --remove-empty-lines --include "src/@types/**,src/common/**,src/database/**,src/env/**,src/instrument.ts,src/routes.ts,src/server.ts,src/worker.ts" --ignore "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts" -o dumps/backend-01.xml
+npx repomix --style xml --remove-comments --remove-empty-lines --include "src/modules/authentication/**,src/modules/consents/**,src/modules/audit-logs/**" --ignore "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts" -o dumps/backend-02.xml
+npx repomix --style xml --remove-comments --remove-empty-lines --include "src/modules/patients/anthropometry/**,src/modules/patients/clinical-evolutions/**,src/modules/patients/clinical-profile/**,src/modules/patients/clinical-documents/**,src/modules/patients/shared/**,src/modules/patients/patients.composition.ts,src/modules/patients/patients.limiters.ts,src/modules/patients/patients.routes.ts" --ignore "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts" -o dumps/backend-03.xml
+npx repomix --style xml --remove-comments --remove-empty-lines --include "src/modules/patients/grants/**,src/modules/patients/odontogram/**,src/modules/patients/registration/**,src/modules/patients/timeline/**" --ignore "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts" -o dumps/backend-04.xml
+npx repomix --style xml --remove-comments --remove-empty-lines --include "src/modules/appointments/**, src/modules/departments/**,src/modules/permissions/**,src/modules/user-access/**,src/modules/users/**" --ignore "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts" -o dumps/backend-05.xml
+npx repomix --style xml --remove-comments --remove-empty-lines --include "src/modules/financial/**" --ignore "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts" -o dumps/backend-06.xml
 
-npx repomix --style xml --remove-comments --remove-empty-lines --include "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts,vitest.config.*" -o backend-05-tests.xml
+#Testes
+npx repomix --style xml --remove-comments --remove-empty-lines --include "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts,vitest.config.*" -o backend-06-tests.xml
 ```

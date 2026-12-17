@@ -9,13 +9,5 @@ docs/
 .env
 .env.test
 context.md
-repomix-output.md
-prompt.pdf
-context.md
-backend-01.xml
-backend-02.xml
-backend-03.xml
-backend-04.xml
-backend-05.xml
-
-test.md
+dumps/*.xml
+dumps/*.md
