@@ -9,13 +9,15 @@ export interface ModalProps {
     title: string;
     description?: string;
     children: ReactNode;
-    size?: 'sm' | 'md' | 'lg';
+    size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
     dismissible?: boolean;
 }
 const SIZE_CLASSES: Record<NonNullable<ModalProps['size']>, string> = {
     sm: 'sm:max-w-md',
     md: 'sm:max-w-lg',
     lg: 'sm:max-w-2xl',
+    xl: 'sm:max-w-3xl',
+    '2xl': 'sm:max-w-4xl',
 };
 const openModalStack: string[] = [];
 let savedBodyOverflow: string | null = null;
@@ -40,6 +42,14 @@ export function Modal({
     const titleId = useId();
     const descriptionId = useId();
     const panelRef = useRef<HTMLDivElement>(null);
+    const onCloseRef = useRef(onClose);
+    const dismissibleRef = useRef(dismissible);
+
+    useEffect(() => {
+        onCloseRef.current = onClose;
+        dismissibleRef.current = dismissible;
+    }, [onClose, dismissible]);
+
     useEffect(() => {
         if (!open) return;
         openModalStack.push(modalId);
@@ -55,9 +65,9 @@ export function Modal({
             if (openModalStack[openModalStack.length - 1] !== modalId) {
                 return;
             }
-            if (event.key === 'Escape' && dismissible) {
+            if (event.key === 'Escape' && dismissibleRef.current) {
                 event.stopPropagation();
-                onClose();
+                onCloseRef.current();
                 return;
             }
             if (event.key === 'Tab' && panelRef.current) {
@@ -96,7 +106,7 @@ export function Modal({
             }
             previousActiveElement?.focus?.();
         };
-    }, [open, onClose, dismissible, modalId]);
+    }, [open, modalId]);
     if (typeof document === 'undefined') return null;
     return createPortal(
         <AnimatePresence>

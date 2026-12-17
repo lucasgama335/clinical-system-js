@@ -13,11 +13,21 @@ import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useDebounce } from '@/shared/hooks/useDebounce';
 import { useAppStore } from '@/shared/stores/appStore';
 import { capitalizeWords } from '@/shared/utils/capitalizeWords';
+import { cn } from '@/shared/utils/cn';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Building2, Check, Loader2, Plus, ShieldAlert } from 'lucide-react';
+import {
+    ArrowLeft,
+    ArrowRight,
+    Building2,
+    Check,
+    Loader2,
+    Plus,
+    ShieldAlert,
+    ShieldCheck,
+} from 'lucide-react';
 import { useMemo, useState, type FocusEvent } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { useForm, useWatch, type FieldErrors } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
     useCreateDepartment,
@@ -36,6 +46,8 @@ interface DepartmentFormContentProps {
     can: (permissionCode: string) => boolean;
 }
 
+type DepartmentTab = 'identification' | 'permissions';
+
 function DepartmentFormContent({
     departmentId,
     departmentDetail,
@@ -47,6 +59,7 @@ function DepartmentFormContent({
     const queryClient = useQueryClient();
     const addToast = useAppStore((s) => s.addToast);
 
+    const [activeTab, setActiveTab] = useState<DepartmentTab>('identification');
     const [permSearch, setPermSearch] = useState('');
     const debouncedPermSearch = useDebounce(permSearch.trim(), 250);
 
@@ -169,6 +182,12 @@ function DepartmentFormContent({
         });
     };
 
+    const handleInvalidSubmit = (formErrors: FieldErrors<DepartmentFormValues>) => {
+        if (formErrors.name || formErrors.description) {
+            setActiveTab('identification');
+        }
+    };
+
     const onSubmit = async (values: DepartmentFormValues) => {
         const normalizedDescription = values.description ? values.description : null;
 
@@ -205,6 +224,7 @@ function DepartmentFormContent({
         } catch (err) {
             const message = getApiErrorMessage(err);
             if (isApiErrorStatus(err, 409)) {
+                setActiveTab('identification');
                 form.setError('name', { message });
                 return;
             }
@@ -219,6 +239,9 @@ function DepartmentFormContent({
     };
 
     const isSubmitting = createMutation.isPending || updateMutation.isPending;
+    const hasIdentificationErrors = Boolean(
+        form.formState.errors.name || form.formState.errors.description,
+    );
 
     return (
         <div className="space-y-6">
@@ -245,14 +268,68 @@ function DepartmentFormContent({
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
                 <form
-                    onSubmit={form.handleSubmit(onSubmit)}
+                    onSubmit={form.handleSubmit(onSubmit, handleInvalidSubmit)}
                     noValidate
                     className="lg:col-span-8 rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 overflow-hidden"
                 >
-                    <div className="p-5 sm:p-6 space-y-5">
+                    <nav
+                        role="tablist"
+                        aria-label="Seções do departamento"
+                        className="flex items-center gap-1.5 overflow-x-auto border-b border-slate-200 bg-slate-50/70 px-5 py-3 sm:px-6 dark:border-slate-800 dark:bg-slate-950/40"
+                    >
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={activeTab === 'identification'}
+                            onClick={() => setActiveTab('identification')}
+                            className={cn(
+                                'inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap',
+                                activeTab === 'identification'
+                                    ? 'bg-white text-brand-800 shadow-xs ring-1 ring-inset ring-brand-200 dark:bg-slate-900 dark:text-brand-200 dark:ring-brand-500/40'
+                                    : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100',
+                            )}
+                        >
+                            <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Identificação</span>
+                            {hasIdentificationErrors && (
+                                <span
+                                    aria-label="Contém campos inválidos"
+                                    className="h-2 w-2 rounded-full bg-red-500"
+                                />
+                            )}
+                        </button>
+
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={activeTab === 'permissions'}
+                            onClick={() => setActiveTab('permissions')}
+                            className={cn(
+                                'inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap',
+                                activeTab === 'permissions'
+                                    ? 'bg-white text-brand-800 shadow-xs ring-1 ring-inset ring-brand-200 dark:bg-slate-900 dark:text-brand-200 dark:ring-brand-500/40'
+                                    : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100',
+                            )}
+                        >
+                            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Permissões</span>
+                            <span className="rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-mono font-semibold leading-none text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                                {selectedPermissionIds.length}
+                            </span>
+                        </button>
+                    </nav>
+
+                    {/* Aba 1: Identificação */}
+                    <div
+                        role="tabpanel"
+                        className={cn(
+                            'p-5 sm:p-6 space-y-5',
+                            activeTab !== 'identification' && 'hidden',
+                        )}
+                    >
                         <div>
                             <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
-                                01. Identificação
+                                Identificação
                             </h2>
                             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                                 Nome único e descrição das responsabilidades da equipe.
@@ -261,7 +338,7 @@ function DepartmentFormContent({
 
                         <Input
                             label="Nome do departamento"
-                            placeholder="Ex.: Engenharia, Financeiro, Suporte"
+                            placeholder="Ex.: Odontologia, Financeiro, Recepção"
                             requiredMark
                             error={form.formState.errors.name?.message}
                             {...nameField}
@@ -271,33 +348,58 @@ function DepartmentFormContent({
                         <Textarea
                             label="Descrição"
                             placeholder="Descreva brevemente o escopo de atuação da área (opcional)..."
-                            rows={3}
+                            rows={4}
                             error={form.formState.errors.description?.message}
                             {...descriptionField}
                             onBlur={handleCapitalizeOnBlur('description', handleDescriptionBlur)}
                         />
                     </div>
 
-                    <DepartmentPermissionsSelector
-                        canViewPermissions={canViewPermissions}
-                        can={can}
-                        searchInput={permSearch}
-                        debouncedSearch={debouncedPermSearch}
-                        onSearchChange={setPermSearch}
-                        optionPermissions={optionPermissions}
-                        isLoading={loadingOptions}
-                        isFetching={fetchingOptions}
-                        selectedPermissionIds={selectedPermissionIds}
-                        onTogglePermission={togglePermissionId}
-                        onToggleResourceGroup={toggleResourceGroup}
-                    />
+                    {/* Aba 2: Permissões */}
+                    <div
+                        role="tabpanel"
+                        className={cn(activeTab !== 'permissions' && 'hidden')}
+                    >
+                        <DepartmentPermissionsSelector
+                            embedded
+                            canViewPermissions={canViewPermissions}
+                            can={can}
+                            searchInput={permSearch}
+                            debouncedSearch={debouncedPermSearch}
+                            onSearchChange={setPermSearch}
+                            optionPermissions={optionPermissions}
+                            isLoading={loadingOptions}
+                            isFetching={fetchingOptions}
+                            selectedPermissionIds={selectedPermissionIds}
+                            onTogglePermission={togglePermissionId}
+                            onToggleResourceGroup={toggleResourceGroup}
+                        />
+                    </div>
 
                     <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-slate-200 bg-slate-50/80 px-5 py-4 sm:px-6 dark:border-slate-800 dark:bg-slate-900/80">
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
-                            Campos marcados com{' '}
-                            <span className="text-red-600 dark:text-red-400">*</span> são
-                            obrigatórios.
-                        </p>
+                        <div className="flex items-center gap-2">
+                            {activeTab === 'identification' ? (
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    size="sm"
+                                    rightIcon={<ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}
+                                    onClick={() => setActiveTab('permissions')}
+                                >
+                                    Configurar permissões
+                                </Button>
+                            ) : (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    leftIcon={<ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />}
+                                    onClick={() => setActiveTab('identification')}
+                                >
+                                    Voltar para identificação
+                                </Button>
+                            )}
+                        </div>
                         <div className="flex flex-col-reverse sm:flex-row gap-2.5">
                             <Button
                                 type="button"

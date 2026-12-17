@@ -10,6 +10,12 @@ import { DrizzleConsentsRepository } from '@/modules/consents/repositories/conse
 import { DrizzleDepartmentPermissionsRepository } from '@/modules/departments/repositories/department-permissions.repository';
 import { DrizzleDepartmentsRepository } from '@/modules/departments/repositories/departments.repository';
 import { DrizzleUserDepartmentsRepository } from '@/modules/departments/repositories/user-departments.repository';
+import { DrizzleClinicalServicesRepository } from '@/modules/financial/repositories/clinical-services.repository';
+import { DrizzleAppointmentServicesRepository } from '@/modules/financial/repositories/appointment-services.repository';
+import { DrizzleFinancialOrdersRepository } from '@/modules/financial/repositories/financial-orders.repository';
+import { DrizzlePaymentMethodsRepository } from '@/modules/financial/repositories/payment-methods.repository';
+import { DrizzleProfessionalCommissionsRepository } from '@/modules/financial/repositories/professional-commissions.repository';
+import { DrizzleProfessionalPayoutsRepository } from '@/modules/financial/repositories/professional-payouts.repository';
 import { DrizzlePatientClinicalEvolutionsRepository } from '@/modules/patients/clinical-evolutions/patient-clinical-evolutions.repository';
 import { DrizzlePatientClinicalProfileRepository } from '@/modules/patients/clinical-profile/patient-clinical-profile.repository';
 import { DrizzlePatientDocumentsRepository } from '@/modules/patients/documents/patient-documents.repository';
@@ -50,3 +56,9 @@ export const patientClinicalEvolutionGrantsRepository = new DrizzlePatientClinic
 export const patientAccessGrantsRepository = new DrizzlePatientAccessGrantsRepository(databaseInstance);
 export const appointmentsRepository = new DrizzleAppointmentsRepository(databaseInstance);
 export const appointmentGrantsRepository = new DrizzleAppointmentGrantsRepository(databaseInstance);
+export const clinicalServicesRepository = new DrizzleClinicalServicesRepository(databaseInstance);
+export const paymentMethodsRepository = new DrizzlePaymentMethodsRepository(databaseInstance);
+export const professionalCommissionsRepository = new DrizzleProfessionalCommissionsRepository(databaseInstance);
+export const appointmentServicesRepository = new DrizzleAppointmentServicesRepository(databaseInstance);
+export const financialOrdersRepository = new DrizzleFinancialOrdersRepository(databaseInstance);
+export const professionalPayoutsRepository = new DrizzleProfessionalPayoutsRepository(databaseInstance);

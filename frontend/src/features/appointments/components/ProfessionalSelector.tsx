@@ -3,9 +3,10 @@ import { cn } from '@/shared/utils/cn';
 import { Check, ChevronDown, Search, Star, Users, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { AppointmentProfessionalOption, AppointmentVisibilityScope } from '../types';
-
-const FAVORITES_STORAGE_PREFIX = 'vertice-schedule-favorite-professionals-v1:';
-const MAX_QUICK_SHORTCUTS = 2;
+import {
+    loadFavoriteProfessionalIds,
+    saveFavoriteProfessionalIds,
+} from '../utils/scheduleUtils';
 
 type PopoverFilterTab = 'with-appointments' | 'all' | 'favorites';
 
@@ -16,6 +17,8 @@ interface ProfessionalSelectorProps {
     visibilityScope: AppointmentVisibilityScope;
     countByProfessional: Readonly<Record<string, number>>;
     onSelectProfessionalId: (professionalId: string) => void;
+    favoriteIds?: readonly string[];
+    onToggleFavorite?: (professionalId: string) => void;
 }
 
 function normalizeSearch(value: string): string {
@@ -26,30 +29,6 @@ function normalizeSearch(value: string): string {
         .trim();
 }
 
-function loadFavoriteIds(userId: string): string[] {
-    if (!userId) return [];
-    try {
-        const raw = window.localStorage.getItem(`${FAVORITES_STORAGE_PREFIX}${userId}`);
-        if (!raw) return [];
-        const parsed: unknown = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-            return parsed.filter((item): item is string => typeof item === 'string');
-        }
-        return [];
-    } catch {
-        return [];
-    }
-}
-
-function saveFavoriteIds(userId: string, ids: string[]) {
-    if (!userId) return;
-    try {
-        window.localStorage.setItem(`${FAVORITES_STORAGE_PREFIX}${userId}`, JSON.stringify(ids));
-    } catch {
-        // Ignora falhas de quota ou modo privado
-    }
-}
-
 export function ProfessionalSelector({
     professionals,
     selectedProfessionalId,
@@ -57,12 +36,14 @@ export function ProfessionalSelector({
     visibilityScope,
     countByProfessional,
     onSelectProfessionalId,
+    favoriteIds: controlledFavoriteIds,
+    onToggleFavorite,
 }: ProfessionalSelectorProps) {
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
     const [activeTab, setActiveTab] = useState<PopoverFilterTab>('with-appointments');
-    const [favoriteIds, setFavoriteIds] = useState<string[]>(() =>
-        loadFavoriteIds(currentUserId),
+    const [internalFavoriteIds, setInternalFavoriteIds] = useState<string[]>(() =>
+        loadFavoriteProfessionalIds(currentUserId),
     );
     const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);
 
@@ -71,7 +52,8 @@ export function ProfessionalSelector({
 
     const canSelectAll = visibilityScope === 'all';
     const hasMultipleOptions = canSelectAll || professionals.length > 1;
-    const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
+    const effectiveFavoriteIds = controlledFavoriteIds ?? internalFavoriteIds;
+    const favoriteSet = useMemo(() => new Set(effectiveFavoriteIds), [effectiveFavoriteIds]);
 
     const selectedProfessional = useMemo(
         () =>
@@ -110,10 +92,14 @@ export function ProfessionalSelector({
     }, [open]);
 
     const toggleFavorite = (profId: string) => {
-        setFavoriteIds((prev) => {
+        if (onToggleFavorite) {
+            onToggleFavorite(profId);
+            return;
+        }
+        setInternalFavoriteIds((prev) => {
             const exists = prev.includes(profId);
             const next = exists ? prev.filter((id) => id !== profId) : [...prev, profId];
-            saveFavoriteIds(currentUserId, next);
+            saveFavoriteProfessionalIds(currentUserId, next);
             return next;
         });
     };
@@ -160,13 +146,6 @@ export function ProfessionalSelector({
                 return a.name.localeCompare(b.name, 'pt-BR');
             });
     }, [professionals, query, activeTab, countByProfessional, favoriteSet]);
-
-    const favoriteShortcuts = useMemo(() => {
-        if (!hasMultipleOptions) return [];
-        return professionals
-            .filter((p) => favoriteSet.has(p.id) && p.id !== currentUserId)
-            .slice(0, MAX_QUICK_SHORTCUTS);
-    }, [hasMultipleOptions, professionals, favoriteSet, currentUserId]);
 
     const handleSelect = (professionalId: string) => {
         onSelectProfessionalId(professionalId);
@@ -559,7 +538,7 @@ export function ProfessionalSelector({
                         </div>
 
                         <div className="flex items-center justify-between border-t border-slate-200/75 bg-slate-50/70 px-3 py-2 text-[11px] text-slate-500 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400">
-                            <span>Use ★ para fixar atalhos rápidos no topo</span>
+                            <span>Use ★ para fixar profissionais nos Favoritos</span>
                             <span className="font-mono tabular-nums">
                                 {filteredProfessionals.length}/{professionals.length}
                             </span>
@@ -568,86 +547,39 @@ export function ProfessionalSelector({
                 )}
             </div>
 
-            <div className="hidden sm:flex items-center gap-1.5">
-                {hasCurrentUserOption && (
-                    <button
-                        type="button"
-                        onClick={() =>
-                            onSelectProfessionalId(
-                                isCurrentUserActive
-                                    ? canSelectAll
-                                        ? 'all'
-                                        : currentUserId
-                                    : currentUserId,
-                            )
-                        }
-                        aria-pressed={isCurrentUserActive}
-                        className={cn(
-                            'inline-flex min-h-9.5 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap',
+            {hasCurrentUserOption && (
+                <button
+                    type="button"
+                    onClick={() =>
+                        onSelectProfessionalId(
                             isCurrentUserActive
-                                ? 'border-brand-700 bg-brand-700 text-brand-fg dark:border-brand-500 dark:bg-brand-600 dark:text-white'
-                                : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800',
+                                ? canSelectAll
+                                    ? 'all'
+                                    : currentUserId
+                                : currentUserId,
+                        )
+                    }
+                    aria-pressed={isCurrentUserActive}
+                    className={cn(
+                        'hidden sm:inline-flex min-h-9.5 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap',
+                        isCurrentUserActive
+                            ? 'border-brand-700 bg-brand-700 text-brand-fg dark:border-brand-500 dark:bg-brand-600 dark:text-white'
+                            : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800',
+                    )}
+                >
+                    <span>Minha agenda</span>
+                    <span
+                        className={cn(
+                            'font-mono text-[11px] tabular-nums',
+                            isCurrentUserActive
+                                ? 'opacity-85'
+                                : 'text-slate-400 dark:text-slate-500',
                         )}
                     >
-                        <span>Minha agenda</span>
-                        <span
-                            className={cn(
-                                'font-mono text-[11px] tabular-nums',
-                                isCurrentUserActive
-                                    ? 'opacity-85'
-                                    : 'text-slate-400 dark:text-slate-500',
-                            )}
-                        >
-                            {countByProfessional[currentUserId] ?? 0}
-                        </span>
-                    </button>
-                )}
-
-                {favoriteShortcuts.map((prof) => {
-                    const active = selectedProfessionalId === prof.id;
-                    return (
-                        <button
-                            key={prof.id}
-                            type="button"
-                            onClick={() =>
-                                onSelectProfessionalId(
-                                    active
-                                        ? canSelectAll
-                                            ? 'all'
-                                            : hasCurrentUserOption
-                                              ? currentUserId
-                                              : prof.id
-                                        : prof.id,
-                                )
-                            }
-                            aria-pressed={active}
-                            className={cn(
-                                'inline-flex min-h-9.5 max-w-47.5 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap',
-                                active
-                                    ? 'border-brand-700 bg-brand-700 text-brand-fg dark:border-brand-500 dark:bg-brand-600 dark:text-white'
-                                    : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800',
-                            )}
-                        >
-                            <Star
-                                className={cn(
-                                    'h-3 w-3 shrink-0 fill-current',
-                                    active ? 'text-amber-300' : 'text-amber-500',
-                                )}
-                                aria-hidden="true"
-                            />
-                            <span className="truncate">{prof.name}</span>
-                            <span
-                                className={cn(
-                                    'font-mono text-[11px] tabular-nums shrink-0',
-                                    active ? 'opacity-85' : 'text-slate-400 dark:text-slate-500',
-                                )}
-                            >
-                                {countByProfessional[prof.id] ?? 0}
-                            </span>
-                        </button>
-                    );
-                })}
-            </div>
+                        {countByProfessional[currentUserId] ?? 0}
+                    </span>
+                </button>
+            )}
         </div>
     );
 }

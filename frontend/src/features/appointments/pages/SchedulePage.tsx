@@ -2,6 +2,7 @@ import { APP_ROUTES } from '@/app/router/routeMeta';
 import { useCurrentUser } from '@/features/auth/api/authQueries';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { getApiErrorCode, getApiErrorMessage, getApiErrorStatus } from '@/shared/api/httpClient';
+import { Avatar } from '@/shared/components/ui/Avatar';
 import { Button } from '@/shared/components/ui/Button';
 import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
@@ -22,6 +23,7 @@ import {
     Search,
     ShieldAlert,
     SlidersHorizontal,
+    Star,
     X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -64,7 +66,9 @@ import {
     getMonthCalendarRange,
     getTodayIsoDate,
     getWeekDays,
+    loadFavoriteProfessionalIds,
     parseIsoDate,
+    saveFavoriteProfessionalIds,
     toIsoDate,
 } from '../utils/scheduleUtils';
 const VIEW_MODES: readonly { id: CalendarViewMode; label: string }[] = [
@@ -139,6 +143,9 @@ export function SchedulePage() {
     );
     const [mutatingAppointmentId, setMutatingAppointmentId] = useState<string | null>(null);
     const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+    const [favoritesOverrideByUser, setFavoritesOverrideByUser] = useState<
+        Record<string, string[]>
+    >({});
     const debouncedSearch = useDebounce(searchQuery.trim(), 300);
     const updateSearchParams = (updates: Record<string, string | null>) => {
         setSearchParams(
@@ -280,6 +287,53 @@ export function SchedulePage() {
     const countByProfessional = summaryData?.countByProfessional ?? { all: 0 };
     const countByStatus = summaryData?.countByStatus;
     const dailySummaryMetrics = summaryData?.dailySummary ?? EMPTY_DAILY_SUMMARY;
+    const resolvedUserKey = currentUser?.id ?? '';
+    const favoriteProfessionalIds = useMemo(
+        () =>
+            resolvedUserKey
+                ? (favoritesOverrideByUser[resolvedUserKey] ??
+                  loadFavoriteProfessionalIds(resolvedUserKey))
+                : [],
+        [favoritesOverrideByUser, resolvedUserKey],
+    );
+    const favoriteProfessionals = useMemo(() => {
+        const favSet = new Set(favoriteProfessionalIds);
+        return professionals
+            .filter((prof) => favSet.has(prof.id))
+            .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+    }, [favoriteProfessionalIds, professionals]);
+    const hasMultipleProfessionals = visibilityScope === 'all' || professionals.length > 1;
+    const hasCurrentUserOption = Boolean(
+        resolvedUserKey && professionals.some((prof) => prof.id === resolvedUserKey),
+    );
+    const handleToggleFavoriteProfessional = (profId: string) => {
+        if (!resolvedUserKey) return;
+        const current =
+            favoritesOverrideByUser[resolvedUserKey] ??
+            loadFavoriteProfessionalIds(resolvedUserKey);
+        const next = current.includes(profId)
+            ? current.filter((id) => id !== profId)
+            : [...current, profId];
+        saveFavoriteProfessionalIds(resolvedUserKey, next);
+        setFavoritesOverrideByUser((prev) => ({
+            ...prev,
+            [resolvedUserKey]: next,
+        }));
+    };
+    const handleSelectFavoriteProfessional = (profId: string) => {
+        const isAlreadySelected = selectedProfessionalId === profId;
+        if (isAlreadySelected) {
+            setSelectedProfessionalIdOverride(
+                visibilityScope === 'all'
+                    ? 'all'
+                    : hasCurrentUserOption
+                      ? resolvedUserKey
+                      : profId,
+            );
+            return;
+        }
+        setSelectedProfessionalIdOverride(profId);
+    };
     const professionalsById = useMemo(
         () => new Map(professionals.map((prof) => [prof.id, prof])),
         [professionals],
@@ -586,6 +640,101 @@ export function SchedulePage() {
                 }}
                 appointmentCountByDate={countByDate}
             />
+            {hasMultipleProfessionals && (
+                <div className="border-t border-slate-200/80 pt-4 dark:border-slate-800 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                            <Star
+                                className="h-3.5 w-3.5 text-amber-500 fill-current shrink-0"
+                                aria-hidden="true"
+                            />
+                            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+                                Favoritos
+                            </p>
+                            {favoriteProfessionals.length > 0 && (
+                                <span className="rounded-full bg-amber-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">
+                                    {favoriteProfessionals.length}
+                                </span>
+                            )}
+                        </div>
+                        {visibilityScope === 'all' && selectedProfessionalId !== 'all' && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setSelectedProfessionalIdOverride('all');
+                                    setMobileRailOpen(false);
+                                }}
+                                className="text-[11px] font-medium text-brand-700 hover:underline dark:text-brand-300 cursor-pointer shrink-0"
+                            >
+                                Ver todos
+                            </button>
+                        )}
+                    </div>
+
+                    {favoriteProfessionals.length === 0 ? (
+                        <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-2.5 py-2 text-[11px] text-slate-500 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-400">
+                            Clique em ★ no seletor de agenda para fixar profissionais aqui.
+                        </p>
+                    ) : (
+                        <ul className="max-h-56 overflow-y-auto space-y-1 pr-0.5">
+                            {favoriteProfessionals.map((prof) => {
+                                const isActive = selectedProfessionalId === prof.id;
+                                return (
+                                    <li key={prof.id} className="flex items-center gap-1">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                handleSelectFavoriteProfessional(prof.id);
+                                                setMobileRailOpen(false);
+                                            }}
+                                            aria-pressed={isActive}
+                                            className={cn(
+                                                'flex-1 min-w-0 flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors cursor-pointer text-left',
+                                                isActive
+                                                    ? 'bg-brand-700 text-brand-fg dark:bg-brand-600 dark:text-white'
+                                                    : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800',
+                                            )}
+                                        >
+                                            <span className="flex items-center gap-2 min-w-0">
+                                                <Avatar
+                                                    name={prof.name}
+                                                    size="sm"
+                                                    className="h-5 w-5 text-[9px] shrink-0"
+                                                />
+                                                <span className="truncate">{prof.name}</span>
+                                            </span>
+                                            <span
+                                                className={cn(
+                                                    'font-mono tabular-nums text-[11px] shrink-0',
+                                                    isActive
+                                                        ? 'opacity-85'
+                                                        : 'text-slate-400 dark:text-slate-500',
+                                                )}
+                                            >
+                                                {countByProfessional[prof.id] ?? 0}
+                                            </span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                handleToggleFavoriteProfessional(prof.id)
+                                            }
+                                            aria-label={`Remover ${prof.name} dos favoritos`}
+                                            title="Remover dos favoritos"
+                                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-500/10 transition-colors cursor-pointer"
+                                        >
+                                            <Star
+                                                className="h-3.5 w-3.5 fill-current"
+                                                aria-hidden="true"
+                                            />
+                                        </button>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    )}
+                </div>
+            )}
             <div className="border-t border-slate-200/80 pt-4 dark:border-slate-800 space-y-2">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                     Situação no período
@@ -774,7 +923,7 @@ export function SchedulePage() {
                     onInspectAppointment={(apt) => setInspectedId(apt.id)}
                     onQuickCreate={handleOpenCreate}
                 />
-                <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900">
+                <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900 space-y-2.5">
                     <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
                         <ProfessionalSelector
                             key={currentUser?.id ?? 'guest'}
@@ -784,6 +933,8 @@ export function SchedulePage() {
                             visibilityScope={visibilityScope}
                             countByProfessional={countByProfessional}
                             onSelectProfessionalId={setSelectedProfessionalIdOverride}
+                            favoriteIds={favoriteProfessionalIds}
+                            onToggleFavorite={handleToggleFavoriteProfessional}
                         />
                         <div className="flex items-center gap-2 lg:w-85 xl:w-95 shrink-0">
                             <div className="relative flex-1">
@@ -829,6 +980,47 @@ export function SchedulePage() {
                             </button>
                         </div>
                     </div>
+
+                    {hasMultipleProfessionals && favoriteProfessionals.length > 0 && (
+                        <div className="xl:hidden flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2 dark:border-slate-800/80">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400 mr-0.5">
+                                <Star
+                                    className="h-3 w-3 text-amber-500 fill-current"
+                                    aria-hidden="true"
+                                />
+                                <span>Favoritos:</span>
+                            </span>
+                            {favoriteProfessionals.map((prof) => {
+                                const active = selectedProfessionalId === prof.id;
+                                return (
+                                    <button
+                                        key={prof.id}
+                                        type="button"
+                                        onClick={() => handleSelectFavoriteProfessional(prof.id)}
+                                        aria-pressed={active}
+                                        className={cn(
+                                            'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer',
+                                            active
+                                                ? 'border-brand-700 bg-brand-700 text-brand-fg dark:border-brand-500 dark:bg-brand-600 dark:text-white'
+                                                : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:bg-slate-800',
+                                        )}
+                                    >
+                                        <span className="truncate max-w-44">{prof.name}</span>
+                                        <span
+                                            className={cn(
+                                                'font-mono text-[11px] tabular-nums',
+                                                active
+                                                    ? 'opacity-85'
+                                                    : 'text-slate-400 dark:text-slate-500',
+                                            )}
+                                        >
+                                            {countByProfessional[prof.id] ?? 0}
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
                 </div>
             </header>
             <div className="grid grid-cols-1 xl:grid-cols-[272px_1fr] gap-5 items-start">

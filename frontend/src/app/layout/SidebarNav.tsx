@@ -7,6 +7,7 @@ import type { SidebarDropdownItem, SidebarLinkItem, SidebarNavGroup } from './da
 interface SidebarNavProps {
     groups: readonly SidebarNavGroup[];
     collapsed: boolean;
+    isBrand: boolean;
     idPrefix: string;
     openDropdownIds: Readonly<Record<string, boolean>>;
     onToggleDropdown: (dropdownId: string, defaultExpanded: boolean) => void;
@@ -16,14 +17,15 @@ interface SidebarNavProps {
 function SidebarNavLink({
     item,
     collapsed,
+    isBrand,
     onNavigate,
 }: {
     item: SidebarLinkItem;
     collapsed: boolean;
+    isBrand: boolean;
     onNavigate?: () => void;
 }) {
     const Icon = item.icon;
-
     return (
         <NavLink
             to={item.to}
@@ -35,9 +37,13 @@ function SidebarNavLink({
                 cn(
                     'flex min-h-11 items-center rounded-xl text-sm font-medium transition-colors whitespace-nowrap',
                     collapsed ? 'justify-center px-0' : 'gap-3 px-3 py-2',
-                    isActive
-                        ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100',
+                    isBrand
+                        ? isActive
+                            ? 'bg-brand-fg/18 text-brand-fg font-semibold'
+                            : 'text-brand-fg/75 hover:bg-brand-fg/10 hover:text-brand-fg'
+                        : isActive
+                          ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300'
+                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100',
                 )
             }
         >
@@ -50,6 +56,7 @@ function SidebarNavLink({
 function SidebarNavDropdown({
     item,
     collapsed,
+    isBrand,
     idPrefix,
     openDropdownIds,
     onToggleDropdown,
@@ -57,6 +64,7 @@ function SidebarNavDropdown({
 }: {
     item: SidebarDropdownItem;
     collapsed: boolean;
+    isBrand: boolean;
     idPrefix: string;
     openDropdownIds: Readonly<Record<string, boolean>>;
     onToggleDropdown: (dropdownId: string, defaultExpanded: boolean) => void;
@@ -71,7 +79,6 @@ function SidebarNavDropdown({
             : location.pathname === sub.to,
     );
     const isExpanded = openDropdownIds[item.id] ?? isChildActive;
-
     return (
         <div>
             <button
@@ -84,9 +91,13 @@ function SidebarNavDropdown({
                 className={cn(
                     'flex min-h-11 w-full items-center rounded-xl text-sm font-medium transition-colors whitespace-nowrap cursor-pointer',
                     collapsed ? 'justify-center px-0' : 'justify-between gap-3 px-3 py-2',
-                    isChildActive
-                        ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100',
+                    isBrand
+                        ? isChildActive
+                            ? 'bg-brand-fg/18 text-brand-fg font-semibold'
+                            : 'text-brand-fg/75 hover:bg-brand-fg/10 hover:text-brand-fg'
+                        : isChildActive
+                          ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300'
+                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100',
                 )}
             >
                 <span className="flex items-center gap-3 min-w-0">
@@ -96,14 +107,19 @@ function SidebarNavDropdown({
                 {!collapsed && (
                     <ChevronDown
                         className={cn(
-                            'h-4 w-4 shrink-0 text-slate-400 transition-transform duration-150',
-                            isExpanded && 'rotate-180 text-slate-700 dark:text-slate-200',
+                            'h-4 w-4 shrink-0 transition-transform duration-150',
+                            isBrand
+                                ? isExpanded
+                                    ? 'rotate-180 text-brand-fg'
+                                    : 'text-brand-fg/60'
+                                : isExpanded
+                                  ? 'rotate-180 text-slate-700 dark:text-slate-200'
+                                  : 'text-slate-400',
                         )}
                         aria-hidden="true"
                     />
                 )}
             </button>
-
             <AnimatePresence initial={false}>
                 {!collapsed && isExpanded && (
                     <motion.div
@@ -114,7 +130,14 @@ function SidebarNavDropdown({
                         transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
                         className="overflow-hidden"
                     >
-                        <div className="mt-1 ml-5.25 space-y-0.5 border-l border-slate-200 pl-3 dark:border-slate-800">
+                        <div
+                            className={cn(
+                                'mt-1 ml-5.25 space-y-0.5 border-l pl-3',
+                                isBrand
+                                    ? 'border-brand-fg/20'
+                                    : 'border-slate-200 dark:border-slate-800',
+                            )}
+                        >
                             {item.items.map((subItem) => (
                                 <NavLink
                                     key={subItem.to}
@@ -124,9 +147,13 @@ function SidebarNavDropdown({
                                     className={({ isActive }) =>
                                         cn(
                                             'flex min-h-9.5 items-center rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap',
-                                            isActive
-                                                ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300'
-                                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100',
+                                            isBrand
+                                                ? isActive
+                                                    ? 'bg-brand-fg/18 text-brand-fg font-semibold'
+                                                    : 'text-brand-fg/75 hover:bg-brand-fg/10 hover:text-brand-fg'
+                                                : isActive
+                                                  ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300'
+                                                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100',
                                         )
                                     }
                                 >
@@ -144,6 +171,7 @@ function SidebarNavDropdown({
 export function SidebarNav({
     groups,
     collapsed,
+    isBrand,
     idPrefix,
     openDropdownIds,
     onToggleDropdown,
@@ -155,18 +183,25 @@ export function SidebarNav({
                 const headingId = `${idPrefix}-group-${group.id}`;
                 const showVisibleLabel = Boolean(group.label) && !collapsed;
                 const fallbackAriaLabel = group.ariaLabel ?? group.label ?? 'Navegação';
-
                 return (
                     <div
                         key={group.id}
                         className={cn(
-                            index > 0 && 'pt-4 border-t border-slate-200/80 dark:border-slate-800',
+                            index > 0 &&
+                                (isBrand
+                                    ? 'pt-4 border-t border-brand-fg/15'
+                                    : 'pt-4 border-t border-slate-200/80 dark:border-slate-800'),
                         )}
                     >
                         {showVisibleLabel && (
                             <p
                                 id={headingId}
-                                className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 whitespace-nowrap"
+                                className={cn(
+                                    'px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider whitespace-nowrap',
+                                    isBrand
+                                        ? 'text-brand-fg/60'
+                                        : 'text-slate-500 dark:text-slate-400',
+                                )}
                             >
                                 {group.label}
                             </p>
@@ -182,6 +217,7 @@ export function SidebarNav({
                                         key={item.id}
                                         item={item}
                                         collapsed={collapsed}
+                                        isBrand={isBrand}
                                         idPrefix={idPrefix}
                                         openDropdownIds={openDropdownIds}
                                         onToggleDropdown={onToggleDropdown}
@@ -192,6 +228,7 @@ export function SidebarNav({
                                         key={item.to}
                                         item={item}
                                         collapsed={collapsed}
+                                        isBrand={isBrand}
                                         onNavigate={onNavigate}
                                     />
                                 ),

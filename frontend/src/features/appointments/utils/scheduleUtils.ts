@@ -297,3 +297,29 @@ export function findOverlappingAppointmentIds(
     }
     return ids;
 }
+
+const FAVORITES_STORAGE_PREFIX = 'vertice-schedule-favorite-professionals-v1:';
+
+export function loadFavoriteProfessionalIds(userId: string): string[] {
+    if (!userId) return [];
+    try {
+        const raw = window.localStorage.getItem(`${FAVORITES_STORAGE_PREFIX}${userId}`);
+        if (!raw) return [];
+        const parsed: unknown = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+            return parsed.filter((item): item is string => typeof item === 'string');
+        }
+        return [];
+    } catch {
+        return [];
+    }
+}
+
+export function saveFavoriteProfessionalIds(userId: string, ids: string[]): void {
+    if (!userId) return;
+    try {
+        window.localStorage.setItem(`${FAVORITES_STORAGE_PREFIX}${userId}`, JSON.stringify(ids));
+    } catch {
+        // Ignora falhas de quota ou modo privado
+    }
+}

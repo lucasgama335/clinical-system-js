@@ -79,10 +79,17 @@ export function MiniCalendar({
                 ))}
             </div>
 
-            <div className="grid grid-cols-7 gap-y-0.5 text-center">
+            <div className="grid grid-cols-7 gap-1 text-center">
                 {cells.map((cell) => {
                     const isSelected = cell.iso === selectedDate;
                     const count = appointmentCountByDate[cell.iso] ?? 0;
+                    const hasAppointments = count > 0;
+                    const countLabel =
+                        count === 0
+                            ? 'sem agendamentos'
+                            : count === 1
+                              ? '1 agendamento'
+                              : `${count} agendamentos`;
 
                     return (
                         <button
@@ -90,36 +97,32 @@ export function MiniCalendar({
                             type="button"
                             onClick={() => onSelectDate(cell.iso)}
                             aria-pressed={isSelected}
-                            aria-label={`${cell.dayNumber} — ${
-                                count === 0
-                                    ? 'sem agendamentos'
-                                    : count === 1
-                                      ? '1 agendamento'
-                                      : `${count} agendamentos`
-                            }`}
+                            title={`${cell.dayNumber}: ${countLabel}`}
+                            aria-label={`${cell.dayNumber} — ${countLabel}`}
                             className={cn(
-                                'relative mx-auto flex h-8 w-8 flex-col items-center justify-center rounded-lg text-xs font-mono tabular-nums transition-colors cursor-pointer',
-                                isSelected
-                                    ? 'bg-brand-700 text-brand-fg font-semibold dark:bg-brand-600 dark:text-white'
-                                    : cell.isToday
-                                      ? 'bg-brand-50 text-brand-800 font-semibold ring-1 ring-inset ring-brand-300 dark:bg-brand-500/20 dark:text-brand-200 dark:ring-brand-500/40'
-                                      : cell.inCurrentMonth
-                                        ? 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
-                                        : 'text-slate-400 hover:bg-slate-100/70 dark:text-slate-600 dark:hover:bg-slate-800/60',
+                                'relative mx-auto flex h-8 w-8 items-center justify-center rounded-lg text-xs font-mono tabular-nums transition-colors cursor-pointer',
+                                isSelected &&
+                                    'border-2 border-slate-900 font-bold shadow-xs dark:border-white',
+                                hasAppointments
+                                    ? cn(
+                                          isSelected
+                                              ? 'bg-brand-100 text-brand-950 dark:bg-brand-500/30 dark:text-white'
+                                              : 'bg-brand-100 text-brand-900 font-semibold hover:bg-brand-200/80 dark:bg-brand-500/25 dark:text-brand-100 dark:hover:bg-brand-500/35',
+                                          !cell.inCurrentMonth && !isSelected && 'opacity-65',
+                                      )
+                                    : isSelected
+                                      ? 'bg-slate-100 text-slate-950 dark:bg-slate-800 dark:text-white'
+                                      : cell.isToday
+                                        ? 'text-brand-700 hover:bg-slate-100 dark:text-brand-300 dark:hover:bg-slate-800'
+                                        : cell.inCurrentMonth
+                                          ? 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+                                          : 'text-slate-400 hover:bg-slate-100/70 dark:text-slate-600 dark:hover:bg-slate-800/60',
+                                cell.isToday &&
+                                    !isSelected &&
+                                    'ring-1 ring-inset ring-brand-500 font-bold',
                             )}
                         >
                             <span>{cell.dayNumber}</span>
-                            {count > 0 && (
-                                <span
-                                    aria-hidden="true"
-                                    className={cn(
-                                        'absolute bottom-1 h-1 w-1 rounded-full',
-                                        isSelected
-                                            ? 'bg-brand-fg/85 dark:bg-white/90'
-                                            : 'bg-brand-600 dark:bg-brand-400',
-                                    )}
-                                />
-                            )}
                         </button>
                     );
                 })}

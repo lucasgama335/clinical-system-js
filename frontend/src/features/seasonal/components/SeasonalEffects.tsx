@@ -1,6 +1,7 @@
 import { useAppStore } from '@/shared/stores/appStore';
 import { cn } from '@/shared/utils/cn';
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { useEffectiveSeasonalOverride } from '../hooks/useEffectiveSeasonalOverride';
 import { resolveActiveSeasonalTheme } from '../utils/seasonal';
 
 const NewYearScene = lazy(() =>
@@ -24,7 +25,7 @@ const ChristmasScene = lazy(() =>
 
 export function SeasonalEffects() {
     const seasonalEffectsEnabled = useAppStore((s) => s.seasonalEffectsEnabled);
-    const seasonalPreviewOverride = useAppStore((s) => s.seasonalPreviewOverride);
+    const seasonalPreviewOverride = useEffectiveSeasonalOverride();
     const reducedMotion = useAppStore((s) => s.reducedMotion);
 
     const activeTheme = resolveActiveSeasonalTheme(seasonalEffectsEnabled, seasonalPreviewOverride);

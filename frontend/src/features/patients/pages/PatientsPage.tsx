@@ -194,7 +194,7 @@ export function PatientsPage() {
 
     return (
         <div className="space-y-6">
-            <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <section className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                 <div>
                     <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
                         Pacientes
@@ -205,13 +205,13 @@ export function PatientsPage() {
                     </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center lg:shrink-0 w-full sm:w-auto">
                     {canManageGrants && (
                         <Button
                             type="button"
                             variant="secondary"
-                            size="sm"
-                            leftIcon={<KeyRound className="h-3.5 w-3.5" aria-hidden="true" />}
+                            className="w-full sm:w-auto justify-center whitespace-nowrap"
+                            leftIcon={<KeyRound className="h-4 w-4" aria-hidden="true" />}
                             onClick={() => setGrantsModalOpen(true)}
                         >
                             Autorizações de prontuário
@@ -219,6 +219,7 @@ export function PatientsPage() {
                     )}
                     {canCreate && (
                         <Button
+                            className="w-full sm:w-auto justify-center whitespace-nowrap"
                             onClick={() => navigate('/app/patients/novo')}
                             leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
                         >

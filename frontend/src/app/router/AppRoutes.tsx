@@ -114,6 +114,26 @@ const PatientAnthropometryTab = lazy(() =>
         default: m.PatientAnthropometryTab,
     })),
 );
+const FinancialLayout = lazy(() =>
+    import('@/features/financial/pages/FinancialLayout').then((m) => ({
+        default: m.FinancialLayout,
+    })),
+);
+const FinancialCashierPage = lazy(() =>
+    import('@/features/financial/pages/FinancialCashierPage').then((m) => ({
+        default: m.FinancialCashierPage,
+    })),
+);
+const FinancialPayoutsPage = lazy(() =>
+    import('@/features/financial/pages/FinancialPayoutsPage').then((m) => ({
+        default: m.FinancialPayoutsPage,
+    })),
+);
+const FinancialSettingsPage = lazy(() =>
+    import('@/features/financial/pages/FinancialSettingsPage').then((m) => ({
+        default: m.FinancialSettingsPage,
+    })),
+);
 function RouteErrorBoundary({ children }: { children: ReactNode }) {
     const location = useLocation();
     return (
@@ -165,6 +185,33 @@ const appRouter = createBrowserRouter([
                     {
                         path: 'agendamentos',
                         element: <SchedulePage />,
+                    },
+                    {
+                        path: 'financeiro',
+                        element: (
+                            <PermissionRoute
+                                mode="any"
+                                requiredPermissions={[
+                                    PERMISSIONS.FINANCIAL_SHOW,
+                                    PERMISSIONS.FINANCIAL_SHOW_ALL,
+                                    PERMISSIONS.FINANCIAL_CREATE,
+                                    PERMISSIONS.FINANCIAL_SETTINGS_MANAGE,
+                                    PERMISSIONS.FINANCIAL_PAYOUTS_MANAGE,
+                                    PERMISSIONS.SERVICES_SHOW,
+                                    PERMISSIONS.SERVICES_MANAGE,
+                                ]}
+                            >
+                                <FinancialLayout />
+                            </PermissionRoute>
+                        ),
+                        children: [
+                            {
+                                index: true,
+                                element: <FinancialCashierPage />,
+                            },
+                            { path: 'repasses', element: <FinancialPayoutsPage /> },
+                            { path: 'configuracoes', element: <FinancialSettingsPage /> },
+                        ],
                     },
                     {
                         path: 'patients',

@@ -8,6 +8,7 @@ import {
     ScrollText,
     ShieldCheck,
     Users,
+    Wallet,
 } from 'lucide-react';
 import type { ComponentType, SVGProps } from 'react';
 type SidebarIcon = ComponentType<SVGProps<SVGSVGElement>>;
@@ -73,6 +74,21 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
                     PERMISSIONS.PATIENTS_SHOW_ALL,
                     PERMISSIONS.PATIENTS_GRANTS_MANAGE,
                     PERMISSIONS.PATIENTS_CREATE,
+                ],
+            },
+            {
+                to: APP_ROUTES.financial,
+                label: 'Financeiro',
+                icon: Wallet,
+                end: false,
+                permissionsAny: [
+                    PERMISSIONS.FINANCIAL_SHOW,
+                    PERMISSIONS.FINANCIAL_SHOW_ALL,
+                    PERMISSIONS.FINANCIAL_CREATE,
+                    PERMISSIONS.FINANCIAL_SETTINGS_MANAGE,
+                    PERMISSIONS.FINANCIAL_PAYOUTS_MANAGE,
+                    PERMISSIONS.SERVICES_SHOW,
+                    PERMISSIONS.SERVICES_MANAGE,
                 ],
             },
         ],
@@ -297,6 +313,15 @@ const BREADCRUMB_RULES: readonly {
         ],
     },
     { match: (p) => p.startsWith('/app/agendamentos'), segments: [{ label: 'Agenda' }] },
+    {
+        match: (p) => p === '/app/financeiro/repasses',
+        segments: [{ label: 'Financeiro', to: '/app/financeiro' }, { label: 'Repasses' }],
+    },
+    {
+        match: (p) => p === '/app/financeiro/configuracoes',
+        segments: [{ label: 'Financeiro', to: '/app/financeiro' }, { label: 'Configurações' }],
+    },
+    { match: (p) => p.startsWith('/app/financeiro'), segments: [{ label: 'Financeiro' }] },
     { match: (p) => p.startsWith('/app/departamentos'), segments: [{ label: 'Departamentos' }] },
     { match: (p) => p.startsWith('/app/permissoes'), segments: [{ label: 'Permissões' }] },
     { match: (p) => p.startsWith('/app/usuarios'), segments: [{ label: 'Usuários' }] },

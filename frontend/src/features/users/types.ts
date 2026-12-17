@@ -29,12 +29,20 @@ export interface RegisterUserPayload {
     password: string;
     passwordConfirmation: string;
     departments?: string[];
+    professionalCouncilType?: string | null;
+    professionalCouncilState?: string | null;
+    professionalCouncilNumber?: string | null;
+    professionalRqe?: string | null;
 }
 export interface UpdateUserPayload {
     firstName?: string;
     lastName?: string;
     email?: string;
     phone?: string | null;
+    professionalCouncilType?: string | null;
+    professionalCouncilState?: string | null;
+    professionalCouncilNumber?: string | null;
+    professionalRqe?: string | null;
 }
 export interface UserAccessOverview {
     user: ApiUser;

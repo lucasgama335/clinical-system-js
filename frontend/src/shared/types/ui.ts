@@ -1,18 +1,10 @@
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type SidebarVariant = 'floating' | 'docked';
-
+export type SidebarColorScheme = 'neutral' | 'primary';
 export type SeasonalThemeId =
-    | 'new-year'
-    | 'carnival'
-    | 'easter'
-    | 'sao-joao'
-    | 'halloween'
-    | 'christmas';
-
+    'new-year' | 'carnival' | 'easter' | 'sao-joao' | 'halloween' | 'christmas';
 export type SeasonalOverrideMode = 'auto' | SeasonalThemeId;
-
 export type ToastVariant = 'success' | 'error' | 'info';
-
 export interface ToastItem {
     id: string;
     title: string;

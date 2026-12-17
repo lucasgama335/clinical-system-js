@@ -37,6 +37,8 @@ async function main() {
                 permissionsInserted: result.permissionsInserted,
                 departmentsTotal: result.departmentsTotal,
                 departmentsInserted: result.departmentsInserted,
+                paymentMethodsTotal: result.paymentMethodsTotal,
+                paymentMethodsInserted: result.paymentMethodsInserted,
                 superAdminStatus: result.superAdmin.status,
                 superAdminId: result.superAdmin.userId,
             },

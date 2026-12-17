@@ -1,0 +1,1 @@
+ALTER TYPE "public"."clinical_service_category" ADD VALUE 'session';

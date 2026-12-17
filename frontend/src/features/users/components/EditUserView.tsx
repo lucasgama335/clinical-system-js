@@ -1,14 +1,20 @@
 import { UserConsentsCard } from '@/features/consents/components/UserConsentsCard';
 import { getApiErrorMessage, isApiErrorStatus } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
-import { Input } from '@/shared/components/ui/FormFields';
+import { Input, Select } from '@/shared/components/ui/FormFields';
+import {
+    BRAZILIAN_UFS,
+    formatProfessionalCouncilLabel,
+    HEALTH_COUNCILS,
+} from '@/shared/constants/healthCouncils';
 import { useAppStore } from '@/shared/stores/appStore';
 import { capitalizeName } from '@/shared/utils/capitalizeWords';
+import { cn } from '@/shared/utils/cn';
 import { formatPhoneMask } from '@/shared/utils/masks';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertTriangle, Check } from 'lucide-react';
-import { useMemo, type FocusEvent } from 'react';
-import { Controller, useForm, useWatch, type Control } from 'react-hook-form';
+import { AlertTriangle, Check, FileCheck2, ShieldCheck, Stethoscope, User } from 'lucide-react';
+import { useMemo, useState, type FocusEvent } from 'react';
+import { Controller, useForm, useWatch, type Control, type FieldErrors } from 'react-hook-form';
 import { useUpdateUser } from '../api/usersQueries';
 import { updateUserSchema, type UpdateUserFormValues } from '../schemas/userSchemas';
 import type { ApiUser } from '../types';
@@ -21,6 +27,52 @@ interface EditUserViewProps {
     canEditTargetProfile: boolean;
     canChangeUserEmail: boolean;
     canViewAccess: boolean;
+}
+
+type EditUserTab = 'profile' | 'professional' | 'access' | 'consents';
+
+function EditProfessionalPreview({ control }: { control: Control<UpdateUserFormValues> }) {
+    const [
+        firstName = '',
+        lastName = '',
+        councilType = '',
+        councilState = '',
+        councilNumber = '',
+        rqe = '',
+    ] = useWatch({
+        control,
+        name: [
+            'firstName',
+            'lastName',
+            'professionalCouncilType',
+            'professionalCouncilState',
+            'professionalCouncilNumber',
+            'professionalRqe',
+        ],
+    });
+
+    const displayName = `${firstName} ${lastName}`.trim() || 'Profissional';
+    const previewStamp = formatProfessionalCouncilLabel({
+        professionalCouncilType: councilType,
+        professionalCouncilState: councilState,
+        professionalCouncilNumber: councilNumber,
+        professionalRqe: rqe,
+    });
+
+    return (
+        <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/40">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Pré-visualização nos documentos e PDFs</span>
+            </div>
+            <div className="mt-2.5 text-sm">
+                <p className="font-semibold text-slate-900 dark:text-white">{displayName}</p>
+                <p className="font-mono text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                    {previewStamp ?? 'Nenhum registro profissional configurado'}
+                </p>
+            </div>
+        </div>
+    );
 }
 
 function EditUserSummary({
@@ -85,6 +137,7 @@ export function EditUserView({
 }: EditUserViewProps) {
     const addToast = useAppStore((s) => s.addToast);
     const updateMutation = useUpdateUser();
+    const [activeTab, setActiveTab] = useState<EditUserTab>('profile');
 
     const canEditEmail = canEditTargetProfile && canChangeUserEmail && !isEditingSelf;
     const consentsSectionNumber = !canViewAccess ? '02' : userDetail.isSuperUser ? '03' : '04';
@@ -95,8 +148,21 @@ export function EditUserView({
             lastName: userDetail.lastName,
             email: userDetail.email,
             phone: userDetail.phone ? formatPhoneMask(userDetail.phone) : '',
+            professionalCouncilType: userDetail.professionalCouncilType ?? '',
+            professionalCouncilState: userDetail.professionalCouncilState ?? '',
+            professionalCouncilNumber: userDetail.professionalCouncilNumber ?? '',
+            professionalRqe: userDetail.professionalRqe ?? '',
         }),
-        [userDetail.firstName, userDetail.lastName, userDetail.email, userDetail.phone],
+        [
+            userDetail.firstName,
+            userDetail.lastName,
+            userDetail.email,
+            userDetail.phone,
+            userDetail.professionalCouncilType,
+            userDetail.professionalCouncilState,
+            userDetail.professionalCouncilNumber,
+            userDetail.professionalRqe,
+        ],
     );
 
     const form = useForm<UpdateUserFormValues>({
@@ -130,6 +196,37 @@ export function EditUserView({
         };
     };
 
+    const [councilType = '', councilState = '', councilNumber = '', rqe = ''] = useWatch({
+        control: form.control,
+        name: [
+            'professionalCouncilType',
+            'professionalCouncilState',
+            'professionalCouncilNumber',
+            'professionalRqe',
+        ],
+    });
+    const hasAnyProfessionalValue = Boolean(councilType || councilState || councilNumber || rqe);
+
+    const handleInvalidSubmit = (formErrors: FieldErrors<UpdateUserFormValues>) => {
+        if (
+            formErrors.firstName ||
+            formErrors.lastName ||
+            formErrors.email ||
+            formErrors.phone
+        ) {
+            setActiveTab('profile');
+            return;
+        }
+        if (
+            formErrors.professionalCouncilType ||
+            formErrors.professionalCouncilState ||
+            formErrors.professionalCouncilNumber ||
+            formErrors.professionalRqe
+        ) {
+            setActiveTab('professional');
+        }
+    };
+
     const onSubmit = async (values: UpdateUserFormValues) => {
         const normalizedEmail = values.email.trim().toLowerCase();
         const emailChanged = canEditEmail && normalizedEmail !== userDetail.email.toLowerCase();
@@ -142,6 +239,12 @@ export function EditUserView({
                     lastName: values.lastName,
                     ...(emailChanged ? { email: normalizedEmail } : {}),
                     phone: values.phone.trim() ? values.phone.trim() : null,
+                    professionalCouncilType: values.professionalCouncilType.trim() || null,
+                    professionalCouncilState: values.professionalCouncilState.trim()
+                        ? values.professionalCouncilState.trim().toUpperCase()
+                        : null,
+                    professionalCouncilNumber: values.professionalCouncilNumber.trim() || null,
+                    professionalRqe: values.professionalRqe.trim() || null,
                 },
             });
 
@@ -151,6 +254,10 @@ export function EditUserView({
                     lastName: updatedUser.lastName,
                     email: updatedUser.email,
                     phone: updatedUser.phone ? formatPhoneMask(updatedUser.phone) : '',
+                    professionalCouncilType: updatedUser.professionalCouncilType ?? '',
+                    professionalCouncilState: updatedUser.professionalCouncilState ?? '',
+                    professionalCouncilNumber: updatedUser.professionalCouncilNumber ?? '',
+                    professionalRqe: updatedUser.professionalRqe ?? '',
                 },
                 { keepDirtyValues: false, keepErrors: false },
             );
@@ -160,11 +267,12 @@ export function EditUserView({
                 title: 'Usuário atualizado',
                 description: emailChanged
                     ? 'Dados salvos. Como o e-mail foi alterado, as sessões do usuário foram encerradas e uma nova confirmação será exigida.'
-                    : 'Dados cadastrais atualizados com sucesso.',
+                    : 'Dados do usuário atualizados com sucesso.',
             });
         } catch (err) {
             const message = getApiErrorMessage(err);
             if (isApiErrorStatus(err, 409)) {
+                setActiveTab('profile');
                 form.setError('email', { message });
                 return;
             }
@@ -182,18 +290,143 @@ export function EditUserView({
           ? 'Permissão users:change-email necessária para alterar o e-mail desta conta.'
           : undefined;
 
+    const { dirtyFields } = form.formState;
+    const isProfileDirty = Boolean(
+        dirtyFields.firstName || dirtyFields.lastName || dirtyFields.email || dirtyFields.phone,
+    );
+    const isProfessionalDirty = Boolean(
+        dirtyFields.professionalCouncilType ||
+            dirtyFields.professionalCouncilState ||
+            dirtyFields.professionalCouncilNumber ||
+            dirtyFields.professionalRqe,
+    );
+    const hasProfileErrors = Boolean(
+        form.formState.errors.firstName ||
+            form.formState.errors.lastName ||
+            form.formState.errors.email ||
+            form.formState.errors.phone,
+    );
+    const hasProfessionalErrors = Boolean(
+        form.formState.errors.professionalCouncilType ||
+            form.formState.errors.professionalCouncilState ||
+            form.formState.errors.professionalCouncilNumber ||
+            form.formState.errors.professionalRqe,
+    );
+    const isFormTabActive = activeTab === 'profile' || activeTab === 'professional';
+
     return (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
-            <div className="lg:col-span-8 space-y-6">
-                <form
-                    onSubmit={form.handleSubmit(onSubmit)}
-                    noValidate
-                    className="rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 overflow-hidden"
+            <div className="lg:col-span-8 space-y-4">
+                <nav
+                    role="tablist"
+                    aria-label="Seções do usuário"
+                    className="flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900"
                 >
-                    <div className="p-5 sm:p-6 space-y-5">
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeTab === 'profile'}
+                        onClick={() => setActiveTab('profile')}
+                        className={cn(
+                            'inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap',
+                            activeTab === 'profile'
+                                ? 'bg-brand-50 text-brand-800 ring-1 ring-inset ring-brand-200 dark:bg-brand-500/15 dark:text-brand-200 dark:ring-brand-500/30'
+                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100',
+                        )}
+                    >
+                        <User className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Dados cadastrais</span>
+                        {isProfileDirty && (
+                            <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium leading-none text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                                Alterado
+                            </span>
+                        )}
+                        {hasProfileErrors && (
+                            <span
+                                aria-label="Contém campos inválidos"
+                                className="h-2 w-2 rounded-full bg-red-500"
+                            />
+                        )}
+                    </button>
+
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeTab === 'professional'}
+                        onClick={() => setActiveTab('professional')}
+                        className={cn(
+                            'inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap',
+                            activeTab === 'professional'
+                                ? 'bg-brand-50 text-brand-800 ring-1 ring-inset ring-brand-200 dark:bg-brand-500/15 dark:text-brand-200 dark:ring-brand-500/30'
+                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100',
+                        )}
+                    >
+                        <Stethoscope className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Dados profissionais</span>
+                        {isProfessionalDirty && (
+                            <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium leading-none text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                                Alterado
+                            </span>
+                        )}
+                        {hasProfessionalErrors && (
+                            <span
+                                aria-label="Contém campos inválidos"
+                                className="h-2 w-2 rounded-full bg-red-500"
+                            />
+                        )}
+                    </button>
+
+                    {canViewAccess && (
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={activeTab === 'access'}
+                            onClick={() => setActiveTab('access')}
+                            className={cn(
+                                'inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap',
+                                activeTab === 'access'
+                                    ? 'bg-brand-50 text-brand-800 ring-1 ring-inset ring-brand-200 dark:bg-brand-500/15 dark:text-brand-200 dark:ring-brand-500/30'
+                                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100',
+                            )}
+                        >
+                            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Acessos e Permissões</span>
+                        </button>
+                    )}
+
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeTab === 'consents'}
+                        onClick={() => setActiveTab('consents')}
+                        className={cn(
+                            'inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap',
+                            activeTab === 'consents'
+                                ? 'bg-brand-50 text-brand-800 ring-1 ring-inset ring-brand-200 dark:bg-brand-500/15 dark:text-brand-200 dark:ring-brand-500/30'
+                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100',
+                        )}
+                    >
+                        <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Consentimentos LGPD</span>
+                    </button>
+                </nav>
+
+                {/* Abas 1 e 2: Dados cadastrais e Dados profissionais */}
+                <form
+                    onSubmit={form.handleSubmit(onSubmit, handleInvalidSubmit)}
+                    noValidate
+                    className={cn(
+                        'rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 overflow-hidden',
+                        !isFormTabActive && 'hidden',
+                    )}
+                >
+                    <div
+                        role="tabpanel"
+                        className={cn('p-5 sm:p-6 space-y-5', activeTab !== 'profile' && 'hidden')}
+                    >
                         <div>
                             <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
-                                01. Dados cadastrais
+                                Dados cadastrais
                             </h2>
                             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                                 {canEditTargetProfile
@@ -263,12 +496,116 @@ export function EditUserView({
                         />
                     </div>
 
+                    <div
+                        role="tabpanel"
+                        className={cn(
+                            'p-5 sm:p-6 space-y-5',
+                            activeTab !== 'professional' && 'hidden',
+                        )}
+                    >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                                <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+                                    Registro em Conselho Profissional
+                                </h2>
+                                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                                    {canEditTargetProfile
+                                        ? 'Conselho de classe, estado de atuação e número de registro usados automaticamente em documentos e PDFs.'
+                                        : 'Visualização somente leitura dos dados profissionais.'}
+                                </p>
+                            </div>
+                            {canEditTargetProfile && hasAnyProfessionalValue && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    disabled={updateMutation.isPending}
+                                    onClick={() => {
+                                        form.setValue('professionalCouncilType', '', {
+                                            shouldDirty: true,
+                                            shouldValidate: true,
+                                        });
+                                        form.setValue('professionalCouncilState', '', {
+                                            shouldDirty: true,
+                                            shouldValidate: true,
+                                        });
+                                        form.setValue('professionalCouncilNumber', '', {
+                                            shouldDirty: true,
+                                            shouldValidate: true,
+                                        });
+                                        form.setValue('professionalRqe', '', {
+                                            shouldDirty: true,
+                                            shouldValidate: true,
+                                        });
+                                    }}
+                                >
+                                    Limpar dados
+                                </Button>
+                            )}
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <Select
+                                id="edit-user-council-type"
+                                label="Conselho profissional"
+                                disabled={!canEditTargetProfile}
+                                error={form.formState.errors.professionalCouncilType?.message}
+                                {...form.register('professionalCouncilType')}
+                            >
+                                <option value="">Não informado</option>
+                                {HEALTH_COUNCILS.map((council) => (
+                                    <option key={council.code} value={council.code}>
+                                        {council.code} — {council.name}
+                                    </option>
+                                ))}
+                            </Select>
+
+                            <Select
+                                id="edit-user-council-state"
+                                label="Estado de atuação (UF)"
+                                disabled={!canEditTargetProfile}
+                                error={form.formState.errors.professionalCouncilState?.message}
+                                {...form.register('professionalCouncilState')}
+                            >
+                                <option value="">Selecione a UF</option>
+                                {BRAZILIAN_UFS.map((uf) => (
+                                    <option key={uf} value={uf}>
+                                        {uf}
+                                    </option>
+                                ))}
+                            </Select>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <Input
+                                id="edit-user-council-number"
+                                label="Número de registro no conselho"
+                                placeholder="Ex.: 123456"
+                                helperText="Informe apenas o número de inscrição (sem sigla ou UF)."
+                                disabled={!canEditTargetProfile}
+                                error={form.formState.errors.professionalCouncilNumber?.message}
+                                {...form.register('professionalCouncilNumber')}
+                            />
+                            <Input
+                                id="edit-user-rqe"
+                                label="Número de RQE"
+                                placeholder="Ex.: 45678"
+                                helperText="Opcional. Registro de Qualificação de Especialista."
+                                disabled={!canEditTargetProfile}
+                                error={form.formState.errors.professionalRqe?.message}
+                                {...form.register('professionalRqe')}
+                            />
+                        </div>
+
+                        <EditProfessionalPreview control={form.control} />
+                    </div>
+
                     {canEditTargetProfile && (
                         <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-slate-200 bg-slate-50/80 px-5 py-3.5 sm:px-6 dark:border-slate-800 dark:bg-slate-900/80">
                             <p className="text-xs text-slate-500 dark:text-slate-400">
                                 {form.formState.isDirty
-                                    ? 'Existem alterações cadastrais não salvas.'
-                                    : 'Dados cadastrais sincronizados.'}
+                                    ? 'Existem alterações não salvas.'
+                                    : 'Dados sincronizados.'}
                             </p>
                             <div className="flex items-center gap-2">
                                 <Button
@@ -299,12 +636,21 @@ export function EditUserView({
                     )}
                 </form>
 
-                <UserAccessPanel key={userDetail.id} userId={userDetail.id} />
-                <UserConsentsCard
-                    key={`consents-${userDetail.id}`}
-                    userId={userDetail.id}
-                    sectionNumber={consentsSectionNumber}
-                />
+                {/* Aba 2: Acessos e Permissões */}
+                {canViewAccess && (
+                    <div role="tabpanel" className={cn(activeTab !== 'access' && 'hidden')}>
+                        <UserAccessPanel key={userDetail.id} userId={userDetail.id} />
+                    </div>
+                )}
+
+                {/* Aba 3: Consentimentos LGPD */}
+                <div role="tabpanel" className={cn(activeTab !== 'consents' && 'hidden')}>
+                    <UserConsentsCard
+                        key={`consents-${userDetail.id}`}
+                        userId={userDetail.id}
+                        sectionNumber={consentsSectionNumber}
+                    />
+                </div>
             </div>
 
             <EditUserSummary control={form.control} userDetail={userDetail} />

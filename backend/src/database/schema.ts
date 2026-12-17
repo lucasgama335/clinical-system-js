@@ -2,4 +2,5 @@ export * from './schemas/access.schema';
 export * from './schemas/appointments.schema';
 export * from './schemas/auth.schema';
 export * from './schemas/compliance.schema';
+export * from './schemas/financial.schema';
 export * from './schemas/patients.schema';

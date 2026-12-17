@@ -1,5 +1,6 @@
 import type {
     SeasonalOverrideMode,
+    SidebarColorScheme,
     SidebarVariant,
     ThemeMode,
     ToastItem,
@@ -7,6 +8,9 @@ import type {
 import { DEFAULT_PRIMARY_COLOR, normalizeHex } from '@/shared/utils/themeColor';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+
+export const DEFAULT_SIDEBAR_VARIANT: SidebarVariant = 'floating';
+export const DEFAULT_SIDEBAR_COLOR_SCHEME: SidebarColorScheme = 'primary';
 
 interface PersistedUiPreferences {
     theme: ThemeMode;
@@ -16,11 +20,11 @@ interface PersistedUiPreferences {
     seasonalPreviewOverride: SeasonalOverrideMode;
     sidebarCollapsed: boolean;
     sidebarVariant: SidebarVariant;
+    sidebarColorScheme: SidebarColorScheme;
 }
 
 interface AppState extends PersistedUiPreferences {
     toasts: ToastItem[];
-
     setTheme: (theme: ThemeMode) => void;
     setPrimaryColor: (hex: string) => void;
     resetPrimaryColor: () => void;
@@ -30,7 +34,8 @@ interface AppState extends PersistedUiPreferences {
     toggleSidebar: () => void;
     setSidebarCollapsed: (collapsed: boolean) => void;
     setSidebarVariant: (variant: SidebarVariant) => void;
-
+    setSidebarColorScheme: (scheme: SidebarColorScheme) => void;
+    resetSidebarStyle: () => void;
     addToast: (toast: Omit<ToastItem, 'id'>) => void;
     dismissToast: (id: string) => void;
 }
@@ -63,9 +68,9 @@ export const useAppStore = create<AppState>()(
             seasonalEffectsEnabled: true,
             seasonalPreviewOverride: 'auto',
             sidebarCollapsed: false,
-            sidebarVariant: 'floating',
+            sidebarVariant: DEFAULT_SIDEBAR_VARIANT,
+            sidebarColorScheme: DEFAULT_SIDEBAR_COLOR_SCHEME,
             toasts: [],
-
             setTheme: (theme) => set({ theme }),
             setPrimaryColor: (hex) => {
                 const normalized = normalizeHex(hex);
@@ -81,10 +86,14 @@ export const useAppStore = create<AppState>()(
             toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
             setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
             setSidebarVariant: (sidebarVariant) => set({ sidebarVariant }),
-
+            setSidebarColorScheme: (sidebarColorScheme) => set({ sidebarColorScheme }),
+            resetSidebarStyle: () =>
+                set({
+                    sidebarVariant: DEFAULT_SIDEBAR_VARIANT,
+                    sidebarColorScheme: DEFAULT_SIDEBAR_COLOR_SCHEME,
+                }),
             addToast: (toast) => {
                 const id = createToastId();
-
                 set((state) => {
                     const nextToasts = [...state.toasts, { ...toast, id }];
                     const overflowCount = Math.max(0, nextToasts.length - MAX_VISIBLE_TOASTS);
@@ -93,15 +102,12 @@ export const useAppStore = create<AppState>()(
                     }
                     return { toasts: nextToasts.slice(-MAX_VISIBLE_TOASTS) };
                 });
-
                 const timer = setTimeout(() => {
                     toastTimers.delete(id);
                     get().dismissToast(id);
                 }, TOAST_DURATION_MS);
-
                 toastTimers.set(id, timer);
             },
-
             dismissToast: (id) => {
                 clearToastTimer(id);
                 set((state) => ({
@@ -119,6 +125,7 @@ export const useAppStore = create<AppState>()(
                 seasonalPreviewOverride: state.seasonalPreviewOverride,
                 sidebarCollapsed: state.sidebarCollapsed,
                 sidebarVariant: state.sidebarVariant,
+                sidebarColorScheme: state.sidebarColorScheme,
             }),
         },
     ),

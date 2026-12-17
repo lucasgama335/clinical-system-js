@@ -1,7 +1,7 @@
 import { ARGON2_HASH_OPTIONS } from '@/common/infra/providers/hash.provider';
 import { emailSchema, strongPasswordSchema } from '@/common/schemas/common.schemas';
 import { DatabaseType } from '@/database';
-import { departments, permissions, users } from '@/database/schema';
+import { departments, paymentMethodFees, paymentMethods, permissions, users } from '@/database/schema';
 import argon2 from 'argon2';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
@@ -60,6 +60,29 @@ export const REQUIRED_PERMISSIONS: readonly RequiredPermissionDefinition[] = [
         code: 'clinical-evolutions:grants-manage',
         description: 'Conceder e revogar autorizações pontuais de leitura de evoluções clínicas (por autor ou departamento, global ou por paciente)',
     },
+    { code: 'services:show', description: 'Listar e visualizar o catálogo de serviços clínicos (consultas, exames e procedimentos)' },
+    { code: 'services:manage', description: 'Cadastrar, editar e ativar ou desativar serviços no catálogo clínico' },
+    { code: 'financial:show', description: 'Visualizar apenas os próprios repasses e lançamentos financeiros como profissional' },
+    { code: 'financial:show-all', description: 'Visualizar o caixa geral, lançamentos e relatórios financeiros de toda a clínica' },
+    { code: 'financial:create', description: 'Criar lançamentos financeiros e registrar recebimentos no caixa ou a partir da agenda' },
+    { code: 'financial:update', description: 'Editar lançamentos e pagamentos financeiros existentes' },
+    { code: 'financial:delete', description: 'Excluir lançamentos financeiros' },
+    { code: 'financial:discount', description: 'Aplicar descontos manuais no fechamento de contas e recebimentos' },
+    { code: 'financial:settings-manage', description: 'Configurar meios de pagamento, taxas por parcela e regras de repasse de profissionais' },
+    { code: 'financial:payouts-manage', description: 'Gerar, fechar e estornar lotes de repasse de profissionais' },
+] as const;
+export interface RequiredPaymentMethodDefinition {
+    name: string;
+    pricingMode: 'cash' | 'installment';
+    supportsInstallments: boolean;
+    maxInstallments: number;
+    defaultFeeBps: number;
+}
+export const REQUIRED_PAYMENT_METHODS: readonly RequiredPaymentMethodDefinition[] = [
+    { name: 'Dinheiro', pricingMode: 'cash', supportsInstallments: false, maxInstallments: 1, defaultFeeBps: 0 },
+    { name: 'Pix', pricingMode: 'cash', supportsInstallments: false, maxInstallments: 1, defaultFeeBps: 0 },
+    { name: 'Cartão de Débito', pricingMode: 'cash', supportsInstallments: false, maxInstallments: 1, defaultFeeBps: 0 },
+    { name: 'Cartão de Crédito', pricingMode: 'installment', supportsInstallments: true, maxInstallments: 12, defaultFeeBps: 0 },
 ] as const;
 export const REQUIRED_DEPARTMENTS: readonly RequiredDepartmentDefinition[] = [
     { name: 'Angiologia', description: 'Departamento De Angiologia' },
@@ -136,6 +159,7 @@ export type SeedEnv = z.infer<typeof seedEnvSchema>;
 export interface ISeedStore {
     insertPermissionsIdempotent(items: readonly RequiredPermissionDefinition[]): Promise<string[]>;
     insertDepartmentsIdempotent(items: readonly RequiredDepartmentDefinition[], createdById?: string | null): Promise<string[]>;
+    insertPaymentMethodsIdempotent(items: readonly RequiredPaymentMethodDefinition[], createdById?: string | null): Promise<string[]>;
     findUserByEmail(email: string): Promise<{ id: string; isSuperUser: boolean } | null>;
     insertSuperAdminIdempotent(data: { firstName: string; lastName: string; email: string; passwordHash: string }): Promise<string | null>;
 }
@@ -169,6 +193,54 @@ export class DrizzleSeedStore implements ISeedStore {
             .returning({ name: departments.name });
         return inserted.map((row) => row.name);
     }
+    async insertPaymentMethodsIdempotent(items: readonly RequiredPaymentMethodDefinition[], createdById: string | null = null): Promise<string[]> {
+        if (items.length === 0) {
+            return [];
+        }
+        return this.db.transaction(async (tx) => {
+            const existingRows = await tx.select({ name: paymentMethods.name }).from(paymentMethods);
+            const existingNames = new Set(existingRows.map((row) => row.name.trim().toLowerCase()));
+            const insertedNames: string[] = [];
+
+            for (const item of items) {
+                const normalized = item.name.trim().toLowerCase();
+                if (existingNames.has(normalized)) {
+                    continue;
+                }
+
+                const [created] = await tx
+                    .insert(paymentMethods)
+                    .values({
+                        name: item.name,
+                        pricingMode: item.pricingMode,
+                        supportsInstallments: item.supportsInstallments,
+                        maxInstallments: item.maxInstallments,
+                        defaultFeeBps: item.defaultFeeBps,
+                        isActive: true,
+                        createdById,
+                        updatedById: createdById,
+                    })
+                    .onConflictDoNothing()
+                    .returning({ id: paymentMethods.id, name: paymentMethods.name });
+
+                if (!created) {
+                    continue;
+                }
+
+                const feeRows = Array.from({ length: item.maxInstallments }, (_, index) => ({
+                    paymentMethodId: created.id,
+                    installments: index + 1,
+                    feeBps: item.defaultFeeBps,
+                }));
+
+                await tx.insert(paymentMethodFees).values(feeRows).onConflictDoNothing();
+                existingNames.add(normalized);
+                insertedNames.push(created.name);
+            }
+
+            return insertedNames;
+        });
+    }
     async findUserByEmail(email: string): Promise<{ id: string; isSuperUser: boolean } | null> {
         const [user] = await this.db.select({ id: users.id, isSuperUser: users.isSuperUser }).from(users).where(eq(users.email, email)).limit(1);
         return user ?? null;
@@ -198,6 +270,9 @@ export interface SeedResult {
     departmentsTotal: number;
     departmentsInserted: number;
     insertedDepartmentNames: string[];
+    paymentMethodsTotal: number;
+    paymentMethodsInserted: number;
+    insertedPaymentMethodNames: string[];
     superAdmin: {
         status: SuperAdminSeedStatus;
         userId?: string;
@@ -246,6 +321,7 @@ export async function runSeed(
     const superAdmin = await seedSuperAdmin(parsedEnv, store, hashPassword);
     const departmentCreatorId = superAdmin.status === 'created' || superAdmin.status === 'already_exists' ? (superAdmin.userId ?? null) : null;
     const insertedDepartmentNames = await store.insertDepartmentsIdempotent(REQUIRED_DEPARTMENTS, departmentCreatorId);
+    const insertedPaymentMethodNames = await store.insertPaymentMethodsIdempotent(REQUIRED_PAYMENT_METHODS, departmentCreatorId);
     return {
         permissionsTotal: REQUIRED_PERMISSIONS.length,
         permissionsInserted: insertedPermissionCodes.length,
@@ -253,6 +329,9 @@ export async function runSeed(
         departmentsTotal: REQUIRED_DEPARTMENTS.length,
         departmentsInserted: insertedDepartmentNames.length,
         insertedDepartmentNames,
+        paymentMethodsTotal: REQUIRED_PAYMENT_METHODS.length,
+        paymentMethodsInserted: insertedPaymentMethodNames.length,
+        insertedPaymentMethodNames,
         superAdmin,
     };
 }

@@ -1,5 +1,6 @@
 import { WaitingQueueWidget } from '@/features/appointments/components/WaitingQueueWidget';
 import { SeasonalLogoAccent } from '@/features/seasonal/components/SeasonalLogoAccent';
+import { useEffectiveSeasonalOverride } from '@/features/seasonal/hooks/useEffectiveSeasonalOverride';
 import { resolveActiveSeasonalTheme } from '@/features/seasonal/utils/seasonal';
 import { useResolvedTheme } from '@/shared/hooks/useResolvedTheme';
 import { useAppStore } from '@/shared/stores/appStore';
@@ -18,22 +19,19 @@ export function DashboardTopbar({ mobileSidebarOpen, onOpenMobileSidebar }: Dash
     const location = useLocation();
     const { isDark, toggleTheme } = useResolvedTheme();
     const seasonalEffectsEnabled = useAppStore((s) => s.seasonalEffectsEnabled);
-    const seasonalPreviewOverride = useAppStore((s) => s.seasonalPreviewOverride);
-
+    const seasonalPreviewOverride = useEffectiveSeasonalOverride();
     const activeSeasonalTheme = resolveActiveSeasonalTheme(
         seasonalEffectsEnabled,
         seasonalPreviewOverride,
     );
-
     const breadcrumbs = getBreadcrumbs(location.pathname);
-
     return (
         <div className="lg:px-6 lg:pt-4 lg:pb-2 lg:bg-slate-100/90 lg:dark:bg-slate-950/90 lg:backdrop-blur-sm">
             <header
                 data-testid="dashboard-topbar"
                 className="flex h-14 lg:h-16 items-center justify-between gap-4 border-b border-slate-200/90 bg-white/95 px-4 sm:px-6 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 lg:rounded-2xl lg:border"
             >
-                <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                <div className="flex items-center gap-3 min-w-0">
                     <button
                         type="button"
                         onClick={onOpenMobileSidebar}
@@ -44,7 +42,6 @@ export function DashboardTopbar({ mobileSidebarOpen, onOpenMobileSidebar }: Dash
                     >
                         <Menu className="h-5 w-5" aria-hidden="true" />
                     </button>
-
                     <Link
                         to="/app"
                         className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-brand-700 text-brand-fg font-display font-bold text-sm lg:hidden shrink-0"
@@ -54,11 +51,11 @@ export function DashboardTopbar({ mobileSidebarOpen, onOpenMobileSidebar }: Dash
                         {activeSeasonalTheme && (
                             <SeasonalLogoAccent
                                 theme={activeSeasonalTheme}
-                                className="absolute -top-2 -left-1.5 h-4 w-5 -rotate-12"
+                                tone={isDark ? 'on-dark' : 'on-light'}
+                                className="absolute -top-1.5 -left-1 h-4 w-5 -rotate-6"
                             />
                         )}
                     </Link>
-
                     <nav
                         aria-label="Localização atual"
                         className="flex items-center gap-2 min-w-0 text-sm"
@@ -102,7 +99,6 @@ export function DashboardTopbar({ mobileSidebarOpen, onOpenMobileSidebar }: Dash
                         })}
                     </nav>
                 </div>
-
                 <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                     <WaitingQueueWidget />
                     <button
@@ -125,7 +121,6 @@ export function DashboardTopbar({ mobileSidebarOpen, onOpenMobileSidebar }: Dash
                             </>
                         )}
                     </button>
-
                     <UserAccountMenu />
                 </div>
             </header>

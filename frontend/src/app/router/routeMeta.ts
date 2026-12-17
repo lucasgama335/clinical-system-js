@@ -20,6 +20,9 @@ export const APP_ROUTES = {
         `/app/patients/${patientId}/prontuario/documentos/${slug}`,
     patientRecordTools: (patientId: string, toolSlug = 'odontograma') =>
         `/app/patients/${patientId}/prontuario/ferramentas/${toolSlug}`,
+    financial: '/app/financeiro',
+    financialPayouts: '/app/financeiro/repasses',
+    financialSettings: '/app/financeiro/configuracoes',
     departments: '/app/departamentos',
     departmentsNew: '/app/departamentos/novo',
     departmentEdit: (departmentId: string) => `/app/departamentos/${departmentId}/editar`,

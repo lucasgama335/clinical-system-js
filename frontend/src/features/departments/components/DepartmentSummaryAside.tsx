@@ -20,7 +20,7 @@ export function DepartmentSummaryAside({
     return (
         <aside
             aria-label="Resumo do departamento"
-            className="lg:col-span-4 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900 space-y-5"
+            className="lg:col-span-4 lg:sticky lg:top-6 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900 space-y-5"
         >
             <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
                 Resumo do departamento

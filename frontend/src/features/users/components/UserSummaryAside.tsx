@@ -1,7 +1,7 @@
 import { Avatar } from '@/shared/components/ui/Avatar';
 import { TwoFactorStatusText } from '@/shared/components/ui/StatusIndicator';
 import { capitalizeName } from '@/shared/utils/capitalizeWords';
-import { CheckCircle2, Clock, Mail, Phone, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { Building2, CheckCircle2, Clock, Mail, Phone, ShieldAlert, ShieldCheck } from 'lucide-react';
 import type { ApiUser } from '../types';
 
 interface UserSummaryAsideProps {
@@ -11,6 +11,7 @@ interface UserSummaryAsideProps {
     phone: string;
     fallbackName: string;
     userDetail?: ApiUser;
+    selectedDepartmentsCount?: number;
 }
 
 export function UserSummaryAside({
@@ -20,6 +21,7 @@ export function UserSummaryAside({
     phone,
     fallbackName,
     userDetail,
+    selectedDepartmentsCount,
 }: UserSummaryAsideProps) {
     const previewName =
         `${capitalizeName(firstName)} ${capitalizeName(lastName)}`.trim() || fallbackName;
@@ -27,7 +29,7 @@ export function UserSummaryAside({
     return (
         <aside
             aria-label="Resumo do usuário"
-            className="lg:col-span-4 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900 space-y-5"
+            className="lg:col-span-4 lg:sticky lg:top-6 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900 space-y-5"
         >
             <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
                 Resumo da conta
@@ -68,6 +70,18 @@ export function UserSummaryAside({
                         {phone || '—'}
                     </dd>
                 </div>
+
+                {selectedDepartmentsCount !== undefined && (
+                    <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+                        <dt className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                            <Building2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <span>Departamentos iniciais</span>
+                        </dt>
+                        <dd className="font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                            {selectedDepartmentsCount}
+                        </dd>
+                    </div>
+                )}
 
                 {userDetail && (
                     <>

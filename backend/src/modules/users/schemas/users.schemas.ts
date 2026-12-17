@@ -127,11 +127,16 @@ export const registerUserSchema = z
         }),
 
         departments: z.array(z.uuid('O ID dos departamentos não são UUIDs válidos.')).max(100, 'Máximo de 100 departamentos permitidos.').optional(),
+        professionalCouncilType: optionalCouncilTypeSchema,
+        professionalCouncilState: optionalCouncilStateSchema,
+        professionalCouncilNumber: optionalCouncilNumberSchema,
+        professionalRqe: optionalRqeSchema,
     })
     .refine((data) => data.password === data.passwordConfirmation, {
         message: 'As senhas não coincidem',
         path: ['passwordConfirmation'],
-    });
+    })
+    .superRefine(validateCouncilConsistency);
 
 export const updateOwnProfileSchema = z
     .object({

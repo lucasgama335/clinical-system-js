@@ -2,7 +2,16 @@ import { ARGON2_HASH_OPTIONS } from '@/common/infra/providers/hash.provider';
 import crypto from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZodError } from 'zod';
-import { ISeedStore, REQUIRED_DEPARTMENTS, REQUIRED_PERMISSIONS, RequiredDepartmentDefinition, RequiredPermissionDefinition, runSeed } from '../seed.service';
+import {
+    ISeedStore,
+    REQUIRED_DEPARTMENTS,
+    REQUIRED_PAYMENT_METHODS,
+    REQUIRED_PERMISSIONS,
+    RequiredDepartmentDefinition,
+    RequiredPaymentMethodDefinition,
+    RequiredPermissionDefinition,
+    runSeed,
+} from '../seed.service';
 
 interface StoredDepartment {
     name: string;
@@ -22,6 +31,7 @@ interface StoredUser {
 class InMemorySeedStore implements ISeedStore {
     public permissions = new Map<string, RequiredPermissionDefinition>();
     public departments = new Map<string, StoredDepartment>();
+    public paymentMethods = new Map<string, RequiredPaymentMethodDefinition & { createdById: string | null }>();
     public users = new Map<string, StoredUser>();
 
     async insertPermissionsIdempotent(items: readonly RequiredPermissionDefinition[]): Promise<string[]> {
@@ -47,6 +57,23 @@ class InMemorySeedStore implements ISeedStore {
                 this.departments.set(normalizedKey, {
                     name: item.name,
                     description: item.description,
+                    createdById: createdById ?? null,
+                });
+                inserted.push(item.name);
+            }
+        }
+
+        return inserted;
+    }
+
+    async insertPaymentMethodsIdempotent(items: readonly RequiredPaymentMethodDefinition[], createdById: string | null = null): Promise<string[]> {
+        const inserted: string[] = [];
+
+        for (const item of items) {
+            const normalizedKey = item.name.trim().toLowerCase();
+            if (!this.paymentMethods.has(normalizedKey)) {
+                this.paymentMethods.set(normalizedKey, {
+                    ...item,
                     createdById: createdById ?? null,
                 });
                 inserted.push(item.name);
@@ -97,7 +124,26 @@ describe('[UNIT TEST]: Database Seed Service', () => {
         const codes = REQUIRED_PERMISSIONS.map((perm) => perm.code);
 
         expect(new Set(codes).size).toBe(REQUIRED_PERMISSIONS.length);
-        expect(codes).toEqual(expect.arrayContaining(['patients:show', 'patients:create', 'patients:update', 'patients:delete', 'medical-records:show', 'medical-records:update']));
+        expect(codes).toEqual(
+            expect.arrayContaining([
+                'patients:show',
+                'patients:create',
+                'patients:update',
+                'patients:delete',
+                'medical-records:show',
+                'medical-records:update',
+                'services:show',
+                'services:manage',
+                'financial:show',
+                'financial:show-all',
+                'financial:create',
+                'financial:update',
+                'financial:delete',
+                'financial:discount',
+                'financial:settings-manage',
+                'financial:payouts-manage',
+            ]),
+        );
     });
 
     it('deve garantir que REQUIRED_DEPARTMENTS não contém duplicatas case-insensitive e inclui Dermatologia corrigido', () => {
@@ -116,6 +162,9 @@ describe('[UNIT TEST]: Database Seed Service', () => {
         expect(result.departmentsTotal).toBe(REQUIRED_DEPARTMENTS.length);
         expect(result.departmentsInserted).toBe(REQUIRED_DEPARTMENTS.length);
         expect(result.insertedDepartmentNames).toHaveLength(REQUIRED_DEPARTMENTS.length);
+        expect(result.paymentMethodsTotal).toBe(REQUIRED_PAYMENT_METHODS.length);
+        expect(result.paymentMethodsInserted).toBe(REQUIRED_PAYMENT_METHODS.length);
+        expect(result.insertedPaymentMethodNames).toEqual(['Dinheiro', 'Pix', 'Cartão de Débito', 'Cartão de Crédito']);
         expect(result.superAdmin).toEqual({ status: 'skipped_no_credentials' });
 
         expect(mockHashPassword).not.toHaveBeenCalled();
@@ -173,6 +222,8 @@ describe('[UNIT TEST]: Database Seed Service', () => {
         expect(secondRun.insertedPermissionCodes).toEqual([]);
         expect(secondRun.departmentsInserted).toBe(0);
         expect(secondRun.insertedDepartmentNames).toEqual([]);
+        expect(secondRun.paymentMethodsInserted).toBe(0);
+        expect(secondRun.insertedPaymentMethodNames).toEqual([]);
         expect(secondRun.superAdmin).toEqual({
             status: 'already_exists',
             userId: firstRun.superAdmin.userId,
