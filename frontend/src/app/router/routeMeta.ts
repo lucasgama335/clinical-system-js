@@ -16,6 +16,10 @@ export const APP_ROUTES = {
         `/app/patients/${patientId}/prontuario/perfil-clinico`,
     patientRecordEvolutions: (patientId: string) =>
         `/app/patients/${patientId}/prontuario/evolucoes`,
+    patientRecordDocuments: (patientId: string, slug = 'atestados') =>
+        `/app/patients/${patientId}/prontuario/documentos/${slug}`,
+    patientRecordTools: (patientId: string, toolSlug = 'odontograma') =>
+        `/app/patients/${patientId}/prontuario/ferramentas/${toolSlug}`,
     departments: '/app/departamentos',
     departmentsNew: '/app/departamentos/novo',
     departmentEdit: (departmentId: string) => `/app/departamentos/${departmentId}/editar`,

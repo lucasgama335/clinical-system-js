@@ -31,6 +31,12 @@ export const patientConsultationType = pgEnum('patient_consultation_type', [
     'authorized_follow_up',
 ]);
 export const clinicalEvolutionGrantTargetType = pgEnum('clinical_evolution_grant_target_type', ['author', 'department']);
+export const patientDocumentType = pgEnum('patient_document_type', [
+    'medical_certificate',
+    'prescription',
+    'attendance_declaration',
+    'companion_declaration',
+]);
 
 export interface PatientClinicalAllergyJson {
     substance: string;
@@ -76,6 +82,77 @@ export interface PatientVitalSignsJson {
     heightCm: number | null;
     capillaryGlucoseMgDl: number | null;
 }
+
+export interface MedicalCertificatePayloadJson {
+    purpose: 'work_leave' | 'school_leave' | 'physical_activity' | 'other';
+    daysOff: number | null;
+    startDate: string;
+    cidCode: string | null;
+    includeCid: boolean;
+    observations: string | null;
+}
+
+export interface PrescriptionItemJson {
+    medication: string;
+    dosage: string;
+    route: string | null;
+    frequency: string;
+    duration: string;
+    quantity: string | null;
+    instructions: string | null;
+}
+
+export interface PrescriptionPayloadJson {
+    prescriptionKind: 'simple' | 'special_control';
+    items: PrescriptionItemJson[];
+    generalInstructions: string | null;
+}
+
+export interface AttendanceDeclarationPayloadJson {
+    attendanceDate: string;
+    arrivalTime: string;
+    departureTime: string;
+    reason: string | null;
+    observations: string | null;
+}
+
+export interface CompanionDeclarationPayloadJson {
+    companionName: string;
+    companionCpf: string | null;
+    companionRelationship: string | null;
+    attendanceDate: string;
+    arrivalTime: string;
+    departureTime: string;
+    observations: string | null;
+}
+
+export type PatientDocumentPayloadJson =
+    | MedicalCertificatePayloadJson
+    | PrescriptionPayloadJson
+    | AttendanceDeclarationPayloadJson
+    | CompanionDeclarationPayloadJson;
+
+export type OdontogramSurfaceCondition = 'healthy' | 'caries' | 'restoration' | 'restoration_needed' | 'sealant' | 'fracture';
+
+export type OdontogramToothStatus = 'present' | 'missing' | 'extraction_indicated' | 'endodontics' | 'crown' | 'implant' | 'unerupted';
+
+export type OdontogramDentitionMode = 'permanent' | 'deciduous';
+
+export interface PatientOdontogramSurfacesJson {
+    occlusal: OdontogramSurfaceCondition;
+    vestibular: OdontogramSurfaceCondition;
+    lingual: OdontogramSurfaceCondition;
+    mesial: OdontogramSurfaceCondition;
+    distal: OdontogramSurfaceCondition;
+}
+
+export interface PatientOdontogramToothJson {
+    status: OdontogramToothStatus;
+    surfaces: PatientOdontogramSurfacesJson;
+    notes: string | null;
+}
+
+export type PatientOdontogramTeethMapJson = Record<string, PatientOdontogramToothJson>;
 
 export const patients = pgTable(
     'patients',
@@ -282,5 +359,58 @@ export const patientAccessGrants = pgTable(
         uniqueIndex('patient_access_grants_grantee_patient_uidx').on(table.granteeUserId, table.patientId),
         index('patient_access_grants_grantee_expires_idx').on(table.granteeUserId, table.expiresAt),
         index('patient_access_grants_patient_idx').on(table.patientId),
+    ],
+);
+
+export const patientDocuments = pgTable(
+    'patient_documents',
+    {
+        id: uuid('id').defaultRandom().primaryKey(),
+        patientId: uuid('patient_id')
+            .notNull()
+            .references(() => patients.id, { onDelete: 'restrict' }),
+        type: patientDocumentType('type').notNull(),
+        title: varchar('title', { length: 200 }).notNull(),
+        issuedAt: timestamp('issued_at', { withTimezone: true }).defaultNow().notNull(),
+        professionalId: uuid('professional_id').references(() => users.id, { onDelete: 'set null' }),
+        professionalName: varchar('professional_name', { length: 200 }).notNull(),
+        professionalCouncil: varchar('professional_council', { length: 80 }),
+        departmentId: uuid('department_id').references(() => departments.id, { onDelete: 'set null' }),
+        departmentName: varchar('department_name', { length: 100 }),
+        payload: jsonb('payload').$type<PatientDocumentPayloadJson>().notNull(),
+        updatedById: uuid('updated_by_id').references(() => users.id, { onDelete: 'set null' }),
+        updatedByName: varchar('updated_by_name', { length: 200 }),
+        createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+        updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    },
+    (table) => [
+        index('patient_documents_patient_issued_id_idx').on(table.patientId, table.issuedAt, table.id),
+        index('patient_documents_patient_type_issued_id_idx').on(table.patientId, table.type, table.issuedAt, table.id),
+        index('patient_documents_professional_id_idx').on(table.professionalId),
+    ],
+);
+
+export const patientOdontograms = pgTable(
+    'patient_odontograms',
+    {
+        id: uuid('id').defaultRandom().primaryKey(),
+        patientId: uuid('patient_id')
+            .notNull()
+            .references(() => patients.id, { onDelete: 'restrict' }),
+        title: varchar('title', { length: 200 }).default('Odontograma').notNull(),
+        recordedAt: timestamp('recorded_at', { withTimezone: true }).defaultNow().notNull(),
+        dentitionMode: varchar('dentition_mode', { length: 20 }).default('permanent').notNull(),
+        teeth: jsonb('teeth').$type<PatientOdontogramTeethMapJson>().default({}).notNull(),
+        generalNotes: varchar('general_notes', { length: 2000 }),
+        createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+        createdByName: varchar('created_by_name', { length: 200 }),
+        updatedById: uuid('updated_by_id').references(() => users.id, { onDelete: 'set null' }),
+        updatedByName: varchar('updated_by_name', { length: 200 }),
+        createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+        updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    },
+    (table) => [
+        index('patient_odontograms_patient_recorded_id_idx').on(table.patientId, table.recordedAt, table.id),
+        index('patient_odontograms_created_by_id_idx').on(table.createdById),
     ],
 );

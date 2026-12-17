@@ -1,19 +1,32 @@
+import { APP_ROUTES } from '@/app/router/routeMeta';
+import { useAppointmentsSummary } from '@/features/appointments/api/appointmentsApi';
+import { getTodayIsoDate } from '@/features/appointments/utils/scheduleUtils';
 import { useCurrentUser } from '@/features/auth/api/authQueries';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { useDepartmentsList } from '@/features/departments/api/departmentsQueries';
 import { usePermissionsList } from '@/features/permissions/api/permissionsQueries';
 import { useUsersList } from '@/features/users/api/usersQueries';
-import { Button } from '@/shared/components/ui/Button';
+import { buttonVariants } from '@/shared/components/ui/buttonVariants';
 import { PERMISSIONS } from '@/shared/constants/permissions';
-import { Plus } from 'lucide-react';
+import { useAppStore } from '@/shared/stores/appStore';
+import { CalendarDays, Plus } from 'lucide-react';
 import { Link } from 'react-router';
 import { DashboardKpiStrip } from '../components/DashboardKpiStrip';
 import { DepartmentsOverviewCard } from '../components/DepartmentsOverviewCard';
 import { RecentUsersCard } from '../components/RecentUsersCard';
+import { WelcomeHeroCard } from '../components/welcome-card/WelcomeHeroCard';
 
 export function HomePage() {
     const { data: currentUser } = useCurrentUser();
-    const { data: myPermissions, isLoading: loadingMyPermissions, can } = useMyPermissions();
+    const {
+        data: myPermissions,
+        isLoading: loadingMyPermissions,
+        can,
+        canAny,
+    } = useMyPermissions();
+    const seasonalEffectsEnabled = useAppStore((s) => s.seasonalEffectsEnabled);
+    const seasonalPreviewOverride = useAppStore((s) => s.seasonalPreviewOverride);
+    const reducedMotion = useAppStore((s) => s.reducedMotion);
 
     const canUsersShow = can(PERMISSIONS.USERS_SHOW);
     const canUsersCreate = can(PERMISSIONS.USERS_CREATE);
@@ -22,7 +35,23 @@ export function HomePage() {
     const canDepartmentsCreate = can(PERMISSIONS.DEPARTMENTS_CREATE);
     const canDepartmentsUpdate = can(PERMISSIONS.DEPARTMENTS_UPDATE);
     const canPermissionsShow = can(PERMISSIONS.PERMISSIONS_SHOW);
+    const canViewSchedule = canAny([
+        PERMISSIONS.APPOINTMENTS_SHOW,
+        PERMISSIONS.APPOINTMENTS_SHOW_ALL,
+    ]);
 
+    const todayIso = getTodayIsoDate();
+
+    const todaySummaryQuery = useAppointmentsSummary(
+        {
+            startDate: todayIso,
+            endDate: todayIso,
+            calendarStartDate: todayIso,
+            calendarEndDate: todayIso,
+            selectedDate: todayIso,
+        },
+        !loadingMyPermissions && canViewSchedule,
+    );
     const recentUsersQuery = useUsersList(
         { page: 1, limit: 100 },
         !loadingMyPermissions && canUsersShow,
@@ -41,60 +70,69 @@ export function HomePage() {
     );
 
     const firstName = currentUser?.firstName || '';
-
+    const todayAppointmentsCount = todaySummaryQuery.data?.dailySummary.totalActive ?? 0;
     const totalUsers = recentUsersQuery.data?.meta.total ?? 0;
     const confirmedUsers = confirmedUsersCountQuery.data?.meta.total ?? 0;
     const pendingUsers = Math.max(totalUsers - confirmedUsers, 0);
-
     const sampledUsers = recentUsersQuery.data?.users ?? [];
     const twoFactorActiveCount = sampledUsers.filter((u) => u.isTwoFactorEnabled).length;
     const twoFactorAdoptionPercent =
         sampledUsers.length > 0
             ? Math.round((twoFactorActiveCount / sampledUsers.length) * 100)
             : 0;
-
     const totalDepartments = departmentsQuery.data?.meta.total ?? 0;
     const recentDepartments = departmentsQuery.data?.departments ?? [];
     const totalPermissions = permissionsQuery.data?.meta.total ?? 0;
-
     const myPermissionCount = myPermissions?.isSuperUser
         ? 'Acesso total (*)'
         : `${myPermissions?.permissions.length ?? 0} permissões ativas`;
 
-    return (
-        <div className="space-y-8">
-            <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                <div>
-                    <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-                        {firstName ? `Olá, ${firstName}` : 'Visão geral'}
-                    </h1>
-                    <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
-                        Visão geral da estrutura de acessos, departamentos e contas corporativas da
-                        organização.
-                    </p>
-                </div>
-
+    const heroActions =
+        canViewSchedule || canUsersCreate || canDepartmentsCreate ? (
+            <>
+                {canViewSchedule && (
+                    <Link
+                        to={APP_ROUTES.appointments}
+                        className={buttonVariants({
+                            variant:
+                                canUsersCreate || canDepartmentsCreate ? 'secondary' : 'primary',
+                            size: 'md',
+                        })}
+                    >
+                        <CalendarDays className="h-4 w-4" aria-hidden="true" />
+                        <span>Abrir agenda</span>
+                    </Link>
+                )}
                 {canUsersCreate ? (
-                    <Link to="/app/usuarios/novo" className="self-start sm:self-auto">
-                        <Button
-                            size="md"
-                            leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-                        >
-                            Novo usuário
-                        </Button>
+                    <Link
+                        to={APP_ROUTES.usersNew}
+                        className={buttonVariants({ variant: 'primary', size: 'md' })}
+                    >
+                        <Plus className="h-4 w-4" aria-hidden="true" />
+                        <span>Novo usuário</span>
                     </Link>
                 ) : canDepartmentsCreate ? (
-                    <Link to="/app/departamentos/novo" className="self-start sm:self-auto">
-                        <Button
-                            size="md"
-                            leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-                        >
-                            Novo departamento
-                        </Button>
+                    <Link
+                        to={APP_ROUTES.departmentsNew}
+                        className={buttonVariants({ variant: 'primary', size: 'md' })}
+                    >
+                        <Plus className="h-4 w-4" aria-hidden="true" />
+                        <span>Novo departamento</span>
                     </Link>
                 ) : null}
-            </section>
+            </>
+        ) : undefined;
 
+    return (
+        <div className="space-y-8">
+            <WelcomeHeroCard
+                userName={firstName}
+                todayCount={todayAppointmentsCount}
+                seasonalEnabled={seasonalEffectsEnabled}
+                seasonalOverride={seasonalPreviewOverride}
+                reducedMotion={reducedMotion}
+                actions={heroActions}
+            />
             <DashboardKpiStrip
                 currentUser={currentUser}
                 canUsersShow={canUsersShow}
@@ -118,7 +156,6 @@ export function HomePage() {
                 loadingMyPermissions={loadingMyPermissions}
                 myPermissionCount={myPermissionCount}
             />
-
             <section className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-stretch">
                 <RecentUsersCard
                     canUsersShow={canUsersShow}
@@ -131,7 +168,6 @@ export function HomePage() {
                     currentUser={currentUser}
                     myPermissionCount={myPermissionCount}
                 />
-
                 <DepartmentsOverviewCard
                     canDepartmentsShow={canDepartmentsShow}
                     canDepartmentsUpdate={canDepartmentsUpdate}

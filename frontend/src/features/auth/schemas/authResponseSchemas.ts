@@ -6,6 +6,26 @@ export const authenticatedUserSchema = z.object({
     firstName: z.string(),
     lastName: z.string(),
     phone: z.string().nullable(),
+    professionalCouncilType: z
+        .string()
+        .nullable()
+        .optional()
+        .transform((v) => v ?? null),
+    professionalCouncilState: z
+        .string()
+        .nullable()
+        .optional()
+        .transform((v) => v ?? null),
+    professionalCouncilNumber: z
+        .string()
+        .nullable()
+        .optional()
+        .transform((v) => v ?? null),
+    professionalRqe: z
+        .string()
+        .nullable()
+        .optional()
+        .transform((v) => v ?? null),
     email: z.string(),
     isEmailConfirmed: z.boolean(),
     isSuperUser: z.boolean(),

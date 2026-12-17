@@ -1,5 +1,7 @@
+import { HEALTH_COUNCIL_CODES } from '@/common/constants/health-councils';
 import { createJwtTokenSchema, createPaginationSchema, emailSchema, strongPasswordSchema } from '@/common/schemas/common.schemas';
 import { capitalizeName } from '@/common/utils/capitalize-words';
+import { BRAZILIAN_UFS } from '@/modules/patients/registration/patients.schemas';
 import z from 'zod';
 
 const firstNameSchema = z
@@ -29,6 +31,87 @@ const optionalPhoneSchema = z
     ])
     .optional();
 
+const emptyStringToNull = (val: unknown): unknown => {
+    if (typeof val === 'string' && val.trim() === '') {
+        return null;
+    }
+    return val;
+};
+
+const optionalCouncilTypeSchema = z
+    .preprocess(emptyStringToNull, z.union([z.enum(HEALTH_COUNCIL_CODES, { error: 'Conselho profissional inválido.' }), z.null()]).optional());
+
+const optionalCouncilStateSchema = z.preprocess(
+    (val) => (typeof val === 'string' ? (val.trim() === '' ? null : val.trim().toUpperCase()) : val),
+    z.union([z.enum(BRAZILIAN_UFS, { error: 'Estado de atuação (UF) inválido.' }), z.null()]).optional(),
+);
+
+const optionalCouncilNumberSchema = z.preprocess(
+    emptyStringToNull,
+    z
+        .union([
+            z
+                .string()
+                .trim()
+                .min(2, 'O número de registro no conselho deve ter pelo menos 2 caracteres.')
+                .max(30, 'O número de registro no conselho deve ter no máximo 30 caracteres.'),
+            z.null(),
+        ])
+        .optional(),
+);
+
+const optionalRqeSchema = z.preprocess(
+    emptyStringToNull,
+    z
+        .union([
+            z
+                .string()
+                .trim()
+                .min(2, 'O número de RQE deve ter pelo menos 2 caracteres.')
+                .max(30, 'O número de RQE deve ter no máximo 30 caracteres.'),
+            z.null(),
+        ])
+        .optional(),
+);
+
+function validateCouncilConsistency(
+    data: {
+        professionalCouncilType?: string | null;
+        professionalCouncilState?: string | null;
+        professionalCouncilNumber?: string | null;
+    },
+    ctx: z.RefinementCtx,
+) {
+    const hasType = typeof data.professionalCouncilType === 'string' && data.professionalCouncilType.length > 0;
+    const hasState = typeof data.professionalCouncilState === 'string' && data.professionalCouncilState.length > 0;
+    const hasNumber = typeof data.professionalCouncilNumber === 'string' && data.professionalCouncilNumber.length > 0;
+
+    if (!hasType && !hasState && !hasNumber) {
+        return;
+    }
+    if (!hasType) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['professionalCouncilType'],
+            message: 'Selecione o conselho profissional.',
+        });
+    }
+    if (!hasState) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['professionalCouncilState'],
+            message: 'Selecione o estado (UF) de atuação no conselho.',
+        });
+    }
+    if (!hasNumber) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['professionalCouncilNumber'],
+            message: 'Informe o número de registro no conselho.',
+        });
+    }
+}
+
 export const registerUserSchema = z
     .object({
         firstName: firstNameSchema,
@@ -50,18 +133,30 @@ export const registerUserSchema = z
         path: ['passwordConfirmation'],
     });
 
-export const updateOwnProfileSchema = z.object({
-    firstName: firstNameSchema.optional(),
-    lastName: lastNameSchema.optional(),
-    phone: optionalPhoneSchema,
-});
+export const updateOwnProfileSchema = z
+    .object({
+        firstName: firstNameSchema.optional(),
+        lastName: lastNameSchema.optional(),
+        phone: optionalPhoneSchema,
+        professionalCouncilType: optionalCouncilTypeSchema,
+        professionalCouncilState: optionalCouncilStateSchema,
+        professionalCouncilNumber: optionalCouncilNumberSchema,
+        professionalRqe: optionalRqeSchema,
+    })
+    .superRefine(validateCouncilConsistency);
 
-export const updateUserSchema = z.object({
-    firstName: firstNameSchema.optional(),
-    lastName: lastNameSchema.optional(),
-    email: emailSchema.optional(),
-    phone: optionalPhoneSchema,
-});
+export const updateUserSchema = z
+    .object({
+        firstName: firstNameSchema.optional(),
+        lastName: lastNameSchema.optional(),
+        email: emailSchema.optional(),
+        phone: optionalPhoneSchema,
+        professionalCouncilType: optionalCouncilTypeSchema,
+        professionalCouncilState: optionalCouncilStateSchema,
+        professionalCouncilNumber: optionalCouncilNumberSchema,
+        professionalRqe: optionalRqeSchema,
+    })
+    .superRefine(validateCouncilConsistency);
 
 export const confirmEmailSchema = z.object({
     token: createJwtTokenSchema('O campo token é obrigatório.'),

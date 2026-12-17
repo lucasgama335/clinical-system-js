@@ -13,7 +13,6 @@ import {
     timeToMinutes,
 } from '../utils/scheduleUtils';
 import { AppointmentRow } from './AppointmentRow';
-
 function formatShortDayTitle(isoDate: string): {
     dayNum: string;
     weekday: string;
@@ -30,7 +29,6 @@ function formatShortDayTitle(isoDate: string): {
         monthShort: monthRaw,
     };
 }
-
 interface AgendaListViewBaseProps {
     appointments: readonly ApiAppointment[];
     selectedAppointmentId: string | null;
@@ -42,11 +40,9 @@ interface AgendaListViewBaseProps {
     onQuickCreate: (date: string, startTime: string) => void;
     onQuickStatusChange: (appointment: ApiAppointment, status: AppointmentStatus) => void;
 }
-
 interface DayAgendaListViewProps extends AgendaListViewBaseProps {
     selectedDate: string;
 }
-
 interface ShiftDefinition {
     id: 'morning' | 'afternoon' | 'evening';
     label: string;
@@ -55,7 +51,6 @@ interface ShiftDefinition {
     icon: typeof Sunrise;
     matches: (startTime: string) => boolean;
 }
-
 const DAY_SHIFTS: readonly ShiftDefinition[] = [
     {
         id: 'morning',
@@ -85,7 +80,6 @@ const DAY_SHIFTS: readonly ShiftDefinition[] = [
         matches: (time) => timeToMinutes(time) >= 18 * 60,
     },
 ];
-
 export function DayAgendaListView({
     selectedDate,
     appointments,
@@ -101,14 +95,22 @@ export function DayAgendaListView({
     const todayIso = getTodayIsoDate();
     const isToday = selectedDate === todayIso;
     const overlapIds = useMemo(() => findOverlappingAppointmentIds(appointments), [appointments]);
-
-    const groupedShifts = useMemo(() => {
-        return DAY_SHIFTS.map((shift) => ({
+    const { groupedShifts, waitlistItems } = useMemo(() => {
+        const scheduledAppointments: ApiAppointment[] = [];
+        const waitlist: ApiAppointment[] = [];
+        for (const apt of appointments) {
+            if (apt.status === 'waitlist') {
+                waitlist.push(apt);
+            } else {
+                scheduledAppointments.push(apt);
+            }
+        }
+        const shifts = DAY_SHIFTS.map((shift) => ({
             shift,
-            items: appointments.filter((apt) => shift.matches(apt.startTime)),
+            items: scheduledAppointments.filter((apt) => shift.matches(apt.startTime)),
         })).filter(({ shift, items }) => shift.id !== 'evening' || items.length > 0);
+        return { groupedShifts: shifts, waitlistItems: waitlist };
     }, [appointments]);
-
     if (appointments.length === 0) {
         return (
             <div className="rounded-xl border border-slate-200 bg-white px-6 py-14 text-center dark:border-slate-800 dark:bg-slate-900">
@@ -139,7 +141,6 @@ export function DayAgendaListView({
             </div>
         );
     }
-
     return (
         <div className="space-y-4">
             {groupedShifts.map(({ shift, items }) => {
@@ -171,7 +172,6 @@ export function DayAgendaListView({
                                     {items.length} {items.length === 1 ? 'horário' : 'horários'}
                                 </span>
                             </div>
-
                             {canCreateInSelectedContext && (
                                 <button
                                     type="button"
@@ -183,7 +183,6 @@ export function DayAgendaListView({
                                 </button>
                             )}
                         </header>
-
                         {items.length === 0 ? (
                             <div className="px-4 sm:px-5 py-4 text-xs text-slate-500 dark:text-slate-400">
                                 <span>
@@ -212,16 +211,58 @@ export function DayAgendaListView({
                     </section>
                 );
             })}
+            {waitlistItems.length > 0 && (
+                <section
+                    aria-label="Lista de Espera"
+                    className="overflow-hidden rounded-xl border border-dashed border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900"
+                >
+                    <header className="flex items-center justify-between gap-3 border-b border-slate-200/80 bg-slate-50/70 px-4 sm:px-5 py-2.5 dark:border-slate-800 dark:bg-slate-950/50">
+                        <div className="flex items-center gap-2 min-w-0">
+                            <Clock
+                                className="h-4 w-4 text-slate-400 dark:text-slate-500 shrink-0"
+                                aria-hidden="true"
+                            />
+                            <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                Lista de Espera
+                            </h2>
+                            <span
+                                aria-hidden="true"
+                                className="text-slate-300 dark:text-slate-700 text-xs"
+                            >
+                                ·
+                            </span>
+                            <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                                {waitlistItems.length}{' '}
+                                {waitlistItems.length === 1 ? 'paciente' : 'pacientes'}
+                            </span>
+                        </div>
+                    </header>
+                    <div className="divide-y divide-slate-200/75 dark:divide-slate-800/90">
+                        {waitlistItems.map((apt) => (
+                            <AppointmentRow
+                                key={apt.id}
+                                appointment={apt}
+                                isSelected={apt.id === selectedAppointmentId}
+                                hasOverlap={false}
+                                canUpdateItem={canUpdateAppointment(apt)}
+                                canStartItem={canStartAppointment(apt)}
+                                isUpdatingStatus={mutatingAppointmentId === apt.id}
+                                isAnyMutating={mutatingAppointmentId !== null}
+                                onSelect={onSelectAppointment}
+                                onQuickStatusChange={onQuickStatusChange}
+                            />
+                        ))}
+                    </div>
+                </section>
+            )}
         </div>
     );
 }
-
 interface WeekAgendaListViewProps extends AgendaListViewBaseProps {
     selectedDate: string;
     onSelectDate: (isoDate: string) => void;
     onOpenDayView: (isoDate: string) => void;
 }
-
 export function WeekAgendaListView({
     selectedDate,
     appointments,
@@ -239,11 +280,9 @@ export function WeekAgendaListView({
     const weekDays = useMemo(() => getWeekDays(selectedDate), [selectedDate]);
     const [focusedDayIso, setFocusedDayIso] = useState<string | null>(null);
     const overlapIds = useMemo(() => findOverlappingAppointmentIds(appointments), [appointments]);
-
     const weekContainsFocused =
         focusedDayIso !== null && weekDays.some((d) => d.iso === focusedDayIso);
     const activeFocusedDay = weekContainsFocused ? focusedDayIso : null;
-
     const appointmentsByDay = useMemo(() => {
         const map: Record<string, ApiAppointment[]> = {};
         for (const day of weekDays) {
@@ -256,19 +295,16 @@ export function WeekAgendaListView({
         }
         return map;
     }, [weekDays, appointments]);
-
     const displayedDays = useMemo(() => {
         if (activeFocusedDay) {
             return weekDays.filter((d) => d.iso === activeFocusedDay);
         }
         return weekDays.filter((d) => (appointmentsByDay[d.iso]?.length ?? 0) > 0);
     }, [weekDays, activeFocusedDay, appointmentsByDay]);
-
     const freeDays = useMemo(
         () => weekDays.filter((d) => (appointmentsByDay[d.iso]?.length ?? 0) === 0),
         [weekDays, appointmentsByDay],
     );
-
     return (
         <div className="space-y-4">
             <div className="rounded-xl border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900">
@@ -277,7 +313,6 @@ export function WeekAgendaListView({
                         const count = appointmentsByDay[day.iso]?.length ?? 0;
                         const isFilteredDay = activeFocusedDay === day.iso;
                         const isActiveSelection = !activeFocusedDay && day.iso === selectedDate;
-
                         return (
                             <button
                                 key={day.iso}
@@ -324,7 +359,6 @@ export function WeekAgendaListView({
                         );
                     })}
                 </div>
-
                 {activeFocusedDay && (
                     <div className="mt-2 flex items-center justify-between border-t border-slate-200/70 px-2 pt-2 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-400">
                         <span>Exibindo apenas {formatDayHeading(activeFocusedDay)}.</span>
@@ -338,7 +372,6 @@ export function WeekAgendaListView({
                     </div>
                 )}
             </div>
-
             {displayedDays.length === 0 ? (
                 <div className="rounded-xl border border-slate-200 bg-white px-6 py-12 text-center dark:border-slate-800 dark:bg-slate-900">
                     <p className="font-display text-base font-semibold text-slate-900 dark:text-white">
@@ -366,7 +399,6 @@ export function WeekAgendaListView({
                     {displayedDays.map((day) => {
                         const items = appointmentsByDay[day.iso] ?? [];
                         const title = formatShortDayTitle(day.iso);
-
                         return (
                             <section
                                 key={day.iso}
@@ -414,7 +446,6 @@ export function WeekAgendaListView({
                                             </p>
                                         </div>
                                     </div>
-
                                     <div className="flex items-center gap-1.5 shrink-0">
                                         {canCreateInSelectedContext && (
                                             <button
@@ -439,7 +470,6 @@ export function WeekAgendaListView({
                                         </button>
                                     </div>
                                 </header>
-
                                 {items.length === 0 ? (
                                     <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-5 text-xs text-slate-500 dark:text-slate-400">
                                         <span>Nenhum horário agendado neste dia.</span>
@@ -476,7 +506,6 @@ export function WeekAgendaListView({
                     })}
                 </div>
             )}
-
             {!activeFocusedDay && freeDays.length > 0 && displayedDays.length > 0 && (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-4 py-3 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
                     <span className="font-medium text-slate-700 dark:text-slate-300">
@@ -509,12 +538,10 @@ export function WeekAgendaListView({
         </div>
     );
 }
-
 interface MonthAgendaListViewProps extends AgendaListViewBaseProps {
     selectedDate: string;
     onOpenDayView: (isoDate: string) => void;
 }
-
 interface MonthWeekBucket {
     index: number;
     startIso: string;
@@ -522,7 +549,6 @@ interface MonthWeekBucket {
     label: string;
     count: number;
 }
-
 export function MonthAgendaListView({
     selectedDate,
     appointments,
@@ -542,14 +568,11 @@ export function MonthAgendaListView({
         monthKey: string;
         index: number | 'all';
     }>({ monthKey, index: 'all' });
-
     const selectedWeekIndex = weekSelection.monthKey === monthKey ? weekSelection.index : 'all';
-
     const monthAppointments = useMemo(
         () => appointments.filter((apt) => apt.date.startsWith(monthKey)),
         [appointments, monthKey],
     );
-
     const weekBuckets = useMemo<MonthWeekBucket[]>(() => {
         const cells = getMonthCalendarCells(selectedDate);
         const buckets: MonthWeekBucket[] = [];
@@ -574,7 +597,6 @@ export function MonthAgendaListView({
         }
         return buckets;
     }, [selectedDate, monthAppointments]);
-
     const filteredAppointments = useMemo(() => {
         if (selectedWeekIndex === 'all') return monthAppointments;
         const bucket = weekBuckets[selectedWeekIndex];
@@ -583,12 +605,10 @@ export function MonthAgendaListView({
             (apt) => apt.date >= bucket.startIso && apt.date <= bucket.endIso,
         );
     }, [monthAppointments, weekBuckets, selectedWeekIndex]);
-
     const overlapIds = useMemo(
         () => findOverlappingAppointmentIds(filteredAppointments),
         [filteredAppointments],
     );
-
     const groupedByDate = useMemo(() => {
         const map = new Map<string, ApiAppointment[]>();
         for (const apt of filteredAppointments) {
@@ -598,12 +618,10 @@ export function MonthAgendaListView({
         }
         return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
     }, [filteredAppointments]);
-
     const selectedDateHasAppointments = useMemo(
         () => groupedByDate.some(([iso]) => iso === selectedDate),
         [groupedByDate, selectedDate],
     );
-
     return (
         <div className="space-y-4">
             <div className="rounded-xl border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900">
@@ -625,7 +643,6 @@ export function MonthAgendaListView({
                             {monthAppointments.length === 1 ? 'agendamento' : 'agendamentos'}
                         </span>
                     </button>
-
                     {weekBuckets.map((bucket) => {
                         const active = selectedWeekIndex === bucket.index;
                         return (
@@ -664,7 +681,6 @@ export function MonthAgendaListView({
                     })}
                 </div>
             </div>
-
             {!selectedDateHasAppointments && selectedDate.startsWith(monthKey) && (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-slate-50/75 px-4 py-2.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-300">
                     <span>
@@ -685,7 +701,6 @@ export function MonthAgendaListView({
                     )}
                 </div>
             )}
-
             {groupedByDate.length === 0 ? (
                 <div className="rounded-xl border border-slate-200 bg-white px-6 py-12 text-center dark:border-slate-800 dark:bg-slate-900">
                     <p className="font-display text-base font-semibold text-slate-900 dark:text-white">
@@ -713,7 +728,6 @@ export function MonthAgendaListView({
                         const title = formatShortDayTitle(isoDate);
                         const isToday = isoDate === todayIso;
                         const isSelectedDay = isoDate === selectedDate;
-
                         return (
                             <section
                                 key={isoDate}
@@ -775,7 +789,6 @@ export function MonthAgendaListView({
                                             </span>
                                         </div>
                                     </div>
-
                                     <div className="flex items-center gap-1.5 shrink-0">
                                         {canCreateInSelectedContext && (
                                             <button
@@ -800,7 +813,6 @@ export function MonthAgendaListView({
                                         </button>
                                     </div>
                                 </header>
-
                                 <div className="divide-y divide-slate-200/75 dark:divide-slate-800/90">
                                     {items.map((apt) => (
                                         <AppointmentRow

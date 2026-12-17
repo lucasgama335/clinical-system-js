@@ -1,12 +1,9 @@
 import { APP_ROUTES } from '@/app/router/routeMeta';
 import { useCurrentUser } from '@/features/auth/api/authQueries';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
-import {
-    getApiErrorCode,
-    getApiErrorMessage,
-    getApiErrorStatus,
-} from '@/shared/api/httpClient';
+import { getApiErrorCode, getApiErrorMessage, getApiErrorStatus } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
+import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useDebounce } from '@/shared/hooks/useDebounce';
@@ -43,7 +40,6 @@ import { AppointmentGrantsModal } from '../components/AppointmentGrantsModal';
 import { DailySummaryBanner } from '../components/DailySummaryBanner';
 import { MiniCalendar } from '../components/MiniCalendar';
 import { ProfessionalSelector } from '../components/ProfessionalSelector';
-import { StartAttendanceConfirmDialog } from '../components/StartAttendanceConfirmDialog';
 import {
     DayAgendaListView,
     MonthAgendaListView,
@@ -61,6 +57,7 @@ import {
     addMonthsIso,
     ALL_APPOINTMENT_STATUSES,
     APPOINTMENT_STATUS_LABELS,
+    formatAttendanceDuration,
     formatDayHeading,
     formatMonthHeading,
     formatWeekRangeHeading,
@@ -70,13 +67,11 @@ import {
     parseIsoDate,
     toIsoDate,
 } from '../utils/scheduleUtils';
-
 const VIEW_MODES: readonly { id: CalendarViewMode; label: string }[] = [
     { id: 'day', label: 'Dia' },
     { id: 'week', label: 'Semana' },
     { id: 'month', label: 'Mês' },
 ];
-
 const STATUS_FILTER_OPTIONS: readonly { id: AppointmentStatus | 'all'; label: string }[] = [
     { id: 'all', label: 'Todas as situações' },
     ...ALL_APPOINTMENT_STATUSES.map((status) => ({
@@ -84,7 +79,6 @@ const STATUS_FILTER_OPTIONS: readonly { id: AppointmentStatus | 'all'; label: st
         label: APPOINTMENT_STATUS_LABELS[status],
     })),
 ];
-
 const EMPTY_DAILY_SUMMARY: AppointmentsDailySummary = {
     totalActive: 0,
     scheduledCount: 0,
@@ -97,31 +91,23 @@ const EMPTY_DAILY_SUMMARY: AppointmentsDailySummary = {
     waitlistCount: 0,
     nextPending: null,
 };
-
 const VALID_VIEW_MODES = new Set<CalendarViewMode>(['day', 'week', 'month']);
 const VALID_STATUS_SET = new Set<AppointmentStatus>(ALL_APPOINTMENT_STATUSES);
-
 function parseValidIsoDate(raw: string | null): string | null {
     if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
     const [y, m, d] = raw.split('-').map(Number);
     const utc = new Date(Date.UTC(y, m - 1, d));
-    if (
-        utc.getUTCFullYear() !== y ||
-        utc.getUTCMonth() !== m - 1 ||
-        utc.getUTCDate() !== d
-    ) {
+    if (utc.getUTCFullYear() !== y || utc.getUTCMonth() !== m - 1 || utc.getUTCDate() !== d) {
         return null;
     }
     return raw;
 }
-
 export function SchedulePage() {
     const queryClient = useQueryClient();
     const addToast = useAppStore((s) => s.addToast);
     const [searchParams, setSearchParams] = useSearchParams();
     const { data: currentUser } = useCurrentUser();
     const { isLoading: loadingMyPermissions, can, canAny } = useMyPermissions();
-
     const isSuperAdmin = can(PERMISSIONS.ALL);
     const canViewAllSchedules = canAny([PERMISSIONS.ALL, PERMISSIONS.APPOINTMENTS_SHOW_ALL]);
     const hasOwnViewPermission = can(PERMISSIONS.APPOINTMENTS_SHOW);
@@ -131,7 +117,6 @@ export function SchedulePage() {
     const hasOwnDeletePerm = can(PERMISSIONS.APPOINTMENTS_DELETE);
     const canViewPatients = canAny([PERMISSIONS.PATIENTS_SHOW, PERMISSIONS.PATIENTS_SHOW_ALL]);
     const canCreatePatients = can(PERMISSIONS.PATIENTS_CREATE);
-
     const viewParam = searchParams.get('view') as CalendarViewMode | null;
     const viewMode: CalendarViewMode =
         viewParam && VALID_VIEW_MODES.has(viewParam) ? viewParam : 'day';
@@ -140,25 +125,21 @@ export function SchedulePage() {
     const statusParam = searchParams.get('status') as AppointmentStatus | null;
     const selectedStatus: AppointmentStatus | 'all' =
         statusParam && VALID_STATUS_SET.has(statusParam) ? statusParam : 'all';
-
     const [browsedMonthIso, setBrowsedMonthIso] = useState<string>(() => selectedDate);
     const [searchQuery, setSearchQuery] = useState<string>(() => searchParams.get('q') ?? '');
     const [mobileRailOpen, setMobileRailOpen] = useState<boolean>(false);
     const [grantsModalOpen, setGrantsModalOpen] = useState<boolean>(false);
-
     const [formDrawerOpen, setFormDrawerOpen] = useState<boolean>(false);
     const [editingAppointment, setEditingAppointment] = useState<ApiAppointment | null>(null);
     const [draftDate, setDraftDate] = useState<string>(() => selectedDate);
     const [draftStartTime, setDraftStartTime] = useState<string>('09:00');
     const [inspectedId, setInspectedId] = useState<string | null>(null);
-    const [mutatingAppointmentId, setMutatingAppointmentId] = useState<string | null>(null);
     const [pendingStartAppointment, setPendingStartAppointment] = useState<ApiAppointment | null>(
         null,
     );
+    const [mutatingAppointmentId, setMutatingAppointmentId] = useState<string | null>(null);
     const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
-
     const debouncedSearch = useDebounce(searchQuery.trim(), 300);
-
     const updateSearchParams = (updates: Record<string, string | null>) => {
         setSearchParams(
             (prev) => {
@@ -175,19 +156,15 @@ export function SchedulePage() {
             { replace: true },
         );
     };
-
     const setViewMode = (mode: CalendarViewMode) => {
         updateSearchParams({ view: mode === 'day' ? null : mode });
     };
-
     const setSelectedStatus = (status: AppointmentStatus | 'all') => {
         updateSearchParams({ status: status === 'all' ? null : status });
     };
-
     const setSelectedProfessionalIdOverride = (profId: string | null) => {
         updateSearchParams({ prof: profId });
     };
-
     const {
         data: professionals = [],
         isLoading: isLoadingProfessionals,
@@ -195,7 +172,6 @@ export function SchedulePage() {
         error: professionalsError,
         refetch: refetchProfessionals,
     } = useAppointmentProfessionals(!loadingMyPermissions);
-
     const isProfessionalsForbidden =
         isProfessionalsError && getApiErrorStatus(professionalsError) === 403;
     const hasGrantedAgendaAccess = professionals.some((prof) => prof.id !== currentUser?.id);
@@ -204,9 +180,6 @@ export function SchedulePage() {
         !isLoadingProfessionals &&
         !isProfessionalsForbidden &&
         (canViewAllSchedules || hasOwnViewPermission || hasGrantedAgendaAccess);
-
-    // Sem acesso global a todas as agendas, o padrão é a própria agenda do usuário (quando permitida)
-    // ou a primeira agenda concedida caso ele não tenha agenda própria.
     const defaultProfessionalId = useMemo(() => {
         if (canViewAllSchedules) {
             return 'all';
@@ -216,14 +189,12 @@ export function SchedulePage() {
         }
         return professionals[0]?.id ?? 'all';
     }, [canViewAllSchedules, hasOwnViewPermission, currentUser?.id, professionals]);
-
     const selectedProfessionalId =
         selectedProfessionalIdOverride !== null &&
         (selectedProfessionalIdOverride === 'all' ||
             professionals.some((p) => p.id === selectedProfessionalIdOverride))
             ? selectedProfessionalIdOverride
             : defaultProfessionalId;
-
     const dateRange = useMemo(() => {
         if (viewMode === 'day') {
             return { startDate: selectedDate, endDate: selectedDate };
@@ -237,12 +208,10 @@ export function SchedulePage() {
         const lastOfMonth = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0, 12, 0, 0, 0);
         return { startDate: toIsoDate(firstOfMonth), endDate: toIsoDate(lastOfMonth) };
     }, [viewMode, selectedDate]);
-
     const calendarRange = useMemo(() => getMonthCalendarRange(browsedMonthIso), [browsedMonthIso]);
     const professionalFilterParam =
         selectedProfessionalId === 'all' ? undefined : selectedProfessionalId;
     const statusFilterParam = selectedStatus === 'all' ? undefined : selectedStatus;
-
     const {
         data: listData,
         isLoading: isLoadingList,
@@ -260,7 +229,6 @@ export function SchedulePage() {
         },
         queriesEnabled,
     );
-
     const {
         data: summaryData,
         isError: isSummaryError,
@@ -277,10 +245,8 @@ export function SchedulePage() {
         },
         queriesEnabled,
     );
-
     const updateStatusMutation = useUpdateAppointmentStatus();
     const deleteMutation = useDeleteAppointment();
-
     useEffect(() => {
         setSearchParams(
             (prev) => {
@@ -297,7 +263,6 @@ export function SchedulePage() {
             { replace: true },
         );
     }, [debouncedSearch, setSearchParams]);
-
     useEffect(() => {
         if (!mobileRailOpen) return;
         const handleKeyDown = (event: KeyboardEvent) => {
@@ -308,7 +273,6 @@ export function SchedulePage() {
         document.addEventListener('keydown', handleKeyDown);
         return () => document.removeEventListener('keydown', handleKeyDown);
     }, [mobileRailOpen]);
-
     const visibleAppointments = useMemo(() => listData?.appointments ?? [], [listData]);
     const visibilityScope =
         listData?.meta.visibilityScope ?? summaryData?.meta.visibilityScope ?? 'own';
@@ -316,12 +280,10 @@ export function SchedulePage() {
     const countByProfessional = summaryData?.countByProfessional ?? { all: 0 };
     const countByStatus = summaryData?.countByStatus;
     const dailySummaryMetrics = summaryData?.dailySummary ?? EMPTY_DAILY_SUMMARY;
-
     const professionalsById = useMemo(
         () => new Map(professionals.map((prof) => [prof.id, prof])),
         [professionals],
     );
-
     const canCreateForProfessional = (professionalId: string | null | undefined): boolean => {
         if (!professionalId) {
             return isSuperAdmin || (canViewAllSchedules && hasOwnCreatePerm);
@@ -336,7 +298,6 @@ export function SchedulePage() {
             (professionalId === currentUser?.id && hasOwnCreatePerm)
         );
     };
-
     const canUpdateForProfessional = (professionalId: string | null | undefined): boolean => {
         if (!professionalId) {
             return isSuperAdmin || (canViewAllSchedules && hasOwnUpdatePerm);
@@ -351,10 +312,8 @@ export function SchedulePage() {
             (professionalId === currentUser?.id && hasOwnUpdatePerm)
         );
     };
-
     const canStartForProfessional = (professionalId: string | null | undefined): boolean =>
         Boolean(currentUser?.id && professionalId && professionalId === currentUser.id);
-
     const canDeleteForProfessional = (professionalId: string | null | undefined): boolean => {
         if (!professionalId) {
             return isSuperAdmin || (canViewAllSchedules && hasOwnDeletePerm);
@@ -369,7 +328,6 @@ export function SchedulePage() {
             (professionalId === currentUser?.id && hasOwnDeletePerm)
         );
     };
-
     const creatableProfessionals = useMemo(
         () => professionals.filter((prof) => prof.canCreate),
         [professionals],
@@ -378,25 +336,21 @@ export function SchedulePage() {
         () => professionals.filter((prof) => prof.canUpdate),
         [professionals],
     );
-
     const selectedProfessional =
         selectedProfessionalId === 'all'
             ? null
             : (professionalsById.get(selectedProfessionalId) ?? null);
     const selectedProfessionalName = selectedProfessional?.name;
-
     const canCreateInSelectedContext =
         selectedProfessionalId === 'all'
             ? creatableProfessionals.length > 0
             : canCreateForProfessional(selectedProfessionalId);
-
     const defaultFormProfessionalId =
         selectedProfessionalId !== 'all'
             ? selectedProfessionalId
             : creatableProfessionals.some((p) => p.id === currentUser?.id)
               ? (currentUser?.id ?? '')
               : (creatableProfessionals[0]?.id ?? '');
-
     const inspectedFallback = useMemo(() => {
         if (!inspectedId) return null;
         return (
@@ -406,25 +360,21 @@ export function SchedulePage() {
                 : null)
         );
     }, [inspectedId, visibleAppointments, dailySummaryMetrics.nextPending]);
-
     const inspectedCanUpdate = inspectedFallback
         ? canUpdateForProfessional(inspectedFallback.professionalId)
         : false;
     const inspectedCanDelete = inspectedFallback
         ? canDeleteForProfessional(inspectedFallback.professionalId)
         : false;
-
     const periodHeading = useMemo(() => {
         if (viewMode === 'day') return formatDayHeading(selectedDate);
         if (viewMode === 'week') return formatWeekRangeHeading(selectedDate);
         return formatMonthHeading(selectedDate);
     }, [viewMode, selectedDate]);
-
     const hasActiveFilters =
         selectedProfessionalId !== defaultProfessionalId ||
         selectedStatus !== 'all' ||
         searchQuery.trim().length > 0;
-
     const updateActiveDate = (nextDate: string) => {
         const todayIso = getTodayIsoDate();
         updateSearchParams({ date: nextDate === todayIso ? null : nextDate });
@@ -432,7 +382,6 @@ export function SchedulePage() {
             setBrowsedMonthIso(nextDate);
         }
     };
-
     const handleNavigate = (direction: -1 | 1) => {
         if (viewMode === 'day') {
             updateActiveDate(addDaysIso(selectedDate, direction));
@@ -442,11 +391,9 @@ export function SchedulePage() {
             updateActiveDate(addMonthsIso(selectedDate, direction));
         }
     };
-
     const handleJumpToday = () => {
         updateActiveDate(getTodayIsoDate());
     };
-
     const handleRefreshSchedule = async () => {
         if (isRefreshing) return;
         setIsRefreshing(true);
@@ -461,7 +408,6 @@ export function SchedulePage() {
             setIsRefreshing(false);
         }
     };
-
     const handleOpenCreate = (date = selectedDate, startTime = '09:00') => {
         if (!canCreateInSelectedContext) return;
         setInspectedId(null);
@@ -470,7 +416,6 @@ export function SchedulePage() {
         setDraftStartTime(startTime);
         setFormDrawerOpen(true);
     };
-
     const handleOpenEdit = (appointment: ApiAppointment) => {
         if (!canUpdateForProfessional(appointment.professionalId)) return;
         setInspectedId(null);
@@ -479,8 +424,7 @@ export function SchedulePage() {
         setDraftStartTime(appointment.startTime);
         setFormDrawerOpen(true);
     };
-
-    const handleChangeStatus = async (appointment: ApiAppointment, status: AppointmentStatus) => {
+    const executeStatusChange = async (appointment: ApiAppointment, status: AppointmentStatus) => {
         if (
             !canUpdateForProfessional(appointment.professionalId) ||
             mutatingAppointmentId !== null
@@ -519,8 +463,7 @@ export function SchedulePage() {
             setMutatingAppointmentId(null);
         }
     };
-
-    const handleRequestStatusChange = (appointment: ApiAppointment, status: AppointmentStatus) => {
+    const handleChangeStatus = (appointment: ApiAppointment, status: AppointmentStatus) => {
         if (
             !canUpdateForProfessional(appointment.professionalId) ||
             mutatingAppointmentId !== null
@@ -531,9 +474,14 @@ export function SchedulePage() {
             setPendingStartAppointment(appointment);
             return;
         }
-        void handleChangeStatus(appointment, status);
+        void executeStatusChange(appointment, status);
     };
-
+    const handleConfirmStartAttendance = async () => {
+        if (!pendingStartAppointment) return;
+        const target = pendingStartAppointment;
+        await executeStatusChange(target, 'in_progress');
+        setPendingStartAppointment(null);
+    };
     const handleDeleteAppointment = async (appointment: ApiAppointment) => {
         if (!canDeleteForProfessional(appointment.professionalId)) return;
         try {
@@ -555,12 +503,10 @@ export function SchedulePage() {
             });
         }
     };
-
     const handleClearFilters = () => {
         setSearchQuery('');
         updateSearchParams({ prof: null, status: null, q: null });
     };
-
     if (loadingMyPermissions || isLoadingProfessionals) {
         return (
             <div className="flex items-center justify-center gap-2 py-20 text-sm text-slate-500 dark:text-slate-400">
@@ -569,7 +515,6 @@ export function SchedulePage() {
             </div>
         );
     }
-
     if (isProfessionalsError && !isProfessionalsForbidden) {
         return (
             <EmptyState
@@ -588,7 +533,6 @@ export function SchedulePage() {
             />
         );
     }
-
     if (isProfessionalsForbidden && !canManageGrants) {
         return (
             <EmptyState
@@ -605,7 +549,6 @@ export function SchedulePage() {
             />
         );
     }
-
     if (isProfessionalsForbidden && canManageGrants) {
         return (
             <div className="space-y-4">
@@ -631,7 +574,6 @@ export function SchedulePage() {
             </div>
         );
     }
-
     const railContent = (
         <div className="space-y-6">
             <MiniCalendar
@@ -644,7 +586,6 @@ export function SchedulePage() {
                 }}
                 appointmentCountByDate={countByDate}
             />
-
             <div className="border-t border-slate-200/80 pt-4 dark:border-slate-800 space-y-2">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                     Situação no período
@@ -686,7 +627,9 @@ export function SchedulePage() {
             </div>
         </div>
     );
-
+    const pendingHasSavedDuration =
+        pendingStartAppointment !== null &&
+        pendingStartAppointment.attendanceDurationSeconds !== null;
     return (
         <div className="space-y-4">
             <header className="flex flex-col gap-3">
@@ -695,7 +638,6 @@ export function SchedulePage() {
                         <h1 className="font-display text-2xl font-bold tracking-tight text-slate-950 dark:text-white">
                             Agenda
                         </h1>
-
                         <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-800 dark:bg-slate-900">
                             <button
                                 type="button"
@@ -721,7 +663,6 @@ export function SchedulePage() {
                                 <ChevronRight className="h-4 w-4" aria-hidden="true" />
                             </button>
                         </div>
-
                         <p className="font-display text-sm sm:text-base font-semibold text-slate-800 dark:text-slate-200 truncate flex items-center gap-2">
                             <span>{periodHeading}</span>
                             {isFetchingList && !isLoadingList && (
@@ -732,7 +673,6 @@ export function SchedulePage() {
                             )}
                         </p>
                     </div>
-
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                         <div
                             role="group"
@@ -759,7 +699,6 @@ export function SchedulePage() {
                                 );
                             })}
                         </div>
-
                         <Button
                             type="button"
                             variant="secondary"
@@ -780,7 +719,6 @@ export function SchedulePage() {
                         >
                             Atualizar
                         </Button>
-
                         {canManageGrants && (
                             <Button
                                 type="button"
@@ -792,7 +730,6 @@ export function SchedulePage() {
                                 Autorizações de agenda
                             </Button>
                         )}
-
                         {canCreateInSelectedContext && (
                             <Button
                                 type="button"
@@ -805,7 +742,6 @@ export function SchedulePage() {
                         )}
                     </div>
                 </div>
-
                 {isSummaryError && (
                     <div
                         role="alert"
@@ -828,7 +764,6 @@ export function SchedulePage() {
                         </Button>
                     </div>
                 )}
-
                 <DailySummaryBanner
                     selectedDate={selectedDate}
                     selectedProfessionalName={selectedProfessionalName}
@@ -839,7 +774,6 @@ export function SchedulePage() {
                     onInspectAppointment={(apt) => setInspectedId(apt.id)}
                     onQuickCreate={handleOpenCreate}
                 />
-
                 <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900">
                     <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
                         <ProfessionalSelector
@@ -851,7 +785,6 @@ export function SchedulePage() {
                             countByProfessional={countByProfessional}
                             onSelectProfessionalId={setSelectedProfessionalIdOverride}
                         />
-
                         <div className="flex items-center gap-2 lg:w-85 xl:w-95 shrink-0">
                             <div className="relative flex-1">
                                 <Search
@@ -877,7 +810,6 @@ export function SchedulePage() {
                                     </button>
                                 )}
                             </div>
-
                             {hasActiveFilters && (
                                 <button
                                     type="button"
@@ -887,7 +819,6 @@ export function SchedulePage() {
                                     Limpar
                                 </button>
                             )}
-
                             <button
                                 type="button"
                                 onClick={() => setMobileRailOpen(true)}
@@ -900,12 +831,10 @@ export function SchedulePage() {
                     </div>
                 </div>
             </header>
-
             <div className="grid grid-cols-1 xl:grid-cols-[272px_1fr] gap-5 items-start">
                 <aside className="hidden xl:block sticky top-20 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
                     {railContent}
                 </aside>
-
                 <div className="min-w-0">
                     {isLoadingList ? (
                         <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white py-16 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
@@ -947,7 +876,6 @@ export function SchedulePage() {
                                     </span>
                                 </div>
                             )}
-
                             {viewMode === 'day' && (
                                 <DayAgendaListView
                                     selectedDate={selectedDate}
@@ -963,10 +891,9 @@ export function SchedulePage() {
                                     mutatingAppointmentId={mutatingAppointmentId}
                                     onSelectAppointment={(apt) => setInspectedId(apt.id)}
                                     onQuickCreate={handleOpenCreate}
-                                    onQuickStatusChange={handleRequestStatusChange}
+                                    onQuickStatusChange={handleChangeStatus}
                                 />
                             )}
-
                             {viewMode === 'week' && (
                                 <WeekAgendaListView
                                     selectedDate={selectedDate}
@@ -987,10 +914,9 @@ export function SchedulePage() {
                                     }}
                                     onSelectAppointment={(apt) => setInspectedId(apt.id)}
                                     onQuickCreate={handleOpenCreate}
-                                    onQuickStatusChange={handleRequestStatusChange}
+                                    onQuickStatusChange={handleChangeStatus}
                                 />
                             )}
-
                             {viewMode === 'month' && (
                                 <MonthAgendaListView
                                     selectedDate={selectedDate}
@@ -1010,14 +936,13 @@ export function SchedulePage() {
                                     }}
                                     onSelectAppointment={(apt) => setInspectedId(apt.id)}
                                     onQuickCreate={handleOpenCreate}
-                                    onQuickStatusChange={handleRequestStatusChange}
+                                    onQuickStatusChange={handleChangeStatus}
                                 />
                             )}
                         </>
                     )}
                 </div>
             </div>
-
             {mobileRailOpen && (
                 <div
                     className="fixed inset-0 z-50 flex justify-start bg-slate-950/45 backdrop-blur-[2px] xl:hidden"
@@ -1051,12 +976,10 @@ export function SchedulePage() {
                     </div>
                 </div>
             )}
-
             <AppointmentGrantsModal
                 open={grantsModalOpen}
                 onClose={() => setGrantsModalOpen(false)}
             />
-
             <AppointmentFormDrawer
                 open={formDrawerOpen}
                 onClose={() => {
@@ -1077,7 +1000,6 @@ export function SchedulePage() {
                     setEditingAppointment(null);
                 }}
             />
-
             <AppointmentDetailDrawer
                 appointmentId={inspectedId}
                 fallbackAppointment={inspectedFallback}
@@ -1087,27 +1009,53 @@ export function SchedulePage() {
                 canViewPatients={canViewPatients}
                 isUpdatingStatus={updateStatusMutation.isPending}
                 isDeleting={deleteMutation.isPending}
-                disableEscapeClose={pendingStartAppointment !== null}
+                suspendDismiss={Boolean(pendingStartAppointment)}
                 onClose={() => setInspectedId(null)}
-                onChangeStatus={handleRequestStatusChange}
+                onChangeStatus={handleChangeStatus}
                 onEdit={handleOpenEdit}
                 onDelete={(apt) => void handleDeleteAppointment(apt)}
             />
-
-            <StartAttendanceConfirmDialog
-                appointment={pendingStartAppointment}
-                loading={
-                    pendingStartAppointment !== null &&
-                    mutatingAppointmentId === pendingStartAppointment.id
-                }
+            <ConfirmDialog
+                open={Boolean(pendingStartAppointment)}
                 onClose={() => setPendingStartAppointment(null)}
-                onConfirm={async () => {
-                    if (!pendingStartAppointment) return;
-                    const apt = pendingStartAppointment;
-                    await handleChangeStatus(apt, 'in_progress');
-                    setPendingStartAppointment(null);
-                }}
-            />
+                onConfirm={handleConfirmStartAttendance}
+                title={pendingHasSavedDuration ? 'Reiniciar atendimento?' : 'Iniciar atendimento?'}
+                description={
+                    pendingStartAppointment
+                        ? `Confirme para iniciar o atendimento de ${pendingStartAppointment.patientName} agora.`
+                        : undefined
+                }
+                confirmLabel={
+                    pendingHasSavedDuration
+                        ? 'Iniciar e zerar tempo anterior'
+                        : 'Iniciar atendimento'
+                }
+                cancelLabel="Cancelar"
+                variant={pendingHasSavedDuration ? 'danger' : 'primary'}
+                loading={updateStatusMutation.isPending}
+            >
+                {pendingHasSavedDuration && pendingStartAppointment && (
+                    <div
+                        role="alert"
+                        className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200"
+                    >
+                        <AlertTriangle
+                            className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400"
+                            aria-hidden="true"
+                        />
+                        <span>
+                            Este agendamento já possui um tempo de atendimento salvo (
+                            <strong className="font-mono">
+                                {formatAttendanceDuration(
+                                    pendingStartAppointment.attendanceDurationSeconds!,
+                                )}
+                            </strong>
+                            ). Iniciar um novo atendimento irá <strong>zerar e substituir</strong>{' '}
+                            esse registro permanentemente.
+                        </span>
+                    </div>
+                )}
+            </ConfirmDialog>
         </div>
     );
 }

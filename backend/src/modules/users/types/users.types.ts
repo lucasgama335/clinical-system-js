@@ -16,12 +16,20 @@ export interface UpdateOwnProfileDTO {
     firstName?: string;
     lastName?: string;
     phone?: string | null;
+    professionalCouncilType?: string | null;
+    professionalCouncilState?: string | null;
+    professionalCouncilNumber?: string | null;
+    professionalRqe?: string | null;
 }
 export interface UpdateUserDTO {
     firstName?: string;
     lastName?: string;
     email?: string;
     phone?: string | null;
+    professionalCouncilType?: string | null;
+    professionalCouncilState?: string | null;
+    professionalCouncilNumber?: string | null;
+    professionalRqe?: string | null;
     isEmailConfirmed?: boolean;
 }
 export interface UsersFilters {

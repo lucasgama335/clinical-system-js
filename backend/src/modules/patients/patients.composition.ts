@@ -7,6 +7,8 @@ import {
     patientClinicalEvolutionGrantsRepository,
     patientClinicalEvolutionsRepository,
     patientClinicalProfileRepository,
+    patientDocumentsRepository,
+    patientOdontogramRepository,
     patientsRepository,
     patientTimelineRepository,
     userDepartmentsRepository,
@@ -16,6 +18,10 @@ import { PatientClinicalEvolutionsController } from './clinical-evolutions/patie
 import { PatientClinicalEvolutionsService } from './clinical-evolutions/patient-clinical-evolutions.service';
 import { PatientClinicalProfileController } from './clinical-profile/patient-clinical-profile.controller';
 import { PatientClinicalProfileService } from './clinical-profile/patient-clinical-profile.service';
+import { PatientDocumentsController } from './documents/patient-documents.controller';
+import { PatientDocumentsService } from './documents/patient-documents.service';
+import { PatientOdontogramController } from './odontogram/patient-odontogram.controller';
+import { PatientOdontogramService } from './odontogram/patient-odontogram.service';
 import { PatientAccessGrantsController } from './grants/patient-access-grants.controller';
 import { PatientAccessGrantsService } from './grants/patient-access-grants.service';
 import { PatientAccessPolicy } from './shared/patient-access-policy';
@@ -75,8 +81,33 @@ const patientAccessGrantsService = new PatientAccessGrantsService(
     auditLogsService,
 );
 
+const patientDocumentsService = new PatientDocumentsService(
+    patientDocumentsRepository,
+    patientsRepository,
+    userPermissionsProvider,
+    departmentsRepository,
+    auditLogsService,
+    redisClient,
+    patientTimelineService,
+    userRepository,
+    patientAccessPolicy,
+);
+
+const patientOdontogramService = new PatientOdontogramService(
+    patientOdontogramRepository,
+    patientsRepository,
+    userPermissionsProvider,
+    auditLogsService,
+    redisClient,
+    patientTimelineService,
+    userRepository,
+    patientAccessPolicy,
+);
+
 export const patientsController = new PatientsController(patientsService);
 export const patientTimelineController = new PatientTimelineController(patientTimelineService);
 export const patientClinicalProfileController = new PatientClinicalProfileController(patientClinicalProfileService);
 export const patientClinicalEvolutionsController = new PatientClinicalEvolutionsController(patientClinicalEvolutionsService);
 export const patientAccessGrantsController = new PatientAccessGrantsController(patientAccessGrantsService);
+export const patientDocumentsController = new PatientDocumentsController(patientDocumentsService);
+export const patientOdontogramController = new PatientOdontogramController(patientOdontogramService);

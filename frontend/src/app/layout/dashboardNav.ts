@@ -232,6 +232,62 @@ const BREADCRUMB_RULES: readonly {
             { label: 'Evoluções clínicas' },
         ],
     },
+    {
+        match: (p) => /^\/app\/patients\/[^/]+\/prontuario\/documentos\/atestados$/.test(p),
+        segments: [
+            { label: 'Pacientes', to: '/app/patients' },
+            { label: 'Prontuário' },
+            { label: 'Atestados' },
+        ],
+    },
+    {
+        match: (p) => /^\/app\/patients\/[^/]+\/prontuario\/documentos\/receitas$/.test(p),
+        segments: [
+            { label: 'Pacientes', to: '/app/patients' },
+            { label: 'Prontuário' },
+            { label: 'Receitas' },
+        ],
+    },
+    {
+        match: (p) => /^\/app\/patients\/[^/]+\/prontuario\/documentos\/comparecimento$/.test(p),
+        segments: [
+            { label: 'Pacientes', to: '/app/patients' },
+            { label: 'Prontuário' },
+            { label: 'Declaração de Comparecimento' },
+        ],
+    },
+    {
+        match: (p) => /^\/app\/patients\/[^/]+\/prontuario\/documentos\/acompanhamento$/.test(p),
+        segments: [
+            { label: 'Pacientes', to: '/app/patients' },
+            { label: 'Prontuário' },
+            { label: 'Declaração de Acompanhamento' },
+        ],
+    },
+    {
+        match: (p) => /^\/app\/patients\/[^/]+\/prontuario\/documentos$/.test(p),
+        segments: [
+            { label: 'Pacientes', to: '/app/patients' },
+            { label: 'Prontuário' },
+            { label: 'Documentos' },
+        ],
+    },
+    {
+        match: (p) => /^\/app\/patients\/[^/]+\/prontuario\/ferramentas\/odontograma$/.test(p),
+        segments: [
+            { label: 'Pacientes', to: '/app/patients' },
+            { label: 'Prontuário' },
+            { label: 'Odontograma' },
+        ],
+    },
+    {
+        match: (p) => /^\/app\/patients\/[^/]+\/prontuario\/ferramentas$/.test(p),
+        segments: [
+            { label: 'Pacientes', to: '/app/patients' },
+            { label: 'Prontuário' },
+            { label: 'Ferramentas' },
+        ],
+    },
     { match: (p) => p.startsWith('/app/agendamentos'), segments: [{ label: 'Agenda' }] },
     { match: (p) => p.startsWith('/app/departamentos'), segments: [{ label: 'Departamentos' }] },
     { match: (p) => p.startsWith('/app/permissoes'), segments: [{ label: 'Permissões' }] },

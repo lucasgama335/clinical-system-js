@@ -14,6 +14,12 @@ export const PATIENT_TIMELINE_ACTIONS = {
     CLINICAL_EVOLUTION_CREATED: 'clinical_evolution.created',
     CLINICAL_EVOLUTION_UPDATED: 'clinical_evolution.updated',
     CLINICAL_EVOLUTION_DELETED: 'clinical_evolution.deleted',
+    PATIENT_DOCUMENT_CREATED: 'patient_document.created',
+    PATIENT_DOCUMENT_UPDATED: 'patient_document.updated',
+    PATIENT_DOCUMENT_DELETED: 'patient_document.deleted',
+    PATIENT_ODONTOGRAM_CREATED: 'patient_odontogram.created',
+    PATIENT_ODONTOGRAM_UPDATED: 'patient_odontogram.updated',
+    PATIENT_ODONTOGRAM_DELETED: 'patient_odontogram.deleted',
 } as const;
 export type PatientTimelineAction = (typeof PATIENT_TIMELINE_ACTIONS)[keyof typeof PATIENT_TIMELINE_ACTIONS] | (string & {});
 export interface PatientTimelineActor {

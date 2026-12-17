@@ -127,6 +127,34 @@
       "when": 1797459159312,
       "tag": "0017_add_appointment_waiting_room_at",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797472377558,
+      "tag": "0018_add_patient_documents",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797473499191,
+      "tag": "0019_add_user_professional_council",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797474247081,
+      "tag": "0020_add_patient_odontograms",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797474668636,
+      "tag": "0021_allow_multiple_patient_odontograms",
+      "breakpoints": true
     }
   ]
 }

@@ -152,6 +152,47 @@ describe('[UNIT TEST]: Módulo de Usuários - Schemas', () => {
             expect(updateOwnProfileSchema.safeParse({ firstName: '  a  ' }).success).toBe(false);
             expect(updateOwnProfileSchema.safeParse({ lastName: '  b  ' }).success).toBe(false);
         });
+
+        it('deve validar dados profissionais completos, normalizar UF em maiúsculas e rejeitar preenchimento parcial do conselho', () => {
+            const valid = updateOwnProfileSchema.safeParse({
+                professionalCouncilType: 'CRM',
+                professionalCouncilState: 'sp',
+                professionalCouncilNumber: ' 123456 ',
+                professionalRqe: ' 45678 ',
+            });
+            expect(valid.success).toBe(true);
+            if (valid.success) {
+                expect(valid.data).toEqual({
+                    professionalCouncilType: 'CRM',
+                    professionalCouncilState: 'SP',
+                    professionalCouncilNumber: '123456',
+                    professionalRqe: '45678',
+                });
+            }
+
+            const partial = updateOwnProfileSchema.safeParse({
+                professionalCouncilType: 'COREN',
+                professionalCouncilState: null,
+                professionalCouncilNumber: null,
+            });
+            expect(partial.success).toBe(false);
+
+            const emptyCleared = updateOwnProfileSchema.safeParse({
+                professionalCouncilType: '',
+                professionalCouncilState: '',
+                professionalCouncilNumber: '',
+                professionalRqe: '',
+            });
+            expect(emptyCleared.success).toBe(true);
+            if (emptyCleared.success) {
+                expect(emptyCleared.data).toEqual({
+                    professionalCouncilType: null,
+                    professionalCouncilState: null,
+                    professionalCouncilNumber: null,
+                    professionalRqe: null,
+                });
+            }
+        });
     });
 
     describe('[schema]: updateUserSchema', () => {

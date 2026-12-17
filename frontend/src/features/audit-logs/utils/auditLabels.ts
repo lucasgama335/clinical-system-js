@@ -31,6 +31,8 @@ const ACTION_LABEL_MAP: Record<string, string> = {
     'patient.clinical_profile_updated': 'Perfil clínico do paciente atualizado',
     'patient.clinical_evolutions_listed': 'Evoluções clínicas listadas',
     'patient.clinical_evolution_viewed': 'Evolução clínica visualizada',
+    'patient.clinical_evolution_printed': 'Evolução clínica impressa',
+    'patient.clinical_evolutions_printed': 'Evoluções clínicas impressas por profissional',
     'patient.clinical_evolution_created': 'Evolução clínica registrada',
     'patient.clinical_evolution_updated': 'Evolução clínica atualizada',
     'patient.clinical_evolution_deleted': 'Evolução clínica excluída',

@@ -99,6 +99,16 @@ const PatientClinicalEvolutionsTab = lazy(() =>
         default: m.PatientClinicalEvolutionsTab,
     })),
 );
+const PatientDocumentsTab = lazy(() =>
+    import('@/features/patients/pages/PatientDocumentsTab').then((m) => ({
+        default: m.PatientDocumentsTab,
+    })),
+);
+const PatientOdontogramTab = lazy(() =>
+    import('@/features/patients/pages/PatientOdontogramTab').then((m) => ({
+        default: m.PatientOdontogramTab,
+    })),
+);
 function RouteErrorBoundary({ children }: { children: ReactNode }) {
     const location = useLocation();
     return (
@@ -190,6 +200,46 @@ const appRouter = createBrowserRouter([
                             {
                                 path: 'evolucoes',
                                 element: <PatientClinicalEvolutionsTab />,
+                            },
+                            {
+                                path: 'documentos',
+                                element: (
+                                    <PermissionRoute
+                                        requiredPermissions={[PERMISSIONS.MEDICAL_RECORDS_SHOW]}
+                                    >
+                                        <PatientDocumentsTab />
+                                    </PermissionRoute>
+                                ),
+                            },
+                            {
+                                path: 'documentos/:documentSlug',
+                                element: (
+                                    <PermissionRoute
+                                        requiredPermissions={[PERMISSIONS.MEDICAL_RECORDS_SHOW]}
+                                    >
+                                        <PatientDocumentsTab />
+                                    </PermissionRoute>
+                                ),
+                            },
+                            {
+                                path: 'ferramentas',
+                                element: (
+                                    <PermissionRoute
+                                        requiredPermissions={[PERMISSIONS.MEDICAL_RECORDS_SHOW]}
+                                    >
+                                        <PatientOdontogramTab />
+                                    </PermissionRoute>
+                                ),
+                            },
+                            {
+                                path: 'ferramentas/odontograma',
+                                element: (
+                                    <PermissionRoute
+                                        requiredPermissions={[PERMISSIONS.MEDICAL_RECORDS_SHOW]}
+                                    >
+                                        <PatientOdontogramTab />
+                                    </PermissionRoute>
+                                ),
                             },
                         ],
                     },

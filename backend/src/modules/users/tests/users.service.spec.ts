@@ -288,6 +288,34 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
             expect(updated.phone).toBe('(79) 99999-0000');
             expect(updated).not.toHaveProperty('passwordHash');
         });
+
+        it('deve atualizar e limpar os dados profissionais (conselho, UF, número e RQE) no próprio perfil', async () => {
+            const user = await usersRepository.create(makeCreateUser({ firstName: 'Ana', lastName: 'Cardoso' }));
+
+            const withCouncil = await usersService.updateOwnProfile(user.id, {
+                professionalCouncilType: 'CRM',
+                professionalCouncilState: 'SP',
+                professionalCouncilNumber: '123456',
+                professionalRqe: '45678',
+            });
+
+            expect(withCouncil.professionalCouncilType).toBe('CRM');
+            expect(withCouncil.professionalCouncilState).toBe('SP');
+            expect(withCouncil.professionalCouncilNumber).toBe('123456');
+            expect(withCouncil.professionalRqe).toBe('45678');
+
+            const cleared = await usersService.updateOwnProfile(user.id, {
+                professionalCouncilType: null,
+                professionalCouncilState: null,
+                professionalCouncilNumber: null,
+                professionalRqe: null,
+            });
+
+            expect(cleared.professionalCouncilType).toBeNull();
+            expect(cleared.professionalCouncilState).toBeNull();
+            expect(cleared.professionalCouncilNumber).toBeNull();
+            expect(cleared.professionalRqe).toBeNull();
+        });
     });
 
     describe('[method]: #updateUser', () => {

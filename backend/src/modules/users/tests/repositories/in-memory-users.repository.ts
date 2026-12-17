@@ -77,6 +77,10 @@ export class InMemoryUsersRepository implements IUsersRepository {
             updatedAt: new Date(),
             ...userData,
             phone: userData.phone ?? null,
+            professionalCouncilType: userData.professionalCouncilType ?? null,
+            professionalCouncilState: userData.professionalCouncilState ?? null,
+            professionalCouncilNumber: userData.professionalCouncilNumber ?? null,
+            professionalRqe: userData.professionalRqe ?? null,
             totpSecret: userData.totpSecret ?? null,
             isTwoFactorEnabled: userData.isTwoFactorEnabled ?? false,
         };

@@ -1,7 +1,7 @@
-import { TransactionClient } from '@/database';
 import { PERMISSIONS } from '@/common/constants/permissions';
 import { AppError } from '@/common/exceptions/AppError';
 import { assertActorId } from '@/common/utils/assert-actor-id';
+import { TransactionClient } from '@/database';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import { IDepartmentsRepository } from '@/modules/departments/repositories/departments.repository';
@@ -44,7 +44,6 @@ import {
     UpdateAppointmentPersistenceInput,
     WaitingQueueResponse,
 } from './types/appointments.types';
-
 const STATUS_LABELS: Record<AppointmentStatus, string> = {
     scheduled: 'Agendado',
     rescheduled: 'Remarcado',
@@ -56,7 +55,6 @@ const STATUS_LABELS: Record<AppointmentStatus, string> = {
     no_show: 'Não Compareceu',
     waitlist: 'Lista de Espera',
 };
-
 const TYPE_LABELS: Record<AppointmentType, string> = {
     consultation: 'Consulta',
     follow_up: 'Retorno',
@@ -66,16 +64,12 @@ const TYPE_LABELS: Record<AppointmentType, string> = {
     overbooking: 'Encaixe',
     authorized_follow_up: 'Retorno Autorizado',
 };
-
 const MIN_DURATION_MS = 5 * 60 * 1000;
 const MAX_DURATION_MS = 12 * 60 * 60 * 1000;
-const INACTIVE_STATUSES: readonly AppointmentStatus[] = ['cancelled', 'no_show', 'waitlist'];
-
 function formatDateBr(isoDate: string): string {
     const [y, m, d] = isoDate.split('-');
     return y && m && d ? `${d}/${m}/${y}` : isoDate;
 }
-
 function formatDurationSecondsBr(totalSeconds: number): string {
     const safe = Math.max(0, Math.floor(totalSeconds));
     const hours = Math.floor(safe / 3600);
@@ -92,7 +86,6 @@ function formatDurationSecondsBr(totalSeconds: number): string {
     }
     return `${seconds}s`;
 }
-
 function resolveAttendanceTimestamps(
     existing: Pick<AppointmentRecord, 'status' | 'waitingRoomAt' | 'inProgressAt' | 'completedAt' | 'attendanceDurationSeconds'> | null,
     nextStatus: AppointmentStatus,
@@ -105,19 +98,18 @@ function resolveAttendanceTimestamps(
 } {
     const hasSavedAttendance = existing !== null && existing.attendanceDurationSeconds !== null;
 
-    if (nextStatus === 'waiting_room') {
-        return {
-            waitingRoomAt: existing?.status === 'waiting_room' ? (existing.waitingRoomAt ?? now) : now,
-            inProgressAt: hasSavedAttendance ? existing.inProgressAt : null,
-            completedAt: hasSavedAttendance ? existing.completedAt : null,
-            attendanceDurationSeconds: hasSavedAttendance ? existing.attendanceDurationSeconds : null,
-        };
-    }
-
     if (nextStatus === 'in_progress') {
+        if (existing?.status === 'in_progress') {
+            return {
+                waitingRoomAt: existing.waitingRoomAt ?? null,
+                inProgressAt: existing.inProgressAt ?? now,
+                completedAt: null,
+                attendanceDurationSeconds: null,
+            };
+        }
         return {
             waitingRoomAt: existing?.waitingRoomAt ?? null,
-            inProgressAt: existing?.status === 'in_progress' ? (existing.inProgressAt ?? now) : now,
+            inProgressAt: now,
             completedAt: null,
             attendanceDurationSeconds: null,
         };
@@ -132,7 +124,6 @@ function resolveAttendanceTimestamps(
                 attendanceDurationSeconds: existing.attendanceDurationSeconds,
             };
         }
-
         if (existing?.status === 'in_progress' && existing.inProgressAt) {
             const elapsedSeconds = Math.max(0, Math.round((now.getTime() - existing.inProgressAt.getTime()) / 1000));
             return {
@@ -142,7 +133,6 @@ function resolveAttendanceTimestamps(
                 attendanceDurationSeconds: elapsedSeconds,
             };
         }
-
         if (hasSavedAttendance) {
             return {
                 waitingRoomAt: existing.waitingRoomAt ?? null,
@@ -151,12 +141,20 @@ function resolveAttendanceTimestamps(
                 attendanceDurationSeconds: existing.attendanceDurationSeconds,
             };
         }
-
         return {
             waitingRoomAt: existing?.waitingRoomAt ?? null,
             inProgressAt: null,
             completedAt: now,
             attendanceDurationSeconds: null,
+        };
+    }
+
+    if (nextStatus === 'waiting_room') {
+        return {
+            waitingRoomAt: existing?.status === 'waiting_room' ? (existing.waitingRoomAt ?? now) : now,
+            inProgressAt: hasSavedAttendance ? existing.inProgressAt : null,
+            completedAt: hasSavedAttendance ? existing.completedAt : null,
+            attendanceDurationSeconds: hasSavedAttendance ? existing.attendanceDurationSeconds : null,
         };
     }
 
@@ -167,7 +165,6 @@ function resolveAttendanceTimestamps(
         attendanceDurationSeconds: hasSavedAttendance ? existing.attendanceDurationSeconds : null,
     };
 }
-
 function toViewFromRecord(record: AppointmentRecord): AppointmentView {
     return {
         id: record.id,
@@ -195,7 +192,6 @@ function toViewFromRecord(record: AppointmentRecord): AppointmentView {
         updatedAt: record.updatedAt,
     };
 }
-
 function assertValidTimeRange(startsAt: Date, endsAt: Date): void {
     const diff = endsAt.getTime() - startsAt.getTime();
     if (diff <= 0) {
@@ -211,7 +207,6 @@ function assertValidTimeRange(startsAt: Date, endsAt: Date): void {
         throw new AppError('O agendamento deve iniciar e terminar no mesmo dia.', 400);
     }
 }
-
 export class AppointmentsService {
     constructor(
         private readonly appointmentsRepository: IAppointmentsRepository,
@@ -225,7 +220,6 @@ export class AppointmentsService {
         private readonly viewDedupeCache?: IPatientViewDedupeCache,
         private readonly patientAccessPolicy?: PatientAccessPolicy,
     ) {}
-
     private resolvePolicy(actorId: string, operation: string, entityId?: string | null) {
         return resolveAppointmentAccessPolicy(
             {
@@ -238,29 +232,20 @@ export class AppointmentsService {
             entityId,
         );
     }
-
     async getAccessSummary(actorId: string): Promise<AppointmentAccessSummary> {
         assertActorId(actorId);
         const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
         const scope = resolveAppointmentVisibilityScope(actorPermissions);
         const activeGrants =
-            scope !== 'all' && this.grantsRepository
-                ? await this.grantsRepository.findActiveGrantsForUser(actorId)
-                : { readProfessionalIds: [], manageProfessionalIds: [] };
+            scope !== 'all' && this.grantsRepository ? await this.grantsRepository.findActiveGrantsForUser(actorId) : { readProfessionalIds: [], manageProfessionalIds: [] };
         const hasActiveGrants = activeGrants.readProfessionalIds.length > 0 || activeGrants.manageProfessionalIds.length > 0;
-        const canAccess =
-            scope !== null ||
-            hasActiveGrants ||
-            actorPermissions.includes(PERMISSIONS.ALL) ||
-            actorPermissions.includes(PERMISSIONS.APPOINTMENTS_GRANTS_MANAGE);
-
+        const canAccess = scope !== null || hasActiveGrants || actorPermissions.includes(PERMISSIONS.ALL) || actorPermissions.includes(PERMISSIONS.APPOINTMENTS_GRANTS_MANAGE);
         return {
             canAccess,
             visibilityScope: scope ?? 'none',
             hasActiveGrants,
         };
     }
-
     async getActiveAttendance(actorId: string): Promise<ActiveAttendanceResponse> {
         assertActorId(actorId);
         const appointment = await this.appointmentsRepository.findActiveInProgressViewByProfessional(actorId);
@@ -270,25 +255,19 @@ export class AppointmentsService {
                 canComplete: false,
             };
         }
-
         const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
         const canComplete = actorPermissions.includes(PERMISSIONS.ALL) || actorPermissions.includes(PERMISSIONS.APPOINTMENTS_UPDATE);
-
         return {
             appointment,
             canComplete,
         };
     }
-
     async getWaitingQueue(actorId: string): Promise<WaitingQueueResponse> {
         assertActorId(actorId);
         const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
         const scope = resolveAppointmentVisibilityScope(actorPermissions);
         const activeGrants =
-            scope !== 'all' && this.grantsRepository
-                ? await this.grantsRepository.findActiveGrantsForUser(actorId)
-                : { readProfessionalIds: [], manageProfessionalIds: [] };
-
+            scope !== 'all' && this.grantsRepository ? await this.grantsRepository.findActiveGrantsForUser(actorId) : { readProfessionalIds: [], manageProfessionalIds: [] };
         const hasAnyAccess = scope !== null || activeGrants.readProfessionalIds.length > 0 || activeGrants.manageProfessionalIds.length > 0;
         if (!hasAnyAccess) {
             return {
@@ -296,26 +275,19 @@ export class AppointmentsService {
                 isMultiSchedule: false,
             };
         }
-
         const policy: AppointmentAccessPolicy = {
             actorId,
             scope: scope ?? 'none',
             grantedReadProfessionalIds: activeGrants.readProfessionalIds,
             grantedManageProfessionalIds: activeGrants.manageProfessionalIds,
         };
-
         const items = await this.appointmentsRepository.findWaitingQueue(policy);
-        const isMultiSchedule =
-            scope === 'all' ||
-            activeGrants.readProfessionalIds.some((id) => id !== actorId) ||
-            activeGrants.manageProfessionalIds.some((id) => id !== actorId);
-
+        const isMultiSchedule = scope === 'all' || activeGrants.readProfessionalIds.some((id) => id !== actorId) || activeGrants.manageProfessionalIds.some((id) => id !== actorId);
         return {
             items,
             isMultiSchedule,
         };
     }
-
     private async assertCanManageSchedule(
         policy: AppointmentAccessPolicy,
         actorPermissions: readonly string[],
@@ -342,7 +314,6 @@ export class AppointmentsService {
         });
         throw new AppError('Acesso negado. Você não possui permissão para gerenciar a agenda deste profissional.', 403);
     }
-
     private async resolveDepartmentSnapshot(departmentId: string | null | undefined): Promise<{ id: string | null; name: string | null }> {
         if (!departmentId) {
             return { id: null, name: null };
@@ -353,7 +324,6 @@ export class AppointmentsService {
         }
         return { id: department.id, name: department.name };
     }
-
     private async resolvePatientSnapshot(
         patientId: string | null | undefined,
         rawPatientName: string | null | undefined,
@@ -393,7 +363,6 @@ export class AppointmentsService {
         }
         return { id: null, name: normalized };
     }
-
     async list(actorId: string, filters: AppointmentsListFilters): Promise<AppointmentsListResponse> {
         const { policy, hasActiveGrants } = await this.resolvePolicy(actorId, 'list');
         const { appointments: list, truncated } = await this.appointmentsRepository.findMany(policy, filters);
@@ -407,12 +376,10 @@ export class AppointmentsService {
             },
         };
     }
-
     async getSummary(actorId: string, query: AppointmentsSummaryQuery): Promise<AppointmentsSummaryResponse> {
         const { policy, hasActiveGrants } = await this.resolvePolicy(actorId, 'summary');
         const dayStart = clinicDateBoundaryToDate(query.selectedDate, 'start');
         const dayEnd = clinicDateBoundaryToDate(query.selectedDate, 'end');
-
         const [countByDate, countByProfessional, countByStatus, dayStatusCounts, nextPending] = await Promise.all([
             this.appointmentsRepository.countByDateInRange(policy, query.calendarStartDate, query.calendarEndDate, query.professionalId),
             this.appointmentsRepository.countByProfessionalInRange(policy, query.startDate, query.endDate),
@@ -420,7 +387,6 @@ export class AppointmentsService {
             this.appointmentsRepository.countByStatusInRange(policy, dayStart, dayEnd, query.professionalId),
             this.appointmentsRepository.findNextPendingInRange(policy, dayStart, dayEnd, query.professionalId),
         ]);
-
         const dailySummary: AppointmentsDailySummary = {
             totalActive: dayStatusCounts.all - dayStatusCounts.cancelled,
             scheduledCount: dayStatusCounts.scheduled,
@@ -433,7 +399,6 @@ export class AppointmentsService {
             waitlistCount: dayStatusCounts.waitlist,
             nextPending,
         };
-
         return {
             countByDate,
             countByProfessional,
@@ -445,12 +410,10 @@ export class AppointmentsService {
             },
         };
     }
-
     async listProfessionals(actorId: string): Promise<AppointmentProfessionalOption[]> {
         const { policy, actorPermissions } = await this.resolvePolicy(actorId, 'list_professionals');
         return this.appointmentsRepository.listProfessionals(policy, actorPermissions);
     }
-
     async checkConflicts(actorId: string, query: AppointmentsConflictsQuery): Promise<AppointmentConflictItem[]> {
         const { policy, actorPermissions } = await this.resolvePolicy(actorId, 'check_conflicts');
         const canWrite =
@@ -471,11 +434,9 @@ export class AppointmentsService {
         }
         return this.appointmentsRepository.findConflicts(query.professionalId, query.startsAt, query.endsAt, query.excludeId);
     }
-
     async show(id: string, actorId: string): Promise<AppointmentDetailView> {
         const { policy, actorPermissions } = await this.resolvePolicy(actorId, 'show', id);
-        const canViewPatients =
-            hasGlobalPatientAccess(actorPermissions) || actorPermissions.includes(PERMISSIONS.PATIENTS_SHOW);
+        const canViewPatients = hasGlobalPatientAccess(actorPermissions) || actorPermissions.includes(PERMISSIONS.PATIENTS_SHOW);
         const detail = await this.appointmentsRepository.findById(id, canViewPatients);
         if (!detail) {
             throw new AppError('Agendamento não encontrado.', 404);
@@ -495,7 +456,6 @@ export class AppointmentsService {
             });
             throw new AppError('Acesso negado. Você não possui permissão para visualizar este agendamento.', 403);
         }
-
         const shouldAudit = await shouldAuditPatientView(this.viewDedupeCache, `audit:appointment-view:${actorId}:${detail.id}`);
         if (shouldAudit) {
             await this.auditLogger.recordBestEffort({
@@ -509,16 +469,9 @@ export class AppointmentsService {
                 },
             });
         }
-
         return detail;
     }
-
-    private async assertOwnerToStartAttendance(
-        professionalId: string | null,
-        actorId: string,
-        operation: string,
-        entityId?: string | null,
-    ): Promise<void> {
+    private async assertOwnerToStartAttendance(professionalId: string | null, actorId: string, operation: string, entityId?: string | null): Promise<void> {
         if (professionalId === actorId) {
             return;
         }
@@ -536,7 +489,6 @@ export class AppointmentsService {
         });
         throw new AppError('Apenas o profissional responsável pela agenda pode iniciar o atendimento.', 403, 'APPOINTMENT_START_OWNER_ONLY');
     }
-
     private async assertSingleInProgressForProfessional(professionalId: string, excludeId: string | undefined, tx: TransactionClient): Promise<void> {
         const active = await this.appointmentsRepository.findInProgressByProfessional(professionalId, excludeId, tx);
         if (active) {
@@ -547,44 +499,24 @@ export class AppointmentsService {
             );
         }
     }
-
     async create(data: CreateAppointmentDTO, actorId: string): Promise<AppointmentView> {
         assertActorId(actorId);
         const { policy, actorPermissions } = await this.resolvePolicy(actorId, 'create');
-
         const professional = await this.usersRepository.findById(data.professionalId);
         if (!professional || !professional.isActive) {
             throw new AppError('Profissional responsável não encontrado ou inativo.', 400);
         }
-
         await this.assertCanManageSchedule(policy, actorPermissions, professional.id, PERMISSIONS.APPOINTMENTS_CREATE, actorId, 'create');
-
         const departmentSnapshot = await this.resolveDepartmentSnapshot(data.departmentId);
         const patientSnapshot = await this.resolvePatientSnapshot(data.patientId, data.patientName, actorPermissions, actorId);
         const professionalName = `${professional.firstName} ${professional.lastName}`.trim();
         const actorDisplayName = await resolveActorDisplayName(this.usersRepository, actorId);
-        const allowOverlap = Boolean(data.allowOverbooking || data.type === 'overbooking');
-
         return this.appointmentsRepository.transaction(async (tx) => {
-            await this.appointmentsRepository.acquireProfessionalLock(professional.id, tx);
-
-            if (!allowOverlap && !INACTIVE_STATUSES.includes(data.status)) {
-                const conflicts = await this.appointmentsRepository.findConflicts(professional.id, data.startsAt, data.endsAt, undefined, tx);
-                if (conflicts.length > 0) {
-                    const first = conflicts[0];
-                    throw new AppError(
-                        `Conflito de horário: já existe um atendimento (${first.startTime}–${first.endTime}) para ${professionalName}. Ajuste o horário ou confirme como encaixe.`,
-                        409,
-                        'APPOINTMENT_TIME_CONFLICT',
-                    );
-                }
-            }
-
             if (data.status === 'in_progress') {
                 await this.assertOwnerToStartAttendance(professional.id, actorId, 'create');
+                await this.appointmentsRepository.acquireProfessionalLock(professional.id, tx);
                 await this.assertSingleInProgressForProfessional(professional.id, undefined, tx);
             }
-
             const initialTimestamps = resolveAttendanceTimestamps(null, data.status);
             const created = await this.appointmentsRepository.create(
                 {
@@ -608,7 +540,6 @@ export class AppointmentsService {
                 },
                 tx,
             );
-
             const view = toViewFromRecord(created);
             if (created.patientId) {
                 await this.timelineRecorder.record(
@@ -634,7 +565,6 @@ export class AppointmentsService {
                     tx,
                 );
             }
-
             await this.auditLogger.record(
                 {
                     actorId,
@@ -652,24 +582,19 @@ export class AppointmentsService {
                 },
                 tx,
             );
-
             return view;
         });
     }
-
     async update(id: string, data: UpdateAppointmentDTO, actorId: string): Promise<AppointmentView> {
         assertActorId(actorId);
         const { policy, actorPermissions } = await this.resolvePolicy(actorId, 'update', id);
         const actorDisplayName = await resolveActorDisplayName(this.usersRepository, actorId);
-
         return this.appointmentsRepository.transaction(async (tx) => {
             const existing = await this.appointmentsRepository.findByIdForUpdate(id, tx);
             if (!existing) {
                 throw new AppError('Agendamento não encontrado.', 404);
             }
-
             await this.assertCanManageSchedule(policy, actorPermissions, existing.professionalId, PERMISSIONS.APPOINTMENTS_UPDATE, actorId, 'update', existing.id);
-
             if (existing.updatedAt.getTime() !== data.expectedUpdatedAt.getTime()) {
                 throw new AppError(
                     'Este agendamento foi alterado por outro usuário enquanto você editava. Recarregue os dados e tente novamente.',
@@ -677,11 +602,9 @@ export class AppointmentsService {
                     'APPOINTMENT_STALE_VERSION',
                 );
             }
-
             const nextStartsAt = data.startsAt ?? existing.startsAt;
             const nextEndsAt = data.endsAt ?? existing.endsAt;
             assertValidTimeRange(nextStartsAt, nextEndsAt);
-
             let nextProfessionalId = existing.professionalId;
             let nextProfessionalName = existing.professionalName;
             if (data.professionalId !== undefined && data.professionalId !== existing.professionalId) {
@@ -701,7 +624,6 @@ export class AppointmentsService {
                     existing.id,
                 );
             }
-
             let nextDepartmentId = existing.departmentId;
             let nextDepartmentName = existing.departmentName;
             if (data.departmentId !== undefined && data.departmentId !== existing.departmentId) {
@@ -709,7 +631,6 @@ export class AppointmentsService {
                 nextDepartmentId = dept.id;
                 nextDepartmentName = dept.name;
             }
-
             let nextPatientId = existing.patientId;
             let nextPatientName = existing.patientName;
             if (data.patientId !== undefined || data.patientName !== undefined) {
@@ -719,30 +640,9 @@ export class AppointmentsService {
                 nextPatientId = patientSnapshot.id;
                 nextPatientName = patientSnapshot.name;
             }
-
             const nextType = data.type ?? existing.type;
             const nextStatus = data.status ?? existing.status;
             const nextNotes = data.notes !== undefined ? data.notes : existing.notes;
-
-            const timeOrProfChanged =
-                nextStartsAt.getTime() !== existing.startsAt.getTime() || nextEndsAt.getTime() !== existing.endsAt.getTime() || nextProfessionalId !== existing.professionalId;
-            const reactivatedFromInactive = INACTIVE_STATUSES.includes(existing.status) && !INACTIVE_STATUSES.includes(nextStatus);
-            const changedFromOverbooking = existing.type === 'overbooking' && nextType !== 'overbooking';
-            const allowOverlap = Boolean(data.allowOverbooking || nextType === 'overbooking');
-
-            if (nextProfessionalId && !allowOverlap && !INACTIVE_STATUSES.includes(nextStatus) && (timeOrProfChanged || reactivatedFromInactive || changedFromOverbooking)) {
-                await this.appointmentsRepository.acquireProfessionalLock(nextProfessionalId, tx);
-                const conflicts = await this.appointmentsRepository.findConflicts(nextProfessionalId, nextStartsAt, nextEndsAt, existing.id, tx);
-                if (conflicts.length > 0) {
-                    const first = conflicts[0];
-                    throw new AppError(
-                        `Conflito de horário: já existe um atendimento (${first.startTime}–${first.endTime}) para ${nextProfessionalName}. Ajuste o horário ou confirme como encaixe.`,
-                        409,
-                        'APPOINTMENT_TIME_CONFLICT',
-                    );
-                }
-            }
-
             if (nextStatus === 'in_progress' && (existing.status !== 'in_progress' || nextProfessionalId !== existing.professionalId)) {
                 await this.assertOwnerToStartAttendance(nextProfessionalId, actorId, 'update', existing.id);
                 if (nextProfessionalId) {
@@ -750,9 +650,7 @@ export class AppointmentsService {
                     await this.assertSingleInProgressForProfessional(nextProfessionalId, existing.id, tx);
                 }
             }
-
             const attendanceTimestamps = resolveAttendanceTimestamps(existing, nextStatus);
-
             const updatePayload: UpdateAppointmentPersistenceInput = {
                 patientId: nextPatientId,
                 patientName: nextPatientName,
@@ -771,7 +669,6 @@ export class AppointmentsService {
                 notes: nextNotes,
                 updatedById: actorId,
             };
-
             const changedFields: string[] = [];
             if (nextPatientId !== existing.patientId) changedFields.push('patientId');
             if (nextPatientName !== existing.patientName) changedFields.push('patientName');
@@ -782,16 +679,13 @@ export class AppointmentsService {
             if (nextType !== existing.type) changedFields.push('type');
             if (nextStatus !== existing.status) changedFields.push('status');
             if (nextNotes !== existing.notes) changedFields.push('notes');
-
             if (changedFields.length === 0) {
                 return toViewFromRecord(existing);
             }
-
             const updated = await this.appointmentsRepository.update(existing.id, updatePayload, tx);
             if (!updated) {
                 throw new AppError('Agendamento não encontrado.', 404);
             }
-
             const view = toViewFromRecord(updated);
             if (existing.patientId && updated.patientId !== existing.patientId) {
                 await this.timelineRecorder.record(
@@ -840,7 +734,6 @@ export class AppointmentsService {
                     tx,
                 );
             }
-
             await this.auditLogger.record(
                 {
                     actorId,
@@ -856,47 +749,25 @@ export class AppointmentsService {
                 },
                 tx,
             );
-
             return view;
         });
     }
-
     async updateStatus(id: string, data: UpdateAppointmentStatusDTO, actorId: string): Promise<AppointmentView> {
         assertActorId(actorId);
         const { policy, actorPermissions } = await this.resolvePolicy(actorId, 'update_status', id);
         const actorDisplayName = await resolveActorDisplayName(this.usersRepository, actorId);
-
         return this.appointmentsRepository.transaction(async (tx) => {
             const existing = await this.appointmentsRepository.findByIdForUpdate(id, tx);
             if (!existing) {
                 throw new AppError('Agendamento não encontrado.', 404);
             }
-
             await this.assertCanManageSchedule(policy, actorPermissions, existing.professionalId, PERMISSIONS.APPOINTMENTS_UPDATE, actorId, 'update_status', existing.id);
-
             if (data.expectedUpdatedAt && existing.updatedAt.getTime() !== data.expectedUpdatedAt.getTime()) {
                 throw new AppError('Este agendamento foi alterado por outro usuário. Recarregue os dados e tente novamente.', 409, 'APPOINTMENT_STALE_VERSION');
             }
-
             if (existing.status === data.status) {
                 return toViewFromRecord(existing);
             }
-
-            const reactivatedFromInactive = INACTIVE_STATUSES.includes(existing.status) && !INACTIVE_STATUSES.includes(data.status);
-            const allowOverlap = Boolean(data.allowOverbooking || existing.type === 'overbooking');
-            if (reactivatedFromInactive && existing.professionalId && !allowOverlap) {
-                await this.appointmentsRepository.acquireProfessionalLock(existing.professionalId, tx);
-                const conflicts = await this.appointmentsRepository.findConflicts(existing.professionalId, existing.startsAt, existing.endsAt, existing.id, tx);
-                if (conflicts.length > 0) {
-                    const first = conflicts[0];
-                    throw new AppError(
-                        `Conflito de horário: já existe um atendimento (${first.startTime}–${first.endTime}) para ${existing.professionalName}. Ajuste o horário ou confirme como encaixe.`,
-                        409,
-                        'APPOINTMENT_TIME_CONFLICT',
-                    );
-                }
-            }
-
             if (data.status === 'in_progress') {
                 await this.assertOwnerToStartAttendance(existing.professionalId, actorId, 'update_status', existing.id);
                 if (existing.professionalId) {
@@ -904,7 +775,6 @@ export class AppointmentsService {
                     await this.assertSingleInProgressForProfessional(existing.professionalId, existing.id, tx);
                 }
             }
-
             const attendanceTimestamps = resolveAttendanceTimestamps(existing, data.status);
             const updated = await this.appointmentsRepository.update(
                 existing.id,
@@ -921,7 +791,6 @@ export class AppointmentsService {
             if (!updated) {
                 throw new AppError('Agendamento não encontrado.', 404);
             }
-
             const view = toViewFromRecord(updated);
             const durationSummarySuffix =
                 updated.status === 'completed' && updated.attendanceDurationSeconds !== null
@@ -950,7 +819,6 @@ export class AppointmentsService {
                     tx,
                 );
             }
-
             await this.auditLogger.record(
                 {
                     actorId,
@@ -966,29 +834,23 @@ export class AppointmentsService {
                 },
                 tx,
             );
-
             return view;
         });
     }
-
     async delete(id: string, actorId: string): Promise<void> {
         assertActorId(actorId);
         const { policy, actorPermissions } = await this.resolvePolicy(actorId, 'delete', id);
         const actorDisplayName = await resolveActorDisplayName(this.usersRepository, actorId);
-
         await this.appointmentsRepository.transaction(async (tx) => {
             const existing = await this.appointmentsRepository.findByIdForUpdate(id, tx);
             if (!existing) {
                 throw new AppError('Agendamento não encontrado.', 404);
             }
-
             await this.assertCanManageSchedule(policy, actorPermissions, existing.professionalId, PERMISSIONS.APPOINTMENTS_DELETE, actorId, 'delete', existing.id);
-
             const deleted = await this.appointmentsRepository.delete(existing.id, tx);
             if (!deleted) {
                 throw new AppError('Agendamento não encontrado.', 404);
             }
-
             const view = toViewFromRecord(existing);
             if (existing.patientId) {
                 await this.timelineRecorder.record(
@@ -1012,7 +874,6 @@ export class AppointmentsService {
                     tx,
                 );
             }
-
             await this.auditLogger.record(
                 {
                     actorId,

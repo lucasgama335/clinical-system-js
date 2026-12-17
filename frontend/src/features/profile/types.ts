@@ -65,9 +65,13 @@ export interface ApiSession {
 }
 
 export interface UpdateOwnProfilePayload {
-    firstName: string;
-    lastName: string;
-    phone: string | null;
+    firstName?: string;
+    lastName?: string;
+    phone?: string | null;
+    professionalCouncilType?: string | null;
+    professionalCouncilState?: string | null;
+    professionalCouncilNumber?: string | null;
+    professionalRqe?: string | null;
 }
 
 export interface ChangePasswordPayload {

@@ -1,3 +1,9 @@
+import type { ApiPatientClinicalEvolution } from '@/features/patients/types';
+import {
+    CONSULTATION_TYPE_BADGE_CLASSES,
+    CONSULTATION_TYPE_LABELS,
+    formatVitalSignsSummary,
+} from '@/features/patients/utils/clinicalEvolutions';
 import { Button } from '@/shared/components/ui/Button';
 import { cn } from '@/shared/utils/cn';
 import { formatDateTime } from '@/shared/utils/date';
@@ -8,18 +14,12 @@ import {
     ChevronUp,
     Clock,
     Pencil,
+    Printer,
     Star,
     Trash2,
     User,
 } from 'lucide-react';
 import { useId, useState } from 'react';
-import type { ApiPatientClinicalEvolution } from '@/features/patients/types';
-import {
-    CONSULTATION_TYPE_BADGE_CLASSES,
-    CONSULTATION_TYPE_LABELS,
-    formatVitalSignsSummary,
-} from '@/features/patients/utils/clinicalEvolutions';
-
 interface ClinicalEvolutionCardProps {
     evolution: ApiPatientClinicalEvolution;
     isOwn: boolean;
@@ -28,10 +28,12 @@ interface ClinicalEvolutionCardProps {
     defaultExpanded?: boolean;
     isPreparingEdit?: boolean;
     disableEdit?: boolean;
+    isPrinting?: boolean;
+    disablePrint?: boolean;
+    onPrint: (evolution: ApiPatientClinicalEvolution) => void;
     onEdit: (evolution: ApiPatientClinicalEvolution) => void;
     onDelete: (evolution: ApiPatientClinicalEvolution) => void;
 }
-
 function SoapSection({
     letter,
     title,
@@ -65,7 +67,6 @@ function SoapSection({
         </div>
     );
 }
-
 export function ClinicalEvolutionCard({
     evolution,
     isOwn,
@@ -74,6 +75,9 @@ export function ClinicalEvolutionCard({
     defaultExpanded = false,
     isPreparingEdit = false,
     disableEdit = false,
+    isPrinting = false,
+    disablePrint = false,
+    onPrint,
     onEdit,
     onDelete,
 }: ClinicalEvolutionCardProps) {
@@ -85,7 +89,6 @@ export function ClinicalEvolutionCard({
     const sortedDiagnoses = [...evolution.diagnoses].sort(
         (a, b) => Number(b.isPrimary) - Number(a.isPrimary),
     );
-
     return (
         <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
             <div className="p-4 sm:p-5 space-y-3.5">
@@ -127,8 +130,19 @@ export function ClinicalEvolutionCard({
                             </span>
                         </div>
                     </div>
-
                     <div className="flex items-center gap-1.5 self-start shrink-0">
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            disabled={disablePrint}
+                            loading={isPrinting}
+                            onClick={() => onPrint(evolution)}
+                            aria-label={`Imprimir evolução de ${occurredLabel}`}
+                            leftIcon={<Printer className="h-3.5 w-3.5" aria-hidden="true" />}
+                        >
+                            <span className="hidden sm:inline">Imprimir</span>
+                        </Button>
                         {canEdit && (
                             <Button
                                 type="button"
@@ -172,7 +186,6 @@ export function ClinicalEvolutionCard({
                         </Button>
                     </div>
                 </div>
-
                 {sortedDiagnoses.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5">
                         {sortedDiagnoses.map((diagnosis) => (
@@ -198,7 +211,6 @@ export function ClinicalEvolutionCard({
                         ))}
                     </div>
                 )}
-
                 {vitalItems.length > 0 && (
                     <div
                         aria-label="Sinais vitais registrados"
@@ -226,7 +238,6 @@ export function ClinicalEvolutionCard({
                         ))}
                     </div>
                 )}
-
                 {!expanded && (
                     <p className="text-sm text-slate-600 dark:text-slate-300 line-clamp-2">
                         <strong className="font-semibold text-slate-800 dark:text-slate-100">
@@ -235,7 +246,6 @@ export function ClinicalEvolutionCard({
                         {evolution.assessment}
                     </p>
                 )}
-
                 {expanded && (
                     <div id={soapPanelId} className="grid grid-cols-1 gap-3 pt-1 lg:grid-cols-2">
                         <SoapSection
@@ -271,7 +281,6 @@ export function ClinicalEvolutionCard({
                     </div>
                 )}
             </div>
-
             {wasEdited && (
                 <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/70 px-4 py-2.5 text-[11px] text-slate-500 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-400">
                     <span>

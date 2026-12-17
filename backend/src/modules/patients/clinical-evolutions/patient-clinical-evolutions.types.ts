@@ -1,21 +1,22 @@
 import { patientClinicalEvolutions, patientConsultationType, PatientEvolutionDiagnosisJson, PatientVitalSignsJson } from '@/database/schema';
-
 export type PatientConsultationType = (typeof patientConsultationType.enumValues)[number];
 export type PatientEvolutionDiagnosis = PatientEvolutionDiagnosisJson;
 export type PatientVitalSigns = PatientVitalSignsJson;
 export type PatientClinicalEvolutionRecord = typeof patientClinicalEvolutions.$inferSelect;
 export type ClinicalEvolutionVisibilityScope = 'none' | 'own' | 'department' | 'all';
-
 export interface ClinicalEvolutionActorSummary {
     id: string | null;
     name: string;
 }
-
 export interface ClinicalEvolutionDepartmentSummary {
     id: string | null;
     name: string;
 }
-
+export interface PatientClinicalEvolutionAuthorSummary {
+    id: string;
+    name: string;
+    evolutionsCount: number;
+}
 export interface PatientClinicalEvolutionView {
     id: string;
     patientId: string;
@@ -34,17 +35,14 @@ export interface PatientClinicalEvolutionView {
     createdAt: Date;
     updatedAt: Date;
 }
-
 export interface PatientClinicalEvolutionRow extends PatientClinicalEvolutionView {
     occurredAtRaw?: string;
 }
-
 export interface PatientClinicalEvolutionCursor {
     occurredAt: Date;
     occurredAtRaw: string;
     id: string;
 }
-
 export interface PatientClinicalEvolutionAccessPolicy {
     actorId: string;
     scope: ClinicalEvolutionVisibilityScope;
@@ -52,21 +50,19 @@ export interface PatientClinicalEvolutionAccessPolicy {
     grantedAuthorIds?: readonly string[];
     grantedDepartmentIds?: readonly string[];
 }
-
 export interface PatientClinicalEvolutionsFilters {
     consultationType?: PatientConsultationType;
     departmentId?: string;
+    authorId?: string;
     onlyMine?: boolean;
     search?: string;
     startDate?: Date;
     endDate?: Date;
 }
-
 export interface PatientClinicalEvolutionsFindManyResponse {
     evolutions: PatientClinicalEvolutionRow[];
     hasMore: boolean;
 }
-
 export interface CursorPaginatedPatientClinicalEvolutionsResponse {
     evolutions: PatientClinicalEvolutionView[];
     meta: {
@@ -77,9 +73,20 @@ export interface CursorPaginatedPatientClinicalEvolutionsResponse {
         hasActiveGrants?: boolean;
     };
 }
-
+export interface PatientClinicalEvolutionsPrintResponse {
+    evolutions: PatientClinicalEvolutionView[];
+    author: {
+        id: string;
+        name: string;
+    };
+    meta: {
+        total: number;
+        truncated: boolean;
+        visibilityScope: ClinicalEvolutionVisibilityScope;
+        hasActiveGrants: boolean;
+    };
+}
 export type CreatePatientClinicalEvolutionPersistenceInput = Omit<PatientClinicalEvolutionRecord, 'id' | 'createdAt' | 'updatedAt'>;
-
 export type UpdatePatientClinicalEvolutionPersistenceInput = Partial<
     Omit<PatientClinicalEvolutionRecord, 'id' | 'patientId' | 'authorId' | 'authorName' | 'createdAt' | 'updatedAt'>
 >;

@@ -1,0 +1,343 @@
+import { APP_ROUTES } from '@/app/router/routeMeta';
+import { useCurrentUser, useMyDepartments } from '@/features/auth/api/authQueries';
+import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
+import {
+    fetchPatientDocumentForPrint,
+    useDeletePatientDocument,
+    usePatientDocuments,
+} from '@/features/patients/api/patientDocumentsApi';
+import { PatientDocumentCard } from '@/features/patients/components/documents/PatientDocumentCard';
+import { PatientDocumentFormModal } from '@/features/patients/components/documents/PatientDocumentFormModal';
+import type { ApiPatientDocument } from '@/features/patients/types';
+import { getPatientDisplayName } from '@/features/patients/utils/clinical';
+import {
+    PATIENT_DOCUMENT_TYPE_LIST,
+    resolveDocumentMetaFromSlug,
+} from '@/features/patients/utils/patientDocuments';
+import { printPatientDocument } from '@/features/patients/utils/printPatientDocument';
+import { getApiErrorMessage } from '@/shared/api/httpClient';
+import { Button } from '@/shared/components/ui/Button';
+import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
+import { EmptyState } from '@/shared/components/ui/EmptyState';
+import { PERMISSIONS } from '@/shared/constants/permissions';
+import { useDebounce } from '@/shared/hooks/useDebounce';
+import { useAppStore } from '@/shared/stores/appStore';
+import { cn } from '@/shared/utils/cn';
+import { FileText, Loader2, Plus, RefreshCw, Search, ShieldAlert, X } from 'lucide-react';
+import { useState } from 'react';
+import { useNavigate, useParams } from 'react-router';
+import { usePatientRecordContext } from './patientRecordContext';
+
+export function PatientDocumentsTab() {
+    const { documentSlug } = useParams<{ documentSlug?: string }>();
+    const navigate = useNavigate();
+    const addToast = useAppStore((s) => s.addToast);
+    const { patient, canUpdateClinical } = usePatientRecordContext();
+    const { data: currentUser } = useCurrentUser();
+    const { can } = useMyPermissions();
+    const isSuperAdmin = can(PERMISSIONS.ALL);
+
+    const activeMeta = resolveDocumentMetaFromSlug(documentSlug);
+    const [searchQuery, setSearchQuery] = useState('');
+    const debouncedSearch = useDebounce(searchQuery.trim(), 250);
+
+    const [formOpen, setFormOpen] = useState(false);
+    const [editingDocument, setEditingDocument] = useState<ApiPatientDocument | null>(null);
+    const [deletingDocument, setDeletingDocument] = useState<ApiPatientDocument | null>(null);
+    const [printingDocumentId, setPrintingDocumentId] = useState<string | null>(null);
+
+    const { data: myDepartments = [] } = useMyDepartments(canUpdateClinical);
+    const deleteMutation = useDeletePatientDocument(patient.id);
+
+    const { data, isLoading, isFetching, isError, error, refetch } = usePatientDocuments(
+        patient.id,
+        {
+            type: activeMeta.type,
+            search: debouncedSearch || undefined,
+            limit: 50,
+        },
+    );
+
+    const documents = data?.documents ?? [];
+    const countsByType = data?.meta.countsByType;
+    const patientDisplayName = getPatientDisplayName(patient);
+
+    const handlePrintDocument = async (doc: ApiPatientDocument) => {
+        if (printingDocumentId !== null) return;
+        setPrintingDocumentId(doc.id);
+        try {
+            const printable = await fetchPatientDocumentForPrint(patient.id, doc.id);
+            await printPatientDocument(patient, printable);
+        } catch (err) {
+            addToast({
+                variant: 'error',
+                title: 'Não foi possível imprimir o documento',
+                description:
+                    err instanceof Error && !('response' in err)
+                        ? err.message
+                        : getApiErrorMessage(err),
+            });
+        } finally {
+            setPrintingDocumentId(null);
+        }
+    };
+
+    const handleConfirmDelete = async () => {
+        if (!deletingDocument) return;
+        try {
+            await deleteMutation.mutateAsync(deletingDocument.id);
+            addToast({
+                variant: 'info',
+                title: 'Documento excluído',
+                description: `${deletingDocument.title} foi removido do prontuário.`,
+            });
+            setDeletingDocument(null);
+        } catch (err) {
+            addToast({
+                variant: 'error',
+                title: 'Não foi possível excluir o documento',
+                description: getApiErrorMessage(err),
+            });
+        }
+    };
+
+    return (
+        <div className="space-y-5">
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900 space-y-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-2">
+                            <h2 className="font-display text-lg font-semibold text-slate-950 dark:text-white">
+                                {activeMeta.pluralLabel}
+                            </h2>
+                            {isFetching && !isLoading && (
+                                <Loader2
+                                    className="h-4 w-4 animate-spin text-slate-400"
+                                    aria-hidden="true"
+                                />
+                            )}
+                        </div>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                            {activeMeta.description}
+                        </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            disabled={isFetching}
+                            leftIcon={
+                                <RefreshCw
+                                    className={cn('h-3.5 w-3.5', isFetching && 'animate-spin')}
+                                    aria-hidden="true"
+                                />
+                            }
+                            onClick={() => void refetch()}
+                        >
+                            Atualizar
+                        </Button>
+                        {canUpdateClinical && (
+                            <Button
+                                type="button"
+                                variant="primary"
+                                size="sm"
+                                leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+                                onClick={() => {
+                                    setEditingDocument(null);
+                                    setFormOpen(true);
+                                }}
+                            >
+                                {activeMeta.createLabel}
+                            </Button>
+                        )}
+                    </div>
+                </div>
+
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between pt-1">
+                    <div
+                        role="tablist"
+                        aria-label="Tipo de documento"
+                        className="flex flex-wrap gap-1.5"
+                    >
+                        {PATIENT_DOCUMENT_TYPE_LIST.map((item) => {
+                            const active = item.type === activeMeta.type;
+                            const count = countsByType ? (countsByType[item.type] ?? 0) : 0;
+                            return (
+                                <button
+                                    key={item.type}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={active}
+                                    onClick={() =>
+                                        void navigate(
+                                            APP_ROUTES.patientRecordDocuments(
+                                                patient.id,
+                                                item.slug,
+                                            ),
+                                        )
+                                    }
+                                    className={cn(
+                                        'inline-flex min-h-9 items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap',
+                                        active
+                                            ? 'border-brand-600 bg-brand-50 text-brand-800 dark:border-brand-400 dark:bg-brand-500/20 dark:text-brand-200'
+                                            : 'border-slate-200 bg-slate-50/70 text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-300 dark:hover:bg-slate-800',
+                                    )}
+                                >
+                                    <span>{item.navLabel}</span>
+                                    <span
+                                        className={cn(
+                                            'rounded-full px-1.5 py-0.5 font-mono text-[10px] tabular-nums',
+                                            active
+                                                ? 'bg-brand-700 text-white dark:bg-brand-500'
+                                                : 'bg-slate-200/80 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+                                        )}
+                                    >
+                                        {count}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    <div className="relative w-full lg:w-72 shrink-0">
+                        <Search
+                            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                            aria-hidden="true"
+                        />
+                        <input
+                            type="search"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            placeholder="Buscar por título ou profissional..."
+                            aria-label="Buscar documentos"
+                            className="w-full min-h-9.5 rounded-xl border border-slate-200 bg-slate-50/60 pl-9 pr-8 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 transition-colors hover:border-slate-300 focus:bg-white focus:border-brand-600 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-950 dark:focus:border-brand-400"
+                        />
+                        {searchQuery && (
+                            <button
+                                type="button"
+                                onClick={() => setSearchQuery('')}
+                                aria-label="Limpar busca"
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                            >
+                                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                        )}
+                    </div>
+                </div>
+            </section>
+
+            {isLoading ? (
+                <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-16 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                    <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                    <span>Carregando documentos...</span>
+                </div>
+            ) : isError ? (
+                <EmptyState
+                    icon={<ShieldAlert className="h-6 w-6 text-red-600 dark:text-red-400" />}
+                    title="Não foi possível carregar os documentos"
+                    description={getApiErrorMessage(error)}
+                    action={
+                        <Button variant="secondary" size="sm" onClick={() => void refetch()}>
+                            Tentar novamente
+                        </Button>
+                    }
+                />
+            ) : documents.length === 0 ? (
+                <EmptyState
+                    icon={<FileText className="h-6 w-6" aria-hidden="true" />}
+                    title={
+                        debouncedSearch
+                            ? 'Nenhum documento encontrado para a busca'
+                            : `Nenhum registro em ${activeMeta.pluralLabel}`
+                    }
+                    description={
+                        debouncedSearch
+                            ? 'Tente outro termo ou limpe o filtro de busca.'
+                            : `Emita o primeiro documento de ${activeMeta.singularLabel.toLowerCase()} para ${patientDisplayName} com impressão direta em PDF.`
+                    }
+                    action={
+                        debouncedSearch ? (
+                            <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => setSearchQuery('')}
+                            >
+                                Limpar busca
+                            </Button>
+                        ) : canUpdateClinical ? (
+                            <Button
+                                variant="primary"
+                                size="sm"
+                                leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+                                onClick={() => {
+                                    setEditingDocument(null);
+                                    setFormOpen(true);
+                                }}
+                            >
+                                {activeMeta.createLabel}
+                            </Button>
+                        ) : undefined
+                    }
+                />
+            ) : (
+                <div className="space-y-4">
+                    {documents.map((doc) => {
+                        const isOwner = Boolean(
+                            currentUser?.id && doc.professional.id === currentUser.id,
+                        );
+                        const canMutate = canUpdateClinical && (isSuperAdmin || isOwner);
+                        return (
+                            <PatientDocumentCard
+                                key={doc.id}
+                                document={doc}
+                                canEdit={canMutate}
+                                canDelete={canMutate}
+                                isPrinting={printingDocumentId === doc.id}
+                                disableActions={
+                                    printingDocumentId !== null || deleteMutation.isPending
+                                }
+                                onPrint={(target) => void handlePrintDocument(target)}
+                                onEdit={(target) => {
+                                    setEditingDocument(target);
+                                    setFormOpen(true);
+                                }}
+                                onDelete={(target) => setDeletingDocument(target)}
+                            />
+                        );
+                    })}
+                </div>
+            )}
+
+            <PatientDocumentFormModal
+                open={formOpen}
+                patientId={patient.id}
+                patientName={patientDisplayName}
+                documentType={activeMeta.type}
+                editingDocument={editingDocument}
+                departments={myDepartments}
+                onClose={() => {
+                    setFormOpen(false);
+                    setEditingDocument(null);
+                }}
+                onSavedAndPrint={(saved) => handlePrintDocument(saved)}
+            />
+
+            <ConfirmDialog
+                open={deletingDocument !== null}
+                onClose={() => setDeletingDocument(null)}
+                onConfirm={handleConfirmDelete}
+                title="Excluir documento?"
+                description={
+                    deletingDocument
+                        ? `Deseja remover "${deletingDocument.title}" do prontuário de ${patientDisplayName}? Esta ação será registrada na trilha de auditoria.`
+                        : undefined
+                }
+                confirmLabel="Excluir documento"
+                variant="danger"
+                loading={deleteMutation.isPending}
+            />
+        </div>
+    );
+}

@@ -3,6 +3,10 @@ export interface AuthenticatedUser {
     firstName: string;
     lastName: string;
     phone: string | null;
+    professionalCouncilType: string | null;
+    professionalCouncilState: string | null;
+    professionalCouncilNumber: string | null;
+    professionalRqe: string | null;
     email: string;
     isEmailConfirmed: boolean;
     isSuperUser: boolean;

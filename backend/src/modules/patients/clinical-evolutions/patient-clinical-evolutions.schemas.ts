@@ -1,33 +1,20 @@
 import z from 'zod';
-import { decodePatientClinicalEvolutionCursor } from './patient-clinical-evolution-cursor';
 import { createQueryDateSchema, parseStrictIsoTimestamp } from '../registration/patients.schemas';
-
-export const PATIENT_CONSULTATION_TYPE_VALUES = [
-    'consultation',
-    'follow_up',
-    'evaluation',
-    'procedure',
-    'exam',
-    'overbooking',
-    'authorized_follow_up',
-] as const;
-
+import { decodePatientClinicalEvolutionCursor } from './patient-clinical-evolution-cursor';
+export const PATIENT_CONSULTATION_TYPE_VALUES = ['consultation', 'follow_up', 'evaluation', 'procedure', 'exam', 'overbooking', 'authorized_follow_up'] as const;
 const MIN_OCCURRED_AT_MS = Date.UTC(1900, 0, 1);
 const MAX_FUTURE_CLOCK_SKEW_MS = 5 * 60 * 1000;
 const CID10_REGEX = /^[A-Z][0-9]{2}(?:\.[0-9A-Z]{1,4})?$/;
 const STRICT_INT_STRING_REGEX = /^-?\d+$/;
 const STRICT_FLOAT_STRING_REGEX = /^-?\d+(?:[.,]\d+)?$/;
-
 const emptyStringToNull = (val: unknown): unknown => {
     if (typeof val === 'string' && val.trim() === '') {
         return null;
     }
     return val;
 };
-
 const optionalNullableTrimmed = (maxLength: number, maxMessage: string) =>
     z.preprocess(emptyStringToNull, z.union([z.string().trim().max(maxLength, maxMessage), z.null()]).optional());
-
 // Evita coerção silenciosa de booleanos/arrays (ex.: true -> 1 em z.coerce.number)
 const baseOptionalNullableIntInRange = (min: number, max: number, label: string) =>
     z.preprocess(
@@ -56,9 +43,7 @@ const baseOptionalNullableIntInRange = (min: number, max: number, label: string)
                 .max(max, `${label} deve ser no máximo ${max}.`),
         ]),
     );
-
 const optionalNullableIntInRange = (min: number, max: number, label: string) => baseOptionalNullableIntInRange(min, max, label).default(null);
-
 const baseOptionalNullableFloatInRange = (min: number, max: number, label: string) =>
     z.preprocess(
         (val) => {
@@ -86,9 +71,7 @@ const baseOptionalNullableFloatInRange = (min: number, max: number, label: strin
                 .max(max, `${label} deve ser no máximo ${max}.`),
         ]),
     );
-
 const optionalNullableFloatInRange = (min: number, max: number, label: string) => baseOptionalNullableFloatInRange(min, max, label).default(null);
-
 const requiredExpectedUpdatedAtSchema = z.union(
     [
         z.date(),
@@ -103,7 +86,6 @@ const requiredExpectedUpdatedAtSchema = z.union(
         error: 'Informe expectedUpdatedAt com a data ISO 8601 da versão atual da evolução.',
     },
 );
-
 const occurredAtSchema = z
     .union([
         z.date(),
@@ -116,7 +98,6 @@ const occurredAtSchema = z
     ])
     .refine((date) => !Number.isNaN(date.getTime()) && date.getTime() >= MIN_OCCURRED_AT_MS, 'A data do atendimento deve ser posterior a 01/01/1900.')
     .refine((date) => date.getTime() <= Date.now() + MAX_FUTURE_CLOCK_SKEW_MS, 'A data e hora do atendimento não podem ser futuras.');
-
 export const patientEvolutionDiagnosisSchema = z.object({
     code: z.string({ error: 'Informe o código CID-10.' }).trim().toUpperCase().regex(CID10_REGEX, 'Informe um código CID-10 válido (ex.: J06.9, I10, E11.9).'),
     description: z
@@ -126,7 +107,6 @@ export const patientEvolutionDiagnosisSchema = z.object({
         .max(200, 'A descrição do diagnóstico deve ter no máximo 200 caracteres.'),
     isPrimary: z.boolean().default(false),
 });
-
 export const patientEvolutionDiagnosesArraySchema = z
     .array(patientEvolutionDiagnosisSchema)
     .max(10, 'Limite máximo de 10 diagnósticos (CID-10) por evolução.')
@@ -153,7 +133,6 @@ export const patientEvolutionDiagnosesArraySchema = z
             });
         }
     });
-
 export const patientVitalSignsSchema = z
     .object({
         systolicBp: optionalNullableIntInRange(40, 300, 'Pressão arterial sistólica'),
@@ -175,7 +154,6 @@ export const patientVitalSignsSchema = z
             });
         }
     });
-
 export const patchPatientVitalSignsSchema = z
     .object({
         systolicBp: baseOptionalNullableIntInRange(40, 300, 'Pressão arterial sistólica').optional(),
@@ -197,16 +175,13 @@ export const patchPatientVitalSignsSchema = z
             });
         }
     });
-
 const optionalNullableDepartmentIdSchema = z.preprocess(emptyStringToNull, z.union([z.uuid('O ID do departamento informado não é um UUID válido.'), z.null()]).optional());
-
 const requiredSoapSectionSchema = (label: string) =>
     z
         .string({ error: `O campo "${label}" é obrigatório.` })
         .trim()
         .min(3, `O campo "${label}" deve ter no mínimo 3 caracteres.`)
         .max(5000, `O campo "${label}" deve ter no máximo 5000 caracteres.`);
-
 const optionalNullableSoapSectionSchema = (label: string) =>
     z.preprocess(
         emptyStringToNull,
@@ -221,12 +196,10 @@ const optionalNullableSoapSectionSchema = (label: string) =>
             ])
             .optional(),
     );
-
 export const patientClinicalEvolutionParamsSchema = z.object({
     id: z.uuid('O ID do paciente não é um UUID válido.'),
     evolutionId: z.uuid('O ID da evolução clínica não é um UUID válido.'),
 });
-
 export const createPatientClinicalEvolutionSchema = z.object({
     consultationType: z
         .enum(PATIENT_CONSULTATION_TYPE_VALUES, {
@@ -243,7 +216,6 @@ export const createPatientClinicalEvolutionSchema = z.object({
     diagnoses: patientEvolutionDiagnosesArraySchema.default([]),
     vitalSigns: z.union([patientVitalSignsSchema, z.null()]).optional().default(null),
 });
-
 export const updatePatientClinicalEvolutionSchema = z
     .object({
         expectedUpdatedAt: requiredExpectedUpdatedAtSchema,
@@ -265,7 +237,6 @@ export const updatePatientClinicalEvolutionSchema = z
     .refine((data) => Object.entries(data).some(([key, value]) => key !== 'expectedUpdatedAt' && value !== undefined), {
         message: 'Nenhum campo foi enviado para atualização.',
     });
-
 export const patientClinicalEvolutionsListQuerySchema = z
     .object({
         limit: z.coerce
@@ -289,6 +260,7 @@ export const patientClinicalEvolutionsListQuerySchema = z
             })
             .optional(),
         departmentId: z.uuid('O ID do departamento informado não é um UUID válido.').optional(),
+        authorId: z.uuid('O ID do profissional informado não é um UUID válido.').optional(),
         onlyMine: z
             .enum(['true', 'false'])
             .transform((val) => val === 'true')
@@ -306,7 +278,10 @@ export const patientClinicalEvolutionsListQuerySchema = z
             });
         }
     });
-
+export const patientClinicalEvolutionsPrintQuerySchema = z.object({
+    authorId: z.uuid('O ID do profissional informado não é um UUID válido.'),
+});
 export type CreatePatientClinicalEvolutionDTO = z.infer<typeof createPatientClinicalEvolutionSchema>;
 export type UpdatePatientClinicalEvolutionDTO = z.infer<typeof updatePatientClinicalEvolutionSchema>;
 export type PatientClinicalEvolutionsListQuery = z.infer<typeof patientClinicalEvolutionsListQuerySchema>;
+export type PatientClinicalEvolutionsPrintQuery = z.infer<typeof patientClinicalEvolutionsPrintQuerySchema>;

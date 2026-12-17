@@ -1,5 +1,4 @@
 import type { CursorPaginationMeta } from '@/shared/types/pagination';
-
 export type PatientConsultationType =
     | 'consultation'
     | 'follow_up'
@@ -9,13 +8,11 @@ export type PatientConsultationType =
     | 'overbooking'
     | 'authorized_follow_up';
 export type ClinicalEvolutionVisibilityScope = 'none' | 'own' | 'department' | 'all';
-
 export interface ApiEvolutionDiagnosis {
     code: string;
     description: string;
     isPrimary: boolean;
 }
-
 export interface ApiPatientVitalSigns {
     systolicBp: number | null;
     diastolicBp: number | null;
@@ -27,22 +24,23 @@ export interface ApiPatientVitalSigns {
     heightCm: number | null;
     capillaryGlucoseMgDl: number | null;
 }
-
 export interface ApiClinicalEvolutionActor {
     id: string | null;
     name: string;
 }
-
 export interface ApiClinicalEvolutionDepartment {
     id: string | null;
     name: string;
 }
-
 export interface ApiClinicalEvolutionDepartmentOption {
     id: string;
     name: string;
 }
-
+export interface ApiPatientClinicalEvolutionAuthor {
+    id: string;
+    name: string;
+    evolutionsCount: number;
+}
 export interface ApiPatientClinicalEvolution {
     id: string;
     patientId: string;
@@ -61,17 +59,16 @@ export interface ApiPatientClinicalEvolution {
     createdAt: string;
     updatedAt: string;
 }
-
 export interface PatientClinicalEvolutionsFilterParams {
     limit?: number;
     consultationType?: PatientConsultationType;
     departmentId?: string;
+    authorId?: string;
     onlyMine?: boolean;
     search?: string;
     startDate?: string;
     endDate?: string;
 }
-
 export interface CursorPaginatedPatientClinicalEvolutionsResponse {
     evolutions: ApiPatientClinicalEvolution[];
     meta: CursorPaginationMeta & {
@@ -79,7 +76,19 @@ export interface CursorPaginatedPatientClinicalEvolutionsResponse {
         hasActiveGrants?: boolean;
     };
 }
-
+export interface PatientClinicalEvolutionsPrintResponse {
+    evolutions: ApiPatientClinicalEvolution[];
+    author: {
+        id: string;
+        name: string;
+    };
+    meta: {
+        total: number;
+        truncated: boolean;
+        visibilityScope: ClinicalEvolutionVisibilityScope;
+        hasActiveGrants: boolean;
+    };
+}
 export interface CreatePatientClinicalEvolutionPayload {
     consultationType: PatientConsultationType;
     departmentId: string | null;
@@ -92,15 +101,12 @@ export interface CreatePatientClinicalEvolutionPayload {
     diagnoses: ApiEvolutionDiagnosis[];
     vitalSigns: ApiPatientVitalSigns | null;
 }
-
 export type UpdatePatientClinicalEvolutionPayload =
     Partial<CreatePatientClinicalEvolutionPayload> & {
         expectedUpdatedAt: string;
     };
-
 export type ClinicalEvolutionGrantTargetType = 'author' | 'department';
 export type ClinicalEvolutionGrantScopeType = 'global' | 'patient';
-
 export interface ApiClinicalEvolutionGrant {
     id: string;
     scopeType: ClinicalEvolutionGrantScopeType;
@@ -114,7 +120,6 @@ export interface ApiClinicalEvolutionGrant {
     grantedBy: { id: string; name: string } | null;
     createdAt: string;
 }
-
 export interface CreateClinicalEvolutionGrantPayload {
     granteeUserId: string;
     patientId: string | null;
@@ -124,13 +129,11 @@ export interface CreateClinicalEvolutionGrantPayload {
     expiresAt: string | null;
     reason: string | null;
 }
-
 export interface ListClinicalEvolutionGrantsParams {
     granteeUserId?: string;
     patientId?: string;
     includeExpired?: boolean;
 }
-
 export interface PatientEvolutionAttendanceStatus {
     isInProgress: boolean;
     canCreateOutsideAttendance: boolean;

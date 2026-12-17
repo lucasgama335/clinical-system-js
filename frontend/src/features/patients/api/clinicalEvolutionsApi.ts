@@ -6,7 +6,9 @@ import {
     clinicalEvolutionGrantResponseSchema,
     clinicalEvolutionGrantsListResponseSchema,
     cursorPaginatedPatientClinicalEvolutionsResponseSchema,
+    patientClinicalEvolutionAuthorsResponseSchema,
     patientClinicalEvolutionResponseSchema,
+    patientClinicalEvolutionsPrintResponseSchema,
     patientEvolutionAttendanceStatusSchema,
 } from '../schemas/patientResponseSchemas';
 import type {
@@ -17,16 +19,15 @@ import type {
     UpdatePatientClinicalEvolutionPayload,
 } from '../types';
 import { patientKeys } from './patientKeys';
-
 export const PATIENT_EVOLUTIONS_DEFAULT_LIMIT = 20;
 const EVOLUTIONS_STALE_TIME_MS = 30 * 1000;
-
 function normalizeEvolutionsParams(
     params: PatientClinicalEvolutionsFilterParams,
 ): PatientClinicalEvolutionsFilterParams {
     const limit = params.limit ?? PATIENT_EVOLUTIONS_DEFAULT_LIMIT;
     const consultationType = params.consultationType || undefined;
     const departmentId = params.departmentId?.trim() || undefined;
+    const authorId = params.authorId?.trim() || undefined;
     const onlyMine = params.onlyMine === true ? true : undefined;
     const search = params.search?.trim() || undefined;
     const startDate = params.startDate || undefined;
@@ -35,13 +36,13 @@ function normalizeEvolutionsParams(
         limit,
         ...(consultationType ? { consultationType } : {}),
         ...(departmentId ? { departmentId } : {}),
+        ...(authorId ? { authorId } : {}),
         ...(onlyMine ? { onlyMine } : {}),
         ...(search ? { search } : {}),
         ...(startDate ? { startDate } : {}),
         ...(endDate ? { endDate } : {}),
     };
 }
-
 function normalizeGrantsParams(
     params: ListClinicalEvolutionGrantsParams,
 ): ListClinicalEvolutionGrantsParams {
@@ -54,7 +55,6 @@ function normalizeGrantsParams(
         ...(includeExpired ? { includeExpired } : {}),
     };
 }
-
 export function useClinicalEvolutionDepartments(enabled = true) {
     const status = useAuthStore((s) => s.status);
     return useQuery({
@@ -67,7 +67,20 @@ export function useClinicalEvolutionDepartments(enabled = true) {
         staleTime: 60 * 1000,
     });
 }
-
+export function usePatientClinicalEvolutionAuthors(patientId: string | undefined, enabled = true) {
+    const status = useAuthStore((s) => s.status);
+    return useQuery({
+        queryKey: patientKeys.evolutionAuthors(patientId ?? ''),
+        queryFn: async () => {
+            const { data } = await apiClient.get<unknown>(
+                `/patients/${patientId}/evolutions/authors`,
+            );
+            return patientClinicalEvolutionAuthorsResponseSchema.parse(data).authors;
+        },
+        enabled: status === 'authenticated' && Boolean(patientId) && enabled,
+        staleTime: EVOLUTIONS_STALE_TIME_MS,
+    });
+}
 export function useClinicalEvolutionGrants(
     params: ListClinicalEvolutionGrantsParams,
     enabled = true,
@@ -89,7 +102,6 @@ export function useClinicalEvolutionGrants(
         staleTime: 15 * 1000,
     });
 }
-
 export function useCreateClinicalEvolutionGrant(patientIdForContext?: string) {
     const queryClient = useQueryClient();
     return useMutation({
@@ -117,7 +129,6 @@ export function useCreateClinicalEvolutionGrant(patientIdForContext?: string) {
         },
     });
 }
-
 export function useRevokeClinicalEvolutionGrant(patientIdForContext?: string) {
     const queryClient = useQueryClient();
     return useMutation({
@@ -150,7 +161,6 @@ export function useRevokeClinicalEvolutionGrant(patientIdForContext?: string) {
         },
     });
 }
-
 export function usePatientClinicalEvolutionsInfinite(
     patientId: string | undefined,
     params: PatientClinicalEvolutionsFilterParams,
@@ -177,14 +187,30 @@ export function usePatientClinicalEvolutionsInfinite(
         staleTime: EVOLUTIONS_STALE_TIME_MS,
     });
 }
-
 export async function fetchPatientClinicalEvolution(patientId: string, evolutionId: string) {
     const { data } = await apiClient.get<unknown>(
         `/patients/${patientId}/evolutions/${evolutionId}`,
     );
     return patientClinicalEvolutionResponseSchema.parse(data).evolution;
 }
-
+export async function fetchPatientClinicalEvolutionForPrint(
+    patientId: string,
+    evolutionId: string,
+) {
+    const { data } = await apiClient.get<unknown>(
+        `/patients/${patientId}/evolutions/${evolutionId}/print`,
+    );
+    return patientClinicalEvolutionResponseSchema.parse(data).evolution;
+}
+export async function fetchPatientClinicalEvolutionsByAuthorForPrint(
+    patientId: string,
+    authorId: string,
+) {
+    const { data } = await apiClient.get<unknown>(`/patients/${patientId}/evolutions/print`, {
+        params: { authorId },
+    });
+    return patientClinicalEvolutionsPrintResponseSchema.parse(data);
+}
 export function usePatientClinicalEvolutionDetail(
     patientId: string | undefined,
     evolutionId: string | undefined,
@@ -199,11 +225,7 @@ export function usePatientClinicalEvolutionDetail(
         staleTime: EVOLUTIONS_STALE_TIME_MS,
     });
 }
-
-export function usePatientEvolutionAttendanceStatus(
-    patientId: string | undefined,
-    enabled = true,
-) {
+export function usePatientEvolutionAttendanceStatus(patientId: string | undefined, enabled = true) {
     const status = useAuthStore((s) => s.status);
     return useQuery({
         queryKey: patientKeys.evolutionAttendanceStatus(patientId ?? ''),
@@ -218,7 +240,6 @@ export function usePatientEvolutionAttendanceStatus(
         refetchOnWindowFocus: true,
     });
 }
-
 export function useCreatePatientClinicalEvolution() {
     const queryClient = useQueryClient();
     return useMutation({
@@ -244,12 +265,14 @@ export function useCreatePatientClinicalEvolution() {
                 queryKey: patientKeys.evolutionLists(variables.patientId),
             });
             void queryClient.invalidateQueries({
+                queryKey: patientKeys.evolutionAuthors(variables.patientId),
+            });
+            void queryClient.invalidateQueries({
                 queryKey: patientKeys.timelines(variables.patientId),
             });
         },
     });
 }
-
 export function useUpdatePatientClinicalEvolution() {
     const queryClient = useQueryClient();
     return useMutation({
@@ -282,7 +305,6 @@ export function useUpdatePatientClinicalEvolution() {
         },
     });
 }
-
 export function useDeletePatientClinicalEvolution() {
     const queryClient = useQueryClient();
     return useMutation({
@@ -301,6 +323,9 @@ export function useDeletePatientClinicalEvolution() {
             });
             void queryClient.invalidateQueries({
                 queryKey: patientKeys.evolutionLists(variables.patientId),
+            });
+            void queryClient.invalidateQueries({
+                queryKey: patientKeys.evolutionAuthors(variables.patientId),
             });
             void queryClient.invalidateQueries({
                 queryKey: patientKeys.timelines(variables.patientId),

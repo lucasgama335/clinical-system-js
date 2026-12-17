@@ -15,10 +15,13 @@ import { PatientAccessGrantsModal } from '@/features/patients/components/Patient
 import {
     AlertTriangle,
     ArrowLeft,
+    Check,
     CheckCircle2,
+    ChevronDown,
     ClipboardPlus,
     Clock,
     Droplet,
+    FileText,
     HeartPulse,
     IdCard,
     KeyRound,
@@ -30,10 +33,20 @@ import {
     Stethoscope,
     User,
     Wallet,
+    Wrench,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { Suspense, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useMatch, useParams } from 'react-router';
+import { Suspense, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+    Link,
+    NavLink,
+    Outlet,
+    useLocation,
+    useMatch,
+    useNavigate,
+    useParams,
+} from 'react-router';
 import { usePatientClinicalProfile } from '@/features/patients/api/clinicalProfileApi';
 import { patientKeys } from '@/features/patients/api/patientKeys';
 import { usePatientDetail } from '@/features/patients/api/patientsApi';
@@ -58,13 +71,26 @@ import {
     ALLERGY_SEVERITY_LABELS,
     sortAllergiesBySeverity,
 } from '../utils/clinicalProfile';
+import { PATIENT_DOCUMENT_TYPE_LIST } from '../utils/patientDocuments';
+import { PATIENT_TOOLS_LIST } from '../utils/odontogram';
 import type { PatientRecordOutletContext } from './patientRecordContext';
 
 export function PatientRecordLayout() {
     const { patientId } = useParams<{ patientId: string }>();
     const location = useLocation();
+    const navigate = useNavigate();
     const queryClient = useQueryClient();
     const [referenceDate] = useState(() => new Date());
+    const docsDropdownId = useId();
+    const toolsDropdownId = useId();
+    const docsTriggerRef = useRef<HTMLButtonElement>(null);
+    const toolsTriggerRef = useRef<HTMLButtonElement>(null);
+    const dropdownMenuRef = useRef<HTMLDivElement>(null);
+    const [openDropdown, setOpenDropdown] = useState<'docs' | 'tools' | null>(null);
+    const [dropdownPos, setDropdownPos] = useState<{ top: number; left: number }>({
+        top: 0,
+        left: 0,
+    });
     const isValidPatientId = Boolean(patientId && isValidUuid(patientId));
     const isTimelineRoute = Boolean(
         useMatch({ path: '/app/patients/:patientId/prontuario', end: true }),
@@ -129,6 +155,54 @@ export function PatientRecordLayout() {
         : undefined;
     const hasTimelineClinicalViaGrant =
         !canViewClinical && Boolean(cachedTimeline?.pages[0]?.meta.canViewClinical);
+
+    useEffect(() => {
+        if (!openDropdown) return;
+        const triggerEl =
+            openDropdown === 'docs' ? docsTriggerRef.current : toolsTriggerRef.current;
+
+        const updatePosition = () => {
+            const rect = triggerEl?.getBoundingClientRect();
+            if (!rect) return;
+            const menuWidth = 272;
+            const clampedLeft = Math.max(
+                12,
+                Math.min(rect.left, window.innerWidth - menuWidth - 12),
+            );
+            setDropdownPos({
+                top: rect.bottom + 6,
+                left: clampedLeft,
+            });
+        };
+
+        updatePosition();
+
+        const handleMouseDown = (event: MouseEvent) => {
+            const target = event.target as Node;
+            if (triggerEl?.contains(target) || dropdownMenuRef.current?.contains(target)) {
+                return;
+            }
+            setOpenDropdown(null);
+        };
+
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setOpenDropdown(null);
+                triggerEl?.focus();
+            }
+        };
+
+        document.addEventListener('mousedown', handleMouseDown);
+        document.addEventListener('keydown', handleKeyDown);
+        window.addEventListener('resize', updatePosition);
+        window.addEventListener('scroll', updatePosition, true);
+        return () => {
+            document.removeEventListener('mousedown', handleMouseDown);
+            document.removeEventListener('keydown', handleKeyDown);
+            window.removeEventListener('resize', updatePosition);
+            window.removeEventListener('scroll', updatePosition, true);
+        };
+    }, [openDropdown]);
 
     if (loadingMyPermissions || (isValidPatientId && loadingDetail)) {
         return (
@@ -568,6 +642,107 @@ export function PatientRecordLayout() {
                             </NavLink>
                         );
                     })}
+                    {canViewClinical &&
+                        (() => {
+                            const docsBase = `/app/patients/${patient.id}/prontuario/documentos`;
+                            const isDocsActive = location.pathname.startsWith(docsBase);
+                            const activeDocItem = PATIENT_DOCUMENT_TYPE_LIST.find(
+                                (item) => location.pathname === `${docsBase}/${item.slug}`,
+                            );
+                            const isDocsOpen = openDropdown === 'docs';
+                            return (
+                                <button
+                                    ref={docsTriggerRef}
+                                    type="button"
+                                    aria-haspopup="menu"
+                                    aria-expanded={isDocsOpen}
+                                    aria-controls={isDocsOpen ? docsDropdownId : undefined}
+                                    onClick={() =>
+                                        setOpenDropdown((prev) => (prev === 'docs' ? null : 'docs'))
+                                    }
+                                    className={cn(
+                                        'relative inline-flex min-h-12 items-center gap-2 px-3.5 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+                                        isDocsActive
+                                            ? 'text-brand-700 dark:text-brand-300'
+                                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white',
+                                    )}
+                                >
+                                    <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                    <span>Documentos</span>
+                                    {activeDocItem && (
+                                        <span className="rounded-md bg-brand-100/80 px-1.5 py-0.5 text-[11px] font-semibold text-brand-800 dark:bg-brand-500/25 dark:text-brand-200">
+                                            {activeDocItem.navLabel}
+                                        </span>
+                                    )}
+                                    <ChevronDown
+                                        className={cn(
+                                            'h-3.5 w-3.5 shrink-0 transition-transform duration-150',
+                                            isDocsOpen && 'rotate-180',
+                                        )}
+                                        aria-hidden="true"
+                                    />
+                                    {isDocsActive && (
+                                        <span
+                                            aria-hidden="true"
+                                            className="absolute right-0 bottom-0 left-0 h-0.5 bg-brand-700 dark:bg-brand-400"
+                                        />
+                                    )}
+                                </button>
+                            );
+                        })()}
+                    {canViewClinical &&
+                        (() => {
+                            const toolsBase = `/app/patients/${patient.id}/prontuario/ferramentas`;
+                            const isToolsActive = location.pathname.startsWith(toolsBase);
+                            const activeToolItem = PATIENT_TOOLS_LIST.find(
+                                (item) =>
+                                    location.pathname === `${toolsBase}/${item.slug}` ||
+                                    (item.slug === 'odontograma' &&
+                                        location.pathname === toolsBase),
+                            );
+                            const isToolsOpen = openDropdown === 'tools';
+                            return (
+                                <button
+                                    ref={toolsTriggerRef}
+                                    type="button"
+                                    aria-haspopup="menu"
+                                    aria-expanded={isToolsOpen}
+                                    aria-controls={isToolsOpen ? toolsDropdownId : undefined}
+                                    onClick={() =>
+                                        setOpenDropdown((prev) =>
+                                            prev === 'tools' ? null : 'tools',
+                                        )
+                                    }
+                                    className={cn(
+                                        'relative inline-flex min-h-12 items-center gap-2 px-3.5 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+                                        isToolsActive
+                                            ? 'text-brand-700 dark:text-brand-300'
+                                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white',
+                                    )}
+                                >
+                                    <Wrench className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                    <span>Ferramentas</span>
+                                    {activeToolItem && (
+                                        <span className="rounded-md bg-brand-100/80 px-1.5 py-0.5 text-[11px] font-semibold text-brand-800 dark:bg-brand-500/25 dark:text-brand-200">
+                                            {activeToolItem.label}
+                                        </span>
+                                    )}
+                                    <ChevronDown
+                                        className={cn(
+                                            'h-3.5 w-3.5 shrink-0 transition-transform duration-150',
+                                            isToolsOpen && 'rotate-180',
+                                        )}
+                                        aria-hidden="true"
+                                    />
+                                    {isToolsActive && (
+                                        <span
+                                            aria-hidden="true"
+                                            className="absolute right-0 bottom-0 left-0 h-0.5 bg-brand-700 dark:bg-brand-400"
+                                        />
+                                    )}
+                                </button>
+                            );
+                        })()}
                 </nav>
             </section>
             <ErrorBoundary resetKey={location.pathname} fallback={<ErrorPage code="500" />}>
@@ -594,6 +769,111 @@ export function PatientRecordLayout() {
                 onClose={() => setAccessGrantsModalOpen(false)}
                 fixedPatient={{ id: patient.id, name: displayName }}
             />
+            {openDropdown === 'docs' &&
+                canViewClinical &&
+                createPortal(
+                    <div
+                        ref={dropdownMenuRef}
+                        id={docsDropdownId}
+                        role="menu"
+                        aria-label="Documentos do prontuário"
+                        style={{ top: `${dropdownPos.top}px`, left: `${dropdownPos.left}px` }}
+                        className="fixed z-50 w-66 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-800 dark:bg-slate-900"
+                    >
+                        {PATIENT_DOCUMENT_TYPE_LIST.map((item) => {
+                            const targetPath = `/app/patients/${patient.id}/prontuario/documentos/${item.slug}`;
+                            const active =
+                                location.pathname === targetPath ||
+                                (item.slug === 'atestados' &&
+                                    location.pathname ===
+                                        `/app/patients/${patient.id}/prontuario/documentos`);
+                            return (
+                                <button
+                                    key={item.type}
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                        setOpenDropdown(null);
+                                        void navigate(targetPath);
+                                    }}
+                                    className={cn(
+                                        'flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer',
+                                        active
+                                            ? 'bg-brand-50 text-brand-800 dark:bg-brand-500/20 dark:text-brand-200'
+                                            : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white',
+                                    )}
+                                >
+                                    <span className="inline-flex items-center gap-2 min-w-0">
+                                        <FileText
+                                            className="h-3.5 w-3.5 shrink-0 opacity-75"
+                                            aria-hidden="true"
+                                        />
+                                        <span className="truncate">{item.navLabel}</span>
+                                    </span>
+                                    {active && (
+                                        <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                    )}
+                                </button>
+                            );
+                        })}
+                    </div>,
+                    document.body,
+                )}
+            {openDropdown === 'tools' &&
+                canViewClinical &&
+                createPortal(
+                    <div
+                        ref={dropdownMenuRef}
+                        id={toolsDropdownId}
+                        role="menu"
+                        aria-label="Ferramentas clínicas do prontuário"
+                        style={{ top: `${dropdownPos.top}px`, left: `${dropdownPos.left}px` }}
+                        className="fixed z-50 w-70 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-800 dark:bg-slate-900"
+                    >
+                        {PATIENT_TOOLS_LIST.map((tool) => {
+                            const targetPath = `/app/patients/${patient.id}/prontuario/ferramentas/${tool.slug}`;
+                            const active =
+                                location.pathname === targetPath ||
+                                (tool.slug === 'odontograma' &&
+                                    location.pathname ===
+                                        `/app/patients/${patient.id}/prontuario/ferramentas`);
+                            return (
+                                <button
+                                    key={tool.id}
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                        setOpenDropdown(null);
+                                        void navigate(targetPath);
+                                    }}
+                                    className={cn(
+                                        'flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer',
+                                        active
+                                            ? 'bg-brand-50 text-brand-800 dark:bg-brand-500/20 dark:text-brand-200'
+                                            : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white',
+                                    )}
+                                >
+                                    <span className="inline-flex items-center gap-2 min-w-0">
+                                        <Wrench
+                                            className="h-3.5 w-3.5 shrink-0 opacity-75"
+                                            aria-hidden="true"
+                                        />
+                                        <span className="min-w-0">
+                                            <span className="block truncate">{tool.label}</span>
+                                            <span className="block text-[10px] font-normal text-slate-400 dark:text-slate-500">
+                                                {tool.area}
+                                            </span>
+                                        </span>
+                                    </span>
+                                    {active && (
+                                        <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                    )}
+                                </button>
+                            );
+                        })}
+                    </div>,
+                    document.body,
+                )}
         </div>
     );
 }

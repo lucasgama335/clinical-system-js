@@ -2,7 +2,7 @@ import { cn } from '@/shared/utils/cn';
 import { X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
-
+import { createPortal } from 'react-dom';
 export interface ModalProps {
     open: boolean;
     onClose: () => void;
@@ -12,16 +12,13 @@ export interface ModalProps {
     size?: 'sm' | 'md' | 'lg';
     dismissible?: boolean;
 }
-
 const SIZE_CLASSES: Record<NonNullable<ModalProps['size']>, string> = {
     sm: 'sm:max-w-md',
     md: 'sm:max-w-lg',
     lg: 'sm:max-w-2xl',
 };
-
 const openModalStack: string[] = [];
 let savedBodyOverflow: string | null = null;
-
 const FOCUSABLE_SELECTOR = [
     'a[href]',
     'button:not([disabled])',
@@ -30,7 +27,6 @@ const FOCUSABLE_SELECTOR = [
     'select:not([disabled])',
     '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
-
 export function Modal({
     open,
     onClose,
@@ -44,47 +40,38 @@ export function Modal({
     const titleId = useId();
     const descriptionId = useId();
     const panelRef = useRef<HTMLDivElement>(null);
-
     useEffect(() => {
         if (!open) return;
-
         openModalStack.push(modalId);
         if (openModalStack.length === 1) {
             savedBodyOverflow = document.body.style.overflow;
             document.body.style.overflow = 'hidden';
         }
-
         const previousActiveElement = document.activeElement as HTMLElement | null;
         if (panelRef.current && !panelRef.current.contains(document.activeElement)) {
             panelRef.current.focus();
         }
-
         const handleKeyDown = (event: KeyboardEvent) => {
             if (openModalStack[openModalStack.length - 1] !== modalId) {
                 return;
             }
-
             if (event.key === 'Escape' && dismissible) {
                 event.stopPropagation();
                 onClose();
                 return;
             }
-
             if (event.key === 'Tab' && panelRef.current) {
                 const focusables = Array.from(
                     panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
                 ).filter((el) => el.offsetParent !== null || el === document.activeElement);
-
                 if (focusables.length === 0) {
                     event.preventDefault();
                     panelRef.current.focus();
                     return;
                 }
-
                 const first = focusables[0];
                 const last = focusables[focusables.length - 1];
                 const active = document.activeElement as HTMLElement | null;
-
                 if (event.shiftKey) {
                     if (!active || active === first || !panelRef.current.contains(active)) {
                         event.preventDefault();
@@ -96,9 +83,7 @@ export function Modal({
                 }
             }
         };
-
         document.addEventListener('keydown', handleKeyDown);
-
         return () => {
             document.removeEventListener('keydown', handleKeyDown);
             const idx = openModalStack.lastIndexOf(modalId);
@@ -112,8 +97,8 @@ export function Modal({
             previousActiveElement?.focus?.();
         };
     }, [open, onClose, dismissible, modalId]);
-
-    return (
+    if (typeof document === 'undefined') return null;
+    return createPortal(
         <AnimatePresence>
             {open && (
                 <div
@@ -132,7 +117,6 @@ export function Modal({
                         className="fixed inset-0 bg-slate-950/55 backdrop-blur-[2px]"
                         aria-hidden="true"
                     />
-
                     <motion.div
                         ref={panelRef}
                         tabIndex={-1}
@@ -141,7 +125,7 @@ export function Modal({
                         exit={{ opacity: 0, y: 16, scale: 0.98 }}
                         transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
                         className={cn(
-                            'relative z-10 w-full max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xl outline-none dark:border-slate-800 dark:bg-slate-900',
+                            'relative z-10 w-full max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xl outline-none dark:border-slate-800 dark:bg-slate-900',
                             SIZE_CLASSES[size],
                         )}
                     >
@@ -149,7 +133,6 @@ export function Modal({
                             className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-slate-200 dark:bg-slate-700 sm:hidden"
                             aria-hidden="true"
                         />
-
                         <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
                             <div>
                                 <h2
@@ -178,11 +161,11 @@ export function Modal({
                                 </button>
                             )}
                         </div>
-
                         <div className="pt-5">{children}</div>
                     </motion.div>
                 </div>
             )}
-        </AnimatePresence>
+        </AnimatePresence>,
+        document.body,
     );
 }

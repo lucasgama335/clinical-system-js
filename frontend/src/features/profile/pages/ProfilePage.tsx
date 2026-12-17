@@ -1,34 +1,63 @@
 import { useCurrentUser } from '@/features/auth/api/authQueries';
 import { ConsentsPrivacyPanel } from '@/features/consents/components/ConsentsPrivacyPanel';
 import { Avatar } from '@/shared/components/ui/Avatar';
+import { formatProfessionalCouncilLabel } from '@/shared/constants/healthCouncils';
 import { cn } from '@/shared/utils/cn';
-import { FileCheck2, ShieldCheck, SlidersHorizontal, User } from 'lucide-react';
-import { useState } from 'react';
+import { FileCheck2, ShieldCheck, SlidersHorizontal, Stethoscope, User } from 'lucide-react';
+import { useSearchParams } from 'react-router';
 import { PersonalDataTab } from '../components/PersonalDataTab';
 import { PreferencesTab } from '../components/PreferencesTab';
+import { ProfessionalDataTab } from '../components/ProfessionalDataTab';
 import { SecurityTab } from '../components/SecurityTab';
 
-type ProfileTab = 'personal' | 'security' | 'privacy' | 'preferences';
+type ProfileTab = 'personal' | 'professional' | 'security' | 'privacy' | 'preferences';
+
+const VALID_TABS = new Set<ProfileTab>([
+    'personal',
+    'professional',
+    'security',
+    'privacy',
+    'preferences',
+]);
 
 const PROFILE_TABS: readonly { id: ProfileTab; label: string; icon: typeof User }[] = [
     { id: 'personal', label: 'Dados pessoais', icon: User },
+    { id: 'professional', label: 'Dados profissionais', icon: Stethoscope },
     { id: 'security', label: 'Segurança e 2FA', icon: ShieldCheck },
     { id: 'privacy', label: 'Privacidade', icon: FileCheck2 },
     { id: 'preferences', label: 'Preferências', icon: SlidersHorizontal },
 ];
 
 export function ProfilePage() {
-    const [activeTab, setActiveTab] = useState<ProfileTab>('personal');
+    const [searchParams, setSearchParams] = useSearchParams();
+    const tabParam = searchParams.get('tab') as ProfileTab | null;
+    const activeTab: ProfileTab = tabParam && VALID_TABS.has(tabParam) ? tabParam : 'personal';
+    const setActiveTab = (tab: ProfileTab) => {
+        setSearchParams(
+            (prev) => {
+                const next = new URLSearchParams(prev);
+                if (tab === 'personal') {
+                    next.delete('tab');
+                } else {
+                    next.set('tab', tab);
+                }
+                return next;
+            },
+            { replace: true },
+        );
+    };
     const { data: currentUser } = useCurrentUser();
 
     const displayName = currentUser
         ? `${currentUser.firstName} ${currentUser.lastName}`.trim()
         : 'Carregando...';
     const twoFactorEnabled = Boolean(currentUser?.isTwoFactorEnabled);
+    const professionalStamp = formatProfessionalCouncilLabel(currentUser);
     const identitySubtitleParts = currentUser
         ? [
               currentUser.isSuperUser ? 'Super Administrador' : 'Conta corporativa',
               currentUser.isEmailConfirmed ? 'E-mail verificado' : 'E-mail pendente',
+              ...(professionalStamp ? [professionalStamp] : []),
           ]
         : [];
 
@@ -97,6 +126,8 @@ export function ProfilePage() {
             </div>
 
             {activeTab === 'personal' && <PersonalDataTab />}
+
+            {activeTab === 'professional' && <ProfessionalDataTab />}
 
             {activeTab === 'security' && (
                 <div id="profile-panel-security" aria-labelledby="profile-tab-security">

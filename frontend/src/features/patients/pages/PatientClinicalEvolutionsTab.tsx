@@ -3,6 +3,7 @@ import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
+import { useAppStore } from '@/shared/stores/appStore';
 import { formatDateTime } from '@/shared/utils/date';
 import {
     AlertTriangle,
@@ -12,21 +13,31 @@ import {
     KeyRound,
     Loader2,
     Plus,
+    Printer,
     RefreshCw,
     ShieldAlert,
 } from 'lucide-react';
+import { useState } from 'react';
 import { Link } from 'react-router';
-import { usePatientEvolutionAttendanceStatus } from '../api/clinicalEvolutionsApi';
+import {
+    fetchPatientClinicalEvolutionForPrint,
+    usePatientEvolutionAttendanceStatus,
+} from '../api/clinicalEvolutionsApi';
 import { ClinicalEvolutionCard } from '../components/clinical-evolutions/ClinicalEvolutionCard';
 import { ClinicalEvolutionForm } from '../components/clinical-evolutions/ClinicalEvolutionForm';
 import { ClinicalEvolutionsFilters } from '../components/clinical-evolutions/ClinicalEvolutionsFilters';
 import { EvolutionGrantsModal } from '../components/clinical-evolutions/EvolutionGrantsModal';
+import { PrintEvolutionsByAuthorModal } from '../components/clinical-evolutions/PrintEvolutionsByAuthorModal';
 import { usePatientClinicalEvolutionsTab } from '../hooks/usePatientClinicalEvolutionsTab';
+import type { ApiPatientClinicalEvolution } from '../types';
 import { getPatientDisplayName } from '../utils/clinical';
 import { CONSULTATION_TYPE_LABELS, VISIBILITY_SCOPE_LABELS } from '../utils/clinicalEvolutions';
+import { printClinicalEvolutions } from '../utils/printClinicalEvolutions';
 import { usePatientRecordContext } from './patientRecordContext';
-
 export function PatientClinicalEvolutionsTab() {
+    const addToast = useAppStore((s) => s.addToast);
+    const [printingEvolutionId, setPrintingEvolutionId] = useState<string | null>(null);
+    const [printByAuthorModalOpen, setPrintByAuthorModalOpen] = useState(false);
     const {
         patient,
         canViewEvolutions,
@@ -39,13 +50,11 @@ export function PatientClinicalEvolutionsTab() {
         canManageEvolutionGrants,
         evolutionVisibilityScope,
     } = usePatientRecordContext();
-
     const { data: attendanceStatus, isLoading: loadingAttendanceStatus } =
         usePatientEvolutionAttendanceStatus(
             patient.id,
             canCreateEvolution && !canCreateEvolutionOutsideAttendance,
         );
-
     const canCreateEvolutionNow =
         canCreateEvolution &&
         (canCreateEvolutionOutsideAttendance || Boolean(attendanceStatus?.canCreateNow));
@@ -57,7 +66,6 @@ export function PatientClinicalEvolutionsTab() {
     const createBlockedTooltip = blockedOutsideAttendance
         ? 'Disponível somente quando o paciente está marcado como "Em Atendimento" na sua agenda.'
         : undefined;
-
     const {
         currentUser,
         viewMode,
@@ -108,7 +116,37 @@ export function PatientClinicalEvolutionsTab() {
         canManageEvolutionGrants,
         evolutionVisibilityScope,
     });
-
+    const emittedByName = currentUser
+        ? `${currentUser.firstName} ${currentUser.lastName}`.trim()
+        : null;
+    const handlePrintEvolution = async (evolution: ApiPatientClinicalEvolution) => {
+        if (printingEvolutionId !== null) return;
+        setPrintingEvolutionId(evolution.id);
+        try {
+            const freshEvolution = await fetchPatientClinicalEvolutionForPrint(
+                patient.id,
+                evolution.id,
+            );
+            await printClinicalEvolutions({
+                patient,
+                evolutions: [freshEvolution],
+                title: 'Evolução Clínica (SOAP)',
+                subtitle: `${CONSULTATION_TYPE_LABELS[freshEvolution.consultationType]} · ${formatDateTime(freshEvolution.occurredAt)}`,
+                emittedByName,
+            });
+        } catch (err) {
+            addToast({
+                variant: 'error',
+                title: 'Não foi possível imprimir a evolução',
+                description: getApiErrorMessage(
+                    err,
+                    'Ocorreu um erro ao preparar o documento para impressão.',
+                ),
+            });
+        } finally {
+            setPrintingEvolutionId(null);
+        }
+    };
     if (
         !isLoading &&
         !isError &&
@@ -132,7 +170,6 @@ export function PatientClinicalEvolutionsTab() {
             />
         );
     }
-
     if (viewMode === 'create' && canCreateEvolutionNow) {
         return (
             <ClinicalEvolutionForm
@@ -149,7 +186,6 @@ export function PatientClinicalEvolutionsTab() {
             />
         );
     }
-
     if (viewMode === 'edit' && editingEvolution) {
         return (
             <ClinicalEvolutionForm
@@ -165,7 +201,6 @@ export function PatientClinicalEvolutionsTab() {
             />
         );
     }
-
     const scopeCopy = VISIBILITY_SCOPE_LABELS[effectiveScope];
     const showExtendedFilters =
         effectiveScope === 'department' || effectiveScope === 'all' || hasActiveGrants;
@@ -175,7 +210,6 @@ export function PatientClinicalEvolutionsTab() {
         deletingEvolution.author?.id &&
         deletingEvolution.author.id !== currentUser.id,
     );
-
     return (
         <div className="space-y-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -199,6 +233,18 @@ export function PatientClinicalEvolutionsTab() {
                     >
                         Atualizar
                     </Button>
+                    {hasReadAccess && (
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            disabled={printingEvolutionId !== null}
+                            onClick={() => setPrintByAuthorModalOpen(true)}
+                            leftIcon={<Printer className="h-3.5 w-3.5" aria-hidden="true" />}
+                        >
+                            Imprimir por profissional
+                        </Button>
+                    )}
                     {canManageEvolutionGrants && (
                         <Button
                             type="button"
@@ -228,7 +274,6 @@ export function PatientClinicalEvolutionsTab() {
                     )}
                 </div>
             </div>
-
             {blockedOutsideAttendance && (
                 <div
                     role="status"
@@ -252,7 +297,6 @@ export function PatientClinicalEvolutionsTab() {
                     </Link>
                 </div>
             )}
-
             <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
                 <Eye
                     className="h-4 w-4 shrink-0 mt-0.5 text-brand-700 dark:text-brand-400"
@@ -269,7 +313,6 @@ export function PatientClinicalEvolutionsTab() {
                         : ''}
                 </p>
             </div>
-
             <ClinicalEvolutionsFilters
                 filters={filters}
                 setFilters={setFilters}
@@ -281,7 +324,6 @@ export function PatientClinicalEvolutionsTab() {
                 onToggleDateFilters={() => setShowDateFilters((prev) => !prev)}
                 isDateRangeInvalid={isDateRangeInvalid}
             />
-
             {isLoading ? (
                 <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-16 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
                     <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
@@ -391,20 +433,26 @@ export function PatientClinicalEvolutionsTab() {
                                     disableEdit={
                                         preparingEditId !== null && preparingEditId !== evolution.id
                                     }
+                                    isPrinting={printingEvolutionId === evolution.id}
+                                    disablePrint={
+                                        printingEvolutionId !== null &&
+                                        printingEvolutionId !== evolution.id
+                                    }
+                                    onPrint={(ev) => void handlePrintEvolution(ev)}
                                     onEdit={(ev) => void handleStartEdit(ev)}
                                     onDelete={setDeletingEvolution}
                                 />
                             );
                         })}
                     </div>
-
                     {isError && (
                         <div
                             role="alert"
                             className="flex flex-col gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700 sm:flex-row sm:items-center sm:justify-between dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300"
                         >
                             <span>
-                                Não foi possível carregar mais evoluções: {getApiErrorMessage(error)}
+                                Não foi possível carregar mais evoluções:{' '}
+                                {getApiErrorMessage(error)}
                             </span>
                             <Button
                                 type="button"
@@ -416,7 +464,6 @@ export function PatientClinicalEvolutionsTab() {
                             </Button>
                         </div>
                     )}
-
                     <div className="flex flex-col items-center justify-between gap-3 sm:flex-row rounded-2xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
                         <p className="text-xs text-slate-600 dark:text-slate-400 tabular-nums">
                             {hasNextPage
@@ -438,7 +485,13 @@ export function PatientClinicalEvolutionsTab() {
                     </div>
                 </>
             )}
-
+            <PrintEvolutionsByAuthorModal
+                open={printByAuthorModalOpen}
+                patient={patient}
+                currentUserId={currentUser?.id}
+                emittedByName={emittedByName}
+                onClose={() => setPrintByAuthorModalOpen(false)}
+            />
             <EvolutionGrantsModal
                 open={grantsModalOpen}
                 patientId={patient.id}
@@ -446,7 +499,6 @@ export function PatientClinicalEvolutionsTab() {
                 departments={resolvedEvolutionDepartments}
                 onClose={() => setGrantsModalOpen(false)}
             />
-
             <ConfirmDialog
                 open={Boolean(deletingEvolution)}
                 onClose={() => setDeletingEvolution(null)}

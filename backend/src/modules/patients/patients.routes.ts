@@ -6,32 +6,42 @@ import { validateQueryMiddleware } from '@/common/http/middlewares/validate-quer
 import { idParamSchema } from '@/common/schemas/common.schemas';
 import { Router } from 'express';
 import {
+    createPatientClinicalEvolutionSchema,
+    patientClinicalEvolutionParamsSchema,
+    patientClinicalEvolutionsListQuerySchema,
+    patientClinicalEvolutionsPrintQuerySchema,
+    updatePatientClinicalEvolutionSchema,
+} from './clinical-evolutions/patient-clinical-evolutions.schemas';
+import { upsertPatientClinicalProfileSchema } from './clinical-profile/patient-clinical-profile.schemas';
+import {
+    createPatientDocumentSchema,
+    patientDocumentParamsSchema,
+    patientDocumentsListQuerySchema,
+    updatePatientDocumentSchema,
+} from './documents/patient-documents.schemas';
+import {
+    createPatientOdontogramSchema,
+    patientOdontogramParamsSchema,
+    updatePatientOdontogramSchema,
+} from './odontogram/patient-odontogram.schemas';
+import { createPatientAccessGrantSchema, listPatientAccessGrantsQuerySchema, patientAccessGrantIdParamSchema } from './grants/patient-access-grants.schemas';
+import { createClinicalEvolutionGrantSchema, grantIdParamSchema, listClinicalEvolutionGrantsQuerySchema } from './grants/patient-clinical-evolution-grants.schemas';
+import {
     patientAccessGrantsController,
     patientClinicalEvolutionsController,
     patientClinicalProfileController,
+    patientDocumentsController,
+    patientOdontogramController,
     patientsController,
     patientTimelineController,
 } from './patients.composition';
 import { patientsLimiters } from './patients.limiters';
-import { createPatientAccessGrantSchema, listPatientAccessGrantsQuerySchema, patientAccessGrantIdParamSchema } from './grants/patient-access-grants.schemas';
-import { createClinicalEvolutionGrantSchema, grantIdParamSchema, listClinicalEvolutionGrantsQuerySchema } from './grants/patient-clinical-evolution-grants.schemas';
-import {
-    createPatientClinicalEvolutionSchema,
-    patientClinicalEvolutionParamsSchema,
-    patientClinicalEvolutionsListQuerySchema,
-    updatePatientClinicalEvolutionSchema,
-} from './clinical-evolutions/patient-clinical-evolutions.schemas';
-import { upsertPatientClinicalProfileSchema } from './clinical-profile/patient-clinical-profile.schemas';
-import { patientTimelineListQuerySchema } from './timeline/patient-timeline.schemas';
 import { createPatientSchema, patientsListQuerySchema, updatePatientSchema } from './registration/patients.schemas';
-
+import { patientTimelineListQuerySchema } from './timeline/patient-timeline.schemas';
 const EVOLUTION_UPDATE_PERMISSIONS = [PERMISSIONS.CLINICAL_EVOLUTIONS_UPDATE, PERMISSIONS.CLINICAL_EVOLUTIONS_UPDATE_ALL];
 const EVOLUTION_DELETE_PERMISSIONS = [PERMISSIONS.CLINICAL_EVOLUTIONS_DELETE, PERMISSIONS.CLINICAL_EVOLUTIONS_DELETE_ALL];
-
 export const patientsRoutes = Router();
-
 patientsRoutes.get('/access', patientsLimiters.readListUser.middleware, patientsController.access);
-
 patientsRoutes.get(
     '/access-grants',
     authorize([PERMISSIONS.PATIENTS_GRANTS_MANAGE]),
@@ -53,13 +63,8 @@ patientsRoutes.delete(
     validateParamsMiddleware(patientAccessGrantIdParamSchema),
     patientAccessGrantsController.revoke,
 );
-
 patientsRoutes.get('/', patientsLimiters.readListUser.middleware, validateQueryMiddleware(patientsListQuerySchema), patientsController.list);
-patientsRoutes.get(
-    '/evolutions/departments',
-    patientsLimiters.readClinicalEvolutionsUser.middleware,
-    patientClinicalEvolutionsController.listDepartments,
-);
+patientsRoutes.get('/evolutions/departments', patientsLimiters.readClinicalEvolutionsUser.middleware, patientClinicalEvolutionsController.listDepartments);
 patientsRoutes.get(
     '/evolutions/grants',
     authorize([PERMISSIONS.CLINICAL_EVOLUTIONS_GRANTS_MANAGE]),
@@ -111,11 +116,30 @@ patientsRoutes.get(
     patientClinicalEvolutionsController.list,
 );
 patientsRoutes.get(
+    '/:id/evolutions/authors',
+    patientsLimiters.readClinicalEvolutionsUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    patientClinicalEvolutionsController.listAuthors,
+);
+patientsRoutes.get(
+    '/:id/evolutions/print',
+    patientsLimiters.readClinicalEvolutionsUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    validateQueryMiddleware(patientClinicalEvolutionsPrintQuerySchema),
+    patientClinicalEvolutionsController.printByAuthor,
+);
+patientsRoutes.get(
     '/:id/evolutions/attendance-status',
     authorize([PERMISSIONS.CLINICAL_EVOLUTIONS_CREATE]),
     patientsLimiters.readClinicalEvolutionsUser.middleware,
     validateParamsMiddleware(idParamSchema),
     patientClinicalEvolutionsController.attendanceStatus,
+);
+patientsRoutes.get(
+    '/:id/evolutions/:evolutionId/print',
+    patientsLimiters.readClinicalEvolutionsUser.middleware,
+    validateParamsMiddleware(patientClinicalEvolutionParamsSchema),
+    patientClinicalEvolutionsController.printOne,
 );
 patientsRoutes.get(
     '/:id/evolutions/:evolutionId',
@@ -145,6 +169,88 @@ patientsRoutes.delete(
     patientsLimiters.deleteUser.middleware,
     validateParamsMiddleware(patientClinicalEvolutionParamsSchema),
     patientClinicalEvolutionsController.delete,
+);
+patientsRoutes.get(
+    '/:id/documents',
+    authorize([PERMISSIONS.MEDICAL_RECORDS_SHOW]),
+    patientsLimiters.readDocumentsUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    validateQueryMiddleware(patientDocumentsListQuerySchema),
+    patientDocumentsController.list,
+);
+patientsRoutes.get(
+    '/:id/documents/:documentId/print',
+    authorize([PERMISSIONS.MEDICAL_RECORDS_SHOW]),
+    patientsLimiters.readDocumentsUser.middleware,
+    validateParamsMiddleware(patientDocumentParamsSchema),
+    patientDocumentsController.printOne,
+);
+patientsRoutes.get(
+    '/:id/documents/:documentId',
+    authorize([PERMISSIONS.MEDICAL_RECORDS_SHOW]),
+    patientsLimiters.readDocumentsUser.middleware,
+    validateParamsMiddleware(patientDocumentParamsSchema),
+    patientDocumentsController.show,
+);
+patientsRoutes.post(
+    '/:id/documents',
+    authorize([PERMISSIONS.MEDICAL_RECORDS_SHOW, PERMISSIONS.MEDICAL_RECORDS_UPDATE]),
+    patientsLimiters.writeUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    validateDataMiddleware(createPatientDocumentSchema),
+    patientDocumentsController.create,
+);
+patientsRoutes.patch(
+    '/:id/documents/:documentId',
+    authorize([PERMISSIONS.MEDICAL_RECORDS_SHOW, PERMISSIONS.MEDICAL_RECORDS_UPDATE]),
+    patientsLimiters.writeUser.middleware,
+    validateParamsMiddleware(patientDocumentParamsSchema),
+    validateDataMiddleware(updatePatientDocumentSchema),
+    patientDocumentsController.update,
+);
+patientsRoutes.delete(
+    '/:id/documents/:documentId',
+    authorize([PERMISSIONS.MEDICAL_RECORDS_SHOW, PERMISSIONS.MEDICAL_RECORDS_UPDATE]),
+    patientsLimiters.deleteUser.middleware,
+    validateParamsMiddleware(patientDocumentParamsSchema),
+    patientDocumentsController.delete,
+);
+patientsRoutes.get(
+    '/:id/odontograms',
+    authorize([PERMISSIONS.MEDICAL_RECORDS_SHOW]),
+    patientsLimiters.readClinicalProfileUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    patientOdontogramController.list,
+);
+patientsRoutes.get(
+    '/:id/odontograms/:odontogramId',
+    authorize([PERMISSIONS.MEDICAL_RECORDS_SHOW]),
+    patientsLimiters.readClinicalProfileUser.middleware,
+    validateParamsMiddleware(patientOdontogramParamsSchema),
+    patientOdontogramController.show,
+);
+patientsRoutes.post(
+    '/:id/odontograms',
+    authorize([PERMISSIONS.MEDICAL_RECORDS_SHOW, PERMISSIONS.MEDICAL_RECORDS_UPDATE]),
+    patientsLimiters.writeUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    validateDataMiddleware(createPatientOdontogramSchema),
+    patientOdontogramController.create,
+);
+patientsRoutes.patch(
+    '/:id/odontograms/:odontogramId',
+    authorize([PERMISSIONS.MEDICAL_RECORDS_SHOW, PERMISSIONS.MEDICAL_RECORDS_UPDATE]),
+    patientsLimiters.writeUser.middleware,
+    validateParamsMiddleware(patientOdontogramParamsSchema),
+    validateDataMiddleware(updatePatientOdontogramSchema),
+    patientOdontogramController.update,
+);
+patientsRoutes.delete(
+    '/:id/odontograms/:odontogramId',
+    authorize([PERMISSIONS.MEDICAL_RECORDS_SHOW, PERMISSIONS.MEDICAL_RECORDS_UPDATE]),
+    patientsLimiters.deleteUser.middleware,
+    validateParamsMiddleware(patientOdontogramParamsSchema),
+    patientOdontogramController.delete,
 );
 patientsRoutes.get('/:id', patientsLimiters.readDetailUser.middleware, validateParamsMiddleware(idParamSchema), patientsController.show);
 patientsRoutes.post('/', authorize([PERMISSIONS.PATIENTS_CREATE]), patientsLimiters.writeUser.middleware, validateDataMiddleware(createPatientSchema), patientsController.create);

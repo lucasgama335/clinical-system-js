@@ -2,10 +2,10 @@ import type {
     ListClinicalEvolutionGrantsParams,
     ListPatientAccessGrantsParams,
     PatientClinicalEvolutionsFilterParams,
+    PatientDocumentsFilterParams,
     PatientsListParams,
     PatientTimelineFilterParams,
 } from '../types';
-
 export const patientKeys = {
     all: ['patients'] as const,
     access: () => [...patientKeys.all, 'access'] as const,
@@ -26,6 +26,7 @@ export const patientKeys = {
         [...patientKeys.evolutionGrantsAll(), params] as const,
     evolutionsAll: () => [...patientKeys.all, 'evolutions'] as const,
     evolutions: (id: string) => [...patientKeys.evolutionsAll(), id] as const,
+    evolutionAuthors: (id: string) => [...patientKeys.evolutions(id), 'authors'] as const,
     evolutionLists: (id: string) => [...patientKeys.evolutions(id), 'list'] as const,
     evolutionList: (id: string, params: PatientClinicalEvolutionsFilterParams) =>
         [...patientKeys.evolutionLists(id), params] as const,
@@ -33,4 +34,9 @@ export const patientKeys = {
         [...patientKeys.evolutions(id), 'detail', evolutionId] as const,
     evolutionAttendanceStatus: (id: string) =>
         [...patientKeys.evolutions(id), 'attendance-status'] as const,
+    documentsAll: () => [...patientKeys.all, 'documents'] as const,
+    documents: (id: string) => [...patientKeys.documentsAll(), id] as const,
+    documentList: (id: string, params: PatientDocumentsFilterParams) =>
+        [...patientKeys.documents(id), 'list', params] as const,
+    odontograms: (id: string) => [...patientKeys.all, 'odontograms', id] as const,
 };

@@ -12,6 +12,7 @@ import {
     CheckCircle2,
     Clock,
     FileText,
+    IdCard,
     Loader2,
     Pencil,
     Phone,
@@ -23,6 +24,7 @@ import {
     X,
 } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 import { useAppointmentDetail } from '../api/appointmentsApi';
 import type { ApiAppointment, AppointmentStatus } from '../types';
@@ -37,7 +39,6 @@ import {
     getDurationMinutes,
 } from '../utils/scheduleUtils';
 import { APPOINTMENT_STATUS_DOT_STYLES } from './scheduleStyles';
-
 interface AppointmentDetailDrawerProps {
     appointmentId: string | null;
     fallbackAppointment: ApiAppointment | null;
@@ -47,13 +48,12 @@ interface AppointmentDetailDrawerProps {
     canViewPatients: boolean;
     isUpdatingStatus: boolean;
     isDeleting: boolean;
-    disableEscapeClose?: boolean;
+    suspendDismiss?: boolean;
     onClose: () => void;
     onChangeStatus: (appointment: ApiAppointment, status: AppointmentStatus) => void;
     onEdit: (appointment: ApiAppointment) => void;
     onDelete: (appointment: ApiAppointment) => void;
 }
-
 const NEXT_WORKFLOW_STEP: Partial<
     Record<
         AppointmentStatus,
@@ -95,7 +95,6 @@ const NEXT_WORKFLOW_STEP: Partial<
         icon: Calendar,
     },
 };
-
 export function AppointmentDetailDrawer({
     appointmentId,
     fallbackAppointment,
@@ -105,7 +104,7 @@ export function AppointmentDetailDrawer({
     canViewPatients,
     isUpdatingStatus,
     isDeleting,
-    disableEscapeClose = false,
+    suspendDismiss = false,
     onClose,
     onChangeStatus,
     onEdit,
@@ -114,7 +113,6 @@ export function AppointmentDetailDrawer({
     const titleId = useId();
     const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
     const isOpen = Boolean(appointmentId);
-
     const {
         data: detail,
         isLoading: isLoadingDetail,
@@ -122,21 +120,19 @@ export function AppointmentDetailDrawer({
         error: detailError,
         refetch: refetchDetail,
     } = useAppointmentDetail(appointmentId, isOpen);
-
     const appointment = detail ?? fallbackAppointment;
     const linkedPatient = detail?.linkedPatient ?? null;
     const confirmingDelete = Boolean(appointment && confirmingDeleteId === appointment.id);
     const isBusy = isUpdatingStatus || isDeleting;
-
     const handleClose = () => {
+        if (suspendDismiss) return;
         setConfirmingDeleteId(null);
         onClose();
     };
-
     useEffect(() => {
         if (!isOpen) return;
         const handleKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape' && !isBusy && !disableEscapeClose) {
+            if (event.key === 'Escape' && !isBusy && !suspendDismiss) {
                 setConfirmingDeleteId(null);
                 onClose();
             }
@@ -148,20 +144,17 @@ export function AppointmentDetailDrawer({
             document.removeEventListener('keydown', handleKeyDown);
             document.body.style.overflow = prevOverflow;
         };
-    }, [isOpen, isBusy, disableEscapeClose, onClose]);
-
-    if (!isOpen || !appointment) return null;
-
+    }, [isOpen, isBusy, suspendDismiss, onClose]);
+    if (!isOpen || !appointment || typeof document === 'undefined') return null;
     const duration = getDurationMinutes(appointment.startTime, appointment.endTime);
     const nextStep = NEXT_WORKFLOW_STEP[appointment.status];
     const NextStepIcon = nextStep?.icon;
     const isScheduleOwner = Boolean(currentUserId && appointment.professionalId === currentUserId);
-
-    return (
+    return createPortal(
         <div
             className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-slate-950/55 backdrop-blur-[2px]"
             onMouseDown={(e) => {
-                if (e.target === e.currentTarget && !isBusy) {
+                if (e.target === e.currentTarget && !isBusy && !suspendDismiss) {
                     handleClose();
                 }
             }}
@@ -170,13 +163,12 @@ export function AppointmentDetailDrawer({
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={titleId}
-                className="relative flex max-h-[92vh] sm:max-h-[88vh] w-full sm:max-w-lg flex-col overflow-hidden rounded-t-3xl sm:rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+                className="relative flex max-h-[92dvh] sm:max-h-[88dvh] w-full sm:max-w-lg flex-col overflow-hidden rounded-t-3xl sm:rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
             >
                 <div
                     className="mx-auto mt-3 h-1.5 w-10 rounded-full bg-slate-200 dark:bg-slate-700 sm:hidden shrink-0"
                     aria-hidden="true"
                 />
-
                 <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4 sm:px-6 dark:border-slate-800 shrink-0">
                     <div className="flex items-center gap-3 min-w-0">
                         <Avatar name={appointment.patientName} size="lg" />
@@ -205,7 +197,7 @@ export function AppointmentDetailDrawer({
                     </div>
                     <button
                         type="button"
-                        disabled={isBusy}
+                        disabled={isBusy || suspendDismiss}
                         onClick={handleClose}
                         aria-label="Fechar detalhes"
                         className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white transition-colors cursor-pointer shrink-0"
@@ -213,7 +205,6 @@ export function AppointmentDetailDrawer({
                         <X className="h-5 w-5" aria-hidden="true" />
                     </button>
                 </div>
-
                 <div className="sidebar-scroll flex-1 overflow-y-auto px-5 py-5 sm:px-6 space-y-6">
                     {isDetailError && (
                         <div
@@ -234,26 +225,26 @@ export function AppointmentDetailDrawer({
                             </Button>
                         </div>
                     )}
-
                     {canUpdate &&
                         nextStep &&
                         NextStepIcon &&
                         (nextStep.nextStatus !== 'in_progress' || isScheduleOwner) && (
                             <div className="space-y-2">
-                            <Button
-                                type="button"
-                                size="lg"
-                                className="w-full"
-                                loading={isUpdatingStatus}
-                                disabled={isDeleting}
-                                leftIcon={<NextStepIcon className="h-4 w-4" aria-hidden="true" />}
-                                onClick={() => onChangeStatus(appointment, nextStep.nextStatus)}
-                            >
-                                {nextStep.label}
-                            </Button>
-                        </div>
-                    )}
-
+                                <Button
+                                    type="button"
+                                    size="lg"
+                                    className="w-full"
+                                    loading={isUpdatingStatus}
+                                    disabled={isDeleting}
+                                    leftIcon={
+                                        <NextStepIcon className="h-4 w-4" aria-hidden="true" />
+                                    }
+                                    onClick={() => onChangeStatus(appointment, nextStep.nextStatus)}
+                                >
+                                    {nextStep.label}
+                                </Button>
+                            </div>
+                        )}
                     <dl className="divide-y divide-slate-200/80 rounded-xl border border-slate-200 bg-slate-50/60 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-950/60">
                         <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
                             <dt className="inline-flex items-center gap-2 text-slate-500 dark:text-slate-400">
@@ -267,7 +258,6 @@ export function AppointmentDetailDrawer({
                                 </span>
                             </dd>
                         </div>
-
                         <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
                             <dt className="inline-flex items-center gap-2 text-slate-500 dark:text-slate-400">
                                 <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -280,7 +270,6 @@ export function AppointmentDetailDrawer({
                                 </span>
                             </dd>
                         </div>
-
                         {appointment.status === 'completed' &&
                             appointment.attendanceDurationSeconds !== null && (
                                 <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
@@ -309,7 +298,6 @@ export function AppointmentDetailDrawer({
                                     </dd>
                                 </div>
                             )}
-
                         <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
                             <dt className="inline-flex items-center gap-2 text-slate-500 dark:text-slate-400">
                                 <User className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -319,7 +307,6 @@ export function AppointmentDetailDrawer({
                                 {appointment.professionalName}
                             </dd>
                         </div>
-
                         {appointment.departmentName && (
                             <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
                                 <dt className="inline-flex items-center gap-2 text-slate-500 dark:text-slate-400">
@@ -332,7 +319,6 @@ export function AppointmentDetailDrawer({
                             </div>
                         )}
                     </dl>
-
                     {appointment.patientId && (
                         <section className="space-y-3">
                             <div className="flex items-center justify-between gap-2">
@@ -350,7 +336,6 @@ export function AppointmentDetailDrawer({
                                     <span>Abrir prontuário</span>
                                 </Link>
                             </div>
-
                             {canViewPatients && isLoadingDetail && !linkedPatient ? (
                                 <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-400">
                                     <Loader2
@@ -370,16 +355,15 @@ export function AppointmentDetailDrawer({
                                             {formatPhoneMask(linkedPatient.phone)}
                                         </span>
                                     </div>
-
                                     <div className="flex items-center justify-between gap-2">
-                                        <span className="text-slate-500 dark:text-slate-400">
-                                            CPF
+                                        <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                                            <IdCard className="h-3.5 w-3.5" aria-hidden="true" />
+                                            <span>CPF</span>
                                         </span>
                                         <span className="font-mono tabular-nums text-slate-800 dark:text-slate-200">
                                             {formatCpfDisplay(linkedPatient.cpf)}
                                         </span>
                                     </div>
-
                                     <div className="flex items-center justify-between gap-2">
                                         <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
                                             <ShieldCheck
@@ -398,7 +382,6 @@ export function AppointmentDetailDrawer({
                                                 : 'Particular'}
                                         </span>
                                     </div>
-
                                     {linkedPatient.administrativeNotes && (
                                         <div className="border-t border-slate-200/80 pt-2.5 dark:border-slate-800">
                                             <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
@@ -413,7 +396,6 @@ export function AppointmentDetailDrawer({
                             ) : null}
                         </section>
                     )}
-
                     {canUpdate && (
                         <section className="space-y-2">
                             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -459,7 +441,6 @@ export function AppointmentDetailDrawer({
                             </div>
                         </section>
                     )}
-
                     <section className="space-y-1.5">
                         <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                             Observações do agendamento
@@ -470,7 +451,6 @@ export function AppointmentDetailDrawer({
                         </p>
                     </section>
                 </div>
-
                 {(canDelete || canUpdate) && (
                     <div className="border-t border-slate-200 bg-slate-50/80 px-5 py-3.5 sm:px-6 dark:border-slate-800 dark:bg-slate-900">
                         {confirmingDelete ? (
@@ -518,7 +498,6 @@ export function AppointmentDetailDrawer({
                                 ) : (
                                     <span />
                                 )}
-
                                 <div className="flex items-center gap-2">
                                     {canUpdate && (
                                         <Button
@@ -543,6 +522,7 @@ export function AppointmentDetailDrawer({
                     </div>
                 )}
             </div>
-        </div>
+        </div>,
+        document.body,
     );
 }

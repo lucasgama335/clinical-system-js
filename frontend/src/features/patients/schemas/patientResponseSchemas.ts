@@ -1,9 +1,5 @@
-import {
-    cursorPaginationMetaSchema,
-    paginationMetaSchema,
-} from '@/shared/validations/apiSchemas';
+import { cursorPaginationMetaSchema, paginationMetaSchema } from '@/shared/validations/apiSchemas';
 import { z } from 'zod';
-
 const biologicalSexSchema = z.enum(['male', 'female', 'intersex']);
 const genderIdentitySchema = z.enum([
     'cisgender_man',
@@ -24,7 +20,6 @@ const maritalStatusSchema = z.enum([
     'not_informed',
 ]);
 const coverageTypeSchema = z.enum(['particular', 'convenio']);
-
 export const apiPatientListItemSchema = z.object({
     id: z.string(),
     fullName: z.string(),
@@ -42,7 +37,6 @@ export const apiPatientListItemSchema = z.object({
     createdAt: z.string(),
     updatedAt: z.string(),
 });
-
 export const apiPatientSchema = apiPatientListItemSchema.extend({
     genderIdentity: genderIdentitySchema.nullable(),
     genderIdentityOther: z.string().nullable(),
@@ -70,21 +64,18 @@ export const apiPatientSchema = apiPatientListItemSchema.extend({
     createdById: z.string().nullable(),
     updatedById: z.string().nullable(),
 });
-
 export const paginatedPatientsResponseSchema = z.object({
     patients: z.array(apiPatientListItemSchema),
     meta: paginationMetaSchema.extend({
         visibilityScope: z.enum(['all', 'scoped']).optional(),
     }),
 });
-
 export const patientAccessResponseSchema = z.object({
     canAccess: z.boolean(),
     visibilityScope: z.enum(['all', 'scoped', 'none']),
     hasActiveGrants: z.boolean(),
     hasLinkedPatients: z.boolean(),
 });
-
 export const apiPatientAccessGrantSchema = z.object({
     id: z.string(),
     grantee: z.object({ id: z.string(), name: z.string() }),
@@ -94,19 +85,15 @@ export const apiPatientAccessGrantSchema = z.object({
     grantedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
     createdAt: z.string(),
 });
-
 export const patientAccessGrantsListResponseSchema = z.object({
     grants: z.array(apiPatientAccessGrantSchema),
 });
-
 export const patientAccessGrantResponseSchema = z.object({
     grant: apiPatientAccessGrantSchema,
 });
-
 export const patientDetailResponseSchema = z.object({
     patient: apiPatientSchema,
 });
-
 export const apiPatientTimelineEventSchema = z.object({
     id: z.string(),
     patientId: z.string(),
@@ -122,14 +109,12 @@ export const apiPatientTimelineEventSchema = z.object({
     createdAt: z.string(),
     actor: z.object({ id: z.string().nullable(), name: z.string() }).nullable(),
 });
-
 export const cursorPaginatedPatientTimelineResponseSchema = z.object({
     events: z.array(apiPatientTimelineEventSchema),
     meta: cursorPaginationMetaSchema.extend({
         canViewClinical: z.boolean(),
     }),
 });
-
 export const apiPatientClinicalProfileSchema = z.object({
     id: z.string().nullable(),
     patientId: z.string(),
@@ -171,18 +156,18 @@ export const apiPatientClinicalProfileSchema = z.object({
     familyHistory: z.string().nullable(),
     smokingStatus: z.enum(['never', 'former', 'current', 'not_informed']).nullable(),
     alcoholUse: z.enum(['none', 'occasional', 'regular', 'heavy', 'not_informed']).nullable(),
-    physicalActivity: z.enum(['sedentary', 'light', 'moderate', 'active', 'not_informed']).nullable(),
+    physicalActivity: z
+        .enum(['sedentary', 'light', 'moderate', 'active', 'not_informed'])
+        .nullable(),
     generalClinicalNotes: z.string().nullable(),
     updatedById: z.string().nullable(),
     updatedByName: z.string().nullable(),
     createdAt: z.string().nullable(),
     updatedAt: z.string().nullable(),
 });
-
 export const patientClinicalProfileResponseSchema = z.object({
     clinicalProfile: apiPatientClinicalProfileSchema,
 });
-
 export const clinicalEvolutionDepartmentsResponseSchema = z.object({
     departments: z.array(
         z.object({
@@ -191,7 +176,14 @@ export const clinicalEvolutionDepartmentsResponseSchema = z.object({
         }),
     ),
 });
-
+export const apiPatientClinicalEvolutionAuthorSchema = z.object({
+    id: z.string(),
+    name: z.string(),
+    evolutionsCount: z.number().int().nonnegative(),
+});
+export const patientClinicalEvolutionAuthorsResponseSchema = z.object({
+    authors: z.array(apiPatientClinicalEvolutionAuthorSchema),
+});
 export const apiClinicalEvolutionGrantSchema = z.object({
     id: z.string(),
     scopeType: z.enum(['global', 'patient']),
@@ -205,15 +197,12 @@ export const apiClinicalEvolutionGrantSchema = z.object({
     grantedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
     createdAt: z.string(),
 });
-
 export const clinicalEvolutionGrantsListResponseSchema = z.object({
     grants: z.array(apiClinicalEvolutionGrantSchema),
 });
-
 export const clinicalEvolutionGrantResponseSchema = z.object({
     grant: apiClinicalEvolutionGrantSchema,
 });
-
 export const apiPatientClinicalEvolutionSchema = z.object({
     id: z.string(),
     patientId: z.string(),
@@ -258,7 +247,6 @@ export const apiPatientClinicalEvolutionSchema = z.object({
     createdAt: z.string(),
     updatedAt: z.string(),
 });
-
 export const cursorPaginatedPatientClinicalEvolutionsResponseSchema = z.object({
     evolutions: z.array(apiPatientClinicalEvolutionSchema),
     meta: cursorPaginationMetaSchema.extend({
@@ -266,11 +254,22 @@ export const cursorPaginatedPatientClinicalEvolutionsResponseSchema = z.object({
         hasActiveGrants: z.boolean().optional(),
     }),
 });
-
 export const patientClinicalEvolutionResponseSchema = z.object({
     evolution: apiPatientClinicalEvolutionSchema,
 });
-
+export const patientClinicalEvolutionsPrintResponseSchema = z.object({
+    evolutions: z.array(apiPatientClinicalEvolutionSchema),
+    author: z.object({
+        id: z.string(),
+        name: z.string(),
+    }),
+    meta: z.object({
+        total: z.number().int().nonnegative(),
+        truncated: z.boolean(),
+        visibilityScope: z.enum(['none', 'own', 'department', 'all']),
+        hasActiveGrants: z.boolean(),
+    }),
+});
 export const patientEvolutionAttendanceStatusSchema = z.object({
     isInProgress: z.boolean(),
     canCreateOutsideAttendance: z.boolean(),

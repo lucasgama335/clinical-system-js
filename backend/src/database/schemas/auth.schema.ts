@@ -11,6 +11,10 @@ export const users = pgTable(
         firstName: varchar('first_name', { length: 100 }).notNull(),
         lastName: varchar('last_name', { length: 100 }).notNull(),
         phone: varchar('phone', { length: 30 }),
+        professionalCouncilType: varchar('professional_council_type', { length: 20 }),
+        professionalCouncilState: varchar('professional_council_state', { length: 2 }),
+        professionalCouncilNumber: varchar('professional_council_number', { length: 30 }),
+        professionalRqe: varchar('professional_rqe', { length: 30 }),
 
         // Credenciais
         email: varchar('email', { length: 255 }).notNull().unique(),
