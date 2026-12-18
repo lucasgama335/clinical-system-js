@@ -1,21 +1,56 @@
-import { Input, Select } from '@/shared/components/ui/FormFields';
-import { Stethoscope } from 'lucide-react';
-import type { FieldErrors, UseFormRegister } from 'react-hook-form';
 import type { ClinicalEvolutionFormValues } from '@/features/patients/schemas/clinicalEvolutionSchemas';
 import type { ApiClinicalEvolutionDepartmentOption } from '@/features/patients/types';
 import { CONSULTATION_TYPE_OPTIONS } from '@/features/patients/utils/clinicalEvolutions';
+import {
+    AsyncSearchCombobox,
+    type AsyncSearchComboboxOption,
+} from '@/shared/components/ui/AsyncSearchCombobox';
+import { Input, Select } from '@/shared/components/ui/FormFields';
+import { Building2, Stethoscope } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { useWatch, type Control, type FieldErrors, type UseFormRegister } from 'react-hook-form';
+
+function normalizeTextForSearch(value: string): string {
+    return value
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+}
 
 interface EvolutionMetadataSectionProps {
+    control: Control<ClinicalEvolutionFormValues>;
     register: UseFormRegister<ClinicalEvolutionFormValues>;
     errors: FieldErrors<ClinicalEvolutionFormValues>;
     departmentOptions: readonly ApiClinicalEvolutionDepartmentOption[];
+    onDepartmentSelect: (departmentId: string) => void;
 }
 
 export function EvolutionMetadataSection({
+    control,
     register,
     errors,
     departmentOptions,
+    onDepartmentSelect,
 }: EvolutionMetadataSectionProps) {
+    const [deptSearch, setDeptSearch] = useState('');
+    const watchedDepartmentId = useWatch({ control, name: 'departmentId' }) ?? '';
+
+    const selectedDepartmentOption: AsyncSearchComboboxOption | null = useMemo(() => {
+        if (!watchedDepartmentId) return null;
+        const matched = departmentOptions.find((d) => d.id === watchedDepartmentId);
+        if (!matched) return null;
+        return { id: matched.id, label: matched.name };
+    }, [departmentOptions, watchedDepartmentId]);
+
+    const filteredDepartmentOptions: AsyncSearchComboboxOption[] = useMemo(() => {
+        const needle = normalizeTextForSearch(deptSearch);
+        if (!needle) return [];
+        return departmentOptions
+            .filter((d) => normalizeTextForSearch(d.name).includes(needle))
+            .map((d) => ({ id: d.id, label: d.name }));
+    }, [departmentOptions, deptSearch]);
+
     return (
         <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900 space-y-4">
             <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
@@ -27,7 +62,7 @@ export function EvolutionMetadataSection({
                     Contexto do atendimento
                 </h3>
             </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 items-start">
                 <Select
                     label="Tipo de atendimento"
                     requiredMark
@@ -40,23 +75,27 @@ export function EvolutionMetadataSection({
                         </option>
                     ))}
                 </Select>
-                <Select
-                    label="Departamento / especialidade"
-                    helperText={
-                        departmentOptions.length === 0
+                <div className="space-y-1.5">
+                    <input type="hidden" {...register('departmentId')} />
+                    <AsyncSearchCombobox
+                        label="Departamento / especialidade"
+                        minSearchLength={1}
+                        searchValue={deptSearch}
+                        onSearchChange={setDeptSearch}
+                        selectedOption={selectedDepartmentOption}
+                        onSelect={(option) => onDepartmentSelect(option?.id ?? '')}
+                        options={filteredDepartmentOptions}
+                        placeholder="Digite o departamento..."
+                        emptyMessage="Nenhum departamento encontrado."
+                        error={errors.departmentId?.message}
+                        icon={<Building2 className="h-3.5 w-3.5" aria-hidden="true" />}
+                    />
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {departmentOptions.length === 0
                             ? 'Você não está vinculado a nenhum departamento.'
-                            : 'Define visibilidade para colegas do mesmo departamento.'
-                    }
-                    error={errors.departmentId?.message}
-                    {...register('departmentId')}
-                >
-                    <option value="">Sem departamento vinculado</option>
-                    {departmentOptions.map((dept) => (
-                        <option key={dept.id} value={dept.id}>
-                            {dept.name}
-                        </option>
-                    ))}
-                </Select>
+                            : 'Define visibilidade para colegas do mesmo departamento.'}
+                    </p>
+                </div>
                 <Input
                     label="Data e hora do atendimento"
                     type="datetime-local"

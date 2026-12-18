@@ -60,10 +60,7 @@ export function AsyncSearchCombobox({
     useEffect(() => {
         if (!dropdownOpen) return;
         const handleOutsideMouseDown = (event: MouseEvent) => {
-            if (
-                containerRef.current &&
-                !containerRef.current.contains(event.target as Node)
-            ) {
+            if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
                 setDropdownOpen(false);
             }
         };
@@ -90,7 +87,10 @@ export function AsyncSearchCombobox({
     };
 
     const shouldShowDropdown =
-        dropdownOpen && !disabled && !disableDropdown && searchValue.trim().length >= minSearchLength;
+        dropdownOpen &&
+        !disabled &&
+        !disableDropdown &&
+        searchValue.trim().length >= minSearchLength;
 
     return (
         <div ref={containerRef} className="relative space-y-1.5">
@@ -245,15 +245,15 @@ export function AsyncSearchCombobox({
                                         aria-selected={false}
                                         onMouseDown={(e) => e.preventDefault()}
                                         onClick={() => handlePickOption(opt)}
-                                        className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-brand-50/70 dark:hover:bg-slate-800 cursor-pointer"
+                                        className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-brand-50/70 dark:hover:bg-slate-800 cursor-pointer"
                                     >
                                         {icon && (
-                                            <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                                                 {icon}
                                             </span>
                                         )}
                                         <div className="min-w-0 flex-1">
-                                            <p className="truncate text-xs font-medium text-slate-900 dark:text-white">
+                                            <p className="truncate text-xs font-medium leading-5 text-slate-900 dark:text-white">
                                                 {opt.label}
                                             </p>
                                             {opt.sublabel && (
@@ -263,7 +263,7 @@ export function AsyncSearchCombobox({
                                             )}
                                         </div>
                                         {opt.badge && (
-                                            <span className="mt-0.5 shrink-0 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                                            <span className="shrink-0 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
                                                 {opt.badge}
                                             </span>
                                         )}

@@ -1,21 +1,10 @@
 import { APP_ROUTES } from '@/app/router/routeMeta';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
-import {
-    fetchProfessionalPayoutDetail,
-    useCreateProfessionalPayout,
-    useFinancialCheckoutContext,
-    usePayoutStatement,
-    useProfessionalPayoutsList,
-} from '../api/financialApi';
-import { ProfessionalPayoutDetailModal } from '../components/ProfessionalPayoutDetailModal';
-import type { ApiProfessionalPayoutStatementEntry, ProfessionalPayoutStatus } from '../types';
-import {
-    FINANCIAL_ORDER_STATUS_LABELS,
-    formatBpsToPercent,
-    formatCentsToBRL,
-} from '../utils/money';
-import { printProfessionalPayout } from '../utils/printProfessionalPayout';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
+import {
+    AsyncSearchCombobox,
+    type AsyncSearchComboboxOption,
+} from '@/shared/components/ui/AsyncSearchCombobox';
 import { Button } from '@/shared/components/ui/Button';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { Input, Select, Textarea } from '@/shared/components/ui/FormFields';
@@ -40,16 +29,38 @@ import {
     RotateCcw,
     ShieldAlert,
     SlidersHorizontal,
+    Stethoscope,
 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router';
+import {
+    fetchProfessionalPayoutDetail,
+    useCreateProfessionalPayout,
+    useFinancialCheckoutContext,
+    usePayoutStatement,
+    useProfessionalPayoutsList,
+} from '../api/financialApi';
+import { ProfessionalPayoutDetailModal } from '../components/ProfessionalPayoutDetailModal';
+import type { ApiProfessionalPayoutStatementEntry, ProfessionalPayoutStatus } from '../types';
+import {
+    FINANCIAL_ORDER_STATUS_LABELS,
+    formatBpsToPercent,
+    formatCentsToBRL,
+} from '../utils/money';
+import { printProfessionalPayout } from '../utils/printProfessionalPayout';
+
+function normalizeTextForSearch(value: string): string {
+    return value
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+}
 
 type PayoutsSubTab = 'statement' | 'history';
-
 function getFirstDayOfCurrentMonthIso(): string {
     return `${getTodayIsoDate().slice(0, 7)}-01`;
 }
-
 function getPreviousMonthRange(): { start: string; end: string } {
     const today = getTodayIsoDate();
     const [y, m] = today.split('-').map(Number);
@@ -58,36 +69,31 @@ function getPreviousMonthRange(): { start: string; end: string } {
     const toIso = (d: Date) => d.toISOString().slice(0, 10);
     return { start: toIso(firstOfPrev), end: toIso(lastOfPrev) };
 }
-
 function addDaysToIso(baseIso: string, deltaDays: number): string {
     const [y, m, d] = baseIso.split('-').map(Number);
     const dt = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + deltaDays));
     return dt.toISOString().slice(0, 10);
 }
-
 export function FinancialPayoutsPage() {
     const addToast = useAppStore((s) => s.addToast);
     const { can } = useMyPermissions();
-
     const canAccessPayouts =
         can(PERMISSIONS.FINANCIAL_PAYOUTS_MANAGE) ||
         can(PERMISSIONS.FINANCIAL_SHOW_ALL) ||
         can(PERMISSIONS.FINANCIAL_SHOW);
-
     const canViewAll =
         can(PERMISSIONS.FINANCIAL_PAYOUTS_MANAGE) || can(PERMISSIONS.FINANCIAL_SHOW_ALL);
     const canManagePayouts = can(PERMISSIONS.FINANCIAL_PAYOUTS_MANAGE);
-
     const [activeSubTab, setActiveSubTab] = useState<PayoutsSubTab>('statement');
     const [startDate, setStartDate] = useState(() => getFirstDayOfCurrentMonthIso());
     const [endDate, setEndDate] = useState(() => getTodayIsoDate());
     const [professionalFilter, setProfessionalFilter] = useState('');
+    const [professionalSearch, setProfessionalSearch] = useState('');
     const [historyStatusFilter, setHistoryStatusFilter] = useState<'' | ProfessionalPayoutStatus>(
         '',
     );
     const [historyPage, setHistoryPage] = useState(1);
     const [showStatementFilters, setShowStatementFilters] = useState(false);
-
     const [expandedProfIds, setExpandedProfIds] = useState<Set<string>>(() => new Set());
     const [closingTarget, setClosingTarget] = useState<ApiProfessionalPayoutStatementEntry | null>(
         null,
@@ -96,10 +102,32 @@ export function FinancialPayoutsPage() {
     const [closeError, setCloseError] = useState<string | null>(null);
     const [detailPayoutId, setDetailPayoutId] = useState<string | null>(null);
     const [printingId, setPrintingId] = useState<string | null>(null);
-
     const { data: professionals = [] } = useFinancialCheckoutContext(
         canAccessPayouts && canViewAll,
     );
+
+    const selectedProfessionalOption: AsyncSearchComboboxOption | null = useMemo(() => {
+        if (!professionalFilter) return null;
+        const matched = professionals.find((p) => p.id === professionalFilter);
+        if (!matched) return null;
+        return {
+            id: matched.id,
+            label: matched.name,
+            sublabel: matched.subtitle ?? undefined,
+        };
+    }, [professionalFilter, professionals]);
+
+    const filteredProfessionalOptions: AsyncSearchComboboxOption[] = useMemo(() => {
+        const needle = normalizeTextForSearch(professionalSearch);
+        if (!needle) return [];
+        return professionals
+            .filter((p) => normalizeTextForSearch(`${p.name} ${p.subtitle ?? ''}`).includes(needle))
+            .map((p) => ({
+                id: p.id,
+                label: p.name,
+                sublabel: p.subtitle ?? undefined,
+            }));
+    }, [professionalSearch, professionals]);
 
     const {
         data: statementData,
@@ -115,7 +143,6 @@ export function FinancialPayoutsPage() {
         },
         canAccessPayouts && activeSubTab === 'statement',
     );
-
     const {
         data: historyData,
         isLoading: isLoadingHistory,
@@ -131,18 +158,14 @@ export function FinancialPayoutsPage() {
         },
         canAccessPayouts && activeSubTab === 'history',
     );
-
     const createPayoutMutation = useCreateProfessionalPayout();
-
     if (!canAccessPayouts) {
         return <Navigate to={APP_ROUTES.financialSettings} replace />;
     }
-
     const todayIso = getTodayIsoDate();
     const monthStartIso = getFirstDayOfCurrentMonthIso();
     const sevenDaysStartIso = addDaysToIso(todayIso, -6);
     const prevMonth = getPreviousMonthRange();
-
     const activePeriodPreset: 'month' | 'prev' | '7d' | 'custom' =
         startDate === monthStartIso && endDate === todayIso
             ? 'month'
@@ -151,22 +174,17 @@ export function FinancialPayoutsPage() {
               : startDate === sevenDaysStartIso && endDate === todayIso
                 ? '7d'
                 : 'custom';
-
     const statementAdvancedFilterCount =
-        (activePeriodPreset === 'custom' ? 1 : 0) +
-        (canViewAll && professionalFilter ? 1 : 0);
-
+        (activePeriodPreset === 'custom' ? 1 : 0) + (canViewAll && professionalFilter ? 1 : 0);
     const hasCustomizedStatementFilters =
         activePeriodPreset !== 'month' || Boolean(canViewAll && professionalFilter);
-
     const resetStatementFilters = () => {
         setStartDate(monthStartIso);
         setEndDate(todayIso);
         setProfessionalFilter('');
+        setProfessionalSearch('');
     };
-
     const selectedProfessionalName = professionals.find((p) => p.id === professionalFilter)?.name;
-
     const toggleExpand = (profId: string) => {
         setExpandedProfIds((prev) => {
             const next = new Set(prev);
@@ -178,15 +196,12 @@ export function FinancialPayoutsPage() {
             return next;
         });
     };
-
     const handleCloseBatch = async (event: FormEvent, printAfter: boolean) => {
         event.preventDefault();
         if (!closingTarget) return;
         setCloseError(null);
-
         const resolvedStart = startDate || getFirstDayOfCurrentMonthIso();
         const resolvedEnd = endDate || getTodayIsoDate();
-
         try {
             const created = await createPayoutMutation.mutateAsync({
                 professionalId: closingTarget.professional.id,
@@ -209,7 +224,6 @@ export function FinancialPayoutsPage() {
             setCloseError(getApiErrorMessage(err));
         }
     };
-
     const handleQuickPrint = async (payoutId: string) => {
         setPrintingId(payoutId);
         try {
@@ -225,7 +239,6 @@ export function FinancialPayoutsPage() {
             setPrintingId(null);
         }
     };
-
     return (
         <div className="space-y-5">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -249,7 +262,6 @@ export function FinancialPayoutsPage() {
                         <HandCoins className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Extrato e Fechamento</span>
                     </button>
-
                     <button
                         type="button"
                         role="tab"
@@ -266,7 +278,6 @@ export function FinancialPayoutsPage() {
                         <span>Lotes Fechados</span>
                     </button>
                 </div>
-
                 {activeSubTab === 'statement' && (
                     <div
                         role="group"
@@ -323,7 +334,6 @@ export function FinancialPayoutsPage() {
                     </div>
                 )}
             </div>
-
             {activeSubTab === 'statement' ? (
                 <>
                     {isLoadingStatement && !statementData ? (
@@ -365,7 +375,6 @@ export function FinancialPayoutsPage() {
                                         quitadas
                                     </p>
                                 </div>
-
                                 <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4 dark:border-amber-800/70 dark:bg-amber-950/20 flex flex-col justify-between gap-2.5">
                                     <div className="flex items-start justify-between gap-2">
                                         <div>
@@ -386,7 +395,6 @@ export function FinancialPayoutsPage() {
                                         Previsão vinculada a contas pendentes ou parciais
                                     </p>
                                 </div>
-
                                 <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 flex flex-col justify-between gap-2.5">
                                     <div className="flex items-start justify-between gap-2">
                                         <div>
@@ -410,7 +418,6 @@ export function FinancialPayoutsPage() {
                             </section>
                         )
                     )}
-
                     <section className="rounded-2xl border border-slate-200 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900 space-y-3">
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <div>
@@ -433,7 +440,6 @@ export function FinancialPayoutsPage() {
                                     fechamento de lote.
                                 </p>
                             </div>
-
                             <div className="flex flex-wrap items-center gap-2 shrink-0">
                                 <button
                                     type="button"
@@ -461,7 +467,6 @@ export function FinancialPayoutsPage() {
                                         aria-hidden="true"
                                     />
                                 </button>
-
                                 {hasCustomizedStatementFilters && (
                                     <Button
                                         type="button"
@@ -477,10 +482,9 @@ export function FinancialPayoutsPage() {
                                 )}
                             </div>
                         </div>
-
                         {showStatementFilters && (
                             <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/50">
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
                                     <Input
                                         id="payout-start-date"
                                         label="Data inicial"
@@ -496,25 +500,30 @@ export function FinancialPayoutsPage() {
                                         onChange={(e) => setEndDate(e.target.value)}
                                     />
                                     {canViewAll && (
-                                        <Select
-                                            id="payout-prof-filter"
+                                        <AsyncSearchCombobox
                                             label="Profissional"
-                                            value={professionalFilter}
-                                            onChange={(e) => setProfessionalFilter(e.target.value)}
-                                        >
-                                            <option value="">Todos os profissionais</option>
-                                            {professionals.map((p) => (
-                                                <option key={p.id} value={p.id}>
-                                                    {p.name}
-                                                </option>
-                                            ))}
-                                        </Select>
+                                            minSearchLength={1}
+                                            searchValue={professionalSearch}
+                                            onSearchChange={setProfessionalSearch}
+                                            selectedOption={selectedProfessionalOption}
+                                            onSelect={(option) =>
+                                                setProfessionalFilter(option?.id ?? '')
+                                            }
+                                            options={filteredProfessionalOptions}
+                                            placeholder="Digite o nome do profissional..."
+                                            emptyMessage="Nenhum profissional encontrado."
+                                            icon={
+                                                <Stethoscope
+                                                    className="h-3.5 w-3.5"
+                                                    aria-hidden="true"
+                                                />
+                                            }
+                                        />
                                     )}
                                 </div>
                             </div>
                         )}
                     </section>
-
                     {isLoadingStatement ? (
                         <div className="rounded-2xl border border-slate-200 bg-white p-10 dark:border-slate-800 dark:bg-slate-900 flex items-center justify-center gap-2 text-sm text-slate-500">
                             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -571,11 +580,15 @@ export function FinancialPayoutsPage() {
                                                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                                                     Elegível:{' '}
                                                     <strong className="font-mono text-slate-800 dark:text-slate-200">
-                                                        {formatCentsToBRL(entry.eligible.grossTotalCents)}
+                                                        {formatCentsToBRL(
+                                                            entry.eligible.grossTotalCents,
+                                                        )}
                                                     </strong>{' '}
                                                     bruto −{' '}
                                                     <span className="font-mono">
-                                                        {formatCentsToBRL(entry.eligible.feeTotalCents)}
+                                                        {formatCentsToBRL(
+                                                            entry.eligible.feeTotalCents,
+                                                        )}
                                                     </span>{' '}
                                                     taxas −{' '}
                                                     <span className="font-mono">
@@ -592,7 +605,6 @@ export function FinancialPayoutsPage() {
                                                     ({entry.eligible.itemsCount} iten(s))
                                                 </p>
                                             </div>
-
                                             <div className="flex flex-wrap items-center gap-2 shrink-0">
                                                 <Button
                                                     type="button"
@@ -619,43 +631,61 @@ export function FinancialPayoutsPage() {
                                                         ? 'Ocultar itens'
                                                         : `Ver ${allLines.length} iten(s)`}
                                                 </Button>
-
-                                                {canManagePayouts && entry.eligible.itemsCount > 0 && (
-                                                    <Button
-                                                        type="button"
-                                                        variant="primary"
-                                                        size="sm"
-                                                        leftIcon={
-                                                            <HandCoins
-                                                                className="h-4 w-4"
-                                                                aria-hidden="true"
-                                                            />
-                                                        }
-                                                        onClick={() => {
-                                                            setCloseError(null);
-                                                            setClosingNotes('');
-                                                            setClosingTarget(entry);
-                                                        }}
-                                                    >
-                                                        Fechar lote ({formatCentsToBRL(entry.eligible.professionalTotalCents)})
-                                                    </Button>
-                                                )}
+                                                {canManagePayouts &&
+                                                    entry.eligible.itemsCount > 0 && (
+                                                        <Button
+                                                            type="button"
+                                                            variant="primary"
+                                                            size="sm"
+                                                            leftIcon={
+                                                                <HandCoins
+                                                                    className="h-4 w-4"
+                                                                    aria-hidden="true"
+                                                                />
+                                                            }
+                                                            onClick={() => {
+                                                                setCloseError(null);
+                                                                setClosingNotes('');
+                                                                setClosingTarget(entry);
+                                                            }}
+                                                        >
+                                                            Fechar lote (
+                                                            {formatCentsToBRL(
+                                                                entry.eligible
+                                                                    .professionalTotalCents,
+                                                            )}
+                                                            )
+                                                        </Button>
+                                                    )}
                                             </div>
                                         </div>
-
                                         {isExpanded && (
                                             <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
                                                 <table className="w-full text-left border-collapse text-xs">
                                                     <thead>
                                                         <tr className="border-b border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950 text-[11px] text-slate-500">
-                                                            <th className="py-2 px-3">Competência</th>
-                                                            <th className="py-2 px-3">Paciente / Serviço</th>
+                                                            <th className="py-2 px-3">
+                                                                Competência
+                                                            </th>
+                                                            <th className="py-2 px-3">
+                                                                Paciente / Serviço
+                                                            </th>
                                                             <th className="py-2 px-3">Status</th>
-                                                            <th className="py-2 px-3 text-right">Bruto</th>
-                                                            <th className="py-2 px-3 text-right">Taxas</th>
-                                                            <th className="py-2 px-3 text-right">Material</th>
-                                                            <th className="py-2 px-3 text-right">Regra</th>
-                                                            <th className="py-2 px-3 text-right">Repasse</th>
+                                                            <th className="py-2 px-3 text-right">
+                                                                Bruto
+                                                            </th>
+                                                            <th className="py-2 px-3 text-right">
+                                                                Taxas
+                                                            </th>
+                                                            <th className="py-2 px-3 text-right">
+                                                                Material
+                                                            </th>
+                                                            <th className="py-2 px-3 text-right">
+                                                                Regra
+                                                            </th>
+                                                            <th className="py-2 px-3 text-right">
+                                                                Repasse
+                                                            </th>
                                                         </tr>
                                                     </thead>
                                                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
@@ -674,7 +704,6 @@ export function FinancialPayoutsPage() {
                                                                         label: `Aguardando quitação (${FINANCIAL_ORDER_STATUS_LABELS[line.orderStatus]})`,
                                                                         cls: 'bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-200',
                                                                     };
-
                                                             return (
                                                                 <tr key={line.itemId}>
                                                                     <td className="py-2 px-3 whitespace-nowrap font-mono text-[11px] text-slate-500">
@@ -725,7 +754,8 @@ export function FinancialPayoutsPage() {
                                                                             line.professionalPercentageBps,
                                                                         )}{' '}
                                                                         (
-                                                                        {line.commissionBase === 'net'
+                                                                        {line.commissionBase ===
+                                                                        'net'
                                                                             ? 'Líq.'
                                                                             : 'Bruto'}
                                                                         )
@@ -750,24 +780,23 @@ export function FinancialPayoutsPage() {
                 </>
             ) : (
                 <div className="space-y-4">
-                    <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
                         {canViewAll && (
-                            <Select
-                                id="history-prof-filter"
+                            <AsyncSearchCombobox
                                 label="Profissional"
-                                value={professionalFilter}
-                                onChange={(e) => {
-                                    setProfessionalFilter(e.target.value);
+                                minSearchLength={1}
+                                searchValue={professionalSearch}
+                                onSearchChange={setProfessionalSearch}
+                                selectedOption={selectedProfessionalOption}
+                                onSelect={(option) => {
+                                    setProfessionalFilter(option?.id ?? '');
                                     setHistoryPage(1);
                                 }}
-                            >
-                                <option value="">Todos os profissionais</option>
-                                {professionals.map((p) => (
-                                    <option key={p.id} value={p.id}>
-                                        {p.name}
-                                    </option>
-                                ))}
-                            </Select>
+                                options={filteredProfessionalOptions}
+                                placeholder="Digite o nome do profissional..."
+                                emptyMessage="Nenhum profissional encontrado."
+                                icon={<Stethoscope className="h-3.5 w-3.5" aria-hidden="true" />}
+                            />
                         )}
                         <Select
                             id="history-status-filter"
@@ -785,7 +814,6 @@ export function FinancialPayoutsPage() {
                             <option value="cancelled">Estornados</option>
                         </Select>
                     </section>
-
                     {isLoadingHistory ? (
                         <div className="rounded-2xl border border-slate-200 bg-white p-10 dark:border-slate-800 dark:bg-slate-900 flex items-center justify-center gap-2 text-sm text-slate-500">
                             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -822,7 +850,9 @@ export function FinancialPayoutsPage() {
                                             <th className="py-3 px-4">Profissional</th>
                                             <th className="py-3 px-4">Período</th>
                                             <th className="py-3 px-4 text-right">Itens</th>
-                                            <th className="py-3 px-4 text-right">Total Repassado</th>
+                                            <th className="py-3 px-4 text-right">
+                                                Total Repassado
+                                            </th>
                                             <th className="py-3 px-4">Situação</th>
                                             <th className="py-3 px-4 text-right">Ações</th>
                                         </tr>
@@ -849,7 +879,9 @@ export function FinancialPayoutsPage() {
                                                     {payout.itemsCount}
                                                 </td>
                                                 <td className="py-3 px-4 text-right font-mono font-bold text-slate-900 dark:text-white">
-                                                    {formatCentsToBRL(payout.professionalTotalCents)}
+                                                    {formatCentsToBRL(
+                                                        payout.professionalTotalCents,
+                                                    )}
                                                 </td>
                                                 <td className="py-3 px-4">
                                                     <span
@@ -899,7 +931,6 @@ export function FinancialPayoutsPage() {
                                     </tbody>
                                 </table>
                             </div>
-
                             {historyData?.meta && (
                                 <Pagination
                                     page={historyData.meta.page}
@@ -911,7 +942,6 @@ export function FinancialPayoutsPage() {
                     )}
                 </div>
             )}
-
             <Modal
                 open={closingTarget !== null}
                 onClose={() => setClosingTarget(null)}
@@ -929,7 +959,6 @@ export function FinancialPayoutsPage() {
                                 {closeError}
                             </div>
                         )}
-
                         <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2 text-xs dark:border-slate-800 dark:bg-slate-950/40">
                             <p className="text-sm font-semibold text-slate-900 dark:text-white">
                                 {closingTarget.professional.name}
@@ -943,7 +972,9 @@ export function FinancialPayoutsPage() {
                             </div>
                             <div className="flex justify-between text-slate-600 dark:text-slate-300">
                                 <span>Itens elegíveis</span>
-                                <span className="font-mono">{closingTarget.eligible.itemsCount}</span>
+                                <span className="font-mono">
+                                    {closingTarget.eligible.itemsCount}
+                                </span>
                             </div>
                             <div className="flex justify-between text-slate-600 dark:text-slate-300">
                                 <span>Bruto dos itens</span>
@@ -964,11 +995,12 @@ export function FinancialPayoutsPage() {
                             <div className="flex justify-between text-sm font-bold text-emerald-700 dark:text-emerald-300 pt-2 border-t border-slate-200 dark:border-slate-800">
                                 <span>Valor total do repasse</span>
                                 <span className="font-mono">
-                                    {formatCentsToBRL(closingTarget.eligible.professionalTotalCents)}
+                                    {formatCentsToBRL(
+                                        closingTarget.eligible.professionalTotalCents,
+                                    )}
                                 </span>
                             </div>
                         </div>
-
                         <Textarea
                             id="close-payout-notes"
                             label="Observações do pagamento (opcional)"
@@ -978,7 +1010,6 @@ export function FinancialPayoutsPage() {
                             value={closingNotes}
                             onChange={(e) => setClosingNotes(e.target.value)}
                         />
-
                         <div className="flex flex-wrap justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
                             <Button
                                 type="button"
@@ -1008,7 +1039,6 @@ export function FinancialPayoutsPage() {
                     </form>
                 )}
             </Modal>
-
             <ProfessionalPayoutDetailModal
                 payoutId={detailPayoutId}
                 onClose={() => setDetailPayoutId(null)}

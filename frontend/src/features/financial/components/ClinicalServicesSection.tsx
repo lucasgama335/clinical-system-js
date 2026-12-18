@@ -1,4 +1,20 @@
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
+import { getApiErrorMessage } from '@/shared/api/httpClient';
+import {
+    AsyncSearchCombobox,
+    type AsyncSearchComboboxOption,
+} from '@/shared/components/ui/AsyncSearchCombobox';
+import { Button } from '@/shared/components/ui/Button';
+import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
+import { EmptyState } from '@/shared/components/ui/EmptyState';
+import { Select } from '@/shared/components/ui/FormFields';
+import { Pagination } from '@/shared/components/ui/Pagination';
+import { SearchInput } from '@/shared/components/ui/SearchInput';
+import { PERMISSIONS } from '@/shared/constants/permissions';
+import { useAppStore } from '@/shared/stores/appStore';
+import { cn } from '@/shared/utils/cn';
+import { Building2, Edit2, Loader2, Plus, ShieldAlert, Stethoscope, Trash2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import {
     useClinicalServicesList,
     useDeleteClinicalService,
@@ -11,37 +27,46 @@ import {
     CLINICAL_SERVICE_CATEGORY_LABELS,
     formatCentsToBRL,
 } from '../utils/money';
-import { getApiErrorMessage } from '@/shared/api/httpClient';
-import { Button } from '@/shared/components/ui/Button';
-import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
-import { EmptyState } from '@/shared/components/ui/EmptyState';
-import { Select } from '@/shared/components/ui/FormFields';
-import { Pagination } from '@/shared/components/ui/Pagination';
-import { SearchInput } from '@/shared/components/ui/SearchInput';
-import { PERMISSIONS } from '@/shared/constants/permissions';
-import { useAppStore } from '@/shared/stores/appStore';
-import { cn } from '@/shared/utils/cn';
-import { Edit2, Loader2, Plus, ShieldAlert, Stethoscope, Trash2 } from 'lucide-react';
-import { useState } from 'react';
 import { ClinicalServiceFormModal } from './ClinicalServiceFormModal';
+
+function normalizeTextForSearch(value: string): string {
+    return value
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+}
 
 export function ClinicalServicesSection() {
     const addToast = useAppStore((s) => s.addToast);
     const { can } = useMyPermissions();
     const canManage = can(PERMISSIONS.SERVICES_MANAGE);
-
     const [page, setPage] = useState(1);
     const [search, setSearch] = useState('');
     const [categoryFilter, setCategoryFilter] = useState<'' | ClinicalServiceCategory>('');
     const [departmentFilter, setDepartmentFilter] = useState('');
+    const [departmentSearch, setDepartmentSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
-
     const [modalOpen, setModalOpen] = useState(false);
     const [editingService, setEditingService] = useState<ApiClinicalService | null>(null);
     const [deletingService, setDeletingService] = useState<ApiClinicalService | null>(null);
-
     const { data: departments = [] } = useFinancialServiceDepartments();
     const { data: professionals = [] } = useFinancialLinkableProfessionals();
+
+    const selectedDepartmentOption: AsyncSearchComboboxOption | null = useMemo(() => {
+        if (!departmentFilter) return null;
+        const matched = departments.find((d) => d.id === departmentFilter);
+        if (!matched) return null;
+        return { id: matched.id, label: matched.name };
+    }, [departmentFilter, departments]);
+
+    const filteredDepartmentOptions: AsyncSearchComboboxOption[] = useMemo(() => {
+        const needle = normalizeTextForSearch(departmentSearch);
+        if (!needle) return [];
+        return departments
+            .filter((d) => normalizeTextForSearch(d.name).includes(needle))
+            .map((d) => ({ id: d.id, label: d.name }));
+    }, [departmentSearch, departments]);
 
     const queryParams = {
         page,
@@ -49,17 +74,13 @@ export function ClinicalServicesSection() {
         search: search.trim() || undefined,
         category: categoryFilter || undefined,
         departmentId: departmentFilter || undefined,
-        isActive:
-            statusFilter === 'all' ? undefined : statusFilter === 'active',
+        isActive: statusFilter === 'all' ? undefined : statusFilter === 'active',
     };
-
     const { data, isLoading, isFetching, isError, error, refetch } =
         useClinicalServicesList(queryParams);
     const deleteMutation = useDeleteClinicalService();
-
     const services = data?.services ?? [];
     const meta = data?.meta;
-
     const handleConfirmDelete = async () => {
         if (!deletingService) return;
         try {
@@ -78,7 +99,6 @@ export function ClinicalServicesSection() {
             });
         }
     };
-
     return (
         <div className="space-y-4">
             <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 space-y-4">
@@ -88,11 +108,10 @@ export function ClinicalServicesSection() {
                             Catálogo de Serviços Clínicos
                         </h2>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                            Cadastre consultas, exames, procedimentos e sessões com tabela à vista, a prazo e
-                            custo dedutível de material/laboratório.
+                            Cadastre consultas, exames, procedimentos e sessões com tabela à vista,
+                            a prazo e custo dedutível de material/laboratório.
                         </p>
                     </div>
-
                     {canManage && (
                         <Button
                             type="button"
@@ -108,10 +127,16 @@ export function ClinicalServicesSection() {
                         </Button>
                     )}
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                    <div className="sm:col-span-2 lg:col-span-1 flex flex-col justify-end">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-start">
+                    <div className="sm:col-span-2 lg:col-span-1 space-y-1.5">
+                        <label
+                            htmlFor="filter-service-search"
+                            className="block text-sm font-medium text-slate-800 dark:text-slate-200"
+                        >
+                            Buscar serviço
+                        </label>
                         <SearchInput
+                            id="filter-service-search"
                             surface="subtle"
                             placeholder="Buscar serviço por nome..."
                             loading={isFetching && !isLoading}
@@ -122,7 +147,6 @@ export function ClinicalServicesSection() {
                             }}
                         />
                     </div>
-
                     <Select
                         id="filter-service-category"
                         label="Categoria"
@@ -139,24 +163,21 @@ export function ClinicalServicesSection() {
                             </option>
                         ))}
                     </Select>
-
-                    <Select
-                        id="filter-service-department"
+                    <AsyncSearchCombobox
                         label="Departamento"
-                        value={departmentFilter}
-                        onChange={(e) => {
-                            setDepartmentFilter(e.target.value);
+                        minSearchLength={1}
+                        searchValue={departmentSearch}
+                        onSearchChange={setDepartmentSearch}
+                        selectedOption={selectedDepartmentOption}
+                        onSelect={(option) => {
+                            setDepartmentFilter(option?.id ?? '');
                             setPage(1);
                         }}
-                    >
-                        <option value="">Todos os departamentos</option>
-                        {departments.map((dept) => (
-                            <option key={dept.id} value={dept.id}>
-                                {dept.name}
-                            </option>
-                        ))}
-                    </Select>
-
+                        options={filteredDepartmentOptions}
+                        placeholder="Digite o departamento..."
+                        emptyMessage="Nenhum departamento encontrado."
+                        icon={<Building2 className="h-3.5 w-3.5" aria-hidden="true" />}
+                    />
                     <Select
                         id="filter-service-status"
                         label="Situação"
@@ -172,7 +193,6 @@ export function ClinicalServicesSection() {
                     </Select>
                 </div>
             </div>
-
             {isLoading ? (
                 <div className="rounded-2xl border border-slate-200 bg-white p-10 dark:border-slate-800 dark:bg-slate-900 flex items-center justify-center gap-2 text-sm text-slate-500">
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -239,7 +259,8 @@ export function ClinicalServicesSection() {
                                             </div>
                                             {service.defaultDurationMinutes && (
                                                 <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                                                    Duração padrão: {service.defaultDurationMinutes} min
+                                                    Duração padrão: {service.defaultDurationMinutes}{' '}
+                                                    min
                                                 </div>
                                             )}
                                         </td>
@@ -276,17 +297,20 @@ export function ClinicalServicesSection() {
                                                             +{service.departments.length - 2} dept.
                                                         </span>
                                                     )}
-                                                    {service.professionals.slice(0, 2).map((prof) => (
-                                                        <span
-                                                            key={`prof-${prof.id}`}
-                                                            className="inline-flex rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-800 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-200"
-                                                        >
-                                                            {prof.name}
-                                                        </span>
-                                                    ))}
+                                                    {service.professionals
+                                                        .slice(0, 2)
+                                                        .map((prof) => (
+                                                            <span
+                                                                key={`prof-${prof.id}`}
+                                                                className="inline-flex rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-800 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-200"
+                                                            >
+                                                                {prof.name}
+                                                            </span>
+                                                        ))}
                                                     {service.professionals.length > 2 && (
                                                         <span className="inline-flex rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-800 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-200">
-                                                            +{service.professionals.length - 2} prof.
+                                                            +{service.professionals.length - 2}{' '}
+                                                            prof.
                                                         </span>
                                                     )}
                                                 </div>
@@ -354,7 +378,6 @@ export function ClinicalServicesSection() {
                             </tbody>
                         </table>
                     </div>
-
                     {meta && (
                         <Pagination
                             page={meta.page}
@@ -364,7 +387,6 @@ export function ClinicalServicesSection() {
                     )}
                 </>
             )}
-
             <ClinicalServiceFormModal
                 open={modalOpen}
                 onClose={() => setModalOpen(false)}
@@ -372,7 +394,6 @@ export function ClinicalServicesSection() {
                 departments={departments}
                 professionals={professionals}
             />
-
             <ConfirmDialog
                 open={deletingService !== null}
                 onClose={() => setDeletingService(null)}

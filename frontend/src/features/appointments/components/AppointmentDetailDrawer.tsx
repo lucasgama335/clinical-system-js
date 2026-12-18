@@ -13,6 +13,10 @@ import {
     formatCentsToBRL,
 } from '@/features/financial/utils/money';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
+import {
+    AsyncSearchCombobox,
+    type AsyncSearchComboboxOption,
+} from '@/shared/components/ui/AsyncSearchCombobox';
 import { Avatar } from '@/shared/components/ui/Avatar';
 import { Button } from '@/shared/components/ui/Button';
 import { PERMISSIONS } from '@/shared/constants/permissions';
@@ -26,6 +30,7 @@ import {
     Building2,
     Calendar,
     CheckCircle2,
+    ClipboardList,
     Clock,
     CreditCard,
     FileText,
@@ -34,7 +39,6 @@ import {
     Pencil,
     Phone,
     Play,
-    Plus,
     ShieldCheck,
     Timer,
     Trash2,
@@ -42,7 +46,7 @@ import {
     Wallet,
     X,
 } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 import { useAppointmentDetail } from '../api/appointmentsApi';
@@ -59,6 +63,14 @@ import {
 } from '../utils/scheduleUtils';
 import { APPOINTMENT_STATUS_DOT_STYLES } from './scheduleStyles';
 
+function normalizeTextForSearch(value: string): string {
+    return value
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+}
+
 interface AppointmentDetailDrawerProps {
     appointmentId: string | null;
     fallbackAppointment: ApiAppointment | null;
@@ -74,9 +86,7 @@ interface AppointmentDetailDrawerProps {
     onEdit: (appointment: ApiAppointment) => void;
     onDelete: (appointment: ApiAppointment) => void;
 }
-
 type DetailTab = 'overview' | 'status' | 'financial';
-
 const NEXT_WORKFLOW_STEP: Partial<
     Record<
         AppointmentStatus,
@@ -118,7 +128,6 @@ const NEXT_WORKFLOW_STEP: Partial<
         icon: Calendar,
     },
 };
-
 export function AppointmentDetailDrawer({
     appointmentId,
     fallbackAppointment,
@@ -139,12 +148,11 @@ export function AppointmentDetailDrawer({
     const { can } = useMyPermissions();
     const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
     const [checkoutModalOpen, setCheckoutModalOpen] = useState(false);
-    const [quickServiceId, setQuickServiceId] = useState('');
+    const [quickServiceSearch, setQuickServiceSearch] = useState('');
     const [tabState, setTabState] = useState<{ appointmentId: string | null; tab: DetailTab }>({
         appointmentId: null,
         tab: 'overview',
     });
-
     const isOpen = Boolean(appointmentId);
     const effectiveSuspendDismiss = suspendDismiss || checkoutModalOpen;
     const activeTab: DetailTab =
@@ -154,7 +162,6 @@ export function AppointmentDetailDrawer({
                 : tabState.tab
             : 'overview';
     const setActiveTab = (tab: DetailTab) => setTabState({ appointmentId, tab });
-
     const canCreateOrder = can(PERMISSIONS.FINANCIAL_CREATE);
     const canUpdateOrder = can(PERMISSIONS.FINANCIAL_UPDATE);
     const canReadFinancial =
@@ -162,7 +169,6 @@ export function AppointmentDetailDrawer({
         canUpdateOrder ||
         can(PERMISSIONS.FINANCIAL_SHOW_ALL) ||
         can(PERMISSIONS.FINANCIAL_SHOW);
-
     const {
         data: detail,
         isLoading: isLoadingDetail,
@@ -184,18 +190,15 @@ export function AppointmentDetailDrawer({
         isOpen && canUpdate && !financialSummary?.order && Boolean(appointment),
     );
     const setServicesMutation = useSetAppointmentServices();
-
     const linkedPatient = detail?.linkedPatient ?? null;
     const confirmingDelete = Boolean(appointment && confirmingDeleteId === appointment.id);
     const isBusy = isUpdatingStatus || isDeleting;
-
     const handleClose = () => {
         if (effectiveSuspendDismiss) return;
         setConfirmingDeleteId(null);
         setCheckoutModalOpen(false);
         onClose();
     };
-
     useEffect(() => {
         if (!isOpen) return;
         const handleKeyDown = (event: KeyboardEvent) => {
@@ -213,17 +216,36 @@ export function AppointmentDetailDrawer({
         };
     }, [isOpen, isBusy, effectiveSuspendDismiss, onClose]);
 
+    const plannedServices = useMemo(
+        () => financialSummary?.services ?? [],
+        [financialSummary?.services],
+    );
+    const activeOrder = financialSummary?.order ?? null;
+    const quickCatalogServices = useMemo(
+        () => quickCatalog?.services ?? [],
+        [quickCatalog?.services],
+    );
+
+    const filteredQuickServiceOptions: AsyncSearchComboboxOption[] = useMemo(() => {
+        const needle = normalizeTextForSearch(quickServiceSearch);
+        if (!needle) return [];
+        return quickCatalogServices
+            .filter((svc) => {
+                const catLabel = CLINICAL_SERVICE_CATEGORY_LABELS[svc.category];
+                return normalizeTextForSearch(`${svc.name} ${catLabel}`).includes(needle);
+            })
+            .map((svc) => ({
+                id: svc.id,
+                label: svc.name,
+                sublabel: CLINICAL_SERVICE_CATEGORY_LABELS[svc.category],
+                badge: formatCentsToBRL(svc.cashPriceCents),
+            }));
+    }, [quickCatalogServices, quickServiceSearch]);
+
     if (!isOpen || !appointment || typeof document === 'undefined') return null;
 
-    const plannedServices = financialSummary?.services ?? [];
-    const activeOrder = financialSummary?.order ?? null;
-    const quickCatalogServices = quickCatalog?.services ?? [];
-    const effectiveQuickServiceId = quickCatalogServices.some((s) => s.id === quickServiceId)
-        ? quickServiceId
-        : '';
-
-    const handleQuickAddService = async () => {
-        if (!effectiveQuickServiceId || !appointment || activeOrder) return;
+    const handleQuickAddServiceById = async (serviceId: string) => {
+        if (!serviceId || !appointment || activeOrder || setServicesMutation.isPending) return;
         try {
             await setServicesMutation.mutateAsync({
                 appointmentId: appointment.id,
@@ -236,10 +258,10 @@ export function AppointmentDetailDrawer({
                             quantity: s.quantity,
                             materialCostCents: s.materialCostCents,
                         })),
-                    { serviceId: effectiveQuickServiceId, quantity: 1 },
+                    { serviceId, quantity: 1 },
                 ],
             });
-            setQuickServiceId('');
+            setQuickServiceSearch('');
         } catch (err) {
             addToast({
                 variant: 'error',
@@ -248,7 +270,6 @@ export function AppointmentDetailDrawer({
             });
         }
     };
-
     const handleQuickRemoveService = async (serviceRowId: string) => {
         if (!appointment || activeOrder) return;
         try {
@@ -272,18 +293,16 @@ export function AppointmentDetailDrawer({
             });
         }
     };
-
     const duration = getDurationMinutes(appointment.startTime, appointment.endTime);
     const nextStep = NEXT_WORKFLOW_STEP[appointment.status];
     const NextStepIcon = nextStep?.icon;
     const isScheduleOwner = Boolean(currentUserId && appointment.professionalId === currentUserId);
     const showNextStepButton = Boolean(
         canUpdate &&
-            nextStep &&
-            NextStepIcon &&
-            (nextStep.nextStatus !== 'in_progress' || isScheduleOwner),
+        nextStep &&
+        NextStepIcon &&
+        (nextStep.nextStatus !== 'in_progress' || isScheduleOwner),
     );
-
     const plannedCashTotalCents = plannedServices.reduce(
         (acc, s) => acc + s.cashPriceCents * s.quantity,
         0,
@@ -292,11 +311,9 @@ export function AppointmentDetailDrawer({
         (acc, s) => acc + s.installmentPriceCents * s.quantity,
         0,
     );
-
     const waitingRoomTime = formatClinicTimeFromIso(appointment.waitingRoomAt);
     const inProgressTime = formatClinicTimeFromIso(appointment.inProgressAt);
     const completedTime = formatClinicTimeFromIso(appointment.completedAt);
-
     return (
         <>
             {createPortal(
@@ -312,14 +329,13 @@ export function AppointmentDetailDrawer({
                         role="dialog"
                         aria-modal="true"
                         aria-labelledby={titleId}
-                        className="relative flex max-h-[92dvh] sm:max-h-[88dvh] w-full max-w-[100vw] sm:max-w-3xl flex-col overflow-hidden rounded-t-3xl sm:rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+                        className="relative flex max-h-[92dvh] sm:max-h-[88dvh] w-full sm:max-w-3xl flex-col overflow-hidden rounded-t-3xl sm:rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
                     >
                         <div
                             className="mx-auto mt-3 h-1.5 w-10 rounded-full bg-slate-200 dark:bg-slate-700 sm:hidden shrink-0"
                             aria-hidden="true"
                         />
-
-                        <div className="border-b border-slate-200 px-4 py-4 sm:px-6 dark:border-slate-800 shrink-0 space-y-3">
+                        <div className="border-b border-slate-200 px-5 py-4 sm:px-6 dark:border-slate-800 shrink-0 space-y-3">
                             <div className="flex items-start justify-between gap-3">
                                 <div className="flex items-center gap-3.5 min-w-0">
                                     <Avatar name={appointment.patientName} size="lg" />
@@ -355,13 +371,12 @@ export function AppointmentDetailDrawer({
                                                 ·
                                             </span>
                                             <span className="font-mono tabular-nums">
-                                                {formatDateBr(appointment.date)} ({appointment.startTime}
-                                                –{appointment.endTime})
+                                                {formatDateBr(appointment.date)} (
+                                                {appointment.startTime}–{appointment.endTime})
                                             </span>
                                         </div>
                                     </div>
                                 </div>
-
                                 <div className="flex items-center gap-2 shrink-0">
                                     {showNextStepButton && nextStep && NextStepIcon && (
                                         <Button
@@ -394,7 +409,6 @@ export function AppointmentDetailDrawer({
                                     </button>
                                 </div>
                             </div>
-
                             {showNextStepButton && nextStep && NextStepIcon && (
                                 <Button
                                     type="button"
@@ -405,14 +419,11 @@ export function AppointmentDetailDrawer({
                                     leftIcon={
                                         <NextStepIcon className="h-4 w-4" aria-hidden="true" />
                                     }
-                                    onClick={() =>
-                                        onChangeStatus(appointment, nextStep.nextStatus)
-                                    }
+                                    onClick={() => onChangeStatus(appointment, nextStep.nextStatus)}
                                 >
                                     {nextStep.label}
                                 </Button>
                             )}
-
                             <nav
                                 role="tablist"
                                 aria-label="Seções do agendamento"
@@ -433,7 +444,6 @@ export function AppointmentDetailDrawer({
                                     <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
                                     <span>Dados do atendimento</span>
                                 </button>
-
                                 {canUpdate && (
                                     <button
                                         type="button"
@@ -458,7 +468,6 @@ export function AppointmentDetailDrawer({
                                         />
                                     </button>
                                 )}
-
                                 <button
                                     type="button"
                                     role="tab"
@@ -492,8 +501,7 @@ export function AppointmentDetailDrawer({
                                 </button>
                             </nav>
                         </div>
-
-                        <div className="sidebar-scroll flex-1 overflow-y-auto px-5 py-5 sm:px-6 min-h-[320px] space-y-5">
+                        <div className="sidebar-scroll flex-1 overflow-y-auto px-5 py-5 sm:px-6 min-h-80 space-y-5">
                             {isDetailError && (
                                 <div
                                     role="alert"
@@ -518,7 +526,6 @@ export function AppointmentDetailDrawer({
                                     </Button>
                                 </div>
                             )}
-
                             {activeTab === 'overview' && (
                                 <div role="tabpanel" className="space-y-5">
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -577,12 +584,13 @@ export function AppointmentDetailDrawer({
                                                                 {formatAttendanceDuration(
                                                                     appointment.attendanceDurationSeconds,
                                                                 )}
-                                                                {inProgressTime && completedTime && (
-                                                                    <span className="block text-[11px] font-normal text-slate-500 dark:text-slate-400">
-                                                                        {inProgressTime} –{' '}
-                                                                        {completedTime}
-                                                                    </span>
-                                                                )}
+                                                                {inProgressTime &&
+                                                                    completedTime && (
+                                                                        <span className="block text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                                                                            {inProgressTime} –{' '}
+                                                                            {completedTime}
+                                                                        </span>
+                                                                    )}
                                                             </dd>
                                                         </div>
                                                     )}
@@ -614,7 +622,6 @@ export function AppointmentDetailDrawer({
                                                 )}
                                             </dl>
                                         </section>
-
                                         <section className="space-y-2.5">
                                             <div className="flex items-center justify-between gap-2">
                                                 <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -640,7 +647,6 @@ export function AppointmentDetailDrawer({
                                                     </Link>
                                                 )}
                                             </div>
-
                                             {!appointment.patientId ? (
                                                 <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 p-4 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-400 space-y-1">
                                                     <p className="font-semibold text-slate-800 dark:text-slate-200">
@@ -651,7 +657,9 @@ export function AppointmentDetailDrawer({
                                                         vinculado).
                                                     </p>
                                                 </div>
-                                            ) : canViewPatients && isLoadingDetail && !linkedPatient ? (
+                                            ) : canViewPatients &&
+                                              isLoadingDetail &&
+                                              !linkedPatient ? (
                                                 <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white p-6 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-400">
                                                     <Loader2
                                                         className="h-4 w-4 animate-spin"
@@ -729,7 +737,6 @@ export function AppointmentDetailDrawer({
                                             )}
                                         </section>
                                     </div>
-
                                     <section className="space-y-2">
                                         <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                             Observações do agendamento
@@ -741,7 +748,6 @@ export function AppointmentDetailDrawer({
                                     </section>
                                 </div>
                             )}
-
                             {activeTab === 'status' && canUpdate && (
                                 <div role="tabpanel" className="space-y-5">
                                     <section className="space-y-3">
@@ -754,7 +760,6 @@ export function AppointmentDetailDrawer({
                                                 atendimento.
                                             </p>
                                         </div>
-
                                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                                             {ALL_APPOINTMENT_STATUSES.map((st) => {
                                                 const active = appointment.status === st;
@@ -800,7 +805,6 @@ export function AppointmentDetailDrawer({
                                             })}
                                         </div>
                                     </section>
-
                                     {(waitingRoomTime ||
                                         inProgressTime ||
                                         completedTime ||
@@ -860,7 +864,6 @@ export function AppointmentDetailDrawer({
                                     )}
                                 </div>
                             )}
-
                             {activeTab === 'financial' && (
                                 <div role="tabpanel" className="space-y-4">
                                     {isLoadingFinancial ? (
@@ -925,7 +928,6 @@ export function AppointmentDetailDrawer({
                                                     </div>
                                                 </div>
                                             </div>
-
                                             <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5 text-xs dark:border-slate-800 dark:bg-slate-950/40">
                                                 <h4 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                                     Itens faturados
@@ -954,7 +956,6 @@ export function AppointmentDetailDrawer({
                                                     ))}
                                                 </div>
                                             </div>
-
                                             {activeOrder.payments.length > 0 && (
                                                 <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2 text-xs dark:border-slate-800 dark:bg-slate-950/40">
                                                     <h4 className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -984,7 +985,6 @@ export function AppointmentDetailDrawer({
                                                     </div>
                                                 </div>
                                             )}
-
                                             {canReadFinancial && (
                                                 <Button
                                                     type="button"
@@ -1033,7 +1033,6 @@ export function AppointmentDetailDrawer({
                                                         </span>
                                                     )}
                                                 </div>
-
                                                 {plannedServices.length === 0 ? (
                                                     <p className="rounded-lg border border-dashed border-slate-300 bg-white/70 p-4 text-center text-slate-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400">
                                                         Nenhum serviço planejado para este
@@ -1091,57 +1090,36 @@ export function AppointmentDetailDrawer({
                                                         ))}
                                                     </div>
                                                 )}
-
                                                 {canUpdate && quickCatalogServices.length > 0 && (
-                                                    <div className="flex flex-col sm:flex-row gap-2 pt-1">
-                                                        <select
-                                                            aria-label="Adicionar serviço rápido"
-                                                            value={effectiveQuickServiceId}
-                                                            onChange={(e) =>
-                                                                setQuickServiceId(e.target.value)
-                                                            }
-                                                            className="flex-1 min-w-0 min-h-10 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                                                        >
-                                                            <option value="">
-                                                                Adicionar serviço do catálogo...
-                                                            </option>
-                                                            {quickCatalogServices.map((svc) => (
-                                                                <option key={svc.id} value={svc.id}>
-                                                                    {svc.name} (
-                                                                    {
-                                                                        CLINICAL_SERVICE_CATEGORY_LABELS[
-                                                                            svc.category
-                                                                        ]
-                                                                    }
-                                                                    ) —{' '}
-                                                                    {formatCentsToBRL(
-                                                                        svc.cashPriceCents,
-                                                                    )}
-                                                                </option>
-                                                            ))}
-                                                        </select>
-                                                        <Button
-                                                            type="button"
-                                                            variant="secondary"
-                                                            size="md"
-                                                            disabled={!effectiveQuickServiceId}
+                                                    <div className="pt-1">
+                                                        <AsyncSearchCombobox
+                                                            label="Adicionar serviço rápido"
+                                                            disabled={setServicesMutation.isPending}
                                                             loading={setServicesMutation.isPending}
-                                                            leftIcon={
-                                                                <Plus
+                                                            minSearchLength={1}
+                                                            searchValue={quickServiceSearch}
+                                                            onSearchChange={setQuickServiceSearch}
+                                                            selectedOption={null}
+                                                            onSelect={(option) => {
+                                                                if (option) {
+                                                                    void handleQuickAddServiceById(
+                                                                        option.id,
+                                                                    );
+                                                                }
+                                                            }}
+                                                            options={filteredQuickServiceOptions}
+                                                            placeholder="Digite o nome ou categoria do serviço..."
+                                                            emptyMessage="Nenhum serviço encontrado."
+                                                            icon={
+                                                                <ClipboardList
                                                                     className="h-3.5 w-3.5"
                                                                     aria-hidden="true"
                                                                 />
                                                             }
-                                                            onClick={() =>
-                                                                void handleQuickAddService()
-                                                            }
-                                                        >
-                                                            Adicionar
-                                                        </Button>
+                                                        />
                                                     </div>
                                                 )}
                                             </div>
-
                                             {canCreateOrder && (
                                                 <Button
                                                     type="button"
@@ -1164,7 +1142,6 @@ export function AppointmentDetailDrawer({
                                 </div>
                             )}
                         </div>
-
                         {(canDelete || canUpdate) && (
                             <div className="border-t border-slate-200 bg-slate-50/80 px-5 py-3.5 sm:px-6 dark:border-slate-800 dark:bg-slate-900 shrink-0">
                                 {confirmingDelete ? (

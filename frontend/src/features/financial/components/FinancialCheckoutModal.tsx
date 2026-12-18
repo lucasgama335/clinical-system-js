@@ -1,5 +1,5 @@
-import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import type { ApiAppointment } from '@/features/appointments/types';
+import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { usePatientsList } from '@/features/patients/api/patientsApi';
 import type { ApiPatientListItem } from '@/features/patients/types';
 import { getPatientDisplayName } from '@/features/patients/utils/clinical';
@@ -7,6 +7,31 @@ import {
     fromLocalDateTimeInputValue,
     toLocalDateTimeInputValue,
 } from '@/features/patients/utils/patientDocuments';
+import { getApiErrorMessage } from '@/shared/api/httpClient';
+import {
+    AsyncSearchCombobox,
+    type AsyncSearchComboboxOption,
+} from '@/shared/components/ui/AsyncSearchCombobox';
+import { Button } from '@/shared/components/ui/Button';
+import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
+import { Input, Select, Textarea } from '@/shared/components/ui/FormFields';
+import { Modal } from '@/shared/components/ui/Modal';
+import { PERMISSIONS } from '@/shared/constants/permissions';
+import { useDebounce } from '@/shared/hooks/useDebounce';
+import { useAppStore } from '@/shared/stores/appStore';
+import { cn } from '@/shared/utils/cn';
+import {
+    AlertTriangle,
+    ClipboardList,
+    CreditCard,
+    Lock,
+    Plus,
+    Stethoscope,
+    Trash2,
+    UserCheck,
+    Wallet,
+} from 'lucide-react';
+import { useMemo, useState, type FormEvent } from 'react';
 import {
     useAddFinancialOrderPayments,
     useClinicalServicesList,
@@ -37,27 +62,6 @@ import {
     parseInputToCents,
 } from '../utils/money';
 import { matchesProfessionalOrDepartmentScope } from '../utils/scopeFilter';
-import { getApiErrorMessage } from '@/shared/api/httpClient';
-import { AsyncSearchCombobox } from '@/shared/components/ui/AsyncSearchCombobox';
-import { Button } from '@/shared/components/ui/Button';
-import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
-import { Input, Select, Textarea } from '@/shared/components/ui/FormFields';
-import { Modal } from '@/shared/components/ui/Modal';
-import { PERMISSIONS } from '@/shared/constants/permissions';
-import { useDebounce } from '@/shared/hooks/useDebounce';
-import { useAppStore } from '@/shared/stores/appStore';
-import { cn } from '@/shared/utils/cn';
-import {
-    AlertTriangle,
-    ClipboardList,
-    CreditCard,
-    Lock,
-    Plus,
-    Trash2,
-    UserCheck,
-    Wallet,
-} from 'lucide-react';
-import { useMemo, useState, type FormEvent } from 'react';
 
 interface FinancialCheckoutModalProps {
     open: boolean;
@@ -91,10 +95,82 @@ interface DraftPaymentRow {
     amountRaw: string;
 }
 
+interface ItemProfessionalComboboxProps {
+    professionals: readonly ApiCheckoutProfessionalOption[];
+    selectedId: string;
+    fallbackName: string;
+    disabled: boolean;
+    onSelect: (professionalId: string) => void;
+}
+
 let rowCounter = 0;
 function nextKey(prefix: string): string {
     rowCounter += 1;
     return `${prefix}-${rowCounter}`;
+}
+
+function normalizeTextForSearch(value: string): string {
+    return value
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+}
+
+function ItemProfessionalCombobox({
+    professionals,
+    selectedId,
+    fallbackName,
+    disabled,
+    onSelect,
+}: ItemProfessionalComboboxProps) {
+    const [search, setSearch] = useState('');
+
+    const selectedOption: AsyncSearchComboboxOption | null = useMemo(() => {
+        if (!selectedId) return null;
+        const matched = professionals.find((prof) => prof.id === selectedId);
+        if (matched) {
+            return {
+                id: matched.id,
+                label: matched.name,
+                sublabel: matched.subtitle ?? undefined,
+            };
+        }
+        return {
+            id: selectedId,
+            label: fallbackName,
+        };
+    }, [fallbackName, professionals, selectedId]);
+
+    const filteredOptions: AsyncSearchComboboxOption[] = useMemo(() => {
+        const needle = normalizeTextForSearch(search);
+        if (!needle) return [];
+        return professionals
+            .filter((prof) =>
+                normalizeTextForSearch(`${prof.name} ${prof.subtitle ?? ''}`).includes(needle),
+            )
+            .map((prof) => ({
+                id: prof.id,
+                label: prof.name,
+                sublabel: prof.subtitle ?? undefined,
+            }));
+    }, [professionals, search]);
+
+    return (
+        <AsyncSearchCombobox
+            label="Profissional"
+            disabled={disabled}
+            minSearchLength={1}
+            searchValue={search}
+            onSearchChange={setSearch}
+            selectedOption={selectedOption}
+            onSelect={(option) => onSelect(option?.id ?? '')}
+            options={filteredOptions}
+            placeholder="Digite o nome do profissional..."
+            emptyMessage="Nenhum profissional encontrado."
+            icon={<Stethoscope className="h-3.5 w-3.5" aria-hidden="true" />}
+        />
+    );
 }
 
 function buildInitialDraftItems(
@@ -118,7 +194,6 @@ function buildInitialDraftItems(
             materialCostNotes: item.materialCostNotes ?? '',
         }));
     }
-
     return plannedServices.map((svc) => ({
         rowKey: nextKey('item'),
         serviceId: svc.serviceId,
@@ -147,9 +222,7 @@ function buildInitialDraftPayments(
             amountRaw: centsToBrlInput(p.grossAmountCents),
         }));
     }
-
     if (!defaultMethodId) return [];
-
     return [
         {
             rowKey: nextKey('pay'),
@@ -169,62 +242,57 @@ function FinancialCheckoutContent({
 }: Omit<FinancialCheckoutModalProps, 'open'>) {
     const addToast = useAppStore((s) => s.addToast);
     const { can } = useMyPermissions();
-
     const canCreate = can(PERMISSIONS.FINANCIAL_CREATE);
     const canUpdate = can(PERMISSIONS.FINANCIAL_UPDATE);
     const canDelete = can(PERMISSIONS.FINANCIAL_DELETE);
     const canDiscount = can(PERMISSIONS.FINANCIAL_DISCOUNT);
     const canSearchPatients = can(PERMISSIONS.PATIENTS_SHOW) || can(PERMISSIONS.PATIENTS_SHOW_ALL);
     const isStandaloneCreate = !appointment && !existingOrder;
-
     const hasClosedPayout = Boolean(existingOrder?.items.some((item) => item.payoutId !== null));
-    const isFullEditable = existingOrder
-        ? canUpdate && !hasClosedPayout
-        : canCreate;
+    const isFullEditable = existingOrder ? canUpdate && !hasClosedPayout : canCreate;
     const isSettlePartialOnly =
         Boolean(existingOrder) &&
         !isFullEditable &&
         !hasClosedPayout &&
         canCreate &&
         (existingOrder?.status === 'pending' || existingOrder?.status === 'partial');
-
     const [activeTab, setActiveTab] = useState<CheckoutTab>(() =>
         isSettlePartialOnly ? 'payments' : 'items',
     );
-
     const { data: catalogData } = useClinicalServicesList({ page: 1, limit: 200, isActive: true });
     const { data: paymentMethods = [] } = usePaymentMethodsList(true);
     const { data: professionals = [] } = useFinancialCheckoutContext(true);
-
     const createMutation = useCreateFinancialOrder();
     const updateMutation = useUpdateFinancialOrder();
     const addPaymentsMutation = useAddFinancialOrderPayments();
     const deleteMutation = useDeleteFinancialOrder();
+    const catalogServices = catalogData?.services;
+    const existingOrderPayments = existingOrder?.payments;
 
     const methodsById = useMemo(
         () => new Map<string, ApiPaymentMethod>(paymentMethods.map((m) => [m.id, m])),
         [paymentMethods],
     );
     const catalogById = useMemo(
-        () => new Map((catalogData?.services ?? []).map((s) => [s.id, s])),
-        [catalogData],
+        () => new Map((catalogServices ?? []).map((s) => [s.id, s])),
+        [catalogServices],
     );
     const professionalsById = useMemo(
         () => new Map<string, ApiCheckoutProfessionalOption>(professionals.map((p) => [p.id, p])),
         [professionals],
     );
-
     const defaultProfId = appointment?.professionalId ?? professionals[0]?.id ?? '';
     const [catalogProfessionalId, setCatalogProfessionalId] = useState(
         () => appointment?.professionalId ?? existingOrder?.items[0]?.professionalId ?? '',
     );
+    const [catalogProfSearch, setCatalogProfSearch] = useState('');
+    const [catalogServiceSearch, setCatalogServiceSearch] = useState('');
     const effectiveCatalogProfId = catalogProfessionalId || defaultProfId;
     const defaultMethodId = paymentMethods[0]?.id ?? '';
     const plannedCashTotal = plannedServices.reduce(
         (acc, svc) => acc + svc.cashPriceCents * svc.quantity,
         0,
     );
-
     const [billingType, setBillingType] = useState<FinancialBillingType>(
         existingOrder?.billingType ?? defaultBillingType,
     );
@@ -247,7 +315,6 @@ function FinancialCheckoutContent({
         { search: debouncedPatientQuery, limit: 6 },
         shouldQueryPatients,
     );
-
     const [manualPricingMode, setManualPricingMode] = useState<FinancialPricingMode | 'auto'>(
         existingOrder ? existingOrder.pricingMode : 'auto',
     );
@@ -260,7 +327,10 @@ function FinancialCheckoutContent({
     );
     const [payments, setPayments] = useState<DraftPaymentRow[]>(() => {
         if (isSettlePartialOnly && existingOrder) {
-            const remaining = Math.max(0, existingOrder.grossTotalCents - existingOrder.totalPaidCents);
+            const remaining = Math.max(
+                0,
+                existingOrder.grossTotalCents - existingOrder.totalPaidCents,
+            );
             return defaultMethodId
                 ? [
                       {
@@ -274,38 +344,11 @@ function FinancialCheckoutContent({
         }
         return buildInitialDraftPayments(existingOrder, defaultMethodId, plannedCashTotal);
     });
-
     const [addServiceId, setAddServiceId] = useState('');
     const [formError, setFormError] = useState<string | null>(null);
     const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
     const appointmentDepartmentId = appointment?.departmentId ?? null;
-
-    const catalogContextDeptIds = useMemo(() => {
-        const deptSet = new Set<string>();
-        if (appointmentDepartmentId) deptSet.add(appointmentDepartmentId);
-        const prof = effectiveCatalogProfId ? professionalsById.get(effectiveCatalogProfId) : undefined;
-        for (const deptId of prof?.departmentIds ?? []) {
-            deptSet.add(deptId);
-        }
-        return [...deptSet];
-    }, [appointmentDepartmentId, effectiveCatalogProfId, professionalsById]);
-
-    const eligibleCatalogServices = useMemo(() => {
-        const all = catalogData?.services ?? [];
-        if (!effectiveCatalogProfId && catalogContextDeptIds.length === 0) return all;
-        return all.filter((svc) =>
-            matchesProfessionalOrDepartmentScope(svc, {
-                professionalIds: effectiveCatalogProfId ? [effectiveCatalogProfId] : [],
-                departmentIds: catalogContextDeptIds,
-            }),
-        );
-    }, [catalogContextDeptIds, catalogData?.services, effectiveCatalogProfId]);
-
-    const effectiveAddServiceId = eligibleCatalogServices.some((s) => s.id === addServiceId)
-        ? addServiceId
-        : '';
-
     const paymentScopeContext = useMemo(() => {
         const profSet = new Set<string>();
         const deptSet = new Set<string>();
@@ -332,13 +375,12 @@ function FinancialCheckoutContent({
     const existingOrderMethodIds = useMemo(
         () =>
             new Set(
-                (existingOrder?.payments ?? [])
+                (existingOrderPayments ?? [])
                     .map((p) => p.paymentMethodId)
                     .filter((id): id is string => Boolean(id)),
             ),
-        [existingOrder?.payments],
+        [existingOrderPayments],
     );
-
     const eligiblePaymentMethods = useMemo(
         () =>
             paymentMethods.filter(
@@ -348,12 +390,10 @@ function FinancialCheckoutContent({
             ),
         [existingOrderMethodIds, paymentMethods, paymentScopeContext],
     );
-
     const eligiblePaymentMethodsById = useMemo(
         () => new Map(eligiblePaymentMethods.map((m) => [m.id, m])),
         [eligiblePaymentMethods],
     );
-
     const fallbackEligibleMethodId = eligiblePaymentMethods[0]?.id ?? paymentMethods[0]?.id ?? '';
 
     const activePaymentsForPreview = useMemo(() => {
@@ -379,7 +419,6 @@ function FinancialCheckoutContent({
                 installments,
                 grossAmountCents,
             }));
-
         if (isSettlePartialOnly && existingOrder) {
             const existingPays = existingOrder.payments.map((p) => ({
                 paymentMethodId: p.paymentMethodId ?? '',
@@ -403,6 +442,99 @@ function FinancialCheckoutContent({
         return resolveAutoPricingModePreview(activePaymentsForPreview, methodsById);
     }, [activePaymentsForPreview, manualPricingMode, methodsById]);
 
+    const catalogContextDeptIds = useMemo(() => {
+        const deptSet = new Set<string>();
+        if (appointmentDepartmentId) deptSet.add(appointmentDepartmentId);
+        const prof = effectiveCatalogProfId
+            ? professionalsById.get(effectiveCatalogProfId)
+            : undefined;
+        for (const deptId of prof?.departmentIds ?? []) {
+            deptSet.add(deptId);
+        }
+        return [...deptSet];
+    }, [appointmentDepartmentId, effectiveCatalogProfId, professionalsById]);
+
+    const eligibleCatalogServices = useMemo(() => {
+        const all = catalogServices ?? [];
+        if (!effectiveCatalogProfId && catalogContextDeptIds.length === 0) return all;
+        return all.filter((svc) =>
+            matchesProfessionalOrDepartmentScope(svc, {
+                professionalIds: effectiveCatalogProfId ? [effectiveCatalogProfId] : [],
+                departmentIds: catalogContextDeptIds,
+            }),
+        );
+    }, [catalogContextDeptIds, catalogServices, effectiveCatalogProfId]);
+
+    const effectiveAddServiceId = eligibleCatalogServices.some((s) => s.id === addServiceId)
+        ? addServiceId
+        : '';
+
+    const filteredCatalogProfOptions: AsyncSearchComboboxOption[] = useMemo(() => {
+        const needle = normalizeTextForSearch(catalogProfSearch);
+        if (!needle) return [];
+        return professionals
+            .filter((prof) =>
+                normalizeTextForSearch(`${prof.name} ${prof.subtitle ?? ''}`).includes(needle),
+            )
+            .map((prof) => ({
+                id: prof.id,
+                label: prof.name,
+                sublabel: prof.subtitle ?? undefined,
+            }));
+    }, [catalogProfSearch, professionals]);
+
+    const selectedCatalogProfOption: AsyncSearchComboboxOption | null = useMemo(() => {
+        if (!effectiveCatalogProfId) return null;
+        const matched = professionalsById.get(effectiveCatalogProfId);
+        if (matched) {
+            return {
+                id: matched.id,
+                label: matched.name,
+                sublabel: matched.subtitle ?? undefined,
+            };
+        }
+        return {
+            id: effectiveCatalogProfId,
+            label: appointment?.professionalName ?? 'Profissional',
+        };
+    }, [appointment?.professionalName, effectiveCatalogProfId, professionalsById]);
+
+    const filteredCatalogServiceOptions: AsyncSearchComboboxOption[] = useMemo(() => {
+        const needle = normalizeTextForSearch(catalogServiceSearch);
+        if (!needle) return [];
+        return eligibleCatalogServices
+            .filter((svc) => {
+                const catLabel = CLINICAL_SERVICE_CATEGORY_LABELS[svc.category];
+                return normalizeTextForSearch(`${svc.name} ${catLabel}`).includes(needle);
+            })
+            .map((svc) => {
+                const priceCents =
+                    effectivePricingMode === 'installment'
+                        ? svc.installmentPriceCents
+                        : svc.cashPriceCents;
+                return {
+                    id: svc.id,
+                    label: svc.name,
+                    sublabel: CLINICAL_SERVICE_CATEGORY_LABELS[svc.category],
+                    badge: formatCentsToBRL(priceCents),
+                };
+            });
+    }, [catalogServiceSearch, effectivePricingMode, eligibleCatalogServices]);
+
+    const selectedCatalogServiceOption: AsyncSearchComboboxOption | null = useMemo(() => {
+        if (!effectiveAddServiceId) return null;
+        const svc = catalogById.get(effectiveAddServiceId);
+        if (!svc) return null;
+        const priceCents =
+            effectivePricingMode === 'installment' ? svc.installmentPriceCents : svc.cashPriceCents;
+        return {
+            id: svc.id,
+            label: svc.name,
+            sublabel: CLINICAL_SERVICE_CATEGORY_LABELS[svc.category],
+            badge: formatCentsToBRL(priceCents),
+        };
+    }, [catalogById, effectiveAddServiceId, effectivePricingMode]);
+
     const previewItems = useMemo(
         () =>
             items.map((row) => {
@@ -417,29 +549,28 @@ function FinancialCheckoutContent({
                         ? resolvedInstallment
                         : resolvedCash
                     : (manualCents ?? 0);
-
                 return {
                     serviceId: row.serviceId,
                     serviceName: row.serviceName,
                     category: row.category,
-                    professionalId: row.professionalId || defaultProfId,
+                    professionalId: row.professionalId,
                     quantity: row.quantity,
                     unitPriceCents,
                     materialCostCents: parseInputToCents(row.materialCostRaw) ?? 0,
                 };
             }),
-        [catalogById, defaultProfId, effectivePricingMode, items],
+        [catalogById, effectivePricingMode, items],
     );
-
     const parsedDiscountCents = canDiscount ? (parseInputToCents(discountRaw) ?? 0) : 0;
-
     const preview = useMemo(
         () =>
             computeCheckoutPreview({
                 items: previewItems,
                 payments: activePaymentsForPreview,
                 discountCents:
-                    existingOrder && !canDiscount ? existingOrder.discountCents : parsedDiscountCents,
+                    existingOrder && !canDiscount
+                        ? existingOrder.discountCents
+                        : parsedDiscountCents,
                 methodsById,
                 professionalsById,
             }),
@@ -453,16 +584,16 @@ function FinancialCheckoutContent({
             professionalsById,
         ],
     );
-
     const isSubmitting =
         createMutation.isPending ||
         updateMutation.isPending ||
         addPaymentsMutation.isPending ||
         deleteMutation.isPending;
 
-    const handleAddCatalogService = () => {
-        if (!effectiveAddServiceId) return;
-        const svc = catalogById.get(effectiveAddServiceId);
+    const handleAddCatalogService = (serviceIdOverride?: string) => {
+        const targetId = serviceIdOverride ?? effectiveAddServiceId;
+        if (!targetId) return;
+        const svc = catalogById.get(targetId);
         if (!svc) return;
         setItems((prev) => [
             ...prev,
@@ -481,6 +612,7 @@ function FinancialCheckoutContent({
             },
         ]);
         setAddServiceId('');
+        setCatalogServiceSearch('');
     };
 
     const handleAddManualItem = () => {
@@ -529,9 +661,7 @@ function FinancialCheckoutContent({
                     ? {
                           ...row,
                           amountRaw:
-                              targetAmount > 0
-                                  ? centsToBrlInput(targetAmount)
-                                  : centsToBrlInput(0),
+                              targetAmount > 0 ? centsToBrlInput(targetAmount) : centsToBrlInput(0),
                       }
                     : row,
             ),
@@ -541,7 +671,6 @@ function FinancialCheckoutContent({
     const handleSubmit = async (event: FormEvent) => {
         event.preventDefault();
         setFormError(null);
-
         if (isSettlePartialOnly && existingOrder) {
             const addedPayments = payments
                 .filter((p) => p.amountRaw.trim() !== '')
@@ -559,7 +688,6 @@ function FinancialCheckoutContent({
                     };
                 })
                 .filter((p) => p.paymentMethodId && p.grossAmountCents > 0);
-
             if (addedPayments.length === 0) {
                 setActiveTab('payments');
                 setFormError('Informe ao menos um pagamento válido maior que R$ 0,00.');
@@ -570,7 +698,6 @@ function FinancialCheckoutContent({
                 setFormError('A soma dos pagamentos ultrapassa o valor total da comanda.');
                 return;
             }
-
             try {
                 await addPaymentsMutation.mutateAsync({
                     orderId: existingOrder.id,
@@ -590,16 +717,13 @@ function FinancialCheckoutContent({
             }
             return;
         }
-
         if (!isFullEditable) return;
-
         const resolvedPatientId = appointment
             ? appointment.patientId
-            : selectedPatient?.id ?? null;
+            : (selectedPatient?.id ?? null);
         const resolvedPatientName = appointment
             ? appointment.patientName
-            : selectedPatient?.displayName ?? standalonePatientName.trim();
-
+            : (selectedPatient?.displayName ?? standalonePatientName.trim());
         if (!existingOrder && !resolvedPatientId && resolvedPatientName.length < 2) {
             setActiveTab('items');
             setFormError(
@@ -607,13 +731,11 @@ function FinancialCheckoutContent({
             );
             return;
         }
-
         if (items.length === 0) {
             setActiveTab('items');
             setFormError('Adicione ao menos um serviço ou item à comanda.');
             return;
         }
-
         const resolvedItemsPayload = [];
         for (let i = 0; i < items.length; i++) {
             const row = items[i];
@@ -623,7 +745,7 @@ function FinancialCheckoutContent({
                 setFormError('Todo item deve possuir descrição com ao menos 2 caracteres.');
                 return;
             }
-            if (!calcItem.professionalId) {
+            if (!row.professionalId) {
                 setActiveTab('items');
                 setFormError(`Selecione o profissional executor para "${row.serviceName}".`);
                 return;
@@ -643,19 +765,17 @@ function FinancialCheckoutContent({
                 setFormError(`Valor unitário inválido em "${row.serviceName}".`);
                 return;
             }
-
             resolvedItemsPayload.push({
                 serviceId: row.serviceId,
                 serviceName: row.serviceName.trim(),
                 category: row.category,
-                professionalId: calcItem.professionalId,
+                professionalId: row.professionalId,
                 quantity: row.quantity,
                 unitPriceCents: row.serviceId ? undefined : unitCents,
                 materialCostCents: materialCents,
                 materialCostNotes: row.materialCostNotes.trim() || null,
             });
         }
-
         const resolvedPaymentsPayload = [];
         for (const pay of payments) {
             if (pay.amountRaw.trim() === '') continue;
@@ -682,13 +802,11 @@ function FinancialCheckoutContent({
                 grossAmountCents: grossCents,
             });
         }
-
         if (preview.overpaid) {
             setActiveTab('payments');
             setFormError('A soma dos pagamentos ultrapassa o valor total líquido da conta.');
             return;
         }
-
         try {
             const occurredAtIso = fromLocalDateTimeInputValue(occurredAtLocal);
             if (existingOrder) {
@@ -697,7 +815,9 @@ function FinancialCheckoutContent({
                     payload: {
                         billingType,
                         pricingMode: effectivePricingMode,
-                        discountCents: canDiscount ? parsedDiscountCents : existingOrder.discountCents,
+                        discountCents: canDiscount
+                            ? parsedDiscountCents
+                            : existingOrder.discountCents,
                         occurredAt: occurredAtIso,
                         notes: notes.trim() || null,
                         items: resolvedItemsPayload,
@@ -716,8 +836,7 @@ function FinancialCheckoutContent({
                     patientId: resolvedPatientId,
                     patientName: resolvedPatientName || null,
                     billingType,
-                    pricingMode:
-                        manualPricingMode === 'auto' ? undefined : manualPricingMode,
+                    pricingMode: manualPricingMode === 'auto' ? undefined : manualPricingMode,
                     discountCents: canDiscount ? parsedDiscountCents : 0,
                     occurredAt: occurredAtIso,
                     notes: notes.trim() || null,
@@ -783,7 +902,6 @@ function FinancialCheckoutContent({
                         </span>
                     </div>
                 )}
-
                 {formError && (
                     <div
                         role="alert"
@@ -792,8 +910,6 @@ function FinancialCheckoutContent({
                         {formError}
                     </div>
                 )}
-
-                {/* Cabeçalho fixo do pagador + resumo financeiro rápido */}
                 <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/40 space-y-3">
                     {isStandaloneCreate ? (
                         <div className="space-y-2">
@@ -810,7 +926,6 @@ function FinancialCheckoutContent({
                                     {FINANCIAL_ORDER_STATUS_LABELS[preview.status]}
                                 </span>
                             </div>
-
                             <AsyncSearchCombobox
                                 ariaLabel="Paciente ou pagador avulso"
                                 disabled={false}
@@ -901,7 +1016,6 @@ function FinancialCheckoutContent({
                             </span>
                         </div>
                     )}
-
                     <div className="grid grid-cols-3 gap-2 border-t border-slate-200/80 pt-2.5 text-xs dark:border-slate-800">
                         <div>
                             <span className="block text-[11px] text-slate-500 dark:text-slate-400">
@@ -938,8 +1052,6 @@ function FinancialCheckoutContent({
                         </div>
                     </div>
                 </div>
-
-                {/* Navegação por abas */}
                 <nav
                     role="tablist"
                     aria-label="Seções da comanda financeira"
@@ -963,7 +1075,6 @@ function FinancialCheckoutContent({
                             {items.length}
                         </span>
                     </button>
-
                     <button
                         type="button"
                         role="tab"
@@ -984,7 +1095,6 @@ function FinancialCheckoutContent({
                             </span>
                         )}
                     </button>
-
                     <button
                         type="button"
                         role="tab"
@@ -1001,8 +1111,6 @@ function FinancialCheckoutContent({
                         <span>Resumo e Repasse</span>
                     </button>
                 </nav>
-
-                {/* Aba 1: Dados da comanda + Itens */}
                 <div role="tabpanel" className={cn('space-y-4', activeTab !== 'items' && 'hidden')}>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 rounded-xl border border-slate-200 bg-slate-50/40 p-3.5 dark:border-slate-800 dark:bg-slate-950/30">
                         <Input
@@ -1023,14 +1131,15 @@ function FinancialCheckoutContent({
                             <option value="private">Particular</option>
                             <option value="insurance">Convênio</option>
                         </Select>
-
                         <Select
                             id="checkout-pricing-mode"
                             label="Tabela de preço"
                             disabled={!isFullEditable}
                             value={manualPricingMode}
                             onChange={(e) =>
-                                setManualPricingMode(e.target.value as FinancialPricingMode | 'auto')
+                                setManualPricingMode(
+                                    e.target.value as FinancialPricingMode | 'auto',
+                                )
                             }
                         >
                             <option value="auto">
@@ -1040,7 +1149,6 @@ function FinancialCheckoutContent({
                             <option value="cash">Forçar tabela à vista</option>
                             <option value="installment">Forçar tabela a prazo</option>
                         </Select>
-
                         <Input
                             id="checkout-discount"
                             label="Desconto (R$)"
@@ -1052,11 +1160,12 @@ function FinancialCheckoutContent({
                             }
                             value={discountRaw}
                             onChange={(e) =>
-                                setDiscountRaw((prev) => formatBrlCurrencyMask(e.target.value, prev))
+                                setDiscountRaw((prev) =>
+                                    formatBrlCurrencyMask(e.target.value, prev),
+                                )
                             }
                         />
                     </div>
-
                     <section className="space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -1074,65 +1183,53 @@ function FinancialCheckoutContent({
                                 </Button>
                             )}
                         </div>
-
                         {isFullEditable && (
-                            <div className="grid grid-cols-1 sm:grid-cols-[220px_minmax(0,1fr)_auto] gap-2 items-end">
-                                <Select
-                                    id="checkout-catalog-prof"
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+                                <AsyncSearchCombobox
                                     label="Profissional do serviço"
-                                    value={effectiveCatalogProfId}
-                                    onChange={(e) => {
-                                        setCatalogProfessionalId(e.target.value);
+                                    minSearchLength={1}
+                                    searchValue={catalogProfSearch}
+                                    onSearchChange={setCatalogProfSearch}
+                                    selectedOption={selectedCatalogProfOption}
+                                    onSelect={(option) => {
+                                        setCatalogProfessionalId(option?.id ?? '');
                                         setAddServiceId('');
+                                        setCatalogServiceSearch('');
                                     }}
-                                >
-                                    {professionals.length === 0 && (
-                                        <option value={defaultProfId}>
-                                            {appointment?.professionalName ?? 'Profissional'}
-                                        </option>
-                                    )}
-                                    {professionals.map((prof) => (
-                                        <option key={prof.id} value={prof.id}>
-                                            {prof.name}
-                                        </option>
-                                    ))}
-                                </Select>
-                                <Select
-                                    id="checkout-add-service"
+                                    options={filteredCatalogProfOptions}
+                                    placeholder="Digite o nome do profissional..."
+                                    emptyMessage="Nenhum profissional encontrado."
+                                    icon={
+                                        <Stethoscope className="h-3.5 w-3.5" aria-hidden="true" />
+                                    }
+                                />
+                                <AsyncSearchCombobox
                                     label="Adicionar serviço do catálogo"
-                                    value={effectiveAddServiceId}
-                                    onChange={(e) => setAddServiceId(e.target.value)}
-                                >
-                                    <option value="">
-                                        {eligibleCatalogServices.length === 0
+                                    minSearchLength={1}
+                                    searchValue={catalogServiceSearch}
+                                    onSearchChange={setCatalogServiceSearch}
+                                    selectedOption={selectedCatalogServiceOption}
+                                    onSelect={(option) => {
+                                        if (!option) {
+                                            setAddServiceId('');
+                                            return;
+                                        }
+                                        setAddServiceId(option.id);
+                                        handleAddCatalogService(option.id);
+                                    }}
+                                    options={filteredCatalogServiceOptions}
+                                    placeholder="Digite o nome ou categoria do serviço..."
+                                    emptyMessage={
+                                        eligibleCatalogServices.length === 0
                                             ? 'Nenhum serviço disponível para este profissional'
-                                            : 'Selecionar serviço...'}
-                                    </option>
-                                    {eligibleCatalogServices.map((svc) => (
-                                        <option key={svc.id} value={svc.id}>
-                                            {svc.name} (
-                                            {CLINICAL_SERVICE_CATEGORY_LABELS[svc.category]}) —{' '}
-                                            {formatCentsToBRL(
-                                                effectivePricingMode === 'installment'
-                                                    ? svc.installmentPriceCents
-                                                    : svc.cashPriceCents,
-                                            )}
-                                        </option>
-                                    ))}
-                                </Select>
-                                <Button
-                                    type="button"
-                                    variant="secondary"
-                                    size="md"
-                                    disabled={!effectiveAddServiceId}
-                                    leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-                                    onClick={handleAddCatalogService}
-                                >
-                                    Adicionar
-                                </Button>
+                                            : 'Nenhum serviço encontrado.'
+                                    }
+                                    icon={
+                                        <ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />
+                                    }
+                                />
                             </div>
                         )}
-
                         {items.length === 0 ? (
                             <p className="rounded-xl border border-dashed border-slate-300 p-5 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
                                 Nenhum serviço adicionado à comanda. Selecione no catálogo acima ou
@@ -1166,7 +1263,8 @@ function FinancialCheckoutContent({
                                                                             ? {
                                                                                   ...item,
                                                                                   serviceName:
-                                                                                      e.target.value,
+                                                                                      e.target
+                                                                                          .value,
                                                                               }
                                                                             : item,
                                                                     ),
@@ -1228,40 +1326,29 @@ function FinancialCheckoutContent({
                                                     )}
                                                 </div>
                                             </div>
-
-                                            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                                                <Select
-                                                    id={`item-prof-${row.rowKey}`}
-                                                    label="Profissional"
+                                            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-start">
+                                                <ItemProfessionalCombobox
+                                                    professionals={professionals}
+                                                    selectedId={row.professionalId}
+                                                    fallbackName={
+                                                        appointment?.professionalName ??
+                                                        'Profissional'
+                                                    }
                                                     disabled={!isFullEditable}
-                                                    value={row.professionalId}
-                                                    onChange={(e) =>
+                                                    onSelect={(nextProfessionalId) =>
                                                         setItems((prev) =>
                                                             prev.map((item) =>
                                                                 item.rowKey === row.rowKey
                                                                     ? {
                                                                           ...item,
                                                                           professionalId:
-                                                                              e.target.value,
+                                                                              nextProfessionalId,
                                                                       }
                                                                     : item,
                                                             ),
                                                         )
                                                     }
-                                                >
-                                                    {professionals.length === 0 && (
-                                                        <option value={defaultProfId}>
-                                                            {appointment?.professionalName ??
-                                                                'Profissional'}
-                                                        </option>
-                                                    )}
-                                                    {professionals.map((prof) => (
-                                                        <option key={prof.id} value={prof.id}>
-                                                            {prof.name}
-                                                        </option>
-                                                    ))}
-                                                </Select>
-
+                                                />
                                                 <Input
                                                     id={`item-qty-${row.rowKey}`}
                                                     label="Qtd"
@@ -1275,7 +1362,9 @@ function FinancialCheckoutContent({
                                                             1,
                                                             Math.min(
                                                                 100,
-                                                                Math.trunc(Number(e.target.value) || 1),
+                                                                Math.trunc(
+                                                                    Number(e.target.value) || 1,
+                                                                ),
                                                             ),
                                                         );
                                                         setItems((prev) =>
@@ -1287,7 +1376,6 @@ function FinancialCheckoutContent({
                                                         );
                                                     }}
                                                 />
-
                                                 {!row.serviceId && isFullEditable ? (
                                                     <Input
                                                         id={`item-unit-${row.rowKey}`}
@@ -1303,7 +1391,8 @@ function FinancialCheckoutContent({
                                                                               ...item,
                                                                               manualUnitPriceRaw:
                                                                                   formatBrlCurrencyMask(
-                                                                                      e.target.value,
+                                                                                      e.target
+                                                                                          .value,
                                                                                       item.manualUnitPriceRaw,
                                                                                   ),
                                                                           }
@@ -1328,7 +1417,8 @@ function FinancialCheckoutContent({
                                                                               ...item,
                                                                               materialCostRaw:
                                                                                   formatBrlCurrencyMask(
-                                                                                      e.target.value,
+                                                                                      e.target
+                                                                                          .value,
                                                                                       item.materialCostRaw,
                                                                                   ),
                                                                           }
@@ -1338,7 +1428,6 @@ function FinancialCheckoutContent({
                                                         }
                                                     />
                                                 )}
-
                                                 {row.serviceId || !isFullEditable ? (
                                                     <Input
                                                         id={`item-mat-note-${row.rowKey}`}
@@ -1376,7 +1465,8 @@ function FinancialCheckoutContent({
                                                                               ...item,
                                                                               materialCostRaw:
                                                                                   formatBrlCurrencyMask(
-                                                                                      e.target.value,
+                                                                                      e.target
+                                                                                          .value,
                                                                                       item.materialCostRaw,
                                                                                   ),
                                                                           }
@@ -1387,7 +1477,6 @@ function FinancialCheckoutContent({
                                                     />
                                                 )}
                                             </div>
-
                                             {calcItem?.exceedsNetByMaterial && (
                                                 <p className="inline-flex items-center gap-1.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
                                                     <AlertTriangle
@@ -1405,8 +1494,6 @@ function FinancialCheckoutContent({
                         )}
                     </section>
                 </div>
-
-                {/* Aba 2: Formas de pagamento + Observações */}
                 <div
                     role="tabpanel"
                     className={cn('space-y-4', activeTab !== 'payments' && 'hidden')}
@@ -1423,14 +1510,15 @@ function FinancialCheckoutContent({
                                     type="button"
                                     variant="secondary"
                                     size="sm"
-                                    leftIcon={<CreditCard className="h-3.5 w-3.5" aria-hidden="true" />}
+                                    leftIcon={
+                                        <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
+                                    }
                                     onClick={handleAddPaymentRow}
                                 >
                                     Adicionar pagamento
                                 </Button>
                             )}
                         </div>
-
                         {isSettlePartialOnly &&
                             existingOrder &&
                             existingOrder.payments.length > 0 && (
@@ -1454,7 +1542,6 @@ function FinancialCheckoutContent({
                                     ))}
                                 </div>
                             )}
-
                         {payments.length === 0 ? (
                             <p className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
                                 Nenhum pagamento adicionado — a comanda será salva como Pendente.
@@ -1479,10 +1566,9 @@ function FinancialCheckoutContent({
                                     );
                                     const feeBps = feeEntry
                                         ? feeEntry.feeBps
-                                        : method?.defaultFeeBps ?? 0;
+                                        : (method?.defaultFeeBps ?? 0);
                                     const grossCents = parseInputToCents(row.amountRaw) ?? 0;
                                     const feeCents = Math.round((grossCents * feeBps) / 10000);
-
                                     return (
                                         <div
                                             key={row.rowKey}
@@ -1528,7 +1614,6 @@ function FinancialCheckoutContent({
                                                     </option>
                                                 ))}
                                             </Select>
-
                                             <Select
                                                 id={`pay-inst-${row.rowKey}`}
                                                 label="Parcelas"
@@ -1557,7 +1642,6 @@ function FinancialCheckoutContent({
                                                     </option>
                                                 ))}
                                             </Select>
-
                                             <Input
                                                 id={`pay-amt-${row.rowKey}`}
                                                 label="Valor (R$)"
@@ -1587,9 +1671,7 @@ function FinancialCheckoutContent({
                                                         <button
                                                             type="button"
                                                             onClick={() =>
-                                                                handleFillRemainingOnRow(
-                                                                    row.rowKey,
-                                                                )
+                                                                handleFillRemainingOnRow(row.rowKey)
                                                             }
                                                             className="text-[11px] font-medium text-brand-700 hover:text-brand-800 dark:text-brand-400 cursor-pointer"
                                                         >
@@ -1603,7 +1685,6 @@ function FinancialCheckoutContent({
                                                         : undefined
                                                 }
                                             />
-
                                             {(isFullEditable || isSettlePartialOnly) && (
                                                 <Button
                                                     type="button"
@@ -1631,7 +1712,6 @@ function FinancialCheckoutContent({
                             </div>
                         )}
                     </section>
-
                     <Textarea
                         id="checkout-notes"
                         label="Observações financeiras"
@@ -1643,8 +1723,6 @@ function FinancialCheckoutContent({
                         onChange={(e) => setNotes(e.target.value)}
                     />
                 </div>
-
-                {/* Aba 3: Resumo detalhado + rateio de repasse */}
                 <div
                     role="tabpanel"
                     className={cn('space-y-4', activeTab !== 'summary' && 'hidden')}
@@ -1652,7 +1730,8 @@ function FinancialCheckoutContent({
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                         <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/40">
                             <span className="block text-[11px] text-slate-500">
-                                Subtotal ({effectivePricingMode === 'installment' ? 'a prazo' : 'à vista'})
+                                Subtotal (
+                                {effectivePricingMode === 'installment' ? 'a prazo' : 'à vista'})
                             </span>
                             <strong className="mt-0.5 block font-mono text-sm text-slate-900 dark:text-white">
                                 {formatCentsToBRL(preview.subtotalCents)}
@@ -1665,19 +1744,22 @@ function FinancialCheckoutContent({
                             </strong>
                         </div>
                         <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/40">
-                            <span className="block text-[11px] text-slate-500">Taxas operadora</span>
+                            <span className="block text-[11px] text-slate-500">
+                                Taxas operadora
+                            </span>
                             <strong className="mt-0.5 block font-mono text-sm text-slate-800 dark:text-slate-200">
                                 - {formatCentsToBRL(preview.totalFeeCents)}
                             </strong>
                         </div>
                         <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/40">
-                            <span className="block text-[11px] text-slate-500">Materiais / Lab</span>
+                            <span className="block text-[11px] text-slate-500">
+                                Materiais / Lab
+                            </span>
                             <strong className="mt-0.5 block font-mono text-sm text-slate-800 dark:text-slate-200">
                                 - {formatCentsToBRL(preview.totalMaterialCostCents)}
                             </strong>
                         </div>
                     </div>
-
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                         <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-3.5 dark:border-sky-800/70 dark:bg-sky-950/30">
                             <span className="block text-sky-800 dark:text-sky-300">
@@ -1696,7 +1778,6 @@ function FinancialCheckoutContent({
                             </strong>
                         </div>
                     </div>
-
                     {preview.items.length > 0 && (
                         <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
                             <table className="w-full text-left border-collapse text-xs">
@@ -1713,9 +1794,9 @@ function FinancialCheckoutContent({
                                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
                                     {preview.items.map((calc, idx) => {
                                         const draftRow = items[idx];
-                                        const prof = professionalsById.get(
-                                            draftRow?.professionalId || defaultProfId,
-                                        );
+                                        const prof = draftRow?.professionalId
+                                            ? professionalsById.get(draftRow.professionalId)
+                                            : undefined;
                                         return (
                                             <tr key={draftRow?.rowKey ?? idx}>
                                                 <td className="py-2 px-3">
@@ -1758,7 +1839,6 @@ function FinancialCheckoutContent({
                         </div>
                     )}
                 </div>
-
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
                     {existingOrder && canDelete && !hasClosedPayout ? (
                         <Button
@@ -1775,7 +1855,6 @@ function FinancialCheckoutContent({
                     ) : (
                         <span />
                     )}
-
                     <div className="flex items-center gap-2">
                         <Button
                             type="button"
@@ -1785,7 +1864,6 @@ function FinancialCheckoutContent({
                         >
                             {isFullEditable || isSettlePartialOnly ? 'Cancelar' : 'Fechar'}
                         </Button>
-
                         {(isFullEditable || isSettlePartialOnly) && (
                             <Button
                                 type="submit"
@@ -1806,7 +1884,6 @@ function FinancialCheckoutContent({
                     </div>
                 </div>
             </form>
-
             <ConfirmDialog
                 open={confirmDeleteOpen}
                 onClose={() => setConfirmDeleteOpen(false)}
@@ -1825,7 +1902,6 @@ function FinancialCheckoutContent({
 export function FinancialCheckoutModal(props: FinancialCheckoutModalProps) {
     const { open, onClose, appointment = null, plannedServices = [], existingOrder } = props;
     const modalKey = `${existingOrder?.id ?? 'new'}:${existingOrder?.updatedAt ?? ''}:${appointment?.id ?? 'standalone'}:${plannedServices.length}`;
-
     return (
         <Modal
             open={open}

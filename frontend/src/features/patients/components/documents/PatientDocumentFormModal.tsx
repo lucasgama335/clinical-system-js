@@ -1,5 +1,4 @@
 import { useCurrentUser } from '@/features/auth/api/authQueries';
-import type { DepartmentOption } from '@/features/departments/types';
 import {
     useCreatePatientDocument,
     useUpdatePatientDocument,
@@ -8,7 +7,11 @@ import {
     patientDocumentFormSchema,
     type PatientDocumentFormValues,
 } from '@/features/patients/schemas/patientDocumentsSchemas';
-import type { ApiPatientDocument, PatientDocumentType } from '@/features/patients/types';
+import type {
+    ApiClinicalEvolutionDepartmentOption,
+    ApiPatientDocument,
+    PatientDocumentType,
+} from '@/features/patients/types';
 import {
     buildDocumentFormDefaults,
     DOCUMENT_META_BY_TYPE,
@@ -17,6 +20,10 @@ import {
     toSavePatientDocumentPayload,
 } from '@/features/patients/utils/patientDocuments';
 import { getApiErrorMessage, getApiValidationErrors } from '@/shared/api/httpClient';
+import {
+    AsyncSearchCombobox,
+    type AsyncSearchComboboxOption,
+} from '@/shared/components/ui/AsyncSearchCombobox';
 import { Button } from '@/shared/components/ui/Button';
 import { Input, Select, Textarea } from '@/shared/components/ui/FormFields';
 import { Modal } from '@/shared/components/ui/Modal';
@@ -24,8 +31,8 @@ import { formatProfessionalCouncilLabel } from '@/shared/constants/healthCouncil
 import { useAppStore } from '@/shared/stores/appStore';
 import { formatCpfMask } from '@/shared/utils/masks';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { BadgeCheck, Plus, Printer, Save, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { BadgeCheck, Building2, Plus, Printer, Save, Trash2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { Link } from 'react-router';
 
@@ -35,9 +42,17 @@ interface PatientDocumentFormModalProps {
     patientName: string;
     documentType: PatientDocumentType;
     editingDocument: ApiPatientDocument | null;
-    departments: readonly DepartmentOption[];
+    departments: readonly ApiClinicalEvolutionDepartmentOption[];
     onClose: () => void;
     onSavedAndPrint?: (doc: ApiPatientDocument) => void | Promise<void>;
+}
+
+function normalizeTextForSearch(value: string): string {
+    return value
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
 }
 
 function PatientDocumentFormContent({
@@ -54,26 +69,28 @@ function PatientDocumentFormContent({
     const createMutation = useCreatePatientDocument(patientId);
     const updateMutation = useUpdatePatientDocument(patientId);
     const [submitAction, setSubmitAction] = useState<'save' | 'print'>('save');
+    const [departmentSearch, setDepartmentSearch] = useState('');
     const resolvedUserCouncil = formatProfessionalCouncilLabel(currentUser);
     const effectiveCouncil =
         editingDocument && editingDocument.professional.id !== currentUser?.id
             ? editingDocument.professional.council
             : (resolvedUserCouncil ?? editingDocument?.professional.council ?? null);
-
     const meta = DOCUMENT_META_BY_TYPE[documentType];
     const defaultDeptId = departments.length === 1 ? departments[0].id : '';
-    const departmentOptions: readonly DepartmentOption[] =
-        editingDocument?.department?.id &&
-        !departments.some((d) => d.id === editingDocument.department?.id)
-            ? [
-                  ...departments,
-                  {
-                      id: editingDocument.department.id,
-                      name: editingDocument.department.name ?? 'Departamento',
-                  },
-              ]
-            : departments;
-
+    const editingDept = editingDocument?.department;
+    const departmentOptions: readonly ApiClinicalEvolutionDepartmentOption[] = useMemo(
+        () =>
+            editingDept?.id && !departments.some((d) => d.id === editingDept.id)
+                ? [
+                      ...departments,
+                      {
+                          id: editingDept.id,
+                          name: editingDept.name ?? 'Departamento',
+                      },
+                  ]
+                : departments,
+        [departments, editingDept],
+    );
     const {
         register,
         control,
@@ -85,18 +102,38 @@ function PatientDocumentFormContent({
         resolver: zodResolver(patientDocumentFormSchema),
         defaultValues: buildDocumentFormDefaults(documentType, editingDocument, defaultDeptId),
     });
-
     const { fields, append, remove } = useFieldArray({
         control: control as never,
         name: 'items' as never,
     });
-
     const includeCid = useWatch({ control, name: 'includeCid' as never }) as unknown as boolean;
+    const watchedDepartmentId = useWatch({ control, name: 'departmentId' }) ?? '';
+
+    const selectedDepartmentOption: AsyncSearchComboboxOption | null = useMemo(() => {
+        if (!watchedDepartmentId) return null;
+        const matched = departmentOptions.find((d) => d.id === watchedDepartmentId);
+        if (!matched) return null;
+        return {
+            id: matched.id,
+            label: matched.name,
+        };
+    }, [departmentOptions, watchedDepartmentId]);
+
+    const filteredDepartmentOptions: AsyncSearchComboboxOption[] = useMemo(() => {
+        const needle = normalizeTextForSearch(departmentSearch);
+        if (!needle) return [];
+        return departmentOptions
+            .filter((dept) => normalizeTextForSearch(dept.name).includes(needle))
+            .map((dept) => ({
+                id: dept.id,
+                label: dept.name,
+            }));
+    }, [departmentOptions, departmentSearch]);
+
     const isSubmitting = createMutation.isPending || updateMutation.isPending;
 
     const onSubmit = async (values: PatientDocumentFormValues) => {
         const payload = toSavePatientDocumentPayload(values);
-
         try {
             const saved = editingDocument
                 ? await updateMutation.mutateAsync({
@@ -104,15 +141,12 @@ function PatientDocumentFormContent({
                       payload,
                   })
                 : await createMutation.mutateAsync(payload);
-
             addToast({
                 variant: 'success',
                 title: editingDocument ? 'Documento atualizado' : 'Documento emitido',
                 description: `${saved.title} para ${patientName}.`,
             });
-
             onClose();
-
             if (submitAction === 'print' && onSavedAndPrint) {
                 await onSavedAndPrint(saved);
             }
@@ -139,13 +173,11 @@ function PatientDocumentFormContent({
         string,
         { message?: string } | Array<Record<string, { message?: string }> | undefined>
     >;
-
     const fieldError = (name: string): string | undefined => {
         const entry = typedErrors[name];
         if (!entry || Array.isArray(entry)) return undefined;
         return entry.message;
     };
-
     const rxItemError = (index: number, field: string): string | undefined => {
         const list = typedErrors.items;
         if (!Array.isArray(list)) return undefined;
@@ -154,7 +186,7 @@ function PatientDocumentFormContent({
 
     return (
         <form onSubmit={(e) => void handleSubmit(onSubmit)(e)} className="space-y-5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
                 <Input
                     id="doc-issued-at"
                     label="Data e hora de emissão"
@@ -163,21 +195,28 @@ function PatientDocumentFormContent({
                     error={fieldError('issuedAtLocal')}
                     {...register('issuedAtLocal')}
                 />
-                <Select
-                    id="doc-department"
-                    label="Departamento / Especialidade"
-                    error={fieldError('departmentId')}
-                    {...register('departmentId')}
-                >
-                    <option value="">Não informar</option>
-                    {departmentOptions.map((dept) => (
-                        <option key={dept.id} value={dept.id}>
-                            {dept.name}
-                        </option>
-                    ))}
-                </Select>
+                <div>
+                    <input type="hidden" {...register('departmentId')} />
+                    <AsyncSearchCombobox
+                        label="Departamento / Especialidade"
+                        minSearchLength={1}
+                        searchValue={departmentSearch}
+                        onSearchChange={setDepartmentSearch}
+                        selectedOption={selectedDepartmentOption}
+                        onSelect={(option) =>
+                            setValue('departmentId', option?.id ?? '', {
+                                shouldDirty: true,
+                                shouldValidate: true,
+                            })
+                        }
+                        options={filteredDepartmentOptions}
+                        placeholder="Digite o departamento ou especialidade..."
+                        emptyMessage="Nenhum departamento encontrado."
+                        error={fieldError('departmentId')}
+                        icon={<Building2 className="h-3.5 w-3.5" aria-hidden="true" />}
+                    />
+                </div>
             </div>
-
             <Input
                 id="doc-title"
                 label="Título no prontuário"
@@ -186,7 +225,6 @@ function PatientDocumentFormContent({
                 error={fieldError('title')}
                 {...register('title')}
             />
-
             {effectiveCouncil ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-950 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200">
                     <span className="inline-flex items-center gap-2">
@@ -221,7 +259,6 @@ function PatientDocumentFormContent({
                     </Link>
                 </div>
             )}
-
             {documentType === 'medical_certificate' && (
                 <div className="space-y-4 rounded-xl border border-slate-200/80 bg-slate-50/50 p-4 dark:border-slate-800 dark:bg-slate-950/35">
                     <Select
@@ -237,7 +274,6 @@ function PatientDocumentFormContent({
                             </option>
                         ))}
                     </Select>
-
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <Input
                             id="doc-days-off"
@@ -258,7 +294,6 @@ function PatientDocumentFormContent({
                             {...register('startDate')}
                         />
                     </div>
-
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
                         <Input
                             id="doc-cid"
@@ -283,7 +318,6 @@ function PatientDocumentFormContent({
                             </span>
                         </label>
                     </div>
-
                     <Textarea
                         id="doc-med-obs"
                         label="Observações clínicas"
@@ -294,7 +328,6 @@ function PatientDocumentFormContent({
                     />
                 </div>
             )}
-
             {documentType === 'prescription' && (
                 <div className="space-y-4">
                     <Select
@@ -310,7 +343,6 @@ function PatientDocumentFormContent({
                             </option>
                         ))}
                     </Select>
-
                     <div className="space-y-3">
                         <div className="flex items-center justify-between gap-2">
                             <span className="text-sm font-medium text-slate-800 dark:text-slate-200">
@@ -337,7 +369,6 @@ function PatientDocumentFormContent({
                                 Adicionar medicamento
                             </Button>
                         </div>
-
                         {fieldError('items') && (
                             <p
                                 role="alert"
@@ -346,7 +377,6 @@ function PatientDocumentFormContent({
                                 {fieldError('items')}
                             </p>
                         )}
-
                         {fields.map((field, index) => (
                             <div
                                 key={field.id}
@@ -368,7 +398,6 @@ function PatientDocumentFormContent({
                                         </button>
                                     )}
                                 </div>
-
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <Input
                                         label="Medicamento"
@@ -385,7 +414,6 @@ function PatientDocumentFormContent({
                                         {...register(`items.${index}.dosage` as never)}
                                     />
                                 </div>
-
                                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                     <Input
                                         label="Via"
@@ -408,7 +436,6 @@ function PatientDocumentFormContent({
                                         {...register(`items.${index}.duration` as never)}
                                     />
                                 </div>
-
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <Input
                                         label="Quantidade"
@@ -426,7 +453,6 @@ function PatientDocumentFormContent({
                             </div>
                         ))}
                     </div>
-
                     <Textarea
                         id="doc-rx-general"
                         label="Orientações gerais da receita"
@@ -437,7 +463,6 @@ function PatientDocumentFormContent({
                     />
                 </div>
             )}
-
             {documentType === 'attendance_declaration' && (
                 <div className="space-y-4 rounded-xl border border-slate-200/80 bg-slate-50/50 p-4 dark:border-slate-800 dark:bg-slate-950/35">
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -483,7 +508,6 @@ function PatientDocumentFormContent({
                     />
                 </div>
             )}
-
             {documentType === 'companion_declaration' && (
                 <div className="space-y-4 rounded-xl border border-slate-200/80 bg-slate-50/50 p-4 dark:border-slate-800 dark:bg-slate-950/35">
                     <Input
@@ -494,7 +518,6 @@ function PatientDocumentFormContent({
                         error={fieldError('companionName')}
                         {...register('companionName')}
                     />
-
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <Input
                             id="doc-comp-cpf"
@@ -519,7 +542,6 @@ function PatientDocumentFormContent({
                             {...register('companionRelationship')}
                         />
                     </div>
-
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                         <Input
                             id="doc-comp-date"
@@ -546,7 +568,6 @@ function PatientDocumentFormContent({
                             {...register('departureTime')}
                         />
                     </div>
-
                     <Textarea
                         id="doc-comp-obs"
                         label="Observações"
@@ -557,7 +578,6 @@ function PatientDocumentFormContent({
                     />
                 </div>
             )}
-
             <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 pt-3 border-t border-slate-200 dark:border-slate-800">
                 <Button type="button" variant="secondary" disabled={isSubmitting} onClick={onClose}>
                     Cancelar
@@ -590,7 +610,6 @@ function PatientDocumentFormContent({
 export function PatientDocumentFormModal(props: PatientDocumentFormModalProps) {
     const meta = DOCUMENT_META_BY_TYPE[props.documentType];
     const title = props.editingDocument ? `Editar ${meta.singularLabel}` : meta.createLabel;
-
     return (
         <Modal
             open={props.open}

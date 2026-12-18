@@ -1,4 +1,8 @@
 import {
+    useCreatePatientClinicalEvolution,
+    useUpdatePatientClinicalEvolution,
+} from '@/features/patients/api/clinicalEvolutionsApi';
+import {
     getApiErrorMessage,
     getApiValidationErrors,
     isApiErrorStatus,
@@ -8,10 +12,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useMemo, useState } from 'react';
 import { useFieldArray, useForm, type FieldErrors, type FieldPath } from 'react-hook-form';
 import { useBlocker } from 'react-router';
-import {
-    useCreatePatientClinicalEvolution,
-    useUpdatePatientClinicalEvolution,
-} from '@/features/patients/api/clinicalEvolutionsApi';
 import {
     buildClinicalEvolutionFormValues,
     clinicalEvolutionFormSchema,
@@ -83,7 +83,6 @@ export function useClinicalEvolutionForm({
     const addToast = useAppStore((s) => s.addToast);
     const createMutation = useCreatePatientClinicalEvolution();
     const updateMutation = useUpdatePatientClinicalEvolution();
-
     const [initialOccurredAt] = useState<string>(() => toDateTimeLocalInputValue(new Date()));
     const [conflictMessage, setConflictMessage] = useState<string | null>(null);
     const [confirmingDiscard, setConfirmingDiscard] = useState(false);
@@ -91,20 +90,13 @@ export function useClinicalEvolutionForm({
     const [showVitals, setShowVitals] = useState<boolean>(() =>
         Boolean(existingEvolution?.vitalSigns),
     );
-
     const [initialFormValues] = useState<ClinicalEvolutionFormValues>(() =>
-        buildClinicalEvolutionFormValues(
-            existingEvolution,
-            defaultDepartmentId,
-            initialOccurredAt,
-        ),
+        buildClinicalEvolutionFormValues(existingEvolution, defaultDepartmentId, initialOccurredAt),
     );
-
     const editServerValues = useMemo<ClinicalEvolutionFormValues | undefined>(
         () => (existingEvolution ? buildClinicalEvolutionFormValues(existingEvolution) : undefined),
         [existingEvolution],
     );
-
     const form = useForm<ClinicalEvolutionFormValues>({
         resolver: zodResolver(clinicalEvolutionFormSchema),
         mode: 'onTouched',
@@ -115,27 +107,21 @@ export function useClinicalEvolutionForm({
             keepErrors: true,
         },
     });
-
     const { getFieldState, getValues, setValue } = form;
-
-    // Aplica o departamento padrão uma única vez na criação caso useMyDepartments resolva após o mount
     useEffect(() => {
         if (isEditing || !defaultDepartmentId) return;
         if (!getFieldState('departmentId').isDirty && getValues('departmentId') === '') {
             setValue('departmentId', defaultDepartmentId, { shouldDirty: false });
         }
     }, [isEditing, defaultDepartmentId, getFieldState, getValues, setValue]);
-
     const diagnosesArray = useFieldArray({
         control: form.control,
         name: 'diagnoses',
     });
-
     const departmentOptions = buildDepartmentOptions(
         availableDepartments,
         existingEvolution?.department,
     );
-
     const { errors, isDirty } = form.formState;
     const isSubmitting = createMutation.isPending || updateMutation.isPending;
     const isEditingThirdParty = Boolean(
@@ -144,12 +130,10 @@ export function useClinicalEvolutionForm({
         existingEvolution.author?.id &&
         existingEvolution.author.id !== currentUserId,
     );
-
     const blocker = useBlocker(
         ({ currentLocation, nextLocation }) =>
             isDirty && currentLocation.pathname !== nextLocation.pathname,
     );
-
     useEffect(() => {
         if (!isDirty) return;
         const handleBeforeUnload = (event: BeforeUnloadEvent) => {
@@ -159,7 +143,6 @@ export function useClinicalEvolutionForm({
         window.addEventListener('beforeunload', handleBeforeUnload);
         return () => window.removeEventListener('beforeunload', handleBeforeUnload);
     }, [isDirty]);
-
     const handleMarkPrimaryDiagnosis = (targetIndex: number) => {
         const currentItems = getValues('diagnoses');
         const nextChecked = !currentItems[targetIndex]?.isPrimary;
@@ -171,7 +154,6 @@ export function useClinicalEvolutionForm({
         });
         void form.trigger('diagnoses');
     };
-
     const applyBackendValidationErrors = (error: unknown): boolean => {
         const fieldErrors = getApiValidationErrors(error);
         if (fieldErrors.length === 0) return false;
@@ -198,7 +180,6 @@ export function useClinicalEvolutionForm({
         }
         return mappedAny;
     };
-
     const onInvalid = (fieldErrors: FieldErrors<ClinicalEvolutionFormValues>) => {
         if (fieldErrors.vitalSigns) {
             setShowVitals(true);
@@ -210,7 +191,6 @@ export function useClinicalEvolutionForm({
                 'Existem campos obrigatórios não preenchidos ou com formato inválido destacados abaixo.',
         });
     };
-
     const onSubmit = async (values: ClinicalEvolutionFormValues) => {
         setConflictMessage(null);
         setConfirmingDiscard(false);
@@ -239,7 +219,6 @@ export function useClinicalEvolutionForm({
                 onSaved();
                 return;
             }
-
             const payload = toCreateClinicalEvolutionPayload(values);
             await createMutation.mutateAsync({ patientId, payload });
             addToast({
@@ -277,7 +256,6 @@ export function useClinicalEvolutionForm({
             });
         }
     };
-
     const handleRequestCancel = () => {
         if (!isDirty) {
             onCancel();
@@ -288,12 +266,12 @@ export function useClinicalEvolutionForm({
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
     };
-
     return {
         isEditing,
         isEditingThirdParty,
         control: form.control,
         register: form.register,
+        setValue: form.setValue,
         submitHandler: form.handleSubmit(onSubmit, onInvalid),
         errors,
         isDirty,

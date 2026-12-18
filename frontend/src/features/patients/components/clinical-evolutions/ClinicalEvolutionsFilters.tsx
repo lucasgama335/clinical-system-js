@@ -1,14 +1,26 @@
-import { Button } from '@/shared/components/ui/Button';
-import { SearchInput } from '@/shared/components/ui/SearchInput';
-import { cn } from '@/shared/utils/cn';
-import { Filter, RotateCcw } from 'lucide-react';
-import type { Dispatch, SetStateAction } from 'react';
 import type { EvolutionsFilterState } from '@/features/patients/hooks/usePatientClinicalEvolutionsTab';
 import type {
     ApiClinicalEvolutionDepartmentOption,
     PatientConsultationType,
 } from '@/features/patients/types';
 import { CONSULTATION_TYPE_OPTIONS } from '@/features/patients/utils/clinicalEvolutions';
+import {
+    AsyncSearchCombobox,
+    type AsyncSearchComboboxOption,
+} from '@/shared/components/ui/AsyncSearchCombobox';
+import { Button } from '@/shared/components/ui/Button';
+import { SearchInput } from '@/shared/components/ui/SearchInput';
+import { cn } from '@/shared/utils/cn';
+import { Building2, Filter, RotateCcw } from 'lucide-react';
+import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+
+function normalizeTextForSearch(value: string): string {
+    return value
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+}
 
 interface ClinicalEvolutionsFiltersProps {
     filters: EvolutionsFilterState;
@@ -21,7 +33,6 @@ interface ClinicalEvolutionsFiltersProps {
     onToggleDateFilters: () => void;
     isDateRangeInvalid: boolean;
 }
-
 export function ClinicalEvolutionsFilters({
     filters,
     setFilters,
@@ -33,6 +44,23 @@ export function ClinicalEvolutionsFilters({
     onToggleDateFilters,
     isDateRangeInvalid,
 }: ClinicalEvolutionsFiltersProps) {
+    const [deptSearch, setDeptSearch] = useState('');
+
+    const selectedDepartmentOption: AsyncSearchComboboxOption | null = useMemo(() => {
+        if (!filters.departmentId) return null;
+        const matched = filterDepartments.find((d) => d.id === filters.departmentId);
+        if (!matched) return null;
+        return { id: matched.id, label: matched.name };
+    }, [filterDepartments, filters.departmentId]);
+
+    const filteredDepartmentOptions: AsyncSearchComboboxOption[] = useMemo(() => {
+        const needle = normalizeTextForSearch(deptSearch);
+        if (!needle) return [];
+        return filterDepartments
+            .filter((d) => normalizeTextForSearch(d.name).includes(needle))
+            .map((d) => ({ id: d.id, label: d.name }));
+    }, [deptSearch, filterDepartments]);
+
     return (
         <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
@@ -64,28 +92,27 @@ export function ClinicalEvolutionsFilters({
                             </option>
                         ))}
                     </select>
-
                     {showExtendedFilters && filterDepartments.length > 0 && (
-                        <select
-                            value={filters.departmentId}
-                            onChange={(e) =>
-                                setFilters((prev) => ({
-                                    ...prev,
-                                    departmentId: e.target.value,
-                                }))
-                            }
-                            aria-label="Filtrar por departamento"
-                            className="min-h-11 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-900 focus:border-brand-600 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                        >
-                            <option value="">Todos os departamentos</option>
-                            {filterDepartments.map((dept) => (
-                                <option key={dept.id} value={dept.id}>
-                                    {dept.name}
-                                </option>
-                            ))}
-                        </select>
+                        <div className="w-full sm:w-56">
+                            <AsyncSearchCombobox
+                                ariaLabel="Filtrar por departamento"
+                                minSearchLength={1}
+                                searchValue={deptSearch}
+                                onSearchChange={setDeptSearch}
+                                selectedOption={selectedDepartmentOption}
+                                onSelect={(option) =>
+                                    setFilters((prev) => ({
+                                        ...prev,
+                                        departmentId: option?.id ?? '',
+                                    }))
+                                }
+                                options={filteredDepartmentOptions}
+                                placeholder="Filtrar departamento..."
+                                emptyMessage="Nenhum departamento encontrado."
+                                icon={<Building2 className="h-3.5 w-3.5" aria-hidden="true" />}
+                            />
+                        </div>
                     )}
-
                     {showExtendedFilters && (
                         <button
                             type="button"
@@ -103,7 +130,6 @@ export function ClinicalEvolutionsFilters({
                             Apenas minhas
                         </button>
                     )}
-
                     <Button
                         type="button"
                         variant="secondary"
@@ -114,13 +140,15 @@ export function ClinicalEvolutionsFilters({
                     >
                         Período
                     </Button>
-
                     {hasActiveFilters && (
                         <Button
                             type="button"
                             variant="ghost"
                             size="sm"
-                            onClick={onReset}
+                            onClick={() => {
+                                setDeptSearch('');
+                                onReset();
+                            }}
                             leftIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
                         >
                             Limpar
@@ -128,7 +156,6 @@ export function ClinicalEvolutionsFilters({
                     )}
                 </div>
             </div>
-
             {showDateFilters && (
                 <div className="grid grid-cols-1 gap-3 pt-3 border-t border-slate-100 dark:border-slate-800 sm:grid-cols-2 lg:grid-cols-4">
                     <div className="space-y-1">
@@ -194,7 +221,6 @@ export function ClinicalEvolutionsFilters({
                     </div>
                 </div>
             )}
-
             {isDateRangeInvalid && !showDateFilters && (
                 <p
                     id="evolutions-date-range-error"

@@ -1,10 +1,13 @@
+import {
+    AsyncSearchCombobox,
+    type AsyncSearchComboboxOption,
+} from '@/shared/components/ui/AsyncSearchCombobox';
+import { Button } from '@/shared/components/ui/Button';
+import { ClipboardList, Trash2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { useClinicalServicesList } from '../api/financialApi';
 import type { ClinicalServiceCategory, PlannedServiceDraft } from '../types';
 import { CLINICAL_SERVICE_CATEGORY_LABELS, formatCentsToBRL } from '../utils/money';
-import { Button } from '@/shared/components/ui/Button';
-import { Select } from '@/shared/components/ui/FormFields';
-import { Plus, Trash2 } from 'lucide-react';
-import { useState } from 'react';
 
 interface AppointmentServicesPickerProps {
     services: readonly PlannedServiceDraft[];
@@ -21,6 +24,14 @@ function nextPickerKey(): string {
     return `plan-svc-${pickerCounter}`;
 }
 
+function normalizeTextForSearch(value: string): string {
+    return value
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+}
+
 export function AppointmentServicesPicker({
     services,
     professionalId,
@@ -29,7 +40,7 @@ export function AppointmentServicesPicker({
     lockedMessage,
     onChange,
 }: AppointmentServicesPickerProps) {
-    const [selectedServiceId, setSelectedServiceId] = useState('');
+    const [serviceSearch, setServiceSearch] = useState('');
     const { data, isLoading } = useClinicalServicesList({
         page: 1,
         limit: 200,
@@ -37,10 +48,23 @@ export function AppointmentServicesPicker({
         forProfessionalId: professionalId || undefined,
         forDepartmentId: departmentId || undefined,
     });
-    const catalogServices = data?.services ?? [];
-    const effectiveSelectedServiceId = catalogServices.some((s) => s.id === selectedServiceId)
-        ? selectedServiceId
-        : '';
+    const catalogServices = useMemo(() => data?.services ?? [], [data?.services]);
+
+    const filteredServiceOptions: AsyncSearchComboboxOption[] = useMemo(() => {
+        const needle = normalizeTextForSearch(serviceSearch);
+        if (!needle) return [];
+        return catalogServices
+            .filter((svc) => {
+                const catLabel = CLINICAL_SERVICE_CATEGORY_LABELS[svc.category];
+                return normalizeTextForSearch(`${svc.name} ${catLabel}`).includes(needle);
+            })
+            .map((svc) => ({
+                id: svc.id,
+                label: svc.name,
+                sublabel: CLINICAL_SERVICE_CATEGORY_LABELS[svc.category],
+                badge: formatCentsToBRL(svc.cashPriceCents),
+            }));
+    }, [catalogServices, serviceSearch]);
 
     const cashTotal = services.reduce((acc, s) => acc + s.cashPriceCents * s.quantity, 0);
     const installmentTotal = services.reduce(
@@ -48,11 +72,10 @@ export function AppointmentServicesPicker({
         0,
     );
 
-    const handleAdd = () => {
-        if (!effectiveSelectedServiceId || disabled) return;
-        const catalog = catalogServices.find((s) => s.id === effectiveSelectedServiceId);
+    const handleAddById = (serviceId: string) => {
+        if (!serviceId || disabled) return;
+        const catalog = catalogServices.find((s) => s.id === serviceId);
         if (!catalog) return;
-
         onChange([
             ...services,
             {
@@ -66,7 +89,7 @@ export function AppointmentServicesPicker({
                 materialCostCents: catalog.defaultMaterialCostCents,
             },
         ]);
-        setSelectedServiceId('');
+        setServiceSearch('');
     };
 
     const handleUpdateQty = (rowKey: string, qty: number) => {
@@ -104,48 +127,33 @@ export function AppointmentServicesPicker({
                     </span>
                 )}
             </div>
-
             {lockedMessage && (
                 <p className="text-xs text-amber-700 dark:text-amber-300">{lockedMessage}</p>
             )}
-
             {!disabled && (
-                <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] gap-2 items-end">
-                    <Select
-                        id="apt-planned-service-select"
-                        label="Adicionar do catálogo"
-                        disabled={isLoading || catalogServices.length === 0}
-                        value={effectiveSelectedServiceId}
-                        onChange={(e) => setSelectedServiceId(e.target.value)}
-                    >
-                        <option value="">
-                            {isLoading
-                                ? 'Carregando serviços...'
-                                : catalogServices.length === 0
-                                  ? 'Nenhum serviço disponível para este profissional'
-                                  : 'Selecionar consulta, exame, procedimento ou sessão...'}
-                        </option>
-                        {catalogServices.map((svc) => (
-                            <option key={svc.id} value={svc.id}>
-                                {svc.name} ({CLINICAL_SERVICE_CATEGORY_LABELS[svc.category]}) —{' '}
-                                {formatCentsToBRL(svc.cashPriceCents)}
-                            </option>
-                        ))}
-                    </Select>
-
-                    <Button
-                        type="button"
-                        variant="secondary"
-                        size="md"
-                        disabled={!effectiveSelectedServiceId}
-                        leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-                        onClick={handleAdd}
-                    >
-                        Adicionar
-                    </Button>
-                </div>
+                <AsyncSearchCombobox
+                    label="Adicionar do catálogo"
+                    disabled={isLoading || catalogServices.length === 0}
+                    loading={isLoading}
+                    minSearchLength={1}
+                    searchValue={serviceSearch}
+                    onSearchChange={setServiceSearch}
+                    selectedOption={null}
+                    onSelect={(option) => {
+                        if (option) handleAddById(option.id);
+                    }}
+                    options={filteredServiceOptions}
+                    placeholder={
+                        isLoading
+                            ? 'Carregando serviços...'
+                            : catalogServices.length === 0
+                              ? 'Nenhum serviço disponível para este profissional'
+                              : 'Digite o nome ou categoria do serviço...'
+                    }
+                    emptyMessage="Nenhum serviço encontrado."
+                    icon={<ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />}
+                />
             )}
-
             {services.length > 0 && (
                 <div className="space-y-2">
                     {services.map((item) => (
@@ -162,7 +170,6 @@ export function AppointmentServicesPicker({
                                     {formatCentsToBRL(item.cashPriceCents)} un.)
                                 </span>
                             </div>
-
                             <div className="flex items-center gap-2 shrink-0">
                                 <input
                                     type="number"

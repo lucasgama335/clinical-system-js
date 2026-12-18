@@ -1,11 +1,11 @@
-import { Button } from '@/shared/components/ui/Button';
-import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
-import { AlertTriangle, Check, RefreshCw, X } from 'lucide-react';
 import { useClinicalEvolutionForm } from '@/features/patients/hooks/useClinicalEvolutionForm';
 import type {
     ApiClinicalEvolutionDepartmentOption,
     ApiPatientClinicalEvolution,
 } from '@/features/patients/types';
+import { Button } from '@/shared/components/ui/Button';
+import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
+import { AlertTriangle, Check, RefreshCw, X } from 'lucide-react';
 import { EvolutionMetadataSection } from './sections/EvolutionMetadataSection';
 import { EvolutionSoapSection } from './sections/EvolutionSoapSection';
 import { EvolutionVitalSignsSection } from './sections/EvolutionVitalSignsSection';
@@ -38,6 +38,7 @@ export function ClinicalEvolutionForm({
         isEditingThirdParty,
         control,
         register,
+        setValue,
         submitHandler,
         errors,
         isDirty,
@@ -101,7 +102,6 @@ export function ClinicalEvolutionForm({
                         </Button>
                     </div>
                 </div>
-
                 {isEditingThirdParty && (
                     <div
                         role="status"
@@ -121,7 +121,6 @@ export function ClinicalEvolutionForm({
                         </p>
                     </div>
                 )}
-
                 {confirmingDiscard && (
                     <div
                         role="alert"
@@ -154,7 +153,6 @@ export function ClinicalEvolutionForm({
                         </div>
                     </div>
                 )}
-
                 {conflictMessage && (
                     <div
                         role="alert"
@@ -192,13 +190,18 @@ export function ClinicalEvolutionForm({
                         </Button>
                     </div>
                 )}
-
                 <EvolutionMetadataSection
+                    control={control}
                     register={register}
                     errors={errors}
                     departmentOptions={departmentOptions}
+                    onDepartmentSelect={(departmentId) =>
+                        setValue('departmentId', departmentId, {
+                            shouldDirty: true,
+                            shouldValidate: true,
+                        })
+                    }
                 />
-
                 <EvolutionVitalSignsSection
                     control={control}
                     register={register}
@@ -206,7 +209,6 @@ export function ClinicalEvolutionForm({
                     showVitals={showVitals}
                     onToggleVitals={() => setShowVitals((prev) => !prev)}
                 />
-
                 <EvolutionSoapSection
                     control={control}
                     register={register}
@@ -214,7 +216,6 @@ export function ClinicalEvolutionForm({
                     diagnosesArray={diagnosesArray}
                     onMarkPrimaryDiagnosis={handleMarkPrimaryDiagnosis}
                 />
-
                 <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-slate-200 bg-white px-5 py-4 dark:border-slate-800 dark:bg-slate-900">
                     <p className="text-xs text-slate-500 dark:text-slate-400">
                         {isDirty
@@ -242,7 +243,6 @@ export function ClinicalEvolutionForm({
                     </div>
                 </div>
             </form>
-
             <ConfirmDialog
                 open={confirmingReload}
                 onClose={() => setConfirmingReload(false)}
@@ -258,7 +258,6 @@ export function ClinicalEvolutionForm({
                 variant="danger"
                 loading={isReloadingLatest}
             />
-
             <ConfirmDialog
                 open={blocker.state === 'blocked'}
                 onClose={() => blocker.reset?.()}

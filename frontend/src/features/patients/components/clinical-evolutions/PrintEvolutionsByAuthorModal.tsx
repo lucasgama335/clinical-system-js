@@ -6,12 +6,23 @@ import type { ApiPatient } from '@/features/patients/types';
 import { getPatientDisplayName } from '@/features/patients/utils/clinical';
 import { printClinicalEvolutions } from '@/features/patients/utils/printClinicalEvolutions';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
+import {
+    AsyncSearchCombobox,
+    type AsyncSearchComboboxOption,
+} from '@/shared/components/ui/AsyncSearchCombobox';
 import { Button } from '@/shared/components/ui/Button';
-import { Select } from '@/shared/components/ui/FormFields';
 import { Modal } from '@/shared/components/ui/Modal';
 import { useAppStore } from '@/shared/stores/appStore';
-import { Loader2, Printer, ShieldAlert } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { Loader2, Printer, ShieldAlert, Stethoscope } from 'lucide-react';
+import { useMemo, useState, type FormEvent } from 'react';
+
+function normalizeTextForSearch(value: string): string {
+    return value
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+}
 
 interface PrintEvolutionsByAuthorModalProps {
     open: boolean;
@@ -20,7 +31,6 @@ interface PrintEvolutionsByAuthorModalProps {
     emittedByName?: string | null;
     onClose: () => void;
 }
-
 function PrintEvolutionsByAuthorModalContent({
     patient,
     currentUserId,
@@ -29,8 +39,8 @@ function PrintEvolutionsByAuthorModalContent({
 }: Omit<PrintEvolutionsByAuthorModalProps, 'open'>) {
     const addToast = useAppStore((s) => s.addToast);
     const [selectedAuthorOverride, setSelectedAuthorOverride] = useState<string | null>(null);
+    const [authorSearch, setAuthorSearch] = useState('');
     const [isPrinting, setIsPrinting] = useState(false);
-
     const {
         data: authors = [],
         isLoading,
@@ -38,7 +48,6 @@ function PrintEvolutionsByAuthorModalContent({
         error,
         refetch,
     } = usePatientClinicalEvolutionAuthors(patient.id, true);
-
     const defaultAuthorId =
         (currentUserId && authors.some((a) => a.id === currentUserId) ? currentUserId : null) ??
         authors[0]?.id ??
@@ -47,8 +56,35 @@ function PrintEvolutionsByAuthorModalContent({
         selectedAuthorOverride !== null && authors.some((a) => a.id === selectedAuthorOverride)
             ? selectedAuthorOverride
             : defaultAuthorId;
+    const selectedAuthor = useMemo(
+        () => authors.find((a) => a.id === selectedAuthorId) ?? null,
+        [authors, selectedAuthorId],
+    );
 
-    const selectedAuthor = authors.find((a) => a.id === selectedAuthorId) ?? null;
+    const selectedAuthorOption: AsyncSearchComboboxOption | null = useMemo(() => {
+        if (!selectedAuthor) return null;
+        return {
+            id: selectedAuthor.id,
+            label: selectedAuthor.name,
+            badge: `${selectedAuthor.evolutionsCount} ${
+                selectedAuthor.evolutionsCount === 1 ? 'evolução' : 'evoluções'
+            }`,
+        };
+    }, [selectedAuthor]);
+
+    const filteredAuthorOptions: AsyncSearchComboboxOption[] = useMemo(() => {
+        const needle = normalizeTextForSearch(authorSearch);
+        if (!needle) return [];
+        return authors
+            .filter((author) => normalizeTextForSearch(author.name).includes(needle))
+            .map((author) => ({
+                id: author.id,
+                label: author.name,
+                badge: `${author.evolutionsCount} ${
+                    author.evolutionsCount === 1 ? 'evolução' : 'evoluções'
+                }`,
+            }));
+    }, [authorSearch, authors]);
 
     const handleSubmit = async (event: FormEvent) => {
         event.preventDefault();
@@ -89,7 +125,6 @@ function PrintEvolutionsByAuthorModalContent({
             setIsPrinting(false);
         }
     };
-
     return (
         <Modal
             open
@@ -143,25 +178,31 @@ function PrintEvolutionsByAuthorModalContent({
                 </div>
             ) : (
                 <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5">
-                    <Select
-                        label="Profissional"
-                        requiredMark
-                        disabled={isPrinting}
-                        value={selectedAuthorId}
-                        onChange={(e) => setSelectedAuthorOverride(e.target.value)}
-                        helperText={
-                            selectedAuthor
-                                ? `${selectedAuthor.evolutionsCount} ${selectedAuthor.evolutionsCount === 1 ? 'evolução registrada' : 'evoluções registradas'} neste prontuário.`
-                                : undefined
-                        }
-                    >
-                        {authors.map((author) => (
-                            <option key={author.id} value={author.id}>
-                                {author.name} ({author.evolutionsCount}{' '}
-                                {author.evolutionsCount === 1 ? 'evolução' : 'evoluções'})
-                            </option>
-                        ))}
-                    </Select>
+                    <div className="space-y-1.5">
+                        <AsyncSearchCombobox
+                            label="Profissional"
+                            requiredMark
+                            disabled={isPrinting}
+                            minSearchLength={1}
+                            searchValue={authorSearch}
+                            onSearchChange={setAuthorSearch}
+                            selectedOption={selectedAuthorOption}
+                            onSelect={(option) => setSelectedAuthorOverride(option?.id ?? '')}
+                            options={filteredAuthorOptions}
+                            placeholder="Digite o nome do profissional..."
+                            emptyMessage="Nenhum profissional encontrado."
+                            icon={<Stethoscope className="h-3.5 w-3.5" aria-hidden="true" />}
+                        />
+                        {selectedAuthor && (
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                                {selectedAuthor.evolutionsCount}{' '}
+                                {selectedAuthor.evolutionsCount === 1
+                                    ? 'evolução registrada'
+                                    : 'evoluções registradas'}{' '}
+                                neste prontuário.
+                            </p>
+                        )}
+                    </div>
                     <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
                         O documento será aberto no diálogo de impressão do navegador (também é
                         possível salvar como PDF) e a emissão ficará registrada na trilha de
@@ -192,7 +233,6 @@ function PrintEvolutionsByAuthorModalContent({
         </Modal>
     );
 }
-
 export function PrintEvolutionsByAuthorModal({
     open,
     ...props

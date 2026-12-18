@@ -1,7 +1,16 @@
+import { getApiErrorMessage } from '@/shared/api/httpClient';
 import {
-    useClinicalServicesList,
-    useUpsertProfessionalCommission,
-} from '../api/financialApi';
+    AsyncSearchCombobox,
+    type AsyncSearchComboboxOption,
+} from '@/shared/components/ui/AsyncSearchCombobox';
+import { Button } from '@/shared/components/ui/Button';
+import { Input, Select } from '@/shared/components/ui/FormFields';
+import { Modal } from '@/shared/components/ui/Modal';
+import { useAppStore } from '@/shared/stores/appStore';
+import { cn } from '@/shared/utils/cn';
+import { ClipboardList, Percent, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { useMemo, useState, type FormEvent } from 'react';
+import { useClinicalServicesList, useUpsertProfessionalCommission } from '../api/financialApi';
 import type { ApiProfessionalCommission, CommissionBase } from '../types';
 import {
     CLINICAL_SERVICE_CATEGORY_LABELS,
@@ -11,29 +20,26 @@ import {
     formatPercentageMask,
     parseInputToBps,
 } from '../utils/money';
-import { getApiErrorMessage } from '@/shared/api/httpClient';
-import { Button } from '@/shared/components/ui/Button';
-import { Input, Select } from '@/shared/components/ui/FormFields';
-import { Modal } from '@/shared/components/ui/Modal';
-import { useAppStore } from '@/shared/stores/appStore';
-import { cn } from '@/shared/utils/cn';
-import { Percent, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
-import { useMemo, useState, type FormEvent } from 'react';
+
+function normalizeTextForSearch(value: string): string {
+    return value
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+}
 
 interface ProfessionalCommissionModalProps {
     open: boolean;
     onClose: () => void;
     commissionItem: ApiProfessionalCommission | null;
 }
-
 type CommissionModalTab = 'default' | 'exceptions';
-
 interface DraftServiceException {
     serviceId: string;
     serviceName: string;
     percentageRaw: string;
 }
-
 function ProfessionalCommissionFormContent({
     onClose,
     commissionItem,
@@ -49,7 +55,6 @@ function ProfessionalCommissionFormContent({
         forProfessionalId: commissionItem.professional.id,
     });
     const allServices = useMemo(() => servicesData?.services ?? [], [servicesData]);
-
     const [activeTab, setActiveTab] = useState<CommissionModalTab>('default');
     const [defaultPctRaw, setDefaultPctRaw] = useState(
         commissionItem.rule
@@ -67,16 +72,41 @@ function ProfessionalCommissionFormContent({
         })),
     );
     const [selectedServiceId, setSelectedServiceId] = useState('');
+    const [serviceSearch, setServiceSearch] = useState('');
     const [exceptionPctRaw, setExceptionPctRaw] = useState('');
     const [formError, setFormError] = useState<string | null>(null);
-
     const parsedDefaultBps = parseInputToBps(defaultPctRaw);
     const clinicShareBps = parsedDefaultBps !== null ? Math.max(0, 10000 - parsedDefaultBps) : null;
-
     const availableServices = useMemo(() => {
         const usedIds = new Set(exceptions.map((e) => e.serviceId));
         return allServices.filter((svc) => !usedIds.has(svc.id));
     }, [allServices, exceptions]);
+
+    const selectedServiceOption: AsyncSearchComboboxOption | null = useMemo(() => {
+        if (!selectedServiceId) return null;
+        const matched = availableServices.find((s) => s.id === selectedServiceId);
+        if (!matched) return null;
+        return {
+            id: matched.id,
+            label: matched.name,
+            sublabel: CLINICAL_SERVICE_CATEGORY_LABELS[matched.category],
+        };
+    }, [availableServices, selectedServiceId]);
+
+    const filteredServiceOptions: AsyncSearchComboboxOption[] = useMemo(() => {
+        const needle = normalizeTextForSearch(serviceSearch);
+        if (!needle) return [];
+        return availableServices
+            .filter((svc) => {
+                const catLabel = CLINICAL_SERVICE_CATEGORY_LABELS[svc.category];
+                return normalizeTextForSearch(`${svc.name} ${catLabel}`).includes(needle);
+            })
+            .map((svc) => ({
+                id: svc.id,
+                label: svc.name,
+                sublabel: CLINICAL_SERVICE_CATEGORY_LABELS[svc.category],
+            }));
+    }, [availableServices, serviceSearch]);
 
     const handleAddException = () => {
         setFormError(null);
@@ -91,7 +121,6 @@ function ProfessionalCommissionFormContent({
         }
         const svc = allServices.find((s) => s.id === selectedServiceId);
         if (!svc) return;
-
         setExceptions((prev) => [
             ...prev,
             {
@@ -101,19 +130,17 @@ function ProfessionalCommissionFormContent({
             },
         ]);
         setSelectedServiceId('');
+        setServiceSearch('');
         setExceptionPctRaw('');
     };
-
     const handleSubmit = async (event: FormEvent) => {
         event.preventDefault();
         setFormError(null);
-
         if (parsedDefaultBps === null) {
             setActiveTab('default');
             setFormError('Informe um percentual padrão válido entre 0,00% e 100,00%.');
             return;
         }
-
         const parsedExceptions: { serviceId: string; percentageBps: number }[] = [];
         for (const exc of exceptions) {
             const bps = parseInputToBps(exc.percentageRaw);
@@ -127,7 +154,6 @@ function ProfessionalCommissionFormContent({
                 percentageBps: bps,
             });
         }
-
         try {
             await upsertMutation.mutateAsync({
                 professionalId: commissionItem.professional.id,
@@ -147,7 +173,6 @@ function ProfessionalCommissionFormContent({
             setFormError(getApiErrorMessage(err));
         }
     };
-
     return (
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
             {formError && (
@@ -158,7 +183,6 @@ function ProfessionalCommissionFormContent({
                     {formError}
                 </div>
             )}
-
             <nav
                 role="tablist"
                 aria-label="Seções da regra de repasse"
@@ -179,7 +203,6 @@ function ProfessionalCommissionFormContent({
                     <Percent className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Regra padrão</span>
                 </button>
-
                 <button
                     type="button"
                     role="tab"
@@ -199,7 +222,6 @@ function ProfessionalCommissionFormContent({
                     </span>
                 </button>
             </nav>
-
             <div role="tabpanel" className={cn('space-y-4', activeTab !== 'default' && 'hidden')}>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-xl border border-slate-200 bg-slate-50/40 p-4 dark:border-slate-800 dark:bg-slate-950/30">
                     <Input
@@ -213,7 +235,6 @@ function ProfessionalCommissionFormContent({
                             setDefaultPctRaw((prev) => formatPercentageMask(e.target.value, prev))
                         }
                     />
-
                     <Select
                         id="comm-base"
                         label="Base de cálculo do repasse"
@@ -228,7 +249,6 @@ function ProfessionalCommissionFormContent({
                         ))}
                     </Select>
                 </div>
-
                 {parsedDefaultBps !== null && clinicShareBps !== null && (
                     <div className="grid grid-cols-2 gap-3 text-xs">
                         <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-3.5 dark:border-sky-800/70 dark:bg-sky-950/30">
@@ -250,7 +270,6 @@ function ProfessionalCommissionFormContent({
                     </div>
                 )}
             </div>
-
             <div
                 role="tabpanel"
                 className={cn('space-y-4', activeTab !== 'exceptions' && 'hidden')}
@@ -265,7 +284,6 @@ function ProfessionalCommissionFormContent({
                             adicione abaixo.
                         </p>
                     </div>
-
                     {exceptions.length > 0 ? (
                         <div className="space-y-2">
                             {exceptions.map((exc) => (
@@ -326,22 +344,19 @@ function ProfessionalCommissionFormContent({
                             os serviços.
                         </p>
                     )}
-
                     <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_130px_auto] gap-2 items-end pt-1">
-                        <Select
-                            id="comm-exc-service"
+                        <AsyncSearchCombobox
                             label="Serviço"
-                            value={selectedServiceId}
-                            onChange={(e) => setSelectedServiceId(e.target.value)}
-                        >
-                            <option value="">Selecionar serviço...</option>
-                            {availableServices.map((svc) => (
-                                <option key={svc.id} value={svc.id}>
-                                    {svc.name} ({CLINICAL_SERVICE_CATEGORY_LABELS[svc.category]})
-                                </option>
-                            ))}
-                        </Select>
-
+                            minSearchLength={1}
+                            searchValue={serviceSearch}
+                            onSearchChange={setServiceSearch}
+                            selectedOption={selectedServiceOption}
+                            onSelect={(option) => setSelectedServiceId(option?.id ?? '')}
+                            options={filteredServiceOptions}
+                            placeholder="Digite o nome ou categoria do serviço..."
+                            emptyMessage="Nenhum serviço disponível encontrado."
+                            icon={<ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />}
+                        />
                         <Input
                             id="comm-exc-pct"
                             label="% Repasse"
@@ -354,7 +369,6 @@ function ProfessionalCommissionFormContent({
                                 )
                             }
                         />
-
                         <Button
                             type="button"
                             variant="secondary"
@@ -368,7 +382,6 @@ function ProfessionalCommissionFormContent({
                     </div>
                 </div>
             </div>
-
             <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
                 <Button
                     type="button"
@@ -385,7 +398,6 @@ function ProfessionalCommissionFormContent({
         </form>
     );
 }
-
 export function ProfessionalCommissionModal({
     open,
     onClose,

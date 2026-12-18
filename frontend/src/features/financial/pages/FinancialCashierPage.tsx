@@ -1,23 +1,10 @@
 import { APP_ROUTES } from '@/app/router/routeMeta';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
-import {
-    useDeleteFinancialOrder,
-    useFinancialCheckoutContext,
-    useFinancialOrdersList,
-    usePaymentMethodsList,
-} from '../api/financialApi';
-import { FinancialCheckoutModal } from '../components/FinancialCheckoutModal';
-import type {
-    ApiFinancialOrder,
-    FinancialBillingType,
-    FinancialOrderStatus,
-} from '../types';
-import {
-    FINANCIAL_ORDER_STATUS_BADGE_CLASSES,
-    FINANCIAL_ORDER_STATUS_LABELS,
-    formatCentsToBRL,
-} from '../utils/money';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
+import {
+    AsyncSearchCombobox,
+    type AsyncSearchComboboxOption,
+} from '@/shared/components/ui/AsyncSearchCombobox';
 import { Button } from '@/shared/components/ui/Button';
 import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
@@ -46,19 +33,40 @@ import {
     RotateCcw,
     ShieldAlert,
     SlidersHorizontal,
+    Stethoscope,
     Trash2,
     TrendingUp,
     Wallet,
     X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, Navigate } from 'react-router';
+import {
+    useDeleteFinancialOrder,
+    useFinancialCheckoutContext,
+    useFinancialOrdersList,
+    usePaymentMethodsList,
+} from '../api/financialApi';
+import { FinancialCheckoutModal } from '../components/FinancialCheckoutModal';
+import type { ApiFinancialOrder, FinancialBillingType, FinancialOrderStatus } from '../types';
+import {
+    FINANCIAL_ORDER_STATUS_BADGE_CLASSES,
+    FINANCIAL_ORDER_STATUS_LABELS,
+    formatCentsToBRL,
+} from '../utils/money';
+
+function normalizeTextForSearch(value: string): string {
+    return value
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+}
 
 function getFirstDayOfCurrentMonthIso(): string {
     const today = getTodayIsoDate();
     return `${today.slice(0, 7)}-01`;
 }
-
 function addDaysToIso(baseIso: string, deltaDays: number): string {
     const [y, m, d] = baseIso.split('-').map(Number);
     const dt = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + deltaDays));
@@ -67,7 +75,6 @@ function addDaysToIso(baseIso: string, deltaDays: number): string {
     const dd = String(dt.getUTCDate()).padStart(2, '0');
     return `${yy}-${mm}-${dd}`;
 }
-
 function formatSharePercent(partCents: number, totalCents: number): string {
     if (totalCents <= 0) return '0%';
     const pct = (partCents / totalCents) * 100;
@@ -76,7 +83,6 @@ function formatSharePercent(partCents: number, totalCents: number): string {
         maximumFractionDigits: 1,
     })}%`;
 }
-
 const STATUS_PILL_OPTIONS: Array<{
     value: '' | FinancialOrderStatus;
     label: string;
@@ -90,8 +96,7 @@ const STATUS_PILL_OPTIONS: Array<{
     {
         value: 'paid',
         label: 'Pago',
-        activeClass:
-            'bg-emerald-600 text-white shadow-xs dark:bg-emerald-500 dark:text-slate-950',
+        activeClass: 'bg-emerald-600 text-white shadow-xs dark:bg-emerald-500 dark:text-slate-950',
     },
     {
         value: 'partial',
@@ -104,44 +109,63 @@ const STATUS_PILL_OPTIONS: Array<{
         activeClass: 'bg-amber-500 text-white shadow-xs dark:bg-amber-400 dark:text-slate-950',
     },
 ];
-
 export function FinancialCashierPage() {
     const addToast = useAppStore((s) => s.addToast);
     const { can } = useMyPermissions();
-
     const canAccessCashier =
         can(PERMISSIONS.FINANCIAL_SHOW_ALL) ||
         can(PERMISSIONS.FINANCIAL_CREATE) ||
         can(PERMISSIONS.FINANCIAL_UPDATE) ||
         can(PERMISSIONS.FINANCIAL_SHOW);
-
     const canReadAll =
         can(PERMISSIONS.FINANCIAL_SHOW_ALL) ||
         can(PERMISSIONS.FINANCIAL_CREATE) ||
         can(PERMISSIONS.FINANCIAL_UPDATE);
-
     const canCreate = can(PERMISSIONS.FINANCIAL_CREATE);
     const canUpdate = can(PERMISSIONS.FINANCIAL_UPDATE);
     const canDelete = can(PERMISSIONS.FINANCIAL_DELETE);
     const canViewPatients = can(PERMISSIONS.PATIENTS_SHOW) || can(PERMISSIONS.PATIENTS_SHOW_ALL);
-
     const [page, setPage] = useState(1);
     const [search, setSearch] = useState('');
     const debouncedSearch = useDebounce(search.trim(), 250);
     const [statusFilter, setStatusFilter] = useState<'' | FinancialOrderStatus>('');
     const [billingTypeFilter, setBillingTypeFilter] = useState<'' | FinancialBillingType>('');
     const [professionalFilter, setProfessionalFilter] = useState('');
+    const [professionalSearch, setProfessionalSearch] = useState('');
     const [paymentMethodFilter, setPaymentMethodFilter] = useState('');
     const [startDate, setStartDate] = useState(() => getFirstDayOfCurrentMonthIso());
     const [endDate, setEndDate] = useState(() => getTodayIsoDate());
     const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
-
     const [checkoutOpen, setCheckoutOpen] = useState(false);
     const [selectedOrder, setSelectedOrder] = useState<ApiFinancialOrder | null>(null);
     const [deletingOrder, setDeletingOrder] = useState<ApiFinancialOrder | null>(null);
-
-    const { data: professionals = [] } = useFinancialCheckoutContext(canAccessCashier && canReadAll);
+    const { data: professionals = [] } = useFinancialCheckoutContext(
+        canAccessCashier && canReadAll,
+    );
     const { data: paymentMethods = [] } = usePaymentMethodsList(true, canAccessCashier);
+
+    const selectedProfessionalOption: AsyncSearchComboboxOption | null = useMemo(() => {
+        if (!professionalFilter) return null;
+        const matched = professionals.find((p) => p.id === professionalFilter);
+        if (!matched) return null;
+        return {
+            id: matched.id,
+            label: matched.name,
+            sublabel: matched.subtitle ?? undefined,
+        };
+    }, [professionalFilter, professionals]);
+
+    const filteredProfessionalOptions: AsyncSearchComboboxOption[] = useMemo(() => {
+        const needle = normalizeTextForSearch(professionalSearch);
+        if (!needle) return [];
+        return professionals
+            .filter((p) => normalizeTextForSearch(`${p.name} ${p.subtitle ?? ''}`).includes(needle))
+            .map((p) => ({
+                id: p.id,
+                label: p.name,
+                sublabel: p.subtitle ?? undefined,
+            }));
+    }, [professionalSearch, professionals]);
 
     const { data, isLoading, isFetching, isError, error, refetch } = useFinancialOrdersList(
         {
@@ -157,9 +181,7 @@ export function FinancialCashierPage() {
         },
         canAccessCashier,
     );
-
     const deleteMutation = useDeleteFinancialOrder();
-
     if (!canAccessCashier) {
         return (
             <Navigate
@@ -172,15 +194,12 @@ export function FinancialCashierPage() {
             />
         );
     }
-
     const orders = data?.orders ?? [];
     const summary = data?.summary;
     const meta = data?.meta;
-
     const todayIso = getTodayIsoDate();
     const monthStartIso = getFirstDayOfCurrentMonthIso();
     const sevenDaysStartIso = addDaysToIso(todayIso, -6);
-
     const activePreset: 'today' | '7d' | 'month' | 'all' | 'custom' =
         startDate === todayIso && endDate === todayIso
             ? 'today'
@@ -191,40 +210,32 @@ export function FinancialCashierPage() {
                 : !startDate && !endDate
                   ? 'all'
                   : 'custom';
-
     const applyPeriodPreset = (nextStart: string, nextEnd: string) => {
         setStartDate(nextStart);
         setEndDate(nextEnd);
         setPage(1);
     };
-
     const advancedFilterCount =
         (activePreset === 'custom' ? 1 : 0) +
         (canReadAll && professionalFilter ? 1 : 0) +
         (paymentMethodFilter ? 1 : 0) +
         (billingTypeFilter ? 1 : 0);
-
-    const hasAnyFilter =
-        Boolean(search.trim()) ||
-        Boolean(statusFilter) ||
-        advancedFilterCount > 0;
-
+    const hasAnyFilter = Boolean(search.trim()) || Boolean(statusFilter) || advancedFilterCount > 0;
     const handleClearFilters = () => {
         setSearch('');
         setStatusFilter('');
         setProfessionalFilter('');
+        setProfessionalSearch('');
         setPaymentMethodFilter('');
         setBillingTypeFilter('');
         setStartDate(monthStartIso);
         setEndDate(todayIso);
         setPage(1);
     };
-
     const selectedProfessionalName = professionals.find((p) => p.id === professionalFilter)?.name;
     const selectedPaymentMethodName = paymentMethods.find(
         (pm) => pm.id === paymentMethodFilter,
     )?.name;
-
     const activeChips: Array<{ id: string; label: string; onClear: () => void }> = [];
     if (statusFilter) {
         activeChips.push({
@@ -279,15 +290,16 @@ export function FinancialCashierPage() {
             },
         });
     }
-
     const receivedRatePct =
         summary && summary.grossBilledCents > 0
             ? Math.min(
                   100,
-                  Math.max(0, Math.round((summary.receivedPaidCents / summary.grossBilledCents) * 100)),
+                  Math.max(
+                      0,
+                      Math.round((summary.receivedPaidCents / summary.grossBilledCents) * 100),
+                  ),
               )
             : 0;
-
     const handleConfirmDelete = async () => {
         if (!deletingOrder) return;
         try {
@@ -310,10 +322,8 @@ export function FinancialCashierPage() {
             });
         }
     };
-
     return (
         <div className="space-y-5">
-            {/* 1. Compact Action & Period Strip */}
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex flex-wrap items-center gap-2.5">
                     <h2 className="font-display text-lg font-semibold text-slate-950 dark:text-white">
@@ -332,7 +342,6 @@ export function FinancialCashierPage() {
                             : 'Visão completa da clínica'}
                     </span>
                 </div>
-
                 <div className="flex flex-wrap items-center gap-2.5">
                     <div
                         role="group"
@@ -372,7 +381,6 @@ export function FinancialCashierPage() {
                                 </button>
                             );
                         })}
-
                         {activePreset === 'custom' && (
                             <button
                                 type="button"
@@ -384,7 +392,6 @@ export function FinancialCashierPage() {
                             </button>
                         )}
                     </div>
-
                     {canCreate && (
                         <Button
                             type="button"
@@ -401,8 +408,6 @@ export function FinancialCashierPage() {
                     )}
                 </div>
             </div>
-
-            {/* 2. Hero KPI Dashboard */}
             {isLoading && !summary ? (
                 <section
                     aria-label="Carregando indicadores financeiros"
@@ -428,7 +433,6 @@ export function FinancialCashierPage() {
                         aria-label="Indicadores financeiros do período"
                         className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5"
                     >
-                        {/* Bruto no período */}
                         <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 flex flex-col justify-between gap-3">
                             <div className="flex items-start justify-between gap-2">
                                 <div>
@@ -443,7 +447,6 @@ export function FinancialCashierPage() {
                                     <Receipt className="h-4 w-4" aria-hidden="true" />
                                 </div>
                             </div>
-
                             <div className="space-y-1.5">
                                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                                     <div
@@ -463,8 +466,6 @@ export function FinancialCashierPage() {
                                 </div>
                             </div>
                         </div>
-
-                        {/* Taxas de meios */}
                         <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 flex flex-col justify-between gap-3">
                             <div className="flex items-start justify-between gap-2">
                                 <div>
@@ -479,7 +480,6 @@ export function FinancialCashierPage() {
                                     <Percent className="h-4 w-4" aria-hidden="true" />
                                 </div>
                             </div>
-
                             <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                                 <span>
                                     {summary.grossBilledCents > 0
@@ -491,8 +491,6 @@ export function FinancialCashierPage() {
                                 </span>
                             </div>
                         </div>
-
-                        {/* Materiais / Lab */}
                         <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 flex flex-col justify-between gap-3">
                             <div className="flex items-start justify-between gap-2">
                                 <div>
@@ -507,13 +505,10 @@ export function FinancialCashierPage() {
                                     <FlaskConical className="h-4 w-4" aria-hidden="true" />
                                 </div>
                             </div>
-
                             <p className="text-[11px] text-slate-500 dark:text-slate-400">
                                 Reposição deduzida da base de cálculo
                             </p>
                         </div>
-
-                        {/* Repasses */}
                         <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 flex flex-col justify-between gap-3">
                             <div className="flex items-start justify-between gap-2">
                                 <div>
@@ -528,7 +523,6 @@ export function FinancialCashierPage() {
                                     <HandCoins className="h-4 w-4" aria-hidden="true" />
                                 </div>
                             </div>
-
                             <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                                 <span>
                                     {summary.scope === 'own'
@@ -545,8 +539,6 @@ export function FinancialCashierPage() {
                                 )}
                             </div>
                         </div>
-
-                        {/* Líquido Clínica ou Quitados */}
                         {summary.scope === 'all' ? (
                             <div
                                 className={cn(
@@ -590,7 +582,6 @@ export function FinancialCashierPage() {
                                         <TrendingUp className="h-4 w-4" aria-hidden="true" />
                                     </div>
                                 </div>
-
                                 <div
                                     className={cn(
                                         'flex items-center justify-between gap-2 text-[11px]',
@@ -625,7 +616,6 @@ export function FinancialCashierPage() {
                                         <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                                     </div>
                                 </div>
-
                                 <p className="text-[11px] text-emerald-800/85 dark:text-emerald-300/85">
                                     {summary.ordersCount - summary.paidOrdersCount > 0
                                         ? `${summary.ordersCount - summary.paidOrdersCount} aguardando quitação`
@@ -636,8 +626,6 @@ export function FinancialCashierPage() {
                     </section>
                 )
             )}
-
-            {/* 3. Unified Table Card with Compact Secondary Filter Toolbar */}
             <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
                 <div className="border-b border-slate-100 p-4 dark:border-slate-800 space-y-3">
                     <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -654,7 +642,6 @@ export function FinancialCashierPage() {
                                     setPage(1);
                                 }}
                             />
-
                             <div
                                 role="group"
                                 aria-label="Filtrar por situação"
@@ -683,14 +670,12 @@ export function FinancialCashierPage() {
                                 })}
                             </div>
                         </div>
-
                         <div className="flex flex-wrap items-center gap-2">
                             {meta && (
                                 <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                                     {meta.total} {meta.total === 1 ? 'lançamento' : 'lançamentos'}
                                 </span>
                             )}
-
                             <button
                                 type="button"
                                 aria-expanded={showAdvancedFilters}
@@ -717,13 +702,14 @@ export function FinancialCashierPage() {
                                     aria-hidden="true"
                                 />
                             </button>
-
                             {hasAnyFilter && (
                                 <Button
                                     type="button"
                                     variant="ghost"
                                     size="sm"
-                                    leftIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
+                                    leftIcon={
+                                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                                    }
                                     onClick={handleClearFilters}
                                 >
                                     Limpar
@@ -731,10 +717,9 @@ export function FinancialCashierPage() {
                             )}
                         </div>
                     </div>
-
                     {showAdvancedFilters && (
                         <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/50">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-start">
                                 <Input
                                     id="cashier-start-date"
                                     label="Data inicial"
@@ -745,7 +730,6 @@ export function FinancialCashierPage() {
                                         setPage(1);
                                     }}
                                 />
-
                                 <Input
                                     id="cashier-end-date"
                                     label="Data final"
@@ -756,26 +740,28 @@ export function FinancialCashierPage() {
                                         setPage(1);
                                     }}
                                 />
-
                                 {canReadAll && (
-                                    <Select
-                                        id="cashier-prof-filter"
+                                    <AsyncSearchCombobox
                                         label="Profissional"
-                                        value={professionalFilter}
-                                        onChange={(e) => {
-                                            setProfessionalFilter(e.target.value);
+                                        minSearchLength={1}
+                                        searchValue={professionalSearch}
+                                        onSearchChange={setProfessionalSearch}
+                                        selectedOption={selectedProfessionalOption}
+                                        onSelect={(option) => {
+                                            setProfessionalFilter(option?.id ?? '');
                                             setPage(1);
                                         }}
-                                    >
-                                        <option value="">Todos os profissionais</option>
-                                        {professionals.map((prof) => (
-                                            <option key={prof.id} value={prof.id}>
-                                                {prof.name}
-                                            </option>
-                                        ))}
-                                    </Select>
+                                        options={filteredProfessionalOptions}
+                                        placeholder="Digite o nome do profissional..."
+                                        emptyMessage="Nenhum profissional encontrado."
+                                        icon={
+                                            <Stethoscope
+                                                className="h-3.5 w-3.5"
+                                                aria-hidden="true"
+                                            />
+                                        }
+                                    />
                                 )}
-
                                 <Select
                                     id="cashier-pm-filter"
                                     label="Meio de pagamento"
@@ -792,7 +778,6 @@ export function FinancialCashierPage() {
                                         </option>
                                     ))}
                                 </Select>
-
                                 <Select
                                     id="cashier-billing-filter"
                                     label="Faturamento"
@@ -811,7 +796,6 @@ export function FinancialCashierPage() {
                             </div>
                         </div>
                     )}
-
                     {activeChips.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1.5">
                             <span className="text-[11px] font-medium text-slate-400 mr-1">
@@ -836,7 +820,6 @@ export function FinancialCashierPage() {
                         </div>
                     )}
                 </div>
-
                 {isLoading ? (
                     <div className="p-12 flex items-center justify-center gap-2 text-sm text-slate-500">
                         <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -849,7 +832,11 @@ export function FinancialCashierPage() {
                             title="Não foi possível carregar os lançamentos"
                             description={getApiErrorMessage(error)}
                             action={
-                                <Button variant="secondary" size="sm" onClick={() => void refetch()}>
+                                <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => void refetch()}
+                                >
                                     Tentar novamente
                                 </Button>
                             }
@@ -878,7 +865,9 @@ export function FinancialCashierPage() {
                                             type="button"
                                             variant="primary"
                                             size="sm"
-                                            leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+                                            leftIcon={
+                                                <Plus className="h-4 w-4" aria-hidden="true" />
+                                            }
                                             onClick={() => {
                                                 setSelectedOrder(null);
                                                 setCheckoutOpen(true);
@@ -917,7 +906,6 @@ export function FinancialCashierPage() {
                                         0,
                                         order.grossTotalCents - order.totalPaidCents,
                                     );
-
                                     return (
                                         <tr
                                             key={order.id}
@@ -947,7 +935,6 @@ export function FinancialCashierPage() {
                                                             <span>Avulso</span>
                                                         </span>
                                                     )}
-
                                                     <span
                                                         className={cn(
                                                             'inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold',
@@ -962,11 +949,12 @@ export function FinancialCashierPage() {
                                                     </span>
                                                 </div>
                                             </td>
-
                                             <td className="py-3.5 px-4">
                                                 {order.patientId && canViewPatients ? (
                                                     <Link
-                                                        to={APP_ROUTES.patientRecord(order.patientId)}
+                                                        to={APP_ROUTES.patientRecord(
+                                                            order.patientId,
+                                                        )}
                                                         className="font-medium text-brand-700 hover:underline dark:text-brand-300"
                                                     >
                                                         {order.patientName}
@@ -977,18 +965,19 @@ export function FinancialCashierPage() {
                                                     </span>
                                                 )}
                                             </td>
-
                                             <td className="py-3.5 px-4 max-w-64">
                                                 <div className="truncate text-xs font-medium text-slate-800 dark:text-slate-200">
                                                     {order.items
-                                                        .map((i) => `${i.quantity}x ${i.serviceName}`)
+                                                        .map(
+                                                            (i) =>
+                                                                `${i.quantity}x ${i.serviceName}`,
+                                                        )
                                                         .join(', ')}
                                                 </div>
                                                 <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
                                                     {professionalNames}
                                                 </div>
                                             </td>
-
                                             <td className="py-3.5 px-4 max-w-56">
                                                 {order.payments.length > 0 ? (
                                                     <div className="flex flex-wrap gap-1">
@@ -1015,18 +1004,19 @@ export function FinancialCashierPage() {
                                                     </span>
                                                 )}
                                             </td>
-
                                             <td className="py-3.5 px-4 text-right whitespace-nowrap">
                                                 <div className="font-mono font-bold tabular-nums text-slate-950 dark:text-white">
                                                     {formatCentsToBRL(order.grossTotalCents)}
                                                 </div>
                                                 <div className="mt-0.5 flex items-center justify-end gap-1.5 font-mono text-[11px] tabular-nums">
                                                     <span className="text-emerald-700 dark:text-emerald-300">
-                                                        Pago {formatCentsToBRL(order.totalPaidCents)}
+                                                        Pago{' '}
+                                                        {formatCentsToBRL(order.totalPaidCents)}
                                                     </span>
                                                     {openBalanceCents > 0 && (
                                                         <span className="rounded bg-amber-50 px-1.5 py-0.5 font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                                                            +{formatCentsToBRL(openBalanceCents)} aberto
+                                                            +{formatCentsToBRL(openBalanceCents)}{' '}
+                                                            aberto
                                                         </span>
                                                     )}
                                                 </div>
@@ -1036,7 +1026,6 @@ export function FinancialCashierPage() {
                                                     </div>
                                                 )}
                                             </td>
-
                                             <td className="py-3.5 px-4 whitespace-nowrap">
                                                 <div className="inline-flex items-center gap-1.5">
                                                     <span
@@ -1047,7 +1036,11 @@ export function FinancialCashierPage() {
                                                             ],
                                                         )}
                                                     >
-                                                        {FINANCIAL_ORDER_STATUS_LABELS[order.status]}
+                                                        {
+                                                            FINANCIAL_ORDER_STATUS_LABELS[
+                                                                order.status
+                                                            ]
+                                                        }
                                                     </span>
                                                     {hasClosedPayout && (
                                                         <span
@@ -1062,7 +1055,6 @@ export function FinancialCashierPage() {
                                                     )}
                                                 </div>
                                             </td>
-
                                             <td className="py-3.5 px-4 text-right whitespace-nowrap">
                                                 <div className="inline-flex items-center gap-1">
                                                     <Button
@@ -1094,7 +1086,6 @@ export function FinancialCashierPage() {
                                                               ? 'Editar'
                                                               : 'Detalhes'}
                                                     </Button>
-
                                                     {canDelete && !hasClosedPayout && (
                                                         <Button
                                                             type="button"
@@ -1120,15 +1111,9 @@ export function FinancialCashierPage() {
                     </div>
                 )}
             </section>
-
             {meta && orders.length > 0 && (
-                <Pagination
-                    page={meta.page}
-                    totalPages={meta.totalPages}
-                    onPageChange={setPage}
-                />
+                <Pagination page={meta.page} totalPages={meta.totalPages} onPageChange={setPage} />
             )}
-
             <FinancialCheckoutModal
                 open={checkoutOpen}
                 onClose={() => {
@@ -1137,7 +1122,6 @@ export function FinancialCashierPage() {
                 }}
                 existingOrder={selectedOrder}
             />
-
             <ConfirmDialog
                 open={deletingOrder !== null}
                 onClose={() => setDeletingOrder(null)}

@@ -1,9 +1,4 @@
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
-import { fetchProfessionalPayoutDetail, useReopenProfessionalPayout } from '../api/financialApi';
-import { financialKeys } from '../api/financialKeys';
-import type { ApiProfessionalPayoutDetail } from '../types';
-import { formatBpsToPercent, formatCentsToBRL } from '../utils/money';
-import { printProfessionalPayout } from '../utils/printProfessionalPayout';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { Input } from '@/shared/components/ui/FormFields';
@@ -15,15 +10,13 @@ import { useAuthStore } from '@/shared/stores/authStore';
 import { cn } from '@/shared/utils/cn';
 import { formatDateBr, formatDateTime } from '@/shared/utils/date';
 import { useQuery } from '@tanstack/react-query';
-import {
-    AlertTriangle,
-    ClipboardList,
-    Loader2,
-    Printer,
-    RotateCcw,
-    Wallet,
-} from 'lucide-react';
+import { AlertTriangle, ClipboardList, Loader2, Printer, RotateCcw, Wallet } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { fetchProfessionalPayoutDetail, useReopenProfessionalPayout } from '../api/financialApi';
+import { financialKeys } from '../api/financialKeys';
+import type { ApiProfessionalPayoutDetail } from '../types';
+import { formatBpsToPercent, formatCentsToBRL } from '../utils/money';
+import { printProfessionalPayout } from '../utils/printProfessionalPayout';
 
 interface ProfessionalPayoutDetailModalProps {
     payoutId: string | null;
@@ -47,7 +40,13 @@ function PayoutDetailContent({
     const { can } = useMyPermissions();
     const canManagePayouts = can(PERMISSIONS.FINANCIAL_PAYOUTS_MANAGE);
 
-    const { data: payout, isLoading, isError, error, refetch } = useQuery({
+    const {
+        data: payout,
+        isLoading,
+        isError,
+        error,
+        refetch,
+    } = useQuery({
         queryKey: financialKeys.payoutDetail(payoutId),
         queryFn: () => fetchProfessionalPayoutDetail(payoutId),
         enabled: status === 'authenticated' && Boolean(payoutId),
@@ -134,7 +133,8 @@ function PayoutDetailContent({
                     </p>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
                         {councilLabel ? `${councilLabel} · ` : ''}
-                        Período {formatDateBr(payout.periodStart)} a {formatDateBr(payout.periodEnd)}
+                        Período {formatDateBr(payout.periodStart)} a{' '}
+                        {formatDateBr(payout.periodEnd)}
                         {' · '}
                         Pago em {formatDateTime(payout.paidAt, { withSeconds: false })}
                     </p>
@@ -305,7 +305,7 @@ function PayoutDetailContent({
             {activeTab === 'items' && (
                 <div
                     role="tabpanel"
-                    className="max-h-[420px] overflow-auto rounded-xl border border-slate-200 dark:border-slate-800"
+                    className="max-h-105 overflow-auto rounded-xl border border-slate-200 dark:border-slate-800"
                 >
                     <table className="w-full text-left border-collapse text-xs">
                         <thead className="sticky top-0 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 text-[11px] text-slate-500">
@@ -346,8 +346,8 @@ function PayoutDetailContent({
                                         {formatCentsToBRL(item.materialCostCents)}
                                     </td>
                                     <td className="py-2.5 px-3 text-right font-mono text-slate-600 dark:text-slate-300">
-                                        {formatBpsToPercent(item.professionalPercentageBps)}{' '}
-                                        ({item.commissionBase === 'net' ? 'Líq.' : 'Bruto'})
+                                        {formatBpsToPercent(item.professionalPercentageBps)} (
+                                        {item.commissionBase === 'net' ? 'Líq.' : 'Bruto'})
                                     </td>
                                     <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-900 dark:text-white">
                                         {formatCentsToBRL(item.professionalAmountCents)}

@@ -9,5 +9,4 @@ docs/
 .env
 .env.test
 context.md
-dumps/*.xml
-dumps/*.md
+dumps

@@ -20,7 +20,7 @@ import {
 import { Button } from '@/shared/components/ui/Button';
 import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
-import { Input, Select } from '@/shared/components/ui/FormFields';
+import { Input } from '@/shared/components/ui/FormFields';
 import { Modal } from '@/shared/components/ui/Modal';
 import { SearchInput } from '@/shared/components/ui/SearchInput';
 import { PERMISSIONS } from '@/shared/constants/permissions';
@@ -44,9 +44,17 @@ import {
     User,
     Users,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
+
+function normalizeTextForSearch(value: string): string {
+    return value
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+}
 
 function toDateTimeLocalAfterHours(hours: number): string {
     const dt = new Date(Date.now() + hours * 3_600_000);
@@ -57,10 +65,8 @@ function toDateTimeLocalAfterHours(hours: number): string {
     const min = String(dt.getMinutes()).padStart(2, '0');
     return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
 }
-
 type ModalTab = 'list' | 'create';
 type ExpirationPreset = 'never' | '24h' | '7d' | '30d' | 'custom';
-
 const EXPIRATION_PRESET_OPTIONS: ReadonlyArray<{
     id: ExpirationPreset;
     label: string;
@@ -72,7 +78,6 @@ const EXPIRATION_PRESET_OPTIONS: ReadonlyArray<{
     { id: '30d', label: '30 dias', hours: 24 * 30 },
     { id: 'custom', label: 'Personalizado' },
 ];
-
 const grantFormSchema = z
     .object({
         granteeUserId: z.string().trim().min(1, 'Selecione o profissional beneficiário.'),
@@ -133,9 +138,7 @@ const grantFormSchema = z
             }
         }
     });
-
 type GrantFormValues = z.infer<typeof grantFormSchema>;
-
 const GRANT_FORM_DEFAULT_VALUES: GrantFormValues = {
     granteeUserId: '',
     scopeType: 'patient',
@@ -146,7 +149,6 @@ const GRANT_FORM_DEFAULT_VALUES: GrantFormValues = {
     expiresAt: '',
     reason: '',
 };
-
 const GRANT_FORM_FIELDS = new Set<keyof GrantFormValues>([
     'granteeUserId',
     'targetAuthorId',
@@ -154,7 +156,6 @@ const GRANT_FORM_FIELDS = new Set<keyof GrantFormValues>([
     'expiresAt',
     'reason',
 ]);
-
 interface EvolutionGrantsModalProps {
     open: boolean;
     patientId: string;
@@ -162,7 +163,6 @@ interface EvolutionGrantsModalProps {
     departments: readonly ApiClinicalEvolutionDepartmentOption[];
     onClose: () => void;
 }
-
 function EvolutionGrantsModalContent({
     patientId,
     patientDisplayName,
@@ -172,28 +172,42 @@ function EvolutionGrantsModalContent({
     const addToast = useAppStore((s) => s.addToast);
     const { can } = useMyPermissions();
     const canReadUsers = can(PERMISSIONS.USERS_SHOW);
-
     const [activeTab, setActiveTab] = useState<ModalTab>('list');
     const [listSearch, setListSearch] = useState('');
     const [includeExpired, setIncludeExpired] = useState(false);
     const [expirationPreset, setExpirationPreset] = useState<ExpirationPreset>('never');
     const [granteeSearch, setGranteeSearch] = useState('');
     const [authorSearch, setAuthorSearch] = useState('');
+    const [deptSearch, setDeptSearch] = useState('');
     const [selectedGrantee, setSelectedGrantee] = useState<AsyncSearchComboboxOption | null>(null);
     const [selectedAuthor, setSelectedAuthor] = useState<AsyncSearchComboboxOption | null>(null);
     const debouncedGranteeSearch = useDebounce(granteeSearch.trim(), 300);
     const debouncedAuthorSearch = useDebounce(authorSearch.trim(), 300);
     const [nowMs] = useState(() => Date.now());
     const [grantToRevoke, setGrantToRevoke] = useState<ApiClinicalEvolutionGrant | null>(null);
-
     const form = useForm<GrantFormValues>({
         resolver: zodResolver(grantFormSchema),
         defaultValues: GRANT_FORM_DEFAULT_VALUES,
     });
-
     const scopeType = useWatch({ control: form.control, name: 'scopeType' });
     const targetType = useWatch({ control: form.control, name: 'targetType' });
+    const watchedTargetDeptId = useWatch({ control: form.control, name: 'targetDepartmentId' });
     const hasExpiration = useWatch({ control: form.control, name: 'hasExpiration' });
+
+    const selectedDepartmentOption: AsyncSearchComboboxOption | null = useMemo(() => {
+        if (!watchedTargetDeptId) return null;
+        const matched = departments.find((d) => d.id === watchedTargetDeptId);
+        if (!matched) return null;
+        return { id: matched.id, label: matched.name };
+    }, [departments, watchedTargetDeptId]);
+
+    const filteredDepartmentOptions: AsyncSearchComboboxOption[] = useMemo(() => {
+        const needle = normalizeTextForSearch(deptSearch);
+        if (!needle) return [];
+        return departments
+            .filter((d) => normalizeTextForSearch(d.name).includes(needle))
+            .map((d) => ({ id: d.id, label: d.name }));
+    }, [departments, deptSearch]);
 
     const {
         data: granteeUsersData,
@@ -213,7 +227,6 @@ function EvolutionGrantsModalContent({
     );
     const granteeUsersList =
         debouncedGranteeSearch.length > 0 ? (granteeUsersData?.users ?? []) : [];
-
     const {
         data: authorUsersData,
         isLoading: loadingAuthorUsers,
@@ -230,9 +243,7 @@ function EvolutionGrantsModalContent({
         },
         canReadUsers && targetType === 'author' && debouncedAuthorSearch.length > 0,
     );
-    const authorUsersList =
-        debouncedAuthorSearch.length > 0 ? (authorUsersData?.users ?? []) : [];
-
+    const authorUsersList = debouncedAuthorSearch.length > 0 ? (authorUsersData?.users ?? []) : [];
     const {
         data: grants = [],
         dataUpdatedAt: grantsUpdatedAt,
@@ -241,13 +252,10 @@ function EvolutionGrantsModalContent({
         error: grantsErrorObj,
         refetch: refetchGrants,
     } = useClinicalEvolutionGrants({ patientId, includeExpired }, true);
-
     const createGrantMutation = useCreateClinicalEvolutionGrant(patientId);
     const revokeGrantMutation = useRevokeClinicalEvolutionGrant(patientId);
-
     const isBusy = createGrantMutation.isPending || revokeGrantMutation.isPending;
     const referenceNowMs = grantsUpdatedAt > 0 ? grantsUpdatedAt : nowMs;
-
     const normalizedSearch = listSearch.trim().toLowerCase();
     const filteredGrants = normalizedSearch
         ? grants.filter((g) => {
@@ -263,7 +271,6 @@ function EvolutionGrantsModalContent({
               );
           })
         : grants;
-
     const handleSelectExpirationPreset = (preset: ExpirationPreset, hours?: number) => {
         setExpirationPreset(preset);
         form.clearErrors('expiresAt');
@@ -277,7 +284,6 @@ function EvolutionGrantsModalContent({
             form.setValue('expiresAt', toDateTimeLocalAfterHours(hours), { shouldDirty: true });
         }
     };
-
     const onSubmit = async (values: GrantFormValues) => {
         try {
             await createGrantMutation.mutateAsync({
@@ -302,6 +308,7 @@ function EvolutionGrantsModalContent({
             setSelectedAuthor(null);
             setGranteeSearch('');
             setAuthorSearch('');
+            setDeptSearch('');
             setExpirationPreset('never');
             setActiveTab('list');
             addToast({
@@ -325,7 +332,6 @@ function EvolutionGrantsModalContent({
             });
         }
     };
-
     const handleConfirmRevoke = async () => {
         if (!grantToRevoke) return;
         try {
@@ -348,9 +354,7 @@ function EvolutionGrantsModalContent({
             });
         }
     };
-
     const expiresAtRegister = form.register('expiresAt');
-
     return (
         <>
             <Modal
@@ -364,7 +368,6 @@ function EvolutionGrantsModalContent({
                 size="xl"
             >
                 <div className="space-y-5">
-                    {/* Segmented Navigation Tabs */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <div
                             role="tablist"
@@ -396,7 +399,6 @@ function EvolutionGrantsModalContent({
                                     {grants.length}
                                 </span>
                             </button>
-
                             <button
                                 type="button"
                                 role="tab"
@@ -413,13 +415,14 @@ function EvolutionGrantsModalContent({
                                 <span>Nova autorização</span>
                             </button>
                         </div>
-
                         <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300">
-                            <Eye className="h-3.5 w-3.5 text-brand-600 dark:text-brand-400" aria-hidden="true" />
+                            <Eye
+                                className="h-3.5 w-3.5 text-brand-600 dark:text-brand-400"
+                                aria-hidden="true"
+                            />
                             <span>Somente visualização (sem edição)</span>
                         </span>
                     </div>
-
                     {activeTab === 'list' ? (
                         <div className="space-y-4">
                             <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
@@ -432,7 +435,6 @@ function EvolutionGrantsModalContent({
                                     placeholder="Filtrar por profissional, departamento ou motivo..."
                                     aria-label="Filtrar lista de concessões de leitura"
                                 />
-
                                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                                     <button
                                         type="button"
@@ -448,19 +450,19 @@ function EvolutionGrantsModalContent({
                                         <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                                         <span>Exibir expiradas</span>
                                     </button>
-
                                     <Button
                                         type="button"
                                         variant="primary"
                                         size="sm"
-                                        leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
+                                        leftIcon={
+                                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                                        }
                                         onClick={() => setActiveTab('create')}
                                     >
                                         Nova autorização
                                     </Button>
                                 </div>
                             </div>
-
                             {loadingGrants ? (
                                 <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 py-10 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
                                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -525,7 +527,6 @@ function EvolutionGrantsModalContent({
                                             grant.targetType === 'author'
                                                 ? `Autor: ${grant.targetAuthor?.name ?? 'Profissional'}`
                                                 : `Depto: ${grant.targetDepartment?.name ?? 'Departamento'}`;
-
                                         return (
                                             <li
                                                 key={grant.id}
@@ -557,7 +558,6 @@ function EvolutionGrantsModalContent({
                                                             />
                                                         )}
                                                     </div>
-
                                                     <div className="space-y-1.5 min-w-0">
                                                         <div className="flex flex-wrap items-center gap-1.5 text-xs">
                                                             <span className="inline-flex items-center gap-1 font-semibold text-slate-900 dark:text-white">
@@ -567,21 +567,21 @@ function EvolutionGrantsModalContent({
                                                                 />
                                                                 <span>{grant.grantee.name}</span>
                                                             </span>
-
                                                             <ArrowRight
                                                                 className="h-3.5 w-3.5 text-slate-400 shrink-0"
                                                                 aria-hidden="true"
                                                             />
-
                                                             <span
                                                                 className={cn(
                                                                     'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-medium',
-                                                                    grant.targetType === 'department'
+                                                                    grant.targetType ===
+                                                                        'department'
                                                                         ? 'border-violet-200/80 bg-violet-50 text-violet-800 dark:border-violet-800/60 dark:bg-violet-950/50 dark:text-violet-200'
                                                                         : 'border-sky-200/80 bg-sky-50 text-sky-800 dark:border-sky-800/60 dark:bg-sky-950/50 dark:text-sky-200',
                                                                 )}
                                                             >
-                                                                {grant.targetType === 'department' ? (
+                                                                {grant.targetType ===
+                                                                'department' ? (
                                                                     <Building2
                                                                         className="h-3 w-3 shrink-0"
                                                                         aria-hidden="true"
@@ -594,7 +594,6 @@ function EvolutionGrantsModalContent({
                                                                 )}
                                                                 <span>{targetLabel}</span>
                                                             </span>
-
                                                             <span
                                                                 className={cn(
                                                                     'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold',
@@ -620,7 +619,6 @@ function EvolutionGrantsModalContent({
                                                                     </span>
                                                                 )}
                                                             </span>
-
                                                             <span
                                                                 className={cn(
                                                                     'rounded-full border px-2 py-0.5 text-[10px] font-semibold',
@@ -632,7 +630,6 @@ function EvolutionGrantsModalContent({
                                                                 {isExpired ? 'Expirada' : 'Ativa'}
                                                             </span>
                                                         </div>
-
                                                         <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                                                             <span className="inline-flex items-center gap-1">
                                                                 <Clock
@@ -644,7 +641,6 @@ function EvolutionGrantsModalContent({
                                                                     : 'Sem expiração'}
                                                             </span>
                                                         </div>
-
                                                         {grant.reason && (
                                                             <p className="rounded-lg bg-slate-50 px-2.5 py-1 text-[11px] text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
                                                                 {grant.reason}
@@ -652,7 +648,6 @@ function EvolutionGrantsModalContent({
                                                         )}
                                                     </div>
                                                 </div>
-
                                                 <Button
                                                     type="button"
                                                     variant="ghost"
@@ -674,7 +669,6 @@ function EvolutionGrantsModalContent({
                                     })}
                                 </ul>
                             )}
-
                             <div className="flex justify-end pt-3 border-t border-slate-200 dark:border-slate-800">
                                 <Button
                                     type="button"
@@ -687,7 +681,11 @@ function EvolutionGrantsModalContent({
                             </div>
                         </div>
                     ) : (
-                        <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4">
+                        <form
+                            onSubmit={form.handleSubmit(onSubmit)}
+                            noValidate
+                            className="space-y-4"
+                        >
                             {!canReadUsers && (
                                 <div
                                     role="alert"
@@ -698,8 +696,6 @@ function EvolutionGrantsModalContent({
                                     administrador para selecionar beneficiários ou autores alvo.
                                 </div>
                             )}
-
-                            {/* Section 1: Scope & Target Type */}
                             <section className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/40">
                                 <div className="flex items-center gap-2">
                                     <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
@@ -715,7 +711,6 @@ function EvolutionGrantsModalContent({
                                         </p>
                                     </div>
                                 </div>
-
                                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                     <div className="space-y-1.5">
                                         <span className="block text-xs font-medium text-slate-700 dark:text-slate-300">
@@ -769,7 +764,6 @@ function EvolutionGrantsModalContent({
                                             })}
                                         </div>
                                     </div>
-
                                     <div className="space-y-1.5">
                                         <span className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                                             Alvo liberado
@@ -810,6 +804,7 @@ function EvolutionGrantsModalContent({
                                                                     '',
                                                                     { shouldDirty: false },
                                                                 );
+                                                                setDeptSearch('');
                                                             } else {
                                                                 form.setValue(
                                                                     'targetAuthorId',
@@ -843,8 +838,6 @@ function EvolutionGrantsModalContent({
                                     </div>
                                 </div>
                             </section>
-
-                            {/* Section 2: Participants */}
                             <section className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/40">
                                 <div className="flex items-center gap-2">
                                     <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">
@@ -860,8 +853,7 @@ function EvolutionGrantsModalContent({
                                         </p>
                                     </div>
                                 </div>
-
-                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 items-start">
                                     <div className="space-y-2">
                                         <input type="hidden" {...form.register('granteeUserId')} />
                                         {canReadUsers && granteeUsersError && (
@@ -916,10 +908,11 @@ function EvolutionGrantsModalContent({
                                             }
                                             emptyMessage="Nenhum profissional ativo encontrado."
                                             error={form.formState.errors.granteeUserId?.message}
-                                            icon={<User className="h-3.5 w-3.5" aria-hidden="true" />}
+                                            icon={
+                                                <User className="h-3.5 w-3.5" aria-hidden="true" />
+                                            }
                                         />
                                     </div>
-
                                     {targetType === 'author' ? (
                                         <div className="space-y-2">
                                             <input
@@ -983,7 +976,9 @@ function EvolutionGrantsModalContent({
                                                         : 'Lista de profissionais indisponível'
                                                 }
                                                 emptyMessage="Nenhum profissional ativo encontrado."
-                                                error={form.formState.errors.targetAuthorId?.message}
+                                                error={
+                                                    form.formState.errors.targetAuthorId?.message
+                                                }
                                                 icon={
                                                     <User
                                                         className="h-3.5 w-3.5"
@@ -993,31 +988,51 @@ function EvolutionGrantsModalContent({
                                             />
                                         </div>
                                     ) : (
-                                        <Select
-                                            label="Evoluções do departamento"
-                                            requiredMark
-                                            error={form.formState.errors.targetDepartmentId?.message}
-                                            {...form.register('targetDepartmentId')}
-                                        >
-                                            <option value="">Selecione o departamento...</option>
-                                            {departments.map((dept) => (
-                                                <option key={dept.id} value={dept.id}>
-                                                    {dept.name}
-                                                </option>
-                                            ))}
-                                        </Select>
+                                        <div>
+                                            <input
+                                                type="hidden"
+                                                {...form.register('targetDepartmentId')}
+                                            />
+                                            <AsyncSearchCombobox
+                                                label="Evoluções do departamento"
+                                                requiredMark
+                                                minSearchLength={1}
+                                                searchValue={deptSearch}
+                                                onSearchChange={setDeptSearch}
+                                                selectedOption={selectedDepartmentOption}
+                                                onSelect={(option) =>
+                                                    form.setValue(
+                                                        'targetDepartmentId',
+                                                        option?.id ?? '',
+                                                        {
+                                                            shouldDirty: true,
+                                                            shouldValidate:
+                                                                form.formState.isSubmitted,
+                                                        },
+                                                    )
+                                                }
+                                                options={filteredDepartmentOptions}
+                                                placeholder="Digite o departamento..."
+                                                emptyMessage="Nenhum departamento encontrado."
+                                                error={
+                                                    form.formState.errors.targetDepartmentId
+                                                        ?.message
+                                                }
+                                                icon={
+                                                    <Building2
+                                                        className="h-3.5 w-3.5"
+                                                        aria-hidden="true"
+                                                    />
+                                                }
+                                            />
+                                        </div>
                                     )}
                                 </div>
                             </section>
-
-                            {/* Section 3: Expiration & Justification */}
                             <section className="space-y-3.5 rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/40">
                                 <div className="flex items-center gap-2">
                                     <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
-                                        <CalendarClock
-                                            className="h-3.5 w-3.5"
-                                            aria-hidden="true"
-                                        />
+                                        <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
                                     </div>
                                     <div>
                                         <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-800 dark:text-slate-200">
@@ -1029,7 +1044,6 @@ function EvolutionGrantsModalContent({
                                         </p>
                                     </div>
                                 </div>
-
                                 <div className="space-y-2">
                                     <span className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                                         Duração da autorização
@@ -1065,7 +1079,6 @@ function EvolutionGrantsModalContent({
                                         })}
                                     </div>
                                 </div>
-
                                 <div
                                     className={cn(
                                         'grid grid-cols-1 gap-3',
@@ -1085,7 +1098,6 @@ function EvolutionGrantsModalContent({
                                             }}
                                         />
                                     )}
-
                                     <Input
                                         label="Motivo / justificativa (opcional)"
                                         placeholder="Ex.: Interconsulta cardiológica, cobertura de plantão..."
@@ -1095,7 +1107,6 @@ function EvolutionGrantsModalContent({
                                     />
                                 </div>
                             </section>
-
                             <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
                                 <Button
                                     type="button"
@@ -1105,7 +1116,6 @@ function EvolutionGrantsModalContent({
                                 >
                                     Voltar para lista
                                 </Button>
-
                                 <Button
                                     type="submit"
                                     variant="primary"
@@ -1119,7 +1129,6 @@ function EvolutionGrantsModalContent({
                     )}
                 </div>
             </Modal>
-
             <ConfirmDialog
                 open={Boolean(grantToRevoke)}
                 onClose={() => setGrantToRevoke(null)}
@@ -1143,7 +1152,6 @@ function EvolutionGrantsModalContent({
         </>
     );
 }
-
 export function EvolutionGrantsModal({
     open,
     patientId,
