@@ -40,6 +40,7 @@ export const PERMISSIONS = {
     PERMISSIONS_SHOW: 'permissions:show',
     SERVICES_MANAGE: 'services:manage',
     SERVICES_SHOW: 'services:show',
+    SERVICES_SHOW_ALL: 'services:show-all',
     USER_ACCESS_MANAGE: 'user-access:manage',
     USER_ACCESS_SHOW: 'user-access:show',
     USERS_CHANGE_EMAIL: 'users:change-email',

@@ -133,6 +133,7 @@ describe('[UNIT TEST]: Database Seed Service', () => {
                 'medical-records:show',
                 'medical-records:update',
                 'services:show',
+                'services:show-all',
                 'services:manage',
                 'financial:show',
                 'financial:show-all',

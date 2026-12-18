@@ -247,6 +247,7 @@ function FinancialCheckoutContent({
     const canDelete = can(PERMISSIONS.FINANCIAL_DELETE);
     const canDiscount = can(PERMISSIONS.FINANCIAL_DISCOUNT);
     const canSearchPatients = can(PERMISSIONS.PATIENTS_SHOW) || can(PERMISSIONS.PATIENTS_SHOW_ALL);
+    const canSeeAllCatalogServices = can(PERMISSIONS.SERVICES_SHOW_ALL);
     const isStandaloneCreate = !appointment && !existingOrder;
     const hasClosedPayout = Boolean(existingOrder?.items.some((item) => item.payoutId !== null));
     const isFullEditable = existingOrder ? canUpdate && !hasClosedPayout : canCreate;
@@ -281,13 +282,12 @@ function FinancialCheckoutContent({
         () => new Map<string, ApiCheckoutProfessionalOption>(professionals.map((p) => [p.id, p])),
         [professionals],
     );
-    const defaultProfId = appointment?.professionalId ?? professionals[0]?.id ?? '';
+    const defaultProfId = appointment?.professionalId ?? '';
     const [catalogProfessionalId, setCatalogProfessionalId] = useState(
         () => appointment?.professionalId ?? existingOrder?.items[0]?.professionalId ?? '',
     );
     const [catalogProfSearch, setCatalogProfSearch] = useState('');
     const [catalogServiceSearch, setCatalogServiceSearch] = useState('');
-    const effectiveCatalogProfId = catalogProfessionalId || defaultProfId;
     const defaultMethodId = paymentMethods[0]?.id ?? '';
     const plannedCashTotal = plannedServices.reduce(
         (acc, svc) => acc + svc.cashPriceCents * svc.quantity,
@@ -354,11 +354,10 @@ function FinancialCheckoutContent({
         const deptSet = new Set<string>();
         if (appointmentDepartmentId) deptSet.add(appointmentDepartmentId);
         for (const item of items) {
-            const pId = item.professionalId || defaultProfId;
-            if (pId) profSet.add(pId);
+            if (item.professionalId) profSet.add(item.professionalId);
         }
-        if (profSet.size === 0 && effectiveCatalogProfId) {
-            profSet.add(effectiveCatalogProfId);
+        if (profSet.size === 0 && catalogProfessionalId) {
+            profSet.add(catalogProfessionalId);
         }
         for (const pId of profSet) {
             const prof = professionalsById.get(pId);
@@ -370,7 +369,7 @@ function FinancialCheckoutContent({
             professionalIds: [...profSet],
             departmentIds: [...deptSet],
         };
-    }, [appointmentDepartmentId, defaultProfId, effectiveCatalogProfId, items, professionalsById]);
+    }, [appointmentDepartmentId, catalogProfessionalId, items, professionalsById]);
 
     const existingOrderMethodIds = useMemo(
         () =>
@@ -445,25 +444,26 @@ function FinancialCheckoutContent({
     const catalogContextDeptIds = useMemo(() => {
         const deptSet = new Set<string>();
         if (appointmentDepartmentId) deptSet.add(appointmentDepartmentId);
-        const prof = effectiveCatalogProfId
-            ? professionalsById.get(effectiveCatalogProfId)
+        const prof = catalogProfessionalId
+            ? professionalsById.get(catalogProfessionalId)
             : undefined;
         for (const deptId of prof?.departmentIds ?? []) {
             deptSet.add(deptId);
         }
         return [...deptSet];
-    }, [appointmentDepartmentId, effectiveCatalogProfId, professionalsById]);
+    }, [appointmentDepartmentId, catalogProfessionalId, professionalsById]);
 
     const eligibleCatalogServices = useMemo(() => {
         const all = catalogServices ?? [];
-        if (!effectiveCatalogProfId && catalogContextDeptIds.length === 0) return all;
+        if (canSeeAllCatalogServices) return all;
+        if (!catalogProfessionalId && catalogContextDeptIds.length === 0) return all;
         return all.filter((svc) =>
             matchesProfessionalOrDepartmentScope(svc, {
-                professionalIds: effectiveCatalogProfId ? [effectiveCatalogProfId] : [],
+                professionalIds: catalogProfessionalId ? [catalogProfessionalId] : [],
                 departmentIds: catalogContextDeptIds,
             }),
         );
-    }, [catalogContextDeptIds, catalogServices, effectiveCatalogProfId]);
+    }, [canSeeAllCatalogServices, catalogContextDeptIds, catalogProfessionalId, catalogServices]);
 
     const effectiveAddServiceId = eligibleCatalogServices.some((s) => s.id === addServiceId)
         ? addServiceId
@@ -484,8 +484,8 @@ function FinancialCheckoutContent({
     }, [catalogProfSearch, professionals]);
 
     const selectedCatalogProfOption: AsyncSearchComboboxOption | null = useMemo(() => {
-        if (!effectiveCatalogProfId) return null;
-        const matched = professionalsById.get(effectiveCatalogProfId);
+        if (!catalogProfessionalId) return null;
+        const matched = professionalsById.get(catalogProfessionalId);
         if (matched) {
             return {
                 id: matched.id,
@@ -494,10 +494,10 @@ function FinancialCheckoutContent({
             };
         }
         return {
-            id: effectiveCatalogProfId,
+            id: catalogProfessionalId,
             label: appointment?.professionalName ?? 'Profissional',
         };
-    }, [appointment?.professionalName, effectiveCatalogProfId, professionalsById]);
+    }, [appointment?.professionalName, catalogProfessionalId, professionalsById]);
 
     const filteredCatalogServiceOptions: AsyncSearchComboboxOption[] = useMemo(() => {
         const needle = normalizeTextForSearch(catalogServiceSearch);
@@ -602,7 +602,7 @@ function FinancialCheckoutContent({
                 serviceId: svc.id,
                 serviceName: svc.name,
                 category: svc.category,
-                professionalId: effectiveCatalogProfId,
+                professionalId: catalogProfessionalId,
                 quantity: 1,
                 cashPriceCents: svc.cashPriceCents,
                 installmentPriceCents: svc.installmentPriceCents,
@@ -623,7 +623,7 @@ function FinancialCheckoutContent({
                 serviceId: null,
                 serviceName: 'Item Avulso',
                 category: 'procedure',
-                professionalId: effectiveCatalogProfId,
+                professionalId: catalogProfessionalId,
                 quantity: 1,
                 cashPriceCents: 0,
                 installmentPriceCents: 0,

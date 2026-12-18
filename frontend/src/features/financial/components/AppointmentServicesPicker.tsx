@@ -1,8 +1,10 @@
+import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import {
     AsyncSearchCombobox,
     type AsyncSearchComboboxOption,
 } from '@/shared/components/ui/AsyncSearchCombobox';
 import { Button } from '@/shared/components/ui/Button';
+import { PERMISSIONS } from '@/shared/constants/permissions';
 import { ClipboardList, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useClinicalServicesList } from '../api/financialApi';
@@ -40,13 +42,15 @@ export function AppointmentServicesPicker({
     lockedMessage,
     onChange,
 }: AppointmentServicesPickerProps) {
+    const { can } = useMyPermissions();
+    const canSeeAllCatalogServices = can(PERMISSIONS.SERVICES_SHOW_ALL);
     const [serviceSearch, setServiceSearch] = useState('');
     const { data, isLoading } = useClinicalServicesList({
         page: 1,
         limit: 200,
         isActive: true,
-        forProfessionalId: professionalId || undefined,
-        forDepartmentId: departmentId || undefined,
+        forProfessionalId: canSeeAllCatalogServices ? undefined : professionalId || undefined,
+        forDepartmentId: canSeeAllCatalogServices ? undefined : departmentId || undefined,
     });
     const catalogServices = useMemo(() => data?.services ?? [], [data?.services]);
 

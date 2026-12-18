@@ -61,6 +61,10 @@ export const REQUIRED_PERMISSIONS: readonly RequiredPermissionDefinition[] = [
         description: 'Conceder e revogar autorizações pontuais de leitura de evoluções clínicas (por autor ou departamento, global ou por paciente)',
     },
     { code: 'services:show', description: 'Listar e visualizar o catálogo de serviços clínicos (consultas, exames e procedimentos)' },
+    {
+        code: 'services:show-all',
+        description: 'Selecionar e buscar todos os serviços do catálogo clínico independentemente de vínculo com profissional ou departamento',
+    },
     { code: 'services:manage', description: 'Cadastrar, editar e ativar ou desativar serviços no catálogo clínico' },
     { code: 'financial:show', description: 'Visualizar apenas os próprios repasses e lançamentos financeiros como profissional' },
     { code: 'financial:show-all', description: 'Visualizar o caixa geral, lançamentos e relatórios financeiros de toda a clínica' },

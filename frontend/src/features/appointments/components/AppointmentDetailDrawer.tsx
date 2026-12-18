@@ -164,6 +164,7 @@ export function AppointmentDetailDrawer({
     const setActiveTab = (tab: DetailTab) => setTabState({ appointmentId, tab });
     const canCreateOrder = can(PERMISSIONS.FINANCIAL_CREATE);
     const canUpdateOrder = can(PERMISSIONS.FINANCIAL_UPDATE);
+    const canSeeAllCatalogServices = can(PERMISSIONS.SERVICES_SHOW_ALL);
     const canReadFinancial =
         canCreateOrder ||
         canUpdateOrder ||
@@ -184,8 +185,12 @@ export function AppointmentDetailDrawer({
             page: 1,
             limit: 200,
             isActive: true,
-            forProfessionalId: appointment?.professionalId ?? undefined,
-            forDepartmentId: appointment?.departmentId ?? undefined,
+            forProfessionalId: canSeeAllCatalogServices
+                ? undefined
+                : (appointment?.professionalId ?? undefined),
+            forDepartmentId: canSeeAllCatalogServices
+                ? undefined
+                : (appointment?.departmentId ?? undefined),
         },
         isOpen && canUpdate && !financialSummary?.order && Boolean(appointment),
     );
