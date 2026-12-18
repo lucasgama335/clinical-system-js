@@ -49,8 +49,9 @@ export function HomePage() {
             calendarStartDate: todayIso,
             calendarEndDate: todayIso,
             selectedDate: todayIso,
+            professionalId: currentUser?.id,
         },
-        !loadingMyPermissions && canViewSchedule,
+        !loadingMyPermissions && canViewSchedule && Boolean(currentUser?.id),
     );
     const recentUsersQuery = useUsersList(
         { page: 1, limit: 100 },
