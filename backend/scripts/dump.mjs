@@ -20,7 +20,7 @@ const CHUNKS = [
     },
     {
         name: 'backend-03-auth-compliance.xml',
-        include: ['src/modules/authentication/**', 'src/modules/consents/**', 'src/modules/audit-logs/**'],
+        include: ['src/modules/authentication/**', 'src/modules/consents/**', 'src/modules/audit-logs/**', 'src/modules/uploads/**'],
     },
     {
         name: 'backend-04-patients-core.xml',

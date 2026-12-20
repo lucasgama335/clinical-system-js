@@ -134,7 +134,7 @@ export function RecentUsersCard({
                                     className="flex flex-col gap-2.5 py-3.5 sm:flex-row sm:items-center sm:justify-between"
                                 >
                                     <div className="flex items-center gap-3 min-w-0">
-                                        <Avatar name={fullName} size="sm" />
+                                        <Avatar name={fullName} src={user.avatarUrl} size="sm" />
                                         <div className="min-w-0">
                                             <div className="flex items-center gap-2">
                                                 {canManageUsers ? (

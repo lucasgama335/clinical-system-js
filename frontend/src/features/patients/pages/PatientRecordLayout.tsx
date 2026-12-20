@@ -1,4 +1,17 @@
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
+import { usePatientClinicalProfile } from '@/features/patients/api/clinicalProfileApi';
+import { patientKeys } from '@/features/patients/api/patientKeys';
+import {
+    usePatientDetail,
+    useRemovePatientAvatar,
+    useUpdatePatientAvatar,
+} from '@/features/patients/api/patientsApi';
+import {
+    PATIENT_TIMELINE_DEFAULT_LIMIT,
+    usePrefetchPatientTimeline,
+} from '@/features/patients/api/patientTimelineApi';
+import { PatientAccessGrantsModal } from '@/features/patients/components/PatientAccessGrantsModal';
+import { AvatarUploadControl } from '@/features/uploads/components/AvatarUploadControl';
 import { getApiErrorMessage, getApiErrorStatus } from '@/shared/api/httpClient';
 import { ErrorPage } from '@/shared/components/errors/ErrorPage';
 import { ErrorBoundary } from '@/shared/components/feedback/ErrorBoundary';
@@ -11,7 +24,7 @@ import { cn } from '@/shared/utils/cn';
 import { formatDateBr } from '@/shared/utils/date';
 import { formatCpfDisplay, formatPhoneMask } from '@/shared/utils/masks';
 import { isValidUuid } from '@/shared/validations/primitives';
-import { PatientAccessGrantsModal } from '@/features/patients/components/PatientAccessGrantsModal';
+import { useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import {
     AlertTriangle,
     ArrowLeft,
@@ -38,27 +51,11 @@ import {
 import { motion } from 'motion/react';
 import { Suspense, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import {
-    Link,
-    NavLink,
-    Outlet,
-    useLocation,
-    useMatch,
-    useNavigate,
-    useParams,
-} from 'react-router';
-import { usePatientClinicalProfile } from '@/features/patients/api/clinicalProfileApi';
-import { patientKeys } from '@/features/patients/api/patientKeys';
-import { usePatientDetail } from '@/features/patients/api/patientsApi';
-import {
-    PATIENT_TIMELINE_DEFAULT_LIMIT,
-    usePrefetchPatientTimeline,
-} from '@/features/patients/api/patientTimelineApi';
+import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate, useParams } from 'react-router';
 import type {
     ClinicalEvolutionVisibilityScope,
     CursorPaginatedPatientTimelineResponse,
 } from '../types';
-import { useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import {
     BIOLOGICAL_SEX_LABELS,
     calculateAge,
@@ -71,12 +68,14 @@ import {
     ALLERGY_SEVERITY_LABELS,
     sortAllergiesBySeverity,
 } from '../utils/clinicalProfile';
-import { PATIENT_DOCUMENT_TYPE_LIST } from '../utils/patientDocuments';
 import { PATIENT_TOOLS_LIST } from '../utils/odontogram';
+import { PATIENT_DOCUMENT_TYPE_LIST } from '../utils/patientDocuments';
 import type { PatientRecordOutletContext } from './patientRecordContext';
 
 export function PatientRecordLayout() {
     const { patientId } = useParams<{ patientId: string }>();
+    const updatePatientAvatarMutation = useUpdatePatientAvatar();
+    const removePatientAvatarMutation = useRemovePatientAvatar();
     const location = useLocation();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
@@ -343,7 +342,28 @@ export function PatientRecordLayout() {
                 <div className="p-5 sm:p-6 space-y-4">
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                         <div className="flex items-start gap-4 min-w-0">
-                            <Avatar name={displayName} size="xl" />
+                            {canUpdate ? (
+                                <AvatarUploadControl
+                                    name={displayName}
+                                    avatarUrl={patient.avatarUrl}
+                                    purpose="patient_avatar"
+                                    size="xl"
+                                    variant="minimal"
+                                    onUploadComplete={async (uploadId) => {
+                                        const updated =
+                                            await updatePatientAvatarMutation.mutateAsync({
+                                                id: patient.id,
+                                                uploadId,
+                                            });
+                                        return updated.avatarUrl;
+                                    }}
+                                    onRemoveAvatar={async () => {
+                                        await removePatientAvatarMutation.mutateAsync(patient.id);
+                                    }}
+                                />
+                            ) : (
+                                <Avatar name={displayName} src={patient.avatarUrl} size="xl" />
+                            )}
                             <div className="min-w-0 space-y-1">
                                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                                     <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white truncate">
@@ -811,7 +831,10 @@ export function PatientRecordLayout() {
                                         <span className="truncate">{item.navLabel}</span>
                                     </span>
                                     {active && (
-                                        <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                        <Check
+                                            className="h-3.5 w-3.5 shrink-0"
+                                            aria-hidden="true"
+                                        />
                                     )}
                                 </button>
                             );
@@ -866,7 +889,10 @@ export function PatientRecordLayout() {
                                         </span>
                                     </span>
                                     {active && (
-                                        <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                        <Check
+                                            className="h-3.5 w-3.5 shrink-0"
+                                            aria-hidden="true"
+                                        />
                                     )}
                                 </button>
                             );

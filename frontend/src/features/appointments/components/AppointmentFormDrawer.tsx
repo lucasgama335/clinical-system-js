@@ -527,6 +527,7 @@ function AppointmentFormDrawerContent({
                       id: activeEditing.professionalId,
                       name: activeEditing.professionalName,
                       subtitle: null,
+                      avatarUrl: activeEditing.professionalAvatarUrl,
                       accessLevel: 'manage',
                       canCreate: true,
                       canUpdate: true,
@@ -544,12 +545,12 @@ function AppointmentFormDrawerContent({
 
     const hasScheduleErrors = Boolean(
         errors.patientId ||
-            errors.patientName ||
-            errors.professionalId ||
-            errors.date ||
-            errors.startTime ||
-            errors.endTime ||
-            errors.type,
+        errors.patientName ||
+        errors.professionalId ||
+        errors.date ||
+        errors.startTime ||
+        errors.endTime ||
+        errors.type,
     );
     const hasStatusErrors = Boolean(errors.status || errors.notes);
     const plannedTotalCashCents = currentPlannedServices.reduce(
@@ -691,7 +692,7 @@ function AppointmentFormDrawerContent({
                             id="appointment-drawer-form"
                             onSubmit={handleSubmit(onSubmit, handleInvalidSubmit)}
                             noValidate
-                            className="sidebar-scroll flex-1 overflow-y-auto overflow-x-hidden px-4 py-5 sm:px-6 min-h-[340px] space-y-5"
+                            className="sidebar-scroll flex-1 overflow-y-auto overflow-x-hidden px-4 py-5 sm:px-6 min-h-85 space-y-5"
                         >
                             {staleVersionBanner && activeEditing && (
                                 <div
@@ -870,10 +871,14 @@ function AppointmentFormDrawerContent({
                                                 const filteredProfs =
                                                     normalizedProfQuery.length >= 1
                                                         ? professionalOptions.filter((prof) => {
-                                                              const haystack = `${prof.name} ${prof.subtitle ?? ''}`
-                                                                  .normalize('NFD')
-                                                                  .replace(/[\u0300-\u036f]/g, '')
-                                                                  .toLowerCase();
+                                                              const haystack =
+                                                                  `${prof.name} ${prof.subtitle ?? ''}`
+                                                                      .normalize('NFD')
+                                                                      .replace(
+                                                                          /[\u0300-\u036f]/g,
+                                                                          '',
+                                                                      )
+                                                                      .toLowerCase();
                                                               return haystack.includes(
                                                                   normalizedProfQuery,
                                                               );
@@ -1176,7 +1181,9 @@ function AppointmentFormDrawerContent({
                                                             APPOINTMENT_STATUS_DOT_STYLES[st],
                                                         )}
                                                     />
-                                                    <span className="truncate">{APPOINTMENT_STATUS_LABELS[st]}</span>
+                                                    <span className="truncate">
+                                                        {APPOINTMENT_STATUS_LABELS[st]}
+                                                    </span>
                                                     {active && (
                                                         <Check
                                                             className="ml-auto h-3.5 w-3.5 shrink-0"

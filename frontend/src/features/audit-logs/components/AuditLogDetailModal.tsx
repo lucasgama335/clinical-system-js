@@ -51,7 +51,8 @@ export function AuditLogDetailModal({ log, canViewUsers, onClose }: AuditLogDeta
                   userLink:
                       PATIENT_SUBJECT_ENTITY_TYPES.has(log.entityType) ||
                       (log.entityType === 'clinical_evolution_grant' &&
-                          Boolean(log.metadata?.patientId))
+                          Boolean(log.metadata?.patientId)) ||
+                      (log.entityType === 'upload' && log.metadata?.purpose === 'patient_avatar')
                           ? null
                           : log.subjectId,
               },

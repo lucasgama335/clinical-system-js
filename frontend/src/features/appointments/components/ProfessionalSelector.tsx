@@ -3,10 +3,7 @@ import { cn } from '@/shared/utils/cn';
 import { Check, ChevronDown, Search, Star, Users, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { AppointmentProfessionalOption, AppointmentVisibilityScope } from '../types';
-import {
-    loadFavoriteProfessionalIds,
-    saveFavoriteProfessionalIds,
-} from '../utils/scheduleUtils';
+import { loadFavoriteProfessionalIds, saveFavoriteProfessionalIds } from '../utils/scheduleUtils';
 
 type PopoverFilterTab = 'with-appointments' | 'all' | 'favorites';
 
@@ -185,6 +182,7 @@ export function ProfessionalSelector({
             <div className="inline-flex min-h-10 items-center gap-2.5 rounded-lg border border-brand-700/40 bg-brand-50/50 px-3 text-xs dark:border-brand-500/40 dark:bg-brand-500/15">
                 <Avatar
                     name={selfProf?.name ?? 'Minha agenda'}
+                    src={selfProf?.avatarUrl}
                     size="sm"
                     className="h-6 w-6 text-[10px]"
                 />
@@ -233,6 +231,7 @@ export function ProfessionalSelector({
                             {selectedProfessional ? (
                                 <Avatar
                                     name={selectedProfessional.name}
+                                    src={selectedProfessional.avatarUrl}
                                     size="sm"
                                     className="h-6 w-6 text-[10px] shrink-0"
                                 />
@@ -457,6 +456,7 @@ export function ProfessionalSelector({
                                                 <span className="flex items-center gap-2.5 min-w-0">
                                                     <Avatar
                                                         name={prof.name}
+                                                        src={prof.avatarUrl}
                                                         size="sm"
                                                         className="h-7 w-7 text-[11px] shrink-0"
                                                     />

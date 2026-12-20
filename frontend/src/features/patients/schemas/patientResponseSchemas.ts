@@ -22,6 +22,16 @@ const maritalStatusSchema = z.enum([
 const coverageTypeSchema = z.enum(['particular', 'convenio']);
 export const apiPatientListItemSchema = z.object({
     id: z.string(),
+    avatarUploadId: z
+        .string()
+        .nullable()
+        .optional()
+        .transform((v) => v ?? null),
+    avatarUrl: z
+        .string()
+        .nullable()
+        .optional()
+        .transform((v) => v ?? null),
     fullName: z.string(),
     socialName: z.string().nullable(),
     cpf: z.string(),

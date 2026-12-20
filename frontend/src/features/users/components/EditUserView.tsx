@@ -1,4 +1,5 @@
 import { UserConsentsCard } from '@/features/consents/components/UserConsentsCard';
+import { AvatarUploadControl } from '@/features/uploads/components/AvatarUploadControl';
 import { getApiErrorMessage, isApiErrorStatus } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { Input, Select } from '@/shared/components/ui/FormFields';
@@ -15,7 +16,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertTriangle, Check, FileCheck2, ShieldCheck, Stethoscope, User } from 'lucide-react';
 import { useMemo, useState, type FocusEvent } from 'react';
 import { Controller, useForm, useWatch, type Control, type FieldErrors } from 'react-hook-form';
-import { useUpdateUser } from '../api/usersQueries';
+import { useRemoveUserAvatar, useUpdateUser, useUpdateUserAvatar } from '../api/usersQueries';
 import { updateUserSchema, type UpdateUserFormValues } from '../schemas/userSchemas';
 import type { ApiUser } from '../types';
 import { UserAccessPanel } from './access/UserAccessPanel';
@@ -78,14 +79,56 @@ function EditProfessionalPreview({ control }: { control: Control<UpdateUserFormV
 function EditUserSummary({
     control,
     userDetail,
+    isEditingSelf,
+    canEditTargetProfile,
 }: {
     control: Control<UpdateUserFormValues>;
     userDetail: ApiUser;
+    isEditingSelf: boolean;
+    canEditTargetProfile: boolean;
 }) {
+    const updateAvatarMutation = useUpdateUserAvatar();
+    const removeAvatarMutation = useRemoveUserAvatar();
     const [firstName = '', lastName = '', email = '', phone = ''] = useWatch({
         control,
         name: ['firstName', 'lastName', 'email', 'phone'],
     });
+    const previewName =
+        `${capitalizeName(firstName)} ${capitalizeName(lastName)}`.trim() || 'Usuário';
+
+    const avatarSlot = canEditTargetProfile ? (
+        <AvatarUploadControl
+            name={previewName}
+            avatarUrl={userDetail.avatarUrl}
+            purpose="user_avatar"
+            size="lg"
+            variant="compact"
+            onUploadComplete={async (uploadId) => {
+                const updated = await updateAvatarMutation.mutateAsync({
+                    id: userDetail.id,
+                    uploadId,
+                    isSelf: isEditingSelf,
+                });
+                return updated.avatarUrl;
+            }}
+            onRemoveAvatar={async () => {
+                await removeAvatarMutation.mutateAsync({
+                    id: userDetail.id,
+                    isSelf: isEditingSelf,
+                });
+            }}
+        >
+            <p className="font-display text-sm font-semibold text-slate-900 dark:text-white truncate">
+                {previewName}
+            </p>
+            {userDetail.isSuperUser && (
+                <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-brand-700 dark:text-brand-300">
+                    <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                    Super Administrador
+                </span>
+            )}
+        </AvatarUploadControl>
+    ) : undefined;
 
     return (
         <UserSummaryAside
@@ -95,6 +138,7 @@ function EditUserSummary({
             phone={phone}
             fallbackName="Usuário"
             userDetail={userDetail}
+            avatarSlot={avatarSlot}
         />
     );
 }
@@ -208,12 +252,7 @@ export function EditUserView({
     const hasAnyProfessionalValue = Boolean(councilType || councilState || councilNumber || rqe);
 
     const handleInvalidSubmit = (formErrors: FieldErrors<UpdateUserFormValues>) => {
-        if (
-            formErrors.firstName ||
-            formErrors.lastName ||
-            formErrors.email ||
-            formErrors.phone
-        ) {
+        if (formErrors.firstName || formErrors.lastName || formErrors.email || formErrors.phone) {
             setActiveTab('profile');
             return;
         }
@@ -296,21 +335,21 @@ export function EditUserView({
     );
     const isProfessionalDirty = Boolean(
         dirtyFields.professionalCouncilType ||
-            dirtyFields.professionalCouncilState ||
-            dirtyFields.professionalCouncilNumber ||
-            dirtyFields.professionalRqe,
+        dirtyFields.professionalCouncilState ||
+        dirtyFields.professionalCouncilNumber ||
+        dirtyFields.professionalRqe,
     );
     const hasProfileErrors = Boolean(
         form.formState.errors.firstName ||
-            form.formState.errors.lastName ||
-            form.formState.errors.email ||
-            form.formState.errors.phone,
+        form.formState.errors.lastName ||
+        form.formState.errors.email ||
+        form.formState.errors.phone,
     );
     const hasProfessionalErrors = Boolean(
         form.formState.errors.professionalCouncilType ||
-            form.formState.errors.professionalCouncilState ||
-            form.formState.errors.professionalCouncilNumber ||
-            form.formState.errors.professionalRqe,
+        form.formState.errors.professionalCouncilState ||
+        form.formState.errors.professionalCouncilNumber ||
+        form.formState.errors.professionalRqe,
     );
     const isFormTabActive = activeTab === 'profile' || activeTab === 'professional';
 
@@ -653,7 +692,12 @@ export function EditUserView({
                 </div>
             </div>
 
-            <EditUserSummary control={form.control} userDetail={userDetail} />
+            <EditUserSummary
+                control={form.control}
+                userDetail={userDetail}
+                isEditingSelf={isEditingSelf}
+                canEditTargetProfile={canEditTargetProfile}
+            />
         </div>
     );
 }

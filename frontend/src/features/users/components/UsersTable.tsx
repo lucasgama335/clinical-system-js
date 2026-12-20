@@ -274,7 +274,11 @@ export function UsersTable({
                                 >
                                     <td className="px-4 py-3.5 align-middle">
                                         <div className="flex items-center gap-3 min-w-0">
-                                            <Avatar name={fullName} size="md" />
+                                            <Avatar
+                                                name={fullName}
+                                                src={user.avatarUrl}
+                                                size="md"
+                                            />
                                             <div className="min-w-0">
                                                 <div className="flex flex-wrap items-center gap-1.5">
                                                     <p className="font-medium text-slate-900 dark:text-white truncate">
@@ -367,7 +371,7 @@ export function UsersTable({
                             className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
                         >
                             <div className="flex items-start gap-3">
-                                <Avatar name={fullName} size="md" />
+                                <Avatar name={fullName} src={user.avatarUrl} size="md" />
                                 <div className="min-w-0 flex-1">
                                     <div className="flex flex-wrap items-center gap-1.5">
                                         <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white truncate">

@@ -83,6 +83,7 @@ export function AppointmentRow({
                 <div className="flex items-start sm:items-center gap-3 flex-1 min-w-0">
                     <Avatar
                         name={appointment.patientName}
+                        src={appointment.patientAvatarUrl}
                         size="sm"
                         className={cn('mt-0.5 sm:mt-0', isWaitlist && 'opacity-80')}
                     />
@@ -161,22 +162,22 @@ export function AppointmentRow({
                     QuickIcon &&
                     (quickNext.status !== 'in_progress' || canStartItem) && (
                         <button
-                        type="button"
-                        disabled={isAnyMutating}
-                        onClick={() => onQuickStatusChange(appointment, quickNext.status)}
-                        className="inline-flex min-h-8.5 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800 hover:border-brand-400 hover:bg-brand-50/50 hover:text-brand-900 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-brand-500/60 dark:hover:bg-brand-500/15 dark:hover:text-brand-100 transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                        {isUpdatingStatus ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                        ) : (
-                            <QuickIcon
-                                className="h-3.5 w-3.5 text-brand-700 dark:text-brand-300"
-                                aria-hidden="true"
-                            />
-                        )}
-                        <span>{quickNext.label}</span>
-                    </button>
-                )}
+                            type="button"
+                            disabled={isAnyMutating}
+                            onClick={() => onQuickStatusChange(appointment, quickNext.status)}
+                            className="inline-flex min-h-8.5 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800 hover:border-brand-400 hover:bg-brand-50/50 hover:text-brand-900 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-brand-500/60 dark:hover:bg-brand-500/15 dark:hover:text-brand-100 transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                            {isUpdatingStatus ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                            ) : (
+                                <QuickIcon
+                                    className="h-3.5 w-3.5 text-brand-700 dark:text-brand-300"
+                                    aria-hidden="true"
+                                />
+                            )}
+                            <span>{quickNext.label}</span>
+                        </button>
+                    )}
                 <button
                     type="button"
                     onClick={() => onSelect(appointment)}

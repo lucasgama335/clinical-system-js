@@ -86,7 +86,9 @@ interface AppointmentDetailDrawerProps {
     onEdit: (appointment: ApiAppointment) => void;
     onDelete: (appointment: ApiAppointment) => void;
 }
+
 type DetailTab = 'overview' | 'status' | 'financial';
+
 const NEXT_WORKFLOW_STEP: Partial<
     Record<
         AppointmentStatus,
@@ -128,6 +130,7 @@ const NEXT_WORKFLOW_STEP: Partial<
         icon: Calendar,
     },
 };
+
 export function AppointmentDetailDrawer({
     appointmentId,
     fallbackAppointment,
@@ -153,6 +156,7 @@ export function AppointmentDetailDrawer({
         appointmentId: null,
         tab: 'overview',
     });
+
     const isOpen = Boolean(appointmentId);
     const effectiveSuspendDismiss = suspendDismiss || checkoutModalOpen;
     const activeTab: DetailTab =
@@ -162,6 +166,7 @@ export function AppointmentDetailDrawer({
                 : tabState.tab
             : 'overview';
     const setActiveTab = (tab: DetailTab) => setTabState({ appointmentId, tab });
+
     const canCreateOrder = can(PERMISSIONS.FINANCIAL_CREATE);
     const canUpdateOrder = can(PERMISSIONS.FINANCIAL_UPDATE);
     const canSeeAllCatalogServices = can(PERMISSIONS.SERVICES_SHOW_ALL);
@@ -170,6 +175,7 @@ export function AppointmentDetailDrawer({
         canUpdateOrder ||
         can(PERMISSIONS.FINANCIAL_SHOW_ALL) ||
         can(PERMISSIONS.FINANCIAL_SHOW);
+
     const {
         data: detail,
         isLoading: isLoadingDetail,
@@ -177,9 +183,12 @@ export function AppointmentDetailDrawer({
         error: detailError,
         refetch: refetchDetail,
     } = useAppointmentDetail(appointmentId, isOpen);
+
     const appointment = detail ?? fallbackAppointment;
+
     const { data: financialSummary, isLoading: isLoadingFinancial } =
         useAppointmentFinancialSummary(appointmentId, isOpen);
+
     const { data: quickCatalog } = useClinicalServicesList(
         {
             page: 1,
@@ -194,16 +203,19 @@ export function AppointmentDetailDrawer({
         },
         isOpen && canUpdate && !financialSummary?.order && Boolean(appointment),
     );
+
     const setServicesMutation = useSetAppointmentServices();
     const linkedPatient = detail?.linkedPatient ?? null;
     const confirmingDelete = Boolean(appointment && confirmingDeleteId === appointment.id);
     const isBusy = isUpdatingStatus || isDeleting;
+
     const handleClose = () => {
         if (effectiveSuspendDismiss) return;
         setConfirmingDeleteId(null);
         setCheckoutModalOpen(false);
         onClose();
     };
+
     useEffect(() => {
         if (!isOpen) return;
         const handleKeyDown = (event: KeyboardEvent) => {
@@ -275,6 +287,7 @@ export function AppointmentDetailDrawer({
             });
         }
     };
+
     const handleQuickRemoveService = async (serviceRowId: string) => {
         if (!appointment || activeOrder) return;
         try {
@@ -298,6 +311,7 @@ export function AppointmentDetailDrawer({
             });
         }
     };
+
     const duration = getDurationMinutes(appointment.startTime, appointment.endTime);
     const nextStep = NEXT_WORKFLOW_STEP[appointment.status];
     const NextStepIcon = nextStep?.icon;
@@ -308,6 +322,7 @@ export function AppointmentDetailDrawer({
         NextStepIcon &&
         (nextStep.nextStatus !== 'in_progress' || isScheduleOwner),
     );
+
     const plannedCashTotalCents = plannedServices.reduce(
         (acc, s) => acc + s.cashPriceCents * s.quantity,
         0,
@@ -319,6 +334,7 @@ export function AppointmentDetailDrawer({
     const waitingRoomTime = formatClinicTimeFromIso(appointment.waitingRoomAt);
     const inProgressTime = formatClinicTimeFromIso(appointment.inProgressAt);
     const completedTime = formatClinicTimeFromIso(appointment.completedAt);
+
     return (
         <>
             {createPortal(
@@ -343,7 +359,13 @@ export function AppointmentDetailDrawer({
                         <div className="border-b border-slate-200 px-5 py-4 sm:px-6 dark:border-slate-800 shrink-0 space-y-3">
                             <div className="flex items-start justify-between gap-3">
                                 <div className="flex items-center gap-3.5 min-w-0">
-                                    <Avatar name={appointment.patientName} size="lg" />
+                                    <Avatar
+                                        name={appointment.patientName}
+                                        src={
+                                            linkedPatient?.avatarUrl ?? appointment.patientAvatarUrl
+                                        }
+                                        size="lg"
+                                    />
                                     <div className="min-w-0">
                                         <h2
                                             id={titleId}
@@ -506,6 +528,7 @@ export function AppointmentDetailDrawer({
                                 </button>
                             </nav>
                         </div>
+
                         <div className="sidebar-scroll flex-1 overflow-y-auto px-5 py-5 sm:px-6 min-h-80 space-y-5">
                             {isDetailError && (
                                 <div
@@ -531,6 +554,7 @@ export function AppointmentDetailDrawer({
                                     </Button>
                                 </div>
                             )}
+
                             {activeTab === 'overview' && (
                                 <div role="tabpanel" className="space-y-5">
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -600,15 +624,23 @@ export function AppointmentDetailDrawer({
                                                         </div>
                                                     )}
                                                 <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-                                                    <dt className="inline-flex items-center gap-2 text-slate-500 dark:text-slate-400">
+                                                    <dt className="inline-flex items-center gap-2 text-slate-500 dark:text-slate-400 shrink-0">
                                                         <User
                                                             className="h-4 w-4 shrink-0"
                                                             aria-hidden="true"
                                                         />
                                                         <span>Profissional</span>
                                                     </dt>
-                                                    <dd className="font-medium text-slate-900 dark:text-slate-100 text-right truncate">
-                                                        {appointment.professionalName}
+                                                    <dd className="flex items-center justify-end gap-2 font-medium text-slate-900 dark:text-slate-100 text-right min-w-0">
+                                                        <Avatar
+                                                            name={appointment.professionalName}
+                                                            src={appointment.professionalAvatarUrl}
+                                                            size="sm"
+                                                            className="h-5 w-5 text-[9px]"
+                                                        />
+                                                        <span className="truncate">
+                                                            {appointment.professionalName}
+                                                        </span>
                                                     </dd>
                                                 </div>
                                                 {appointment.departmentName && (
@@ -627,6 +659,7 @@ export function AppointmentDetailDrawer({
                                                 )}
                                             </dl>
                                         </section>
+
                                         <section className="space-y-2.5">
                                             <div className="flex items-center justify-between gap-2">
                                                 <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -742,6 +775,7 @@ export function AppointmentDetailDrawer({
                                             )}
                                         </section>
                                     </div>
+
                                     <section className="space-y-2">
                                         <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                             Observações do agendamento
@@ -753,6 +787,7 @@ export function AppointmentDetailDrawer({
                                     </section>
                                 </div>
                             )}
+
                             {activeTab === 'status' && canUpdate && (
                                 <div role="tabpanel" className="space-y-5">
                                     <section className="space-y-3">
@@ -810,6 +845,7 @@ export function AppointmentDetailDrawer({
                                             })}
                                         </div>
                                     </section>
+
                                     {(waitingRoomTime ||
                                         inProgressTime ||
                                         completedTime ||
@@ -869,6 +905,7 @@ export function AppointmentDetailDrawer({
                                     )}
                                 </div>
                             )}
+
                             {activeTab === 'financial' && (
                                 <div role="tabpanel" className="space-y-4">
                                     {isLoadingFinancial ? (
@@ -1147,6 +1184,7 @@ export function AppointmentDetailDrawer({
                                 </div>
                             )}
                         </div>
+
                         {(canDelete || canUpdate) && (
                             <div className="border-t border-slate-200 bg-slate-50/80 px-5 py-3.5 sm:px-6 dark:border-slate-800 dark:bg-slate-900 shrink-0">
                                 {confirmingDelete ? (

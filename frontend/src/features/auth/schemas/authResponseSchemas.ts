@@ -3,6 +3,16 @@ import { z } from 'zod';
 
 export const authenticatedUserSchema = z.object({
     id: z.string(),
+    avatarUploadId: z
+        .string()
+        .nullable()
+        .optional()
+        .transform((v) => v ?? null),
+    avatarUrl: z
+        .string()
+        .nullable()
+        .optional()
+        .transform((v) => v ?? null),
     firstName: z.string(),
     lastName: z.string(),
     phone: z.string().nullable(),

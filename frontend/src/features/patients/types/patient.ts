@@ -23,6 +23,8 @@ export type CoverageType = 'particular' | 'convenio';
 
 export interface ApiPatientListItem {
     id: string;
+    avatarUploadId: string | null;
+    avatarUrl: string | null;
     fullName: string;
     socialName: string | null;
     cpf: string;

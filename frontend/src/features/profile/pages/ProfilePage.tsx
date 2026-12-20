@@ -1,10 +1,11 @@
 import { useCurrentUser } from '@/features/auth/api/authQueries';
 import { ConsentsPrivacyPanel } from '@/features/consents/components/ConsentsPrivacyPanel';
-import { Avatar } from '@/shared/components/ui/Avatar';
+import { AvatarUploadControl } from '@/features/uploads/components/AvatarUploadControl';
 import { formatProfessionalCouncilLabel } from '@/shared/constants/healthCouncils';
 import { cn } from '@/shared/utils/cn';
 import { FileCheck2, ShieldCheck, SlidersHorizontal, Stethoscope, User } from 'lucide-react';
 import { useSearchParams } from 'react-router';
+import { useRemoveMyAvatar, useUpdateMyAvatar } from '../api/profileQueries';
 import { PersonalDataTab } from '../components/PersonalDataTab';
 import { PreferencesTab } from '../components/PreferencesTab';
 import { ProfessionalDataTab } from '../components/ProfessionalDataTab';
@@ -30,6 +31,8 @@ const PROFILE_TABS: readonly { id: ProfileTab; label: string; icon: typeof User 
 
 export function ProfilePage() {
     const [searchParams, setSearchParams] = useSearchParams();
+    const updateMyAvatarMutation = useUpdateMyAvatar();
+    const removeMyAvatarMutation = useRemoveMyAvatar();
     const tabParam = searchParams.get('tab') as ProfileTab | null;
     const activeTab: ProfileTab = tabParam && VALID_TABS.has(tabParam) ? tabParam : 'personal';
     const setActiveTab = (tab: ProfileTab) => {
@@ -73,9 +76,22 @@ export function ProfilePage() {
                 </p>
             </section>
 
-            <section className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900">
-                <div className="flex items-center gap-4 min-w-0">
-                    <Avatar name={displayName} size="xl" />
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+                <AvatarUploadControl
+                    name={displayName}
+                    avatarUrl={currentUser?.avatarUrl}
+                    purpose="user_avatar"
+                    size="xl"
+                    variant="default"
+                    disabled={!currentUser || !currentUser.isEmailConfirmed}
+                    onUploadComplete={async (uploadId) => {
+                        const updated = await updateMyAvatarMutation.mutateAsync(uploadId);
+                        return updated.avatarUrl;
+                    }}
+                    onRemoveAvatar={async () => {
+                        await removeMyAvatarMutation.mutateAsync();
+                    }}
+                >
                     <div className="min-w-0">
                         <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white truncate">
                             {displayName}
@@ -91,7 +107,7 @@ export function ProfilePage() {
                             </p>
                         )}
                     </div>
-                </div>
+                </AvatarUploadControl>
             </section>
 
             <div
@@ -131,7 +147,10 @@ export function ProfilePage() {
 
             {activeTab === 'security' && (
                 <div id="profile-panel-security" aria-labelledby="profile-tab-security">
-                    <SecurityTab isActive={activeTab === 'security'} twoFactorEnabled={twoFactorEnabled} />
+                    <SecurityTab
+                        isActive={activeTab === 'security'}
+                        twoFactorEnabled={twoFactorEnabled}
+                    />
                 </div>
             )}
 

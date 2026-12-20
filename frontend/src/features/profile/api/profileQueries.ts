@@ -1,5 +1,9 @@
+import { appointmentKeys } from '@/features/appointments/api/appointmentKeys';
 import { authKeys } from '@/features/auth/api/authKeys';
 import { authenticatedUserSchema } from '@/features/auth/schemas/authResponseSchemas';
+import type { AuthenticatedUser } from '@/features/auth/types';
+import { evictAvatarObjectUrl } from '@/features/uploads/utils/avatarObjectUrlCache';
+import { userKeys } from '@/features/users/api/userKeys';
 import { apiClient, invalidateLocalSession, syncAccessToken } from '@/shared/api/httpClient';
 import { useAuthStore } from '@/shared/stores/authStore';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -202,6 +206,57 @@ export function useRevokeAllTrustedDevices() {
         onSuccess: () => {
             void queryClient.invalidateQueries({ queryKey: profileKeys.trustedDevices() });
             void queryClient.invalidateQueries({ queryKey: profileKeys.twoFactorStatus() });
+        },
+    });
+}
+
+function syncOwnAvatarCaches(
+    queryClient: ReturnType<typeof useQueryClient>,
+    updatedUser: AuthenticatedUser,
+    previousUrl: string | null | undefined,
+): void {
+    if (previousUrl && previousUrl !== updatedUser.avatarUrl) {
+        evictAvatarObjectUrl(previousUrl, true);
+    }
+    queryClient.setQueryData(authKeys.me(), updatedUser);
+    void queryClient.invalidateQueries({ queryKey: userKeys.lists() });
+    void queryClient.invalidateQueries({ queryKey: userKeys.detail(updatedUser.id) });
+    void queryClient.invalidateQueries({ queryKey: appointmentKeys.professionals() });
+    void queryClient.invalidateQueries({ queryKey: appointmentKeys.lists() });
+    void queryClient.invalidateQueries({ queryKey: appointmentKeys.summaries() });
+    void queryClient.invalidateQueries({ queryKey: appointmentKeys.details() });
+    void queryClient.invalidateQueries({ queryKey: appointmentKeys.waitingQueue() });
+    void queryClient.invalidateQueries({ queryKey: appointmentKeys.activeAttendance() });
+}
+
+export function useUpdateMyAvatar() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async (uploadId: string) => {
+            const { data } = await apiClient.put<unknown>('/users/me/avatar', { uploadId });
+            return authenticatedUserSchema.parse(data);
+        },
+        onSuccess: (updatedUser) => {
+            const previousUrl = queryClient.getQueryData<AuthenticatedUser>(
+                authKeys.me(),
+            )?.avatarUrl;
+            syncOwnAvatarCaches(queryClient, updatedUser, previousUrl);
+        },
+    });
+}
+
+export function useRemoveMyAvatar() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async () => {
+            const { data } = await apiClient.delete<unknown>('/users/me/avatar');
+            return authenticatedUserSchema.parse(data);
+        },
+        onSuccess: (updatedUser) => {
+            const previousUrl = queryClient.getQueryData<AuthenticatedUser>(
+                authKeys.me(),
+            )?.avatarUrl;
+            syncOwnAvatarCaches(queryClient, updatedUser, previousUrl);
         },
     });
 }

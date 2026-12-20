@@ -1,5 +1,8 @@
+import { appointmentKeys } from '@/features/appointments/api/appointmentKeys';
 import { authKeys } from '@/features/auth/api/authKeys';
+import type { AuthenticatedUser } from '@/features/auth/types';
 import { patientKeys } from '@/features/patients/api/patientKeys';
+import { evictAvatarObjectUrl } from '@/features/uploads/utils/avatarObjectUrlCache';
 import { apiClient } from '@/shared/api/httpClient';
 import { useAuthStore } from '@/shared/stores/authStore';
 import { messageResponseSchema } from '@/shared/validations/apiSchemas';
@@ -9,7 +12,7 @@ import {
     paginatedUsersResponseSchema,
     userAccessOverviewSchema,
 } from '../schemas/userResponseSchemas';
-import type { RegisterUserPayload, UpdateUserPayload, UsersListParams } from '../types';
+import type { ApiUser, RegisterUserPayload, UpdateUserPayload, UsersListParams } from '../types';
 import { userKeys } from './userKeys';
 export { userKeys };
 export function useUsersList(params: UsersListParams, enabled = true) {
@@ -183,6 +186,71 @@ export function useRevokeUserSessions() {
         mutationFn: async (id: string) => {
             const { data } = await apiClient.post<unknown>(`/users/${id}/revoke-sessions`);
             return messageResponseSchema.parse(data);
+        },
+    });
+}
+
+function syncUserAvatarCaches(
+    queryClient: ReturnType<typeof useQueryClient>,
+    updatedUser: ApiUser,
+    previousUrl: string | null | undefined,
+): void {
+    if (previousUrl && previousUrl !== updatedUser.avatarUrl) {
+        evictAvatarObjectUrl(previousUrl, true);
+    }
+    queryClient.setQueryData(userKeys.detail(updatedUser.id), updatedUser);
+    const currentUser = queryClient.getQueryData<AuthenticatedUser>(authKeys.me());
+    if (currentUser?.id === updatedUser.id) {
+        queryClient.setQueryData(authKeys.me(), updatedUser);
+    }
+    void queryClient.invalidateQueries({ queryKey: userKeys.lists() });
+    void queryClient.invalidateQueries({ queryKey: userKeys.access(updatedUser.id) });
+    void queryClient.invalidateQueries({ queryKey: appointmentKeys.professionals() });
+    void queryClient.invalidateQueries({ queryKey: appointmentKeys.lists() });
+    void queryClient.invalidateQueries({ queryKey: appointmentKeys.summaries() });
+    void queryClient.invalidateQueries({ queryKey: appointmentKeys.details() });
+    void queryClient.invalidateQueries({ queryKey: appointmentKeys.waitingQueue() });
+    void queryClient.invalidateQueries({ queryKey: appointmentKeys.activeAttendance() });
+}
+
+export function useUpdateUserAvatar() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async ({
+            id,
+            uploadId,
+            isSelf = false,
+        }: {
+            id: string;
+            uploadId: string;
+            isSelf?: boolean;
+        }) => {
+            const endpoint = isSelf ? '/users/me/avatar' : `/users/${id}/avatar`;
+            const { data } = await apiClient.put<unknown>(endpoint, { uploadId });
+            return apiUserSchema.parse(data);
+        },
+        onSuccess: (updatedUser, variables) => {
+            const previousUrl = queryClient.getQueryData<ApiUser>(
+                userKeys.detail(variables.id),
+            )?.avatarUrl;
+            syncUserAvatarCaches(queryClient, updatedUser, previousUrl);
+        },
+    });
+}
+
+export function useRemoveUserAvatar() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async ({ id, isSelf = false }: { id: string; isSelf?: boolean }) => {
+            const endpoint = isSelf ? '/users/me/avatar' : `/users/${id}/avatar`;
+            const { data } = await apiClient.delete<unknown>(endpoint);
+            return apiUserSchema.parse(data);
+        },
+        onSuccess: (updatedUser, variables) => {
+            const previousUrl = queryClient.getQueryData<ApiUser>(
+                userKeys.detail(variables.id),
+            )?.avatarUrl;
+            syncUserAvatarCaches(queryClient, updatedUser, previousUrl);
         },
     });
 }

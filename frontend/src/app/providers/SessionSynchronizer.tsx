@@ -1,3 +1,4 @@
+import { clearAvatarObjectUrlCache } from '@/features/uploads/utils/avatarObjectUrlCache';
 import { queryClient } from '@/shared/api/queryClient';
 import { useAuthStore } from '@/shared/stores/authStore';
 import { useEffect, useRef } from 'react';
@@ -8,6 +9,7 @@ export function SessionCacheSynchronizer() {
 
     useEffect(() => {
         if (status === 'unauthenticated') {
+            clearAvatarObjectUrlCache();
             queryClient.clear();
         }
     }, [status]);

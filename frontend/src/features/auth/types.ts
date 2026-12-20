@@ -1,5 +1,7 @@
 export interface AuthenticatedUser {
     id: string;
+    avatarUploadId: string | null;
+    avatarUrl: string | null;
     firstName: string;
     lastName: string;
     phone: string | null;

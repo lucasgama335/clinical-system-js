@@ -1,10 +1,11 @@
+import { useAuthenticatedAvatarSrc } from '@/features/uploads/hooks/useAuthenticatedAvatarSrc';
 import { cn } from '@/shared/utils/cn';
 import { getInitials } from '@/shared/utils/initials';
 import { useState } from 'react';
 
 interface AvatarProps {
     name: string;
-    src?: string;
+    src?: string | null;
     size?: 'sm' | 'md' | 'lg' | 'xl';
     className?: string;
 }
@@ -32,16 +33,17 @@ function pickTone(name: string): string {
 }
 
 export function Avatar({ name, src, size = 'md', className }: AvatarProps) {
+    const resolvedSrc = useAuthenticatedAvatarSrc(src);
     const [failedSrc, setFailedSrc] = useState<string | null>(null);
-    const showImage = Boolean(src) && failedSrc !== src;
+    const showImage = Boolean(resolvedSrc) && failedSrc !== resolvedSrc;
 
-    if (showImage && src) {
+    if (showImage && resolvedSrc) {
         return (
             <img
-                src={src}
+                src={resolvedSrc}
                 alt={`Foto de ${name}`}
                 referrerPolicy="no-referrer"
-                onError={() => setFailedSrc(src)}
+                onError={() => setFailedSrc(resolvedSrc)}
                 className={cn(
                     'rounded-full object-cover shrink-0 border border-slate-200 dark:border-slate-700',
                     SIZE_CLASSES[size],

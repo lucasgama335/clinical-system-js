@@ -1,7 +1,16 @@
 import { Avatar } from '@/shared/components/ui/Avatar';
 import { TwoFactorStatusText } from '@/shared/components/ui/StatusIndicator';
 import { capitalizeName } from '@/shared/utils/capitalizeWords';
-import { Building2, CheckCircle2, Clock, Mail, Phone, ShieldAlert, ShieldCheck } from 'lucide-react';
+import {
+    Building2,
+    CheckCircle2,
+    Clock,
+    Mail,
+    Phone,
+    ShieldAlert,
+    ShieldCheck,
+} from 'lucide-react';
+import type { ReactNode } from 'react';
 import type { ApiUser } from '../types';
 
 interface UserSummaryAsideProps {
@@ -12,6 +21,7 @@ interface UserSummaryAsideProps {
     fallbackName: string;
     userDetail?: ApiUser;
     selectedDepartmentsCount?: number;
+    avatarSlot?: ReactNode;
 }
 
 export function UserSummaryAside({
@@ -22,6 +32,7 @@ export function UserSummaryAside({
     fallbackName,
     userDetail,
     selectedDepartmentsCount,
+    avatarSlot,
 }: UserSummaryAsideProps) {
     const previewName =
         `${capitalizeName(firstName)} ${capitalizeName(lastName)}`.trim() || fallbackName;
@@ -35,20 +46,26 @@ export function UserSummaryAside({
                 Resumo da conta
             </h2>
 
-            <div className="flex items-center gap-3.5 pb-4 border-b border-slate-100 dark:border-slate-800">
-                <Avatar name={previewName} size="lg" />
-                <div className="min-w-0">
-                    <p className="font-display text-sm font-semibold text-slate-900 dark:text-white truncate">
-                        {previewName}
-                    </p>
-                    {userDetail?.isSuperUser && (
-                        <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-brand-700 dark:text-brand-300">
-                            <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                            Super Administrador
-                        </span>
-                    )}
+            {avatarSlot ? (
+                <div className="pb-4 border-b border-slate-100 dark:border-slate-800">
+                    {avatarSlot}
                 </div>
-            </div>
+            ) : (
+                <div className="flex items-center gap-3.5 pb-4 border-b border-slate-100 dark:border-slate-800">
+                    <Avatar name={previewName} src={userDetail?.avatarUrl} size="lg" />
+                    <div className="min-w-0">
+                        <p className="font-display text-sm font-semibold text-slate-900 dark:text-white truncate">
+                            {previewName}
+                        </p>
+                        {userDetail?.isSuperUser && (
+                            <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-brand-700 dark:text-brand-300">
+                                <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                                Super Administrador
+                            </span>
+                        )}
+                    </div>
+                </div>
+            )}
 
             <dl className="space-y-3 text-xs">
                 <div className="flex items-center justify-between gap-3">

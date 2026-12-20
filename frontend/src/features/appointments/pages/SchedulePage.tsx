@@ -324,11 +324,7 @@ export function SchedulePage() {
         const isAlreadySelected = selectedProfessionalId === profId;
         if (isAlreadySelected) {
             setSelectedProfessionalIdOverride(
-                visibilityScope === 'all'
-                    ? 'all'
-                    : hasCurrentUserOption
-                      ? resolvedUserKey
-                      : profId,
+                visibilityScope === 'all' ? 'all' : hasCurrentUserOption ? resolvedUserKey : profId,
             );
             return;
         }
@@ -698,6 +694,7 @@ export function SchedulePage() {
                                             <span className="flex items-center gap-2 min-w-0">
                                                 <Avatar
                                                     name={prof.name}
+                                                    src={prof.avatarUrl}
                                                     size="sm"
                                                     className="h-5 w-5 text-[9px] shrink-0"
                                                 />

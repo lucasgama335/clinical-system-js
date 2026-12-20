@@ -1,3 +1,4 @@
+import { clearAvatarObjectUrlCache } from '@/features/uploads/utils/avatarObjectUrlCache';
 import { useAuthStore } from '@/shared/stores/authStore';
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { z } from 'zod';
@@ -44,6 +45,7 @@ if (authChannel) {
     authChannel.onmessage = (event: MessageEvent<AuthBroadcastMessage>) => {
         if (event.data.type === 'LOGOUT') {
             authEpoch += 1;
+            clearAvatarObjectUrlCache();
             useAuthStore.getState().clearAccessToken();
             return;
         }
@@ -70,6 +72,7 @@ function isDefinitiveAuthRejection(error: unknown): boolean {
 
 export function invalidateLocalSession(broadcast = true): void {
     authEpoch += 1;
+    clearAvatarObjectUrlCache();
     useAuthStore.getState().clearAccessToken();
 
     if (broadcast) {

@@ -1,4 +1,8 @@
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
+import { usePatientAccess } from '@/features/patients/api/patientAccessGrantsApi';
+import { patientKeys } from '@/features/patients/api/patientKeys';
+import { useDeletePatient, usePatientsList } from '@/features/patients/api/patientsApi';
+import { PatientAccessGrantsModal } from '@/features/patients/components/PatientAccessGrantsModal';
 import { getApiErrorMessage, isApiErrorStatus } from '@/shared/api/httpClient';
 import { Avatar } from '@/shared/components/ui/Avatar';
 import { Button } from '@/shared/components/ui/Button';
@@ -14,10 +18,6 @@ import { cn } from '@/shared/utils/cn';
 import { formatDate } from '@/shared/utils/date';
 import { formatCpfDisplay, formatPhoneMask } from '@/shared/utils/masks';
 import { useQueryClient } from '@tanstack/react-query';
-import { usePatientAccess } from '@/features/patients/api/patientAccessGrantsApi';
-import { patientKeys } from '@/features/patients/api/patientKeys';
-import { useDeletePatient, usePatientsList } from '@/features/patients/api/patientsApi';
-import { PatientAccessGrantsModal } from '@/features/patients/components/PatientAccessGrantsModal';
 import {
     ClipboardList,
     HeartPulse,
@@ -143,7 +143,10 @@ export function PatientsPage() {
                 title="Acesso restrito"
                 description="Você não possui vínculo assistencial, autorização pontual nem permissão para visualizar pacientes."
                 action={
-                    <Link to="/app" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+                    <Link
+                        to="/app"
+                        className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+                    >
                         Voltar ao início
                     </Link>
                 }
@@ -165,7 +168,9 @@ export function PatientsPage() {
                                     type="button"
                                     variant="secondary"
                                     size="sm"
-                                    leftIcon={<KeyRound className="h-3.5 w-3.5" aria-hidden="true" />}
+                                    leftIcon={
+                                        <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                                    }
                                     onClick={() => setGrantsModalOpen(true)}
                                 >
                                     Autorizações de prontuário
@@ -435,7 +440,11 @@ export function PatientsPage() {
                                         >
                                             <td className="px-4 py-3.5 align-middle">
                                                 <div className="flex items-center gap-3 min-w-0">
-                                                    <Avatar name={displayName} size="sm" />
+                                                    <Avatar
+                                                        name={displayName}
+                                                        src={patient.avatarUrl}
+                                                        size="sm"
+                                                    />
                                                     <div className="min-w-0">
                                                         <Link
                                                             to={`/app/patients/${patient.id}/prontuario`}
@@ -550,7 +559,11 @@ export function PatientsPage() {
                                 >
                                     <div className="flex items-start justify-between gap-3">
                                         <div className="flex items-center gap-3 min-w-0">
-                                            <Avatar name={displayName} size="md" />
+                                            <Avatar
+                                                name={displayName}
+                                                src={patient.avatarUrl}
+                                                size="md"
+                                            />
                                             <div className="min-w-0">
                                                 <Link
                                                     to={`/app/patients/${patient.id}/prontuario`}

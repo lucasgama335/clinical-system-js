@@ -93,7 +93,7 @@ export function UserAccountMenu() {
                         : 'hover:bg-slate-100 dark:hover:bg-slate-800',
                 )}
             >
-                <Avatar name={displayUserName} size="sm" />
+                <Avatar name={displayUserName} src={currentUser?.avatarUrl} size="sm" />
                 <span className="hidden sm:inline text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap max-w-35 truncate">
                     {displayUserName}
                 </span>

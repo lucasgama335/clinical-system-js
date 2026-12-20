@@ -17,6 +17,7 @@ export const AUDIT_ENTITY_OPTIONS = [
     { value: 'session', label: 'Sessão' },
     { value: 'trusted_device', label: 'Dispositivo confiável' },
     { value: 'route', label: 'Rota / Acesso' },
+    { value: 'upload', label: 'Upload / Arquivo' },
 ] as const;
 const ENTITY_LABEL_MAP: Record<string, string> = Object.fromEntries(
     AUDIT_ENTITY_OPTIONS.map((item) => [item.value, item.label]),
@@ -31,6 +32,8 @@ const ACTION_LABEL_MAP: Record<string, string> = {
     'appointment_grant.revoked': 'Autorização de agenda revogada',
     'patient.created': 'Paciente cadastrado',
     'patient.viewed': 'Cadastro de paciente visualizado',
+    'patient.avatar_updated': 'Foto de paciente atualizada',
+    'patient.avatar_removed': 'Foto de paciente removida',
     'patient.clinical_timeline_viewed': 'Timeline clínica do paciente visualizada',
     'patient.clinical_profile_viewed': 'Perfil clínico do paciente visualizado',
     'patient.clinical_profile_updated': 'Perfil clínico do paciente atualizado',
@@ -49,6 +52,8 @@ const ACTION_LABEL_MAP: Record<string, string> = {
     'user.profile_updated': 'Perfil próprio atualizado',
     'user.updated': 'Usuário atualizado',
     'user.email_changed': 'E-mail de usuário alterado',
+    'user.avatar_updated': 'Foto de usuário atualizada',
+    'user.avatar_removed': 'Foto de usuário removida',
     'user.deleted': 'Usuário excluído',
     'user.email_confirmed': 'E-mail confirmado',
     'user.suspended': 'Usuário suspenso',
@@ -97,6 +102,8 @@ const ACTION_LABEL_MAP: Record<string, string> = {
     'financial_payment.removed': 'Pagamento removido',
     'professional_payout.created': 'Lote de repasse fechado',
     'professional_payout.reopened': 'Lote de repasse estornado',
+    'upload.completed': 'Upload de arquivo concluído',
+    'upload.discarded': 'Upload de arquivo descartado',
     'access.denied': 'Tentativa de acesso negada',
 };
 export function getAuditEntityLabel(entityType: string): string {

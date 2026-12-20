@@ -29,8 +29,18 @@ export const apiAppointmentSchema = z.object({
     id: z.string(),
     patientId: z.string().nullable(),
     patientName: z.string(),
+    patientAvatarUrl: z
+        .string()
+        .nullable()
+        .optional()
+        .transform((v) => v ?? null),
     professionalId: z.string().nullable(),
     professionalName: z.string(),
+    professionalAvatarUrl: z
+        .string()
+        .nullable()
+        .optional()
+        .transform((v) => v ?? null),
     departmentId: z.string().nullable(),
     departmentName: z.string().nullable(),
     date: z.string(),
@@ -53,6 +63,11 @@ export const apiAppointmentSchema = z.object({
 
 export const linkedPatientSummarySchema = z.object({
     id: z.string(),
+    avatarUrl: z
+        .string()
+        .nullable()
+        .optional()
+        .transform((v) => v ?? null),
     displayName: z.string(),
     phone: z.string(),
     cpf: z.string(),
@@ -80,6 +95,11 @@ export const apiAppointmentConflictSchema = z.object({
 
 export const appointmentProfessionalOptionSchema = z.object({
     id: z.string(),
+    avatarUrl: z
+        .string()
+        .nullable()
+        .optional()
+        .transform((v) => v ?? null),
     name: z.string(),
     subtitle: z.string().nullable(),
     accessLevel: appointmentGrantAccessLevelSchema,

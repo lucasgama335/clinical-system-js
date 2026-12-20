@@ -1,5 +1,13 @@
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import {
+    useCreatePatient,
+    usePatientDetail,
+    useRemovePatientAvatar,
+    useUpdatePatient,
+    useUpdatePatientAvatar,
+} from '@/features/patients/api/patientsApi';
+import { AvatarUploadControl } from '@/features/uploads/components/AvatarUploadControl';
+import {
     getApiErrorMessage,
     getApiErrorStatus,
     getApiValidationErrors,
@@ -24,11 +32,6 @@ import {
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useForm, type FieldErrors } from 'react-hook-form';
 import { Link, useBlocker, useLocation, useNavigate, useParams } from 'react-router';
-import {
-    useCreatePatient,
-    usePatientDetail,
-    useUpdatePatient,
-} from '@/features/patients/api/patientsApi';
 import { ContactStep } from '../components/form/ContactStep';
 import { CoverageStep } from '../components/form/CoverageStep';
 import { FamilyStep } from '../components/form/FamilyStep';
@@ -90,6 +93,9 @@ function PatientFormContent({
     isReloadingLatest,
     onReloadLatest,
 }: PatientFormContentProps) {
+    const [baselinePatient, setBaselinePatient] = useState<ApiPatient | null>(() => initialPatient);
+    const updateAvatarMutation = useUpdatePatientAvatar();
+    const removeAvatarMutation = useRemovePatientAvatar();
     const navigate = useNavigate();
     const location = useLocation();
     const addToast = useAppStore((s) => s.addToast);
@@ -106,7 +112,6 @@ function PatientFormContent({
 
     // Congela a baseline do servidor nesta montagem para que refetches em segundo plano
     // não avancem silenciosamente o `expectedUpdatedAt` nem burlem o bloqueio 409.
-    const [baselinePatient] = useState<ApiPatient | null>(() => initialPatient);
     const [initialValues] = useState<PatientFormValues>(() =>
         buildPatientFormValues(baselinePatient),
     );
@@ -170,6 +175,19 @@ function PatientFormContent({
         );
 
     const isSubmitting = createMutation.isPending || updateMutation.isPending;
+
+    const syncBaselineAvatar = (updated: ApiPatient) => {
+        setBaselinePatient((prev) =>
+            prev
+                ? {
+                      ...prev,
+                      avatarUploadId: updated.avatarUploadId,
+                      avatarUrl: updated.avatarUrl,
+                      updatedAt: updated.updatedAt,
+                  }
+                : updated,
+        );
+    };
 
     const moveToStep = (next: IntakeStep) => {
         setCurrentStep(next);
@@ -298,9 +316,7 @@ function PatientFormContent({
                     title: 'Paciente cadastrado',
                     description: `${getPatientDisplayName(created)} foi registrado com sucesso.`,
                 });
-                navigateSafely(
-                    canViewPatients ? `/app/patients/${created.id}/prontuario` : '/app',
-                );
+                navigateSafely(canViewPatients ? `/app/patients/${created.id}/prontuario` : '/app');
             }
         } catch (err) {
             if (isEditing && isApiErrorStatus(err, 409)) {
@@ -424,6 +440,30 @@ function PatientFormContent({
                 currentStep={currentStep}
                 isEditing={isEditing}
                 onGoToStep={(step) => void handleGoToStep(step)}
+                avatarUrl={baselinePatient?.avatarUrl}
+                avatarSlot={
+                    isEditing && patientId && baselinePatient ? (
+                        <AvatarUploadControl
+                            name={getPatientDisplayName(baselinePatient)}
+                            avatarUrl={baselinePatient.avatarUrl}
+                            purpose="patient_avatar"
+                            size="md"
+                            variant="minimal"
+                            onUploadComplete={async (uploadId) => {
+                                const updated = await updateAvatarMutation.mutateAsync({
+                                    id: patientId,
+                                    uploadId,
+                                });
+                                syncBaselineAvatar(updated);
+                                return updated.avatarUrl;
+                            }}
+                            onRemoveAvatar={async () => {
+                                const updated = await removeAvatarMutation.mutateAsync(patientId);
+                                syncBaselineAvatar(updated);
+                            }}
+                        />
+                    ) : undefined
+                }
             />
 
             <form
@@ -587,7 +627,10 @@ export function PatientFormPage() {
                         : 'Você precisa da permissão patients:create para cadastrar novos pacientes.'
                 }
                 action={
-                    <Link to={backPath} className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+                    <Link
+                        to={backPath}
+                        className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+                    >
                         {canViewPatients ? 'Voltar para Pacientes' : 'Voltar ao início'}
                     </Link>
                 }

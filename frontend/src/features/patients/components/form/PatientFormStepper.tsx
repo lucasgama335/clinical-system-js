@@ -1,10 +1,11 @@
+import type { PatientFormValues } from '@/features/patients/schemas/patientSchemas';
+import { calculateAge } from '@/features/patients/utils/clinical';
 import { Avatar } from '@/shared/components/ui/Avatar';
 import { capitalizeWords } from '@/shared/utils/capitalizeWords';
 import { cn } from '@/shared/utils/cn';
 import { AlertTriangle, Check, CheckCircle2 } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useWatch, type Control } from 'react-hook-form';
-import type { PatientFormValues } from '@/features/patients/schemas/patientSchemas';
-import { calculateAge } from '@/features/patients/utils/clinical';
 import {
     COMPLETION_WATCH_FIELDS,
     evaluatePatientStepsCompletion,
@@ -17,6 +18,8 @@ interface PatientFormStepperProps {
     currentStep: IntakeStep;
     isEditing: boolean;
     onGoToStep: (step: IntakeStep) => void;
+    avatarUrl?: string | null;
+    avatarSlot?: ReactNode;
 }
 
 export function PatientFormStepper({
@@ -24,6 +27,8 @@ export function PatientFormStepper({
     currentStep,
     isEditing,
     onGoToStep,
+    avatarUrl,
+    avatarSlot,
 }: PatientFormStepperProps) {
     const [
         fullName = '',
@@ -75,7 +80,7 @@ export function PatientFormStepper({
         >
             <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                 <div className="flex items-center gap-3.5 min-w-0">
-                    <Avatar name={liveDisplayName} size="md" />
+                    {avatarSlot ?? <Avatar name={liveDisplayName} src={avatarUrl} size="md" />}
                     <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                             <p className="font-display text-base font-semibold text-slate-900 dark:text-white truncate">

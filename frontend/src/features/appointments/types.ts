@@ -27,6 +27,7 @@ export type CalendarViewMode = 'day' | 'week' | 'month';
 export interface AppointmentProfessionalOption {
     id: string;
     name: string;
+    avatarUrl: string | null;
     subtitle: string | null;
     accessLevel: AppointmentGrantAccessLevel;
     canCreate: boolean;
@@ -68,6 +69,7 @@ export interface ListAppointmentGrantsParams {
 export interface AppointmentLinkedPatientSummary {
     id: string;
     displayName: string;
+    avatarUrl: string | null;
     phone: string;
     cpf: string;
     coverageType: CoverageType;
@@ -80,8 +82,10 @@ export interface ApiAppointment {
     id: string;
     patientId: string | null;
     patientName: string;
+    patientAvatarUrl: string | null;
     professionalId: string | null;
     professionalName: string;
+    professionalAvatarUrl: string | null;
     departmentId: string | null;
     departmentName: string | null;
     date: string;
