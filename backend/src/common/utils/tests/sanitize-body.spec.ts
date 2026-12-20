@@ -75,6 +75,42 @@ describe('[UNIT TEST]: Util - Sanitize Body', () => {
         expect(result).toEqual({ oldPassword: '[REDACTED]', newPassword: '[REDACTED]' });
     });
 
+    describe('[field]: new upload/avatar redaction', () => {
+        it('deve redigir originalFilename, storageKey e uploadUrl preservando outros campos de upload', () => {
+            const payload = {
+                uploadId: '11111111-1111-4111-8111-111111111111',
+                purpose: 'patient_avatar',
+                mimeType: 'image/png',
+                sizeBytes: 1024,
+                originalFilename: 'prontuario-ana-silva.png',
+                storageKey: 'patient_avatar/2026/12/secret.png',
+                uploadUrl: 'https://s3.example.com/bucket/object?X-Amz-Signature=abc',
+            };
+
+            expect(sanitizeBody(payload)).toEqual({
+                uploadId: '11111111-1111-4111-8111-111111111111',
+                purpose: 'patient_avatar',
+                mimeType: 'image/png',
+                sizeBytes: 1024,
+                originalFilename: '[REDACTED]',
+                storageKey: '[REDACTED]',
+                uploadUrl: '[REDACTED]',
+            });
+        });
+
+        it('deve redigir os novos campos recursivamente em variações de caixa (OriginalFilename/StorageKey/UploadUrl)', () => {
+            expect(
+                sanitizeBody({
+                    OriginalFilename: 'nome-real.png',
+                    nested: { StorageKey: 'key', UploadUrl: 'https://signed' },
+                }),
+            ).toEqual({
+                OriginalFilename: '[REDACTED]',
+                nested: { StorageKey: '[REDACTED]', UploadUrl: '[REDACTED]' },
+            });
+        });
+    });
+
     it('🔒 LGPD (Evoluções Clínicas SOAP): deve redigir chiefComplaint, subjective, objective, assessment, plan, diagnoses e vitalSigns preservando metadados operacionais', () => {
         const payload = {
             consultationType: 'consultation',

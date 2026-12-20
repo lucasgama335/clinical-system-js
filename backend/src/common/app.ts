@@ -20,6 +20,17 @@ import { getRequestContext } from './http/request-context';
 export const app = express();
 
 const trustedOrigins = Array.from(new Set([env.FRONTEND_URL, ...env.CORS_EXTRA_ORIGINS]));
+const LOCAL_UPLOAD_CONTENT_PATH = /^\/uploads\/[^/]+\/content\/?$/i;
+const jsonBodyParser = express.json({ limit: '100kb' });
+
+function apiJsonBodyParser(req: Request, res: Response, next: NextFunction): void {
+    if (req.method === 'PUT' && LOCAL_UPLOAD_CONTENT_PATH.test(req.path)) {
+        next();
+        return;
+    }
+
+    jsonBodyParser(req, res, next);
+}
 
 function noStoreCacheMiddleware(_req: Request, res: Response, next: NextFunction): void {
     res.setHeader('Cache-Control', 'no-store');
@@ -27,14 +38,13 @@ function noStoreCacheMiddleware(_req: Request, res: Response, next: NextFunction
     next();
 }
 
-app.set('trust proxy', env.TRUST_PROXY_HOPS); // Número real de proxies na frente da API
+app.set('trust proxy', env.TRUST_PROXY_HOPS);
 app.use(helmet());
 app.use(requestContextMiddleware);
 app.use(
     pinoHttp({
         logger,
         genReqId: () => getRequestContext()?.requestId ?? crypto.randomUUID(),
-        // Minimização LGPD: remove query strings (ex: ?search=email/cpf) e headers sensíveis dos logs HTTP
         serializers: {
             req: (req) => ({
                 id: req.id,
@@ -56,7 +66,7 @@ app.use(
 );
 app.use(
     cors({
-        origin: trustedOrigins, // nunca '*' quando usa cookies/credentials
+        origin: trustedOrigins,
         credentials: true,
     }),
 );
@@ -72,8 +82,7 @@ app.get(
         exposeDetails: env.NODE_ENV !== 'production',
     }),
 );
-// Rate limit global antes do parse de JSON para evitar CPU/RAM em IPs já bloqueados em 429
-app.use('/api', globalApiLimiter.middleware, noStoreCacheMiddleware, express.json({ limit: '100kb' }), routes);
+app.use('/api', globalApiLimiter.middleware, noStoreCacheMiddleware, apiJsonBodyParser, routes);
 app.use((_req, res) => {
     res.status(404).json({
         status: 'error',

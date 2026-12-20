@@ -6,14 +6,43 @@ import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-a
 import crypto from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PatientTimelineService } from '../timeline/patient-timeline.service';
-import { IPatientViewDedupeCache, PatientsService } from '../registration/patients.service';
+import { IPatientAvatarUploadManager, IPatientViewDedupeCache, PatientsService } from '../registration/patients.service';
 import { PATIENT_TIMELINE_ACTIONS } from '../timeline/patient-timeline.types';
+import { IPatientAccessLinkRepository, PatientAccessPolicy } from '../shared/patient-access-policy';
 import { makeCreatePatientDTO, VALID_CPF_1, VALID_CPF_2, VALID_CPF_3 } from './factories/patients.factory';
 import { InMemoryPatientTimelineRepository } from './repositories/in-memory-patient-timeline.repository';
 import { InMemoryPatientsRepository } from './repositories/in-memory-patients.repository';
 
 const ACTOR_ID = '11111111-1111-4111-8111-111111111111';
 const OTHER_ACTOR_ID = '22222222-2222-4222-8222-222222222222';
+const AVATAR_UPLOAD_ID = '33333333-3333-4333-8333-333333333333';
+const NEW_AVATAR_UPLOAD_ID = '44444444-4444-4444-8444-444444444444';
+const PREVIOUS_AVATAR_UPLOAD_ID = '55555555-5555-4555-8555-555555555555';
+
+interface AvatarUploadsMock {
+    claimUpload: ReturnType<typeof vi.fn>;
+    releaseUpload: ReturnType<typeof vi.fn>;
+    deleteObjectAfterCommit: ReturnType<typeof vi.fn>;
+}
+
+function makeAvatarUploadsMock(): { uploadsService: AvatarUploadsMock; uploadsManager: IPatientAvatarUploadManager } {
+    const uploadsService: AvatarUploadsMock = {
+        claimUpload: vi.fn(async (params: { uploadId: string; actorId: string; ownerEntityId: string }) => ({
+            id: params.uploadId,
+            uploadedById: params.actorId,
+            ownerEntityType: 'patient',
+            ownerEntityId: params.ownerEntityId,
+        })),
+        releaseUpload: vi.fn(async (params: { uploadId: string }) => ({
+            id: params.uploadId,
+            storageDriver: 'local' as const,
+            storageKey: `patient_avatar/2026/12/${params.uploadId}.png`,
+        })),
+        deleteObjectAfterCommit: vi.fn().mockResolvedValue(undefined),
+    };
+
+    return { uploadsService, uploadsManager: uploadsService as unknown as IPatientAvatarUploadManager };
+}
 
 describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
     let patientsRepository: InMemoryPatientsRepository;
@@ -798,6 +827,457 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
             });
             expect(await patientsRepository.findById(created.id)).not.toBeNull();
             expect(auditLogsRepository.items).toHaveLength(0);
+        });
+
+        it('deve liberar o upload do avatar dentro da transação e remover o objeto somente após commit', async () => {
+            const { uploadsService, uploadsManager } = makeAvatarUploadsMock();
+            const service = new PatientsService(patientsRepository, auditLogsService, undefined, timelineService, undefined, uploadsManager);
+            const created = await patientsService.create(makeCreatePatientDTO(), ACTOR_ID);
+            await patientsRepository.updateAvatar(created.id, AVATAR_UPLOAD_ID, ACTOR_ID);
+            auditLogsRepository.items = [];
+            const deleteSpy = vi.spyOn(patientsRepository, 'delete');
+
+            await service.delete(created.id, OTHER_ACTOR_ID);
+
+            expect(uploadsService.releaseUpload).toHaveBeenCalledWith(
+                {
+                    uploadId: AVATAR_UPLOAD_ID,
+                    expectedOwnerEntityType: 'patient',
+                    expectedOwnerEntityId: created.id,
+                },
+                expect.anything(),
+            );
+            expect(uploadsService.deleteObjectAfterCommit).toHaveBeenCalledWith(
+                expect.objectContaining({ id: AVATAR_UPLOAD_ID, storageDriver: 'local' }),
+            );
+            expect(uploadsService.deleteObjectAfterCommit.mock.invocationCallOrder[0]).toBeGreaterThan(deleteSpy.mock.invocationCallOrder[0]);
+            expect(await patientsRepository.findById(created.id)).toBeNull();
+            expect(auditLogsRepository.items.some((entry) => entry.action === AUDIT_ACTIONS.PATIENT_DELETED)).toBe(true);
+        });
+
+        it('deve remover somente após commit com null quando paciente excluído não possuir avatar', async () => {
+            const { uploadsService, uploadsManager } = makeAvatarUploadsMock();
+            const service = new PatientsService(patientsRepository, auditLogsService, undefined, timelineService, undefined, uploadsManager);
+            const created = await patientsService.create(makeCreatePatientDTO(), ACTOR_ID);
+            auditLogsRepository.items = [];
+
+            await service.delete(created.id, ACTOR_ID);
+
+            expect(uploadsService.releaseUpload).not.toHaveBeenCalled();
+            expect(uploadsService.deleteObjectAfterCommit).toHaveBeenCalledWith(null);
+            expect(await patientsRepository.findById(created.id)).toBeNull();
+        });
+
+        it('deve fazer rollback mantendo o paciente quando releaseUpload falhar durante exclusão', async () => {
+            const { uploadsService, uploadsManager } = makeAvatarUploadsMock();
+            const service = new PatientsService(patientsRepository, auditLogsService, undefined, timelineService, undefined, uploadsManager);
+            const created = await patientsService.create(makeCreatePatientDTO(), ACTOR_ID);
+            await patientsRepository.updateAvatar(created.id, AVATAR_UPLOAD_ID, ACTOR_ID);
+            auditLogsRepository.items = [];
+            uploadsService.releaseUpload.mockRejectedValueOnce(new Error('release failed'));
+
+            await expect(service.delete(created.id, ACTOR_ID)).rejects.toThrow('release failed');
+
+            expect(await patientsRepository.findById(created.id)).toMatchObject({ id: created.id, avatarUploadId: AVATAR_UPLOAD_ID });
+            expect(uploadsService.deleteObjectAfterCommit).not.toHaveBeenCalled();
+            expect(auditLogsRepository.items).toHaveLength(0);
+        });
+    });
+
+    describe('[method]: #setAvatar', () => {
+        it('deve exigir actorId válido, uploadsService configurado e acesso ao paciente antes de reivindicar o upload', async () => {
+            const created = await patientsService.create(makeCreatePatientDTO(), ACTOR_ID);
+
+            await expect(patientsService.setAvatar(created.id, AVATAR_UPLOAD_ID, '   ')).rejects.toMatchObject({
+                statusCode: 401,
+                message: 'Usuário não autenticado.',
+            });
+            await expect(patientsService.setAvatar(created.id, AVATAR_UPLOAD_ID, ACTOR_ID)).rejects.toMatchObject({
+                statusCode: 500,
+                code: 'UPLOAD_SERVICE_UNAVAILABLE',
+            });
+
+            const { uploadsService, uploadsManager } = makeAvatarUploadsMock();
+            const policy = new PatientAccessPolicy(
+                { getPermissions: vi.fn().mockResolvedValue([]) } as unknown as IUserPermissionsProvider,
+                {
+                    hasDirectLinkToPatient: vi.fn().mockResolvedValue(false),
+                    hasAnyAccessiblePatient: vi.fn().mockResolvedValue(false),
+                } satisfies IPatientAccessLinkRepository,
+                undefined,
+                auditLogsService,
+            );
+            const service = new PatientsService(patientsRepository, auditLogsService, undefined, timelineService, policy, uploadsManager);
+            auditLogsRepository.items = [];
+
+            await expect(service.setAvatar(created.id, AVATAR_UPLOAD_ID, OTHER_ACTOR_ID)).rejects.toMatchObject({
+                statusCode: 403,
+                message: 'Acesso negado. Você não possui vínculo assistencial nem autorização ativa para acessar o prontuário deste paciente.',
+            });
+
+            expect(uploadsService.claimUpload).not.toHaveBeenCalled();
+            expect(auditLogsRepository.items).toContainEqual(
+                expect.objectContaining({
+                    actorId: OTHER_ACTOR_ID,
+                    action: AUDIT_ACTIONS.ACCESS_DENIED,
+                    status: 'failure',
+                    entityType: 'patient',
+                    entityId: created.id,
+                    metadata: expect.objectContaining({
+                        reason: 'patient_record_access_denied',
+                        attemptedOperation: 'patient_avatar_update',
+                    }),
+                }),
+            );
+        });
+
+        it('deve lançar 404 sem reivindicar upload quando o paciente não existir', async () => {
+            const { uploadsService, uploadsManager } = makeAvatarUploadsMock();
+            const service = new PatientsService(patientsRepository, auditLogsService, undefined, timelineService, undefined, uploadsManager);
+
+            await expect(service.setAvatar(crypto.randomUUID(), AVATAR_UPLOAD_ID, ACTOR_ID)).rejects.toMatchObject({
+                statusCode: 404,
+                message: 'Paciente não encontrado.',
+            });
+            expect(uploadsService.claimUpload).not.toHaveBeenCalled();
+            expect(uploadsService.releaseUpload).not.toHaveBeenCalled();
+            expect(uploadsService.deleteObjectAfterCommit).not.toHaveBeenCalled();
+        });
+
+        it('deve ser no-op quando o mesmo upload já for o avatar atual do paciente', async () => {
+            const { uploadsService, uploadsManager } = makeAvatarUploadsMock();
+            const service = new PatientsService(patientsRepository, auditLogsService, undefined, timelineService, undefined, uploadsManager);
+            const created = await patientsService.create(makeCreatePatientDTO(), ACTOR_ID);
+            await patientsRepository.updateAvatar(created.id, AVATAR_UPLOAD_ID, ACTOR_ID);
+            auditLogsRepository.items = [];
+            timelineRepository.items = [];
+            const updateSpy = vi.spyOn(patientsRepository, 'updateAvatar');
+
+            const result = await service.setAvatar(created.id, AVATAR_UPLOAD_ID, ACTOR_ID);
+
+            expect(result.avatarUploadId).toBe(AVATAR_UPLOAD_ID);
+            expect(result.avatarUrl).toBe(`/api/uploads/${AVATAR_UPLOAD_ID}/content`);
+            expect(updateSpy).not.toHaveBeenCalled();
+            expect(uploadsService.claimUpload).not.toHaveBeenCalled();
+            expect(uploadsService.releaseUpload).not.toHaveBeenCalled();
+            expect(uploadsService.deleteObjectAfterCommit).toHaveBeenCalledWith(null);
+            expect(auditLogsRepository.items).toHaveLength(0);
+            expect(timelineRepository.items).toHaveLength(0);
+        });
+
+        it('deve reivindicar upload, atualizar avatar sem anterior, gravar timeline/auditoria e retornar avatarUrl', async () => {
+            const { uploadsService, uploadsManager } = makeAvatarUploadsMock();
+            const service = new PatientsService(patientsRepository, auditLogsService, undefined, timelineService, undefined, uploadsManager);
+            const created = await patientsService.create(makeCreatePatientDTO(), ACTOR_ID);
+            auditLogsRepository.items = [];
+            timelineRepository.items = [];
+
+            const result = await service.setAvatar(created.id, AVATAR_UPLOAD_ID, OTHER_ACTOR_ID);
+
+            expect(uploadsService.claimUpload).toHaveBeenCalledWith(
+                {
+                    uploadId: AVATAR_UPLOAD_ID,
+                    actorId: OTHER_ACTOR_ID,
+                    expectedPurpose: 'patient_avatar',
+                    ownerEntityType: 'patient',
+                    ownerEntityId: created.id,
+                },
+                expect.anything(),
+            );
+            expect(uploadsService.releaseUpload).not.toHaveBeenCalled();
+            expect(result.avatarUploadId).toBe(AVATAR_UPLOAD_ID);
+            expect(result.avatarUrl).toBe(`/api/uploads/${AVATAR_UPLOAD_ID}/content`);
+            expect(await patientsRepository.findById(created.id)).toMatchObject({ avatarUploadId: AVATAR_UPLOAD_ID, updatedById: OTHER_ACTOR_ID });
+            expect(timelineRepository.items).toHaveLength(1);
+            expect(timelineRepository.items[0]).toMatchObject({
+                patientId: created.id,
+                actorId: OTHER_ACTOR_ID,
+                category: 'registration',
+                visibility: 'administrative',
+                action: PATIENT_TIMELINE_ACTIONS.PATIENT_AVATAR_UPDATED,
+                title: 'Foto do paciente adicionada',
+                summary: 'Uma foto de identificação foi adicionada ao cadastro do paciente.',
+                entityType: 'patient',
+                entityId: created.id,
+                metadata: { avatarUploadId: AVATAR_UPLOAD_ID, replacedPrevious: false },
+            });
+            expect(auditLogsRepository.items).toContainEqual(
+                expect.objectContaining({
+                    actorId: OTHER_ACTOR_ID,
+                    action: AUDIT_ACTIONS.PATIENT_AVATAR_UPDATED,
+                    entityType: 'patient',
+                    entityId: created.id,
+                    subjectId: created.id,
+                    metadata: { avatarUploadId: AVATAR_UPLOAD_ID, replacedPrevious: false },
+                }),
+            );
+            expect(uploadsService.deleteObjectAfterCommit).toHaveBeenCalledWith(null);
+        });
+
+        it('deve substituir avatar anterior liberando o upload antigo e remover o objeto somente após commit', async () => {
+            const { uploadsService, uploadsManager } = makeAvatarUploadsMock();
+            const service = new PatientsService(patientsRepository, auditLogsService, undefined, timelineService, undefined, uploadsManager);
+            const created = await patientsService.create(makeCreatePatientDTO(), ACTOR_ID);
+            await patientsRepository.updateAvatar(created.id, PREVIOUS_AVATAR_UPLOAD_ID, ACTOR_ID);
+            auditLogsRepository.items = [];
+            timelineRepository.items = [];
+
+            const result = await service.setAvatar(created.id, NEW_AVATAR_UPLOAD_ID, ACTOR_ID);
+
+            expect(uploadsService.claimUpload).toHaveBeenCalledWith(
+                {
+                    uploadId: NEW_AVATAR_UPLOAD_ID,
+                    actorId: ACTOR_ID,
+                    expectedPurpose: 'patient_avatar',
+                    ownerEntityType: 'patient',
+                    ownerEntityId: created.id,
+                },
+                expect.anything(),
+            );
+            expect(uploadsService.releaseUpload).toHaveBeenCalledWith(
+                {
+                    uploadId: PREVIOUS_AVATAR_UPLOAD_ID,
+                    expectedOwnerEntityType: 'patient',
+                    expectedOwnerEntityId: created.id,
+                },
+                expect.anything(),
+            );
+            expect(result.avatarUploadId).toBe(NEW_AVATAR_UPLOAD_ID);
+            expect(result.avatarUrl).toBe(`/api/uploads/${NEW_AVATAR_UPLOAD_ID}/content`);
+            expect(timelineRepository.items[0]).toMatchObject({
+                action: PATIENT_TIMELINE_ACTIONS.PATIENT_AVATAR_UPDATED,
+                title: 'Foto do paciente atualizada',
+                summary: 'A foto de identificação do paciente foi substituída.',
+                metadata: { avatarUploadId: NEW_AVATAR_UPLOAD_ID, replacedPrevious: true },
+            });
+            expect(auditLogsRepository.items).toContainEqual(
+                expect.objectContaining({
+                    action: AUDIT_ACTIONS.PATIENT_AVATAR_UPDATED,
+                    metadata: { avatarUploadId: NEW_AVATAR_UPLOAD_ID, replacedPrevious: true },
+                }),
+            );
+            expect(uploadsService.deleteObjectAfterCommit).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    id: PREVIOUS_AVATAR_UPLOAD_ID,
+                    storageDriver: 'local',
+                    storageKey: `patient_avatar/2026/12/${PREVIOUS_AVATAR_UPLOAD_ID}.png`,
+                }),
+            );
+        });
+
+        it('deve propagar erro de claim mantendo o avatar anterior sem liberar, auditar ou remover objeto', async () => {
+            const { uploadsService, uploadsManager } = makeAvatarUploadsMock();
+            const service = new PatientsService(patientsRepository, auditLogsService, undefined, timelineService, undefined, uploadsManager);
+            const created = await patientsService.create(makeCreatePatientDTO(), ACTOR_ID);
+            await patientsRepository.updateAvatar(created.id, PREVIOUS_AVATAR_UPLOAD_ID, ACTOR_ID);
+            auditLogsRepository.items = [];
+            timelineRepository.items = [];
+            const claimError = new AppError('Upload inválido.', 400, 'UPLOAD_CLAIM_FAILED');
+            uploadsService.claimUpload.mockRejectedValueOnce(claimError);
+
+            await expect(service.setAvatar(created.id, NEW_AVATAR_UPLOAD_ID, ACTOR_ID)).rejects.toBe(claimError);
+
+            expect(await patientsRepository.findById(created.id)).toMatchObject({ avatarUploadId: PREVIOUS_AVATAR_UPLOAD_ID });
+            expect(uploadsService.releaseUpload).not.toHaveBeenCalled();
+            expect(uploadsService.deleteObjectAfterCommit).not.toHaveBeenCalled();
+            expect(auditLogsRepository.items).toHaveLength(0);
+            expect(timelineRepository.items).toHaveLength(0);
+        });
+
+        it('deve lançar 404 quando updateAvatar não encontrar o paciente após o claim', async () => {
+            const { uploadsService, uploadsManager } = makeAvatarUploadsMock();
+            const service = new PatientsService(patientsRepository, auditLogsService, undefined, timelineService, undefined, uploadsManager);
+            const created = await patientsService.create(makeCreatePatientDTO(), ACTOR_ID);
+            vi.spyOn(patientsRepository, 'updateAvatar').mockResolvedValueOnce(null);
+
+            await expect(service.setAvatar(created.id, AVATAR_UPLOAD_ID, ACTOR_ID)).rejects.toMatchObject({
+                statusCode: 404,
+                message: 'Paciente não encontrado.',
+            });
+            expect(uploadsService.releaseUpload).not.toHaveBeenCalled();
+            expect(uploadsService.deleteObjectAfterCommit).not.toHaveBeenCalled();
+            expect(auditLogsRepository.items.some((entry) => entry.action === AUDIT_ACTIONS.PATIENT_AVATAR_UPDATED)).toBe(false);
+        });
+
+        it('deve fazer rollback do avatar anterior quando releaseUpload falhar na substituição', async () => {
+            const { uploadsService, uploadsManager } = makeAvatarUploadsMock();
+            const service = new PatientsService(patientsRepository, auditLogsService, undefined, timelineService, undefined, uploadsManager);
+            const created = await patientsService.create(makeCreatePatientDTO(), ACTOR_ID);
+            await patientsRepository.updateAvatar(created.id, PREVIOUS_AVATAR_UPLOAD_ID, ACTOR_ID);
+            auditLogsRepository.items = [];
+            timelineRepository.items = [];
+            uploadsService.releaseUpload.mockRejectedValueOnce(new Error('release failed'));
+
+            await expect(service.setAvatar(created.id, NEW_AVATAR_UPLOAD_ID, ACTOR_ID)).rejects.toThrow('release failed');
+
+            expect(await patientsRepository.findById(created.id)).toMatchObject({ avatarUploadId: PREVIOUS_AVATAR_UPLOAD_ID });
+            expect(uploadsService.deleteObjectAfterCommit).not.toHaveBeenCalled();
+            expect(auditLogsRepository.items).toHaveLength(0);
+            expect(timelineRepository.items).toHaveLength(0);
+        });
+
+        it('deve propagar erro de auditoria sem remover objeto após commit e reverter a transação', async () => {
+            const { uploadsService, uploadsManager } = makeAvatarUploadsMock();
+            const service = new PatientsService(patientsRepository, auditLogsService, undefined, timelineService, undefined, uploadsManager);
+            const created = await patientsService.create(makeCreatePatientDTO(), ACTOR_ID);
+            const auditError = new Error('audit down');
+            vi.spyOn(auditLogsService, 'record').mockRejectedValueOnce(auditError);
+
+            await expect(service.setAvatar(created.id, AVATAR_UPLOAD_ID, ACTOR_ID)).rejects.toBe(auditError);
+
+            expect(await patientsRepository.findById(created.id)).toMatchObject({ avatarUploadId: null });
+            expect(uploadsService.deleteObjectAfterCommit).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('[method]: #removeAvatar', () => {
+        it('deve exigir actorId válido, uploadsService configurado e acesso ao paciente', async () => {
+            const created = await patientsService.create(makeCreatePatientDTO(), ACTOR_ID);
+
+            await expect(patientsService.removeAvatar(created.id, '')).rejects.toMatchObject({ statusCode: 401 });
+            await expect(patientsService.removeAvatar(created.id, ACTOR_ID)).rejects.toMatchObject({
+                statusCode: 500,
+                code: 'UPLOAD_SERVICE_UNAVAILABLE',
+            });
+
+            const { uploadsService, uploadsManager } = makeAvatarUploadsMock();
+            const policy = new PatientAccessPolicy(
+                { getPermissions: vi.fn().mockResolvedValue([]) } as unknown as IUserPermissionsProvider,
+                {
+                    hasDirectLinkToPatient: vi.fn().mockResolvedValue(false),
+                    hasAnyAccessiblePatient: vi.fn().mockResolvedValue(false),
+                } satisfies IPatientAccessLinkRepository,
+                undefined,
+                auditLogsService,
+            );
+            const service = new PatientsService(patientsRepository, auditLogsService, undefined, timelineService, policy, uploadsManager);
+            auditLogsRepository.items = [];
+
+            await expect(service.removeAvatar(created.id, OTHER_ACTOR_ID)).rejects.toMatchObject({ statusCode: 403 });
+
+            expect(uploadsService.releaseUpload).not.toHaveBeenCalled();
+            expect(auditLogsRepository.items).toContainEqual(
+                expect.objectContaining({
+                    actorId: OTHER_ACTOR_ID,
+                    action: AUDIT_ACTIONS.ACCESS_DENIED,
+                    metadata: expect.objectContaining({ attemptedOperation: 'patient_avatar_remove' }),
+                }),
+            );
+        });
+
+        it('deve lançar 404 quando o paciente não existir', async () => {
+            const { uploadsService, uploadsManager } = makeAvatarUploadsMock();
+            const service = new PatientsService(patientsRepository, auditLogsService, undefined, timelineService, undefined, uploadsManager);
+
+            await expect(service.removeAvatar(crypto.randomUUID(), ACTOR_ID)).rejects.toMatchObject({
+                statusCode: 404,
+                message: 'Paciente não encontrado.',
+            });
+            expect(uploadsService.releaseUpload).not.toHaveBeenCalled();
+            expect(uploadsService.deleteObjectAfterCommit).not.toHaveBeenCalled();
+        });
+
+        it('deve ser no-op quando o paciente não possuir avatar', async () => {
+            const { uploadsService, uploadsManager } = makeAvatarUploadsMock();
+            const service = new PatientsService(patientsRepository, auditLogsService, undefined, timelineService, undefined, uploadsManager);
+            const created = await patientsService.create(makeCreatePatientDTO(), ACTOR_ID);
+            auditLogsRepository.items = [];
+            timelineRepository.items = [];
+            const updateSpy = vi.spyOn(patientsRepository, 'updateAvatar');
+
+            const result = await service.removeAvatar(created.id, ACTOR_ID);
+
+            expect(result.avatarUploadId).toBeNull();
+            expect(result.avatarUrl).toBeNull();
+            expect(updateSpy).not.toHaveBeenCalled();
+            expect(uploadsService.releaseUpload).not.toHaveBeenCalled();
+            expect(uploadsService.deleteObjectAfterCommit).toHaveBeenCalledWith(null);
+            expect(auditLogsRepository.items).toHaveLength(0);
+            expect(timelineRepository.items).toHaveLength(0);
+        });
+
+        it('deve remover avatar, liberar upload, gravar timeline/auditoria e remover objeto após commit', async () => {
+            const { uploadsService, uploadsManager } = makeAvatarUploadsMock();
+            const service = new PatientsService(patientsRepository, auditLogsService, undefined, timelineService, undefined, uploadsManager);
+            const created = await patientsService.create(makeCreatePatientDTO(), ACTOR_ID);
+            await patientsRepository.updateAvatar(created.id, PREVIOUS_AVATAR_UPLOAD_ID, ACTOR_ID);
+            auditLogsRepository.items = [];
+            timelineRepository.items = [];
+
+            const result = await service.removeAvatar(created.id, OTHER_ACTOR_ID);
+
+            expect(result.avatarUploadId).toBeNull();
+            expect(result.avatarUrl).toBeNull();
+            expect(await patientsRepository.findById(created.id)).toMatchObject({ avatarUploadId: null, updatedById: OTHER_ACTOR_ID });
+            expect(uploadsService.releaseUpload).toHaveBeenCalledWith(
+                {
+                    uploadId: PREVIOUS_AVATAR_UPLOAD_ID,
+                    expectedOwnerEntityType: 'patient',
+                    expectedOwnerEntityId: created.id,
+                },
+                expect.anything(),
+            );
+            expect(timelineRepository.items[0]).toMatchObject({
+                patientId: created.id,
+                actorId: OTHER_ACTOR_ID,
+                category: 'registration',
+                visibility: 'administrative',
+                action: PATIENT_TIMELINE_ACTIONS.PATIENT_AVATAR_REMOVED,
+                title: 'Foto do paciente removida',
+                summary: 'A foto de identificação foi removida do cadastro do paciente.',
+                entityType: 'patient',
+                entityId: created.id,
+                metadata: { previousAvatarUploadId: PREVIOUS_AVATAR_UPLOAD_ID },
+            });
+            expect(auditLogsRepository.items).toContainEqual(
+                expect.objectContaining({
+                    actorId: OTHER_ACTOR_ID,
+                    action: AUDIT_ACTIONS.PATIENT_AVATAR_REMOVED,
+                    entityType: 'patient',
+                    entityId: created.id,
+                    subjectId: created.id,
+                    metadata: { previousAvatarUploadId: PREVIOUS_AVATAR_UPLOAD_ID },
+                }),
+            );
+            expect(uploadsService.deleteObjectAfterCommit).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    id: PREVIOUS_AVATAR_UPLOAD_ID,
+                    storageDriver: 'local',
+                    storageKey: `patient_avatar/2026/12/${PREVIOUS_AVATAR_UPLOAD_ID}.png`,
+                }),
+            );
+        });
+
+        it('deve lançar 404 quando updateAvatar não encontrar o paciente na remoção', async () => {
+            const { uploadsService, uploadsManager } = makeAvatarUploadsMock();
+            const service = new PatientsService(patientsRepository, auditLogsService, undefined, timelineService, undefined, uploadsManager);
+            const created = await patientsService.create(makeCreatePatientDTO(), ACTOR_ID);
+            await patientsRepository.updateAvatar(created.id, PREVIOUS_AVATAR_UPLOAD_ID, ACTOR_ID);
+            vi.spyOn(patientsRepository, 'updateAvatar').mockResolvedValueOnce(null);
+
+            await expect(service.removeAvatar(created.id, ACTOR_ID)).rejects.toMatchObject({
+                statusCode: 404,
+                message: 'Paciente não encontrado.',
+            });
+            expect(uploadsService.releaseUpload).not.toHaveBeenCalled();
+            expect(uploadsService.deleteObjectAfterCommit).not.toHaveBeenCalled();
+        });
+
+        it('deve fazer rollback mantendo avatar anterior quando releaseUpload falhar na remoção', async () => {
+            const { uploadsService, uploadsManager } = makeAvatarUploadsMock();
+            const service = new PatientsService(patientsRepository, auditLogsService, undefined, timelineService, undefined, uploadsManager);
+            const created = await patientsService.create(makeCreatePatientDTO(), ACTOR_ID);
+            await patientsRepository.updateAvatar(created.id, PREVIOUS_AVATAR_UPLOAD_ID, ACTOR_ID);
+            auditLogsRepository.items = [];
+            timelineRepository.items = [];
+            uploadsService.releaseUpload.mockRejectedValueOnce(new Error('release failed'));
+
+            await expect(service.removeAvatar(created.id, ACTOR_ID)).rejects.toThrow('release failed');
+
+            expect(await patientsRepository.findById(created.id)).toMatchObject({ avatarUploadId: PREVIOUS_AVATAR_UPLOAD_ID });
+            expect(uploadsService.deleteObjectAfterCommit).not.toHaveBeenCalled();
+            expect(auditLogsRepository.items).toHaveLength(0);
+            expect(timelineRepository.items).toHaveLength(0);
         });
     });
 });

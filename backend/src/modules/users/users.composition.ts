@@ -3,6 +3,7 @@ import {
     hashProvider,
     mailProvider,
     tokenProvider,
+    uploadsService,
     userEmailConfirmationProvider,
     userPermissionsProvider,
     userSessionRevocationProvider,
@@ -24,6 +25,7 @@ const userService = new UserService({
     auditLogger: auditLogsService,
     trustedDevicesRepository,
     userDepartmentsRepository,
+    uploadsService,
 });
 
 export const usersController = new UsersController(userService);

@@ -5,11 +5,7 @@ import { validateParamsMiddleware } from '@/common/http/middlewares/validate-par
 import { validateQueryMiddleware } from '@/common/http/middlewares/validate-query-middleware';
 import { idParamSchema } from '@/common/schemas/common.schemas';
 import { Router } from 'express';
-import {
-    createPatientAnthropometrySchema,
-    patientAnthropometryParamsSchema,
-    updatePatientAnthropometrySchema,
-} from './anthropometry/patient-anthropometry.schemas';
+import { createPatientAnthropometrySchema, patientAnthropometryParamsSchema, updatePatientAnthropometrySchema } from './anthropometry/patient-anthropometry.schemas';
 import {
     createPatientClinicalEvolutionSchema,
     patientClinicalEvolutionParamsSchema,
@@ -18,19 +14,10 @@ import {
     updatePatientClinicalEvolutionSchema,
 } from './clinical-evolutions/patient-clinical-evolutions.schemas';
 import { upsertPatientClinicalProfileSchema } from './clinical-profile/patient-clinical-profile.schemas';
-import {
-    createPatientDocumentSchema,
-    patientDocumentParamsSchema,
-    patientDocumentsListQuerySchema,
-    updatePatientDocumentSchema,
-} from './documents/patient-documents.schemas';
-import {
-    createPatientOdontogramSchema,
-    patientOdontogramParamsSchema,
-    updatePatientOdontogramSchema,
-} from './odontogram/patient-odontogram.schemas';
+import { createPatientDocumentSchema, patientDocumentParamsSchema, patientDocumentsListQuerySchema, updatePatientDocumentSchema } from './documents/patient-documents.schemas';
 import { createPatientAccessGrantSchema, listPatientAccessGrantsQuerySchema, patientAccessGrantIdParamSchema } from './grants/patient-access-grants.schemas';
 import { createClinicalEvolutionGrantSchema, grantIdParamSchema, listClinicalEvolutionGrantsQuerySchema } from './grants/patient-clinical-evolution-grants.schemas';
+import { createPatientOdontogramSchema, patientOdontogramParamsSchema, updatePatientOdontogramSchema } from './odontogram/patient-odontogram.schemas';
 import {
     patientAccessGrantsController,
     patientAnthropometryController,
@@ -42,11 +29,14 @@ import {
     patientTimelineController,
 } from './patients.composition';
 import { patientsLimiters } from './patients.limiters';
-import { createPatientSchema, patientsListQuerySchema, updatePatientSchema } from './registration/patients.schemas';
+import { createPatientSchema, patientsListQuerySchema, setPatientAvatarSchema, updatePatientSchema } from './registration/patients.schemas';
 import { patientTimelineListQuerySchema } from './timeline/patient-timeline.schemas';
+
 const EVOLUTION_UPDATE_PERMISSIONS = [PERMISSIONS.CLINICAL_EVOLUTIONS_UPDATE, PERMISSIONS.CLINICAL_EVOLUTIONS_UPDATE_ALL];
 const EVOLUTION_DELETE_PERMISSIONS = [PERMISSIONS.CLINICAL_EVOLUTIONS_DELETE, PERMISSIONS.CLINICAL_EVOLUTIONS_DELETE_ALL];
+
 export const patientsRoutes = Router();
+
 patientsRoutes.get('/access', patientsLimiters.readListUser.middleware, patientsController.access);
 patientsRoutes.get(
     '/access-grants',
@@ -98,6 +88,21 @@ patientsRoutes.get(
     validateParamsMiddleware(idParamSchema),
     validateQueryMiddleware(patientTimelineListQuerySchema),
     patientTimelineController.list,
+);
+patientsRoutes.put(
+    '/:id/avatar',
+    authorize([PERMISSIONS.PATIENTS_UPDATE]),
+    patientsLimiters.updateAvatarUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    validateDataMiddleware(setPatientAvatarSchema),
+    patientsController.setAvatar,
+);
+patientsRoutes.delete(
+    '/:id/avatar',
+    authorize([PERMISSIONS.PATIENTS_UPDATE]),
+    patientsLimiters.updateAvatarUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    patientsController.removeAvatar,
 );
 patientsRoutes.get(
     '/:id/clinical-profile',

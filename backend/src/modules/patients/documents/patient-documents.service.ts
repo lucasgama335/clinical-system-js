@@ -25,6 +25,8 @@ import {
     PatientDocumentType,
 } from './patient-documents.types';
 
+const DEFAULT_ACTOR_NAME = 'Profissional da equipe';
+
 const DOCUMENT_TYPE_LABELS: Record<PatientDocumentType, string> = {
     medical_certificate: 'Atestado Médico',
     prescription: 'Receituário',
@@ -141,7 +143,7 @@ function mapRecordToItem(record: PatientDocumentRecord, departmentName: string |
             record.updatedById || record.updatedByName
                 ? {
                       id: record.updatedById,
-                      name: record.updatedByName ?? 'Profissional da equipe',
+                      name: record.updatedByName ?? DEFAULT_ACTOR_NAME,
                   }
                 : null,
         createdAt: record.createdAt,
@@ -204,12 +206,7 @@ export class PatientDocumentsService {
         return { id: department.id, name: department.name };
     }
 
-    private async assertCanMutateDocument(
-        actorId: string,
-        actorPermissions: readonly string[],
-        existing: PatientDocumentRecord,
-        operation: 'update' | 'delete',
-    ): Promise<void> {
+    private async assertCanMutateDocument(actorId: string, actorPermissions: readonly string[], existing: PatientDocumentRecord, operation: 'update' | 'delete'): Promise<void> {
         if (actorPermissions.includes(PERMISSIONS.ALL) || existing.professionalId === actorId) {
             return;
         }
@@ -234,12 +231,7 @@ export class PatientDocumentsService {
         await this.assertMedicalRecordPermissions(actorId, patientId, [PERMISSIONS.MEDICAL_RECORDS_SHOW]);
         await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_documents_list');
         await this.assertPatientExists(patientId);
-
-        const [documents, countsByType] = await Promise.all([
-            this.documentsRepository.findMany(patientId, filters),
-            this.documentsRepository.countByType(patientId),
-        ]);
-
+        const [documents, countsByType] = await Promise.all([this.documentsRepository.findMany(patientId, filters), this.documentsRepository.countByType(patientId)]);
         const dedupeKey = `audit:patient-documents-listed:${actorId}:${patientId}:${filters.type ?? 'all'}`;
         const shouldAudit = await shouldAuditPatientView(this.viewDedupeCache, dedupeKey, PATIENT_VIEW_DEDUPE_TTL_SECONDS);
         if (shouldAudit) {
@@ -255,7 +247,6 @@ export class PatientDocumentsService {
                 },
             });
         }
-
         return {
             documents,
             meta: {
@@ -270,17 +261,11 @@ export class PatientDocumentsService {
         await this.assertMedicalRecordPermissions(actorId, patientId, [PERMISSIONS.MEDICAL_RECORDS_SHOW]);
         await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_document_show');
         await this.assertPatientExists(patientId);
-
         const document = await this.documentsRepository.findById(patientId, documentId);
         if (!document) {
             throw new AppError('Documento não encontrado.', 404);
         }
-
-        const shouldAudit = await shouldAuditPatientView(
-            this.viewDedupeCache,
-            `audit:patient-document-viewed:${actorId}:${document.id}`,
-            PATIENT_VIEW_DEDUPE_TTL_SECONDS,
-        );
+        const shouldAudit = await shouldAuditPatientView(this.viewDedupeCache, `audit:patient-document-viewed:${actorId}:${document.id}`, PATIENT_VIEW_DEDUPE_TTL_SECONDS);
         if (shouldAudit) {
             await this.auditLogger.recordBestEffort({
                 actorId,
@@ -291,7 +276,6 @@ export class PatientDocumentsService {
                 metadata: { type: document.type },
             });
         }
-
         return document;
     }
 
@@ -300,12 +284,10 @@ export class PatientDocumentsService {
         await this.assertMedicalRecordPermissions(actorId, patientId, [PERMISSIONS.MEDICAL_RECORDS_SHOW]);
         await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_document_print');
         await this.assertPatientExists(patientId);
-
         const document = await this.documentsRepository.findById(patientId, documentId);
         if (!document) {
             throw new AppError('Documento não encontrado.', 404);
         }
-
         await this.auditLogger.recordBestEffort({
             actorId,
             action: AUDIT_ACTIONS.PATIENT_DOCUMENT_PRINTED,
@@ -317,7 +299,6 @@ export class PatientDocumentsService {
                 title: document.title,
             },
         });
-
         return document;
     }
 
@@ -326,16 +307,14 @@ export class PatientDocumentsService {
         await this.assertMedicalRecordPermissions(actorId, patientId, [PERMISSIONS.MEDICAL_RECORDS_SHOW, PERMISSIONS.MEDICAL_RECORDS_UPDATE]);
         await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_document_create');
         await this.assertPatientExists(patientId);
-
         const department = await this.resolveDepartment(data.departmentId);
         const actorUser = this.usersRepository ? await this.usersRepository.findById(actorId) : null;
         const explicitActorName = actorUser ? `${actorUser.firstName} ${actorUser.lastName}`.trim() : undefined;
-        const actorName = await resolveActorDisplayName(this.usersRepository, actorId, { explicitActorName });
+        const actorName = (await resolveActorDisplayName(this.usersRepository, actorId, { explicitActorName })) ?? DEFAULT_ACTOR_NAME;
         const userCouncil = formatProfessionalCouncilLabel(actorUser ?? {});
         const title = data.title ?? buildDefaultTitle(data);
         const issuedAt = data.issuedAt ?? new Date();
         const payload = extractPayloadFromDto(data);
-
         return this.documentsRepository.transaction(async (tx: TransactionClient) => {
             const created = await this.documentsRepository.create(
                 {
@@ -352,7 +331,6 @@ export class PatientDocumentsService {
                 },
                 tx,
             );
-
             await this.timelineRecorder.record(
                 {
                     patientId,
@@ -373,7 +351,6 @@ export class PatientDocumentsService {
                 },
                 tx,
             );
-
             await this.auditLogger.record(
                 {
                     actorId,
@@ -389,45 +366,34 @@ export class PatientDocumentsService {
                 },
                 tx,
             );
-
             return mapRecordToItem(created, department.name);
         });
     }
 
     async update(patientId: string, documentId: string, data: UpdatePatientDocumentDTO, actorId: string): Promise<PatientDocumentItem> {
         assertActorId(actorId);
-        const actorPermissions = await this.assertMedicalRecordPermissions(actorId, patientId, [
-            PERMISSIONS.MEDICAL_RECORDS_SHOW,
-            PERMISSIONS.MEDICAL_RECORDS_UPDATE,
-        ]);
+        const actorPermissions = await this.assertMedicalRecordPermissions(actorId, patientId, [PERMISSIONS.MEDICAL_RECORDS_SHOW, PERMISSIONS.MEDICAL_RECORDS_UPDATE]);
         await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_document_update');
         await this.assertPatientExists(patientId);
-
         const department = await this.resolveDepartment(data.departmentId);
         const actorUser = this.usersRepository ? await this.usersRepository.findById(actorId) : null;
         const explicitActorName = actorUser ? `${actorUser.firstName} ${actorUser.lastName}`.trim() : undefined;
-        const actorName = await resolveActorDisplayName(this.usersRepository, actorId, { explicitActorName });
+        const actorName = (await resolveActorDisplayName(this.usersRepository, actorId, { explicitActorName })) ?? DEFAULT_ACTOR_NAME;
         const userCouncil = formatProfessionalCouncilLabel(actorUser ?? {});
-
         return this.documentsRepository.transaction(async (tx: TransactionClient) => {
             const existing = await this.documentsRepository.findRecordByIdForUpdate(patientId, documentId, tx);
             if (!existing) {
                 throw new AppError('Documento não encontrado.', 404);
             }
-
             await this.assertCanMutateDocument(actorId, actorPermissions, existing, 'update');
-
             if (data.type !== existing.type) {
                 throw new AppError('Não é permitido alterar o tipo de um documento já emitido.', 400);
             }
-
             const title = data.title ?? buildDefaultTitle(data);
             const issuedAt = data.issuedAt ?? existing.issuedAt;
             const payload = extractPayloadFromDto(data);
             const resolvedCouncil =
-                data.professionalCouncil ??
-                (existing.professionalId === actorId ? (userCouncil ?? existing.professionalCouncil) : existing.professionalCouncil);
-
+                data.professionalCouncil ?? (existing.professionalId === actorId ? (userCouncil ?? existing.professionalCouncil) : existing.professionalCouncil);
             const updated = await this.documentsRepository.update(
                 existing.id,
                 patientId,
@@ -446,7 +412,6 @@ export class PatientDocumentsService {
             if (!updated) {
                 throw new AppError('Documento não encontrado.', 404);
             }
-
             await this.timelineRecorder.record(
                 {
                     patientId,
@@ -467,7 +432,6 @@ export class PatientDocumentsService {
                 },
                 tx,
             );
-
             await this.auditLogger.record(
                 {
                     actorId,
@@ -482,35 +446,26 @@ export class PatientDocumentsService {
                 },
                 tx,
             );
-
             return mapRecordToItem(updated, department.name);
         });
     }
 
     async delete(patientId: string, documentId: string, actorId: string): Promise<void> {
         assertActorId(actorId);
-        const actorPermissions = await this.assertMedicalRecordPermissions(actorId, patientId, [
-            PERMISSIONS.MEDICAL_RECORDS_SHOW,
-            PERMISSIONS.MEDICAL_RECORDS_UPDATE,
-        ]);
+        const actorPermissions = await this.assertMedicalRecordPermissions(actorId, patientId, [PERMISSIONS.MEDICAL_RECORDS_SHOW, PERMISSIONS.MEDICAL_RECORDS_UPDATE]);
         await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_document_delete');
         await this.assertPatientExists(patientId);
-
         const actorName = await resolveActorDisplayName(this.usersRepository, actorId);
-
         await this.documentsRepository.transaction(async (tx: TransactionClient) => {
             const existing = await this.documentsRepository.findRecordByIdForUpdate(patientId, documentId, tx);
             if (!existing) {
                 throw new AppError('Documento não encontrado.', 404);
             }
-
             await this.assertCanMutateDocument(actorId, actorPermissions, existing, 'delete');
-
             const deleted = await this.documentsRepository.delete(existing.id, patientId, tx);
             if (!deleted) {
                 throw new AppError('Documento não encontrado.', 404);
             }
-
             await this.timelineRecorder.record(
                 {
                     patientId,
@@ -531,7 +486,6 @@ export class PatientDocumentsService {
                 },
                 tx,
             );
-
             await this.auditLogger.record(
                 {
                     actorId,

@@ -19,6 +19,7 @@ export interface AppointmentProfessionalOption {
     id: string;
     name: string;
     subtitle: string | null;
+    avatarUrl: string | null;
     accessLevel: AppointmentGrantAccessLevel;
     canCreate: boolean;
     canUpdate: boolean;
@@ -66,14 +67,17 @@ export interface AppointmentLinkedPatientSummary {
     insuranceName: string | null;
     insurancePlan: string | null;
     administrativeNotes: string | null;
+    avatarUrl: string | null;
 }
 
 export interface AppointmentView {
     id: string;
     patientId: string | null;
     patientName: string;
+    patientAvatarUrl: string | null;
     professionalId: string | null;
     professionalName: string;
+    professionalAvatarUrl: string | null;
     departmentId: string | null;
     departmentName: string | null;
     date: string;

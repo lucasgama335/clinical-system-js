@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import { boolean, date, index, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
 import { departments } from './access.schema';
 import { users } from './auth.schema';
+import { uploads } from './uploads.schema';
 
 export const patientBiologicalSex = pgEnum('patient_biological_sex', ['male', 'female', 'intersex']);
 export const patientGenderIdentity = pgEnum('patient_gender_identity', [
@@ -21,22 +22,9 @@ export const patientBloodType = pgEnum('patient_blood_type', ['A+', 'A-', 'B+', 
 export const patientSmokingStatus = pgEnum('patient_smoking_status', ['never', 'former', 'current', 'not_informed']);
 export const patientAlcoholUse = pgEnum('patient_alcohol_use', ['none', 'occasional', 'regular', 'heavy', 'not_informed']);
 export const patientPhysicalActivity = pgEnum('patient_physical_activity', ['sedentary', 'light', 'moderate', 'active', 'not_informed']);
-export const patientConsultationType = pgEnum('patient_consultation_type', [
-    'consultation',
-    'follow_up',
-    'evaluation',
-    'procedure',
-    'exam',
-    'overbooking',
-    'authorized_follow_up',
-]);
+export const patientConsultationType = pgEnum('patient_consultation_type', ['consultation', 'follow_up', 'evaluation', 'procedure', 'exam', 'overbooking', 'authorized_follow_up']);
 export const clinicalEvolutionGrantTargetType = pgEnum('clinical_evolution_grant_target_type', ['author', 'department']);
-export const patientDocumentType = pgEnum('patient_document_type', [
-    'medical_certificate',
-    'prescription',
-    'attendance_declaration',
-    'companion_declaration',
-]);
+export const patientDocumentType = pgEnum('patient_document_type', ['medical_certificate', 'prescription', 'attendance_declaration', 'companion_declaration']);
 
 export interface PatientClinicalAllergyJson {
     substance: string;
@@ -126,11 +114,7 @@ export interface CompanionDeclarationPayloadJson {
     observations: string | null;
 }
 
-export type PatientDocumentPayloadJson =
-    | MedicalCertificatePayloadJson
-    | PrescriptionPayloadJson
-    | AttendanceDeclarationPayloadJson
-    | CompanionDeclarationPayloadJson;
+export type PatientDocumentPayloadJson = MedicalCertificatePayloadJson | PrescriptionPayloadJson | AttendanceDeclarationPayloadJson | CompanionDeclarationPayloadJson;
 
 export type OdontogramSurfaceCondition = 'healthy' | 'caries' | 'restoration' | 'restoration_needed' | 'sealant' | 'fracture';
 
@@ -204,6 +188,9 @@ export const patients = pgTable(
     'patients',
     {
         id: uuid('id').defaultRandom().primaryKey(),
+        avatarUploadId: uuid('avatar_upload_id')
+            .unique()
+            .references(() => uploads.id, { onDelete: 'set null' }),
         fullName: varchar('full_name', { length: 180 }).notNull(),
         socialName: varchar('social_name', { length: 180 }),
         cpf: varchar('cpf', { length: 11 }).notNull(),

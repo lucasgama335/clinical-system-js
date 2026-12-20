@@ -74,6 +74,7 @@ describe('[UNIT TEST]: Módulo de Pacientes - PatientOdontogramService (1:N)', (
                     occupation: null,
                     workplace: null,
                     administrativeNotes: null,
+                    avatarUploadId: null,
                     spouseName: null,
                     spouseCpf: null,
                     spouseBirthDate: null,
@@ -101,7 +102,7 @@ describe('[UNIT TEST]: Módulo de Pacientes - PatientOdontogramService (1:N)', (
 
         const userPermissionsProvider: IUserPermissionsProvider = {
             getPermissions: async (userId: string) => permissionsByUser.get(userId) ?? [],
-        };
+        } as unknown as IUserPermissionsProvider;
         const patientsRepo: Pick<IPatientsRepository, 'findById' | 'findByIdForUpdate'> = {
             findById: async (id: string) => patientsById.get(id) ?? null,
             findByIdForUpdate: async (id: string) => patientsById.get(id) ?? null,
@@ -253,5 +254,34 @@ describe('[UNIT TEST]: Módulo de Pacientes - PatientOdontogramService (1:N)', (
             },
         });
         expect(invalid.success).toBe(false);
+    });
+
+    it('deve usar nome padrão do profissional quando o usuário ator não é encontrado no cadastro', async () => {
+        const UNKNOWN_ACTOR_ID = '22222222-2222-4222-8222-2222222222ff';
+        permissionsByUser.set(UNKNOWN_ACTOR_ID, ['patients:show', 'medical-records:show', 'medical-records:update']);
+
+        const created = await service.create(
+            PATIENT_A_ID,
+            createPatientOdontogramSchema.parse({ dentitionMode: 'permanent', teeth: { '11': { status: 'present' } } }),
+            UNKNOWN_ACTOR_ID,
+        );
+
+        expect(created.createdBy?.name).toBe('Profissional da equipe');
+        expect(timelineRecorder.record).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                actorId: UNKNOWN_ACTOR_ID,
+                actorName: 'Profissional da equipe',
+            }),
+            expect.anything(),
+        );
+
+        const updated = await service.update(
+            PATIENT_A_ID,
+            created.id,
+            createPatientOdontogramSchema.parse({ dentitionMode: 'permanent', teeth: { '11': { status: 'missing' } } }),
+            UNKNOWN_ACTOR_ID,
+        );
+
+        expect(updated.updatedBy?.name).toBe('Profissional da equipe');
     });
 });

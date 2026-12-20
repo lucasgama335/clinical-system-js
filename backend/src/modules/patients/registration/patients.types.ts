@@ -1,4 +1,5 @@
 import { patientBiologicalSex, patientCoverageType, patientGenderIdentity, patientMaritalStatus, patients } from '@/database/schema';
+import { buildUploadContentUrl } from '@/modules/uploads/utils/uploads.helpers';
 
 export type PatientBiologicalSex = (typeof patientBiologicalSex.enumValues)[number];
 export type PatientGenderIdentity = (typeof patientGenderIdentity.enumValues)[number];
@@ -6,6 +7,9 @@ export type PatientMaritalStatus = (typeof patientMaritalStatus.enumValues)[numb
 export type PatientCoverageType = (typeof patientCoverageType.enumValues)[number];
 
 export type Patient = typeof patients.$inferSelect;
+export type PatientWithAvatarUrl = Patient & {
+    avatarUrl: string | null;
+};
 
 export type PatientListItem = Pick<
     Patient,
@@ -22,13 +26,15 @@ export type PatientListItem = Pick<
     | 'insuranceName'
     | 'insuranceCardNumber'
     | 'insurancePlan'
+    | 'avatarUploadId'
     | 'createdAt'
     | 'updatedAt'
->;
+> & {
+    avatarUrl?: string | null;
+};
 
-export type CreatePatientPersistenceInput = Omit<typeof patients.$inferInsert, 'id' | 'createdAt' | 'updatedAt'>;
-
-export type UpdatePatientPersistenceInput = Partial<Omit<typeof patients.$inferInsert, 'id' | 'createdById' | 'createdAt' | 'updatedAt'>>;
+export type CreatePatientPersistenceInput = Omit<typeof patients.$inferInsert, 'id' | 'avatarUploadId' | 'createdAt' | 'updatedAt'>;
+export type UpdatePatientPersistenceInput = Partial<Omit<typeof patients.$inferInsert, 'id' | 'avatarUploadId' | 'createdById' | 'createdAt' | 'updatedAt'>>;
 
 export interface PatientsFilters {
     search?: string;
@@ -52,5 +58,13 @@ export interface PaginatedPatientsResponse {
         total: number;
         totalPages: number;
         visibilityScope?: 'all' | 'scoped';
+    };
+}
+
+export function toPatientWithAvatarUrl<T extends { avatarUploadId: string | null }>(patient: T): T & { avatarUrl: string | null } {
+    const avatarUploadId = typeof patient.avatarUploadId === 'string' && patient.avatarUploadId.length > 0 ? patient.avatarUploadId : null;
+    return {
+        ...patient,
+        avatarUrl: avatarUploadId ? buildUploadContentUrl(avatarUploadId) : null,
     };
 }

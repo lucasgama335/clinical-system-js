@@ -95,6 +95,7 @@ describe('[UNIT TEST]: Módulo de Pacientes - PatientDocumentsService', () => {
                     occupation: null,
                     workplace: null,
                     administrativeNotes: null,
+                    avatarUploadId: null,
                     spouseName: null,
                     spouseCpf: null,
                     spouseBirthDate: null,
@@ -117,10 +118,10 @@ describe('[UNIT TEST]: Módulo de Pacientes - PatientDocumentsService', () => {
 
         const userPermissionsProvider: IUserPermissionsProvider = {
             getPermissions: async (userId: string) => permissionsByUser.get(userId) ?? [],
-        };
-        const departmentsRepo: Pick<IDepartmentsRepository, 'findById'> = {
+        } as unknown as IUserPermissionsProvider;
+        const departmentsRepo = {
             findById: async (id: string) => departmentsById.get(id) ?? null,
-        };
+        } as unknown as Pick<IDepartmentsRepository, 'findById'>;
         const usersRepo: Pick<IUsersRepository, 'findById'> = {
             findById: async (id: string) => (usersById.get(id) ?? null) as never,
         };
@@ -355,5 +356,44 @@ describe('[UNIT TEST]: Módulo de Pacientes - PatientDocumentsService', () => {
         );
 
         expect(doc.professional.council).toBe('CRM-SP 123456 · RQE 45678');
+    });
+
+    it('deve usar nome padrão do profissional quando o usuário ator não é encontrado no cadastro', async () => {
+        const UNKNOWN_ACTOR_ID = '22222222-2222-4222-8222-2222222222ff';
+        permissionsByUser.set(UNKNOWN_ACTOR_ID, ['patients:show', 'medical-records:show', 'medical-records:update']);
+
+        const created = await service.create(
+            PATIENT_A_ID,
+            createPatientDocumentSchema.parse({
+                type: 'medical_certificate',
+                purpose: 'work_leave',
+                daysOff: 2,
+                startDate: '2026-12-16',
+            }),
+            UNKNOWN_ACTOR_ID,
+        );
+
+        expect(created.professional.name).toBe('Profissional da equipe');
+        expect(timelineRecorder.record).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                actorId: UNKNOWN_ACTOR_ID,
+                actorName: 'Profissional da equipe',
+            }),
+            expect.anything(),
+        );
+
+        const updated = await service.update(
+            PATIENT_A_ID,
+            created.id,
+            createPatientDocumentSchema.parse({
+                type: 'medical_certificate',
+                purpose: 'work_leave',
+                daysOff: 3,
+                startDate: '2026-12-16',
+            }),
+            UNKNOWN_ACTOR_ID,
+        );
+
+        expect(updated.updatedBy?.name).toBe('Profissional da equipe');
     });
 });

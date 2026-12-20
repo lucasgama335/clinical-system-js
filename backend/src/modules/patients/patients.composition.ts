@@ -1,4 +1,4 @@
-import { auditLogsService, userPermissionsProvider } from '@/common/composition-root';
+import { auditLogsService, patientAccessPolicy, uploadsService, userPermissionsProvider } from '@/common/composition-root';
 import { redisClient } from '@/common/infra/redis-client.provider';
 import {
     appointmentsRepository,
@@ -23,17 +23,16 @@ import { PatientClinicalProfileController } from './clinical-profile/patient-cli
 import { PatientClinicalProfileService } from './clinical-profile/patient-clinical-profile.service';
 import { PatientDocumentsController } from './documents/patient-documents.controller';
 import { PatientDocumentsService } from './documents/patient-documents.service';
-import { PatientOdontogramController } from './odontogram/patient-odontogram.controller';
-import { PatientOdontogramService } from './odontogram/patient-odontogram.service';
 import { PatientAccessGrantsController } from './grants/patient-access-grants.controller';
 import { PatientAccessGrantsService } from './grants/patient-access-grants.service';
-import { PatientAccessPolicy } from './shared/patient-access-policy';
-import { PatientTimelineController } from './timeline/patient-timeline.controller';
-import { PatientTimelineService } from './timeline/patient-timeline.service';
+import { PatientOdontogramController } from './odontogram/patient-odontogram.controller';
+import { PatientOdontogramService } from './odontogram/patient-odontogram.service';
 import { PatientsController } from './registration/patients.controller';
 import { PatientsService } from './registration/patients.service';
+import { PatientTimelineController } from './timeline/patient-timeline.controller';
+import { PatientTimelineService } from './timeline/patient-timeline.service';
 
-export const patientAccessPolicy = new PatientAccessPolicy(userPermissionsProvider, patientsRepository, patientAccessGrantsRepository, auditLogsService);
+export { patientAccessPolicy };
 
 export const patientTimelineService = new PatientTimelineService(
     patientTimelineRepository,
@@ -46,9 +45,7 @@ export const patientTimelineService = new PatientTimelineService(
     patientClinicalEvolutionGrantsRepository,
     patientAccessPolicy,
 );
-
-const patientsService = new PatientsService(patientsRepository, auditLogsService, redisClient, patientTimelineService, patientAccessPolicy);
-
+const patientsService = new PatientsService(patientsRepository, auditLogsService, redisClient, patientTimelineService, patientAccessPolicy, uploadsService);
 const patientClinicalProfileService = new PatientClinicalProfileService(
     patientClinicalProfileRepository,
     patientsRepository,
@@ -59,7 +56,6 @@ const patientClinicalProfileService = new PatientClinicalProfileService(
     userPermissionsProvider,
     patientAccessPolicy,
 );
-
 const patientClinicalEvolutionsService = new PatientClinicalEvolutionsService(
     patientClinicalEvolutionsRepository,
     patientsRepository,
@@ -75,15 +71,7 @@ const patientClinicalEvolutionsService = new PatientClinicalEvolutionsService(
     patientAccessPolicy,
     appointmentsRepository,
 );
-
-const patientAccessGrantsService = new PatientAccessGrantsService(
-    patientAccessGrantsRepository,
-    patientsRepository,
-    userRepository,
-    userPermissionsProvider,
-    auditLogsService,
-);
-
+const patientAccessGrantsService = new PatientAccessGrantsService(patientAccessGrantsRepository, patientsRepository, userRepository, userPermissionsProvider, auditLogsService);
 const patientDocumentsService = new PatientDocumentsService(
     patientDocumentsRepository,
     patientsRepository,
@@ -95,7 +83,6 @@ const patientDocumentsService = new PatientDocumentsService(
     userRepository,
     patientAccessPolicy,
 );
-
 const patientOdontogramService = new PatientOdontogramService(
     patientOdontogramRepository,
     patientsRepository,
@@ -106,7 +93,6 @@ const patientOdontogramService = new PatientOdontogramService(
     userRepository,
     patientAccessPolicy,
 );
-
 const patientAnthropometryService = new PatientAnthropometryService(
     patientAnthropometryRepository,
     patientsRepository,

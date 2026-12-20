@@ -1,4 +1,4 @@
-import { DatabaseType } from '@/database';
+import { DatabaseType, TransactionClient } from '@/database';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DrizzleUsersRepository } from '../repositories/users.repository';
 import { User } from '../types/users.types';
@@ -39,6 +39,11 @@ describe('[UNIT TEST]: DrizzleUsersRepository', () => {
                 firstName: 'Ana',
                 lastName: 'Silva',
                 phone: null,
+                avatarUploadId: null,
+                professionalCouncilType: null,
+                professionalCouncilState: null,
+                professionalCouncilNumber: null,
+                professionalRqe: null,
                 email: 'ana@vertice.dev',
                 passwordHash: 'hashed',
                 isEmailConfirmed: true,
@@ -97,6 +102,56 @@ describe('[UNIT TEST]: DrizzleUsersRepository', () => {
                 tokensRevokedAt: revokedAt,
                 isEmailConfirmed: false,
             });
+        });
+    });
+
+    describe('[method]: #updateAvatar', () => {
+        const VALID_USER_ID = '550e8400-e29b-41d4-a716-446655440000';
+        const VALID_UPLOAD_ID = '11111111-1111-4111-8111-111111111111';
+
+        it.each([
+            { userId: 'nao-e-uuid', avatarUploadId: VALID_UPLOAD_ID },
+            { userId: '', avatarUploadId: VALID_UPLOAD_ID },
+            { userId: VALID_USER_ID, avatarUploadId: 'nao-e-uuid' },
+            { userId: VALID_USER_ID, avatarUploadId: '   ' },
+        ])('SEGURANÇA (anti-22P02): deve retornar null sem consultar o banco para IDs inválidos ($userId, $avatarUploadId)', async ({ userId, avatarUploadId }) => {
+            const updateMock = vi.fn();
+            const localRepository = new DrizzleUsersRepository({ update: updateMock } as unknown as DatabaseType);
+
+            const result = await localRepository.updateAvatar(userId, avatarUploadId);
+
+            expect(result).toBeNull();
+            expect(updateMock).not.toHaveBeenCalled();
+        });
+
+        it('deve atualizar avatarUploadId e updatedAt usando db principal ou transação e retornar o usuário atualizado', async () => {
+            const updateMock = vi.fn();
+            const localRepository = new DrizzleUsersRepository({ update: updateMock } as unknown as DatabaseType);
+            const updatedUser = { id: VALID_USER_ID, avatarUploadId: VALID_UPLOAD_ID };
+
+            const returning = vi.fn().mockResolvedValueOnce([updatedUser]);
+            const where = vi.fn(() => ({ returning }));
+            const set = vi.fn(() => ({ where }));
+            updateMock.mockReturnValueOnce({ set });
+
+            const result = await localRepository.updateAvatar(VALID_USER_ID, VALID_UPLOAD_ID);
+            expect(result).toEqual(updatedUser);
+            expect(set).toHaveBeenCalledWith({ avatarUploadId: VALID_UPLOAD_ID, updatedAt: expect.any(Date) });
+
+            const txReturning = vi.fn().mockResolvedValueOnce([updatedUser]);
+            const txWhere = vi.fn(() => ({ returning: txReturning }));
+            const txSet = vi.fn(() => ({ where: txWhere }));
+            const txUpdate = vi.fn(() => ({ set: txSet }));
+            const fakeTx = { update: txUpdate } as unknown as TransactionClient;
+
+            const removed = await localRepository.updateAvatar(VALID_USER_ID, null, fakeTx);
+            expect(removed).toEqual(updatedUser);
+            expect(txUpdate).toHaveBeenCalledOnce();
+            expect(txSet).toHaveBeenCalledWith({ avatarUploadId: null, updatedAt: expect.any(Date) });
+
+            const txEmptyReturning = vi.fn().mockResolvedValueOnce([]);
+            txWhere.mockReturnValueOnce({ returning: txEmptyReturning });
+            expect(await localRepository.updateAvatar(VALID_USER_ID, VALID_UPLOAD_ID, fakeTx)).toBeNull();
         });
     });
 });

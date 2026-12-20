@@ -3,6 +3,7 @@ node_modules/
 dist/
 logs/
 docs/
+./storage/
 *.log
 
 # Variáveis de ambiente (Segurança inegociável)

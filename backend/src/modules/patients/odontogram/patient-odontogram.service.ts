@@ -16,6 +16,8 @@ import { IPatientOdontogramRepository } from './patient-odontogram.repository';
 import { CreatePatientOdontogramDTO, normalizeOdontogramTeethMap, UpdatePatientOdontogramDTO } from './patient-odontogram.schemas';
 import { OdontogramDentitionMode, PatientOdontogramRecord, PatientOdontogramView } from './patient-odontogram.types';
 
+const DEFAULT_ACTOR_NAME = 'Profissional da equipe';
+
 function buildDefaultTitle(mode: OdontogramDentitionMode): string {
     return mode === 'deciduous' ? 'Odontograma — Decídua' : 'Odontograma — Permanente';
 }
@@ -24,7 +26,6 @@ function toOdontogramView(record: PatientOdontogramRecord, fallbackActorName: st
     const dentitionMode: OdontogramDentitionMode = record.dentitionMode === 'deciduous' ? 'deciduous' : 'permanent';
     const creatorName = record.createdByName?.trim() || fallbackActorName;
     const editorName = record.updatedByName?.trim() || fallbackActorName;
-
     return {
         id: record.id,
         patientId: record.patientId,
@@ -37,14 +38,14 @@ function toOdontogramView(record: PatientOdontogramRecord, fallbackActorName: st
             record.createdById || creatorName
                 ? {
                       id: record.createdById,
-                      name: creatorName ?? 'Profissional da equipe',
+                      name: creatorName ?? DEFAULT_ACTOR_NAME,
                   }
                 : null,
         updatedBy:
             record.updatedById || editorName
                 ? {
                       id: record.updatedById,
-                      name: editorName ?? 'Profissional da equipe',
+                      name: editorName ?? DEFAULT_ACTOR_NAME,
                   }
                 : null,
         createdAt: record.createdAt,
@@ -100,14 +101,8 @@ export class PatientOdontogramService {
         await this.assertPermissions(actorId, patientId, [PERMISSIONS.MEDICAL_RECORDS_SHOW]);
         await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_odontogram_list');
         await this.assertPatientExists(patientId);
-
         const odontograms = await this.odontogramRepository.findManyByPatientId(patientId);
-
-        const shouldAudit = await shouldAuditPatientView(
-            this.viewDedupeCache,
-            `audit:patient-odontogram-viewed:${actorId}:${patientId}`,
-            PATIENT_VIEW_DEDUPE_TTL_SECONDS,
-        );
+        const shouldAudit = await shouldAuditPatientView(this.viewDedupeCache, `audit:patient-odontogram-viewed:${actorId}:${patientId}`, PATIENT_VIEW_DEDUPE_TTL_SECONDS);
         if (shouldAudit) {
             await this.auditLogger.recordBestEffort({
                 actorId,
@@ -118,7 +113,6 @@ export class PatientOdontogramService {
                 metadata: { total: odontograms.length },
             });
         }
-
         return odontograms;
     }
 
@@ -127,12 +121,10 @@ export class PatientOdontogramService {
         await this.assertPermissions(actorId, patientId, [PERMISSIONS.MEDICAL_RECORDS_SHOW]);
         await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_odontogram_show');
         await this.assertPatientExists(patientId);
-
         const odontogram = await this.odontogramRepository.findById(patientId, odontogramId);
         if (!odontogram) {
             throw new AppError('Odontograma não encontrado.', 404);
         }
-
         return odontogram;
     }
 
@@ -140,18 +132,15 @@ export class PatientOdontogramService {
         assertActorId(actorId);
         await this.assertPermissions(actorId, patientId, [PERMISSIONS.MEDICAL_RECORDS_SHOW, PERMISSIONS.MEDICAL_RECORDS_UPDATE]);
         await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_odontogram_create');
-
         const normalizedTeeth = normalizeOdontogramTeethMap(data.teeth);
-        const actorName = await resolveActorDisplayName(this.usersRepository, actorId);
+        const actorName = (await resolveActorDisplayName(this.usersRepository, actorId)) ?? DEFAULT_ACTOR_NAME;
         const title = data.title ?? buildDefaultTitle(data.dentitionMode);
         const recordedAt = data.recordedAt ?? new Date();
-
         return this.odontogramRepository.transaction(async (tx: TransactionClient) => {
             const patient = await this.patientsRepository.findByIdForUpdate(patientId, tx);
             if (!patient) {
                 throw new AppError('Paciente não encontrado.', 404);
             }
-
             const created = await this.odontogramRepository.create(
                 {
                     patientId: patient.id,
@@ -167,14 +156,12 @@ export class PatientOdontogramService {
                 },
                 tx,
             );
-
             const affectedTeethCount = Object.keys(normalizedTeeth).length;
             const dentitionLabel = data.dentitionMode === 'deciduous' ? 'decídua' : 'permanente';
             const summary =
                 affectedTeethCount > 0
                     ? `${created.title} (dentição ${dentitionLabel}) registrado com ${affectedTeethCount} ${affectedTeethCount === 1 ? 'dente alterado' : 'dentes alterados'}.`
                     : `${created.title} (dentição ${dentitionLabel}) registrado.`;
-
             await this.timelineRecorder.record(
                 {
                     patientId: patient.id,
@@ -196,7 +183,6 @@ export class PatientOdontogramService {
                 },
                 tx,
             );
-
             await this.auditLogger.record(
                 {
                     actorId,
@@ -212,7 +198,6 @@ export class PatientOdontogramService {
                 },
                 tx,
             );
-
             return toOdontogramView(created, actorName);
         });
     }
@@ -221,24 +206,19 @@ export class PatientOdontogramService {
         assertActorId(actorId);
         await this.assertPermissions(actorId, patientId, [PERMISSIONS.MEDICAL_RECORDS_SHOW, PERMISSIONS.MEDICAL_RECORDS_UPDATE]);
         await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_odontogram_update');
-
         const normalizedTeeth = normalizeOdontogramTeethMap(data.teeth);
-        const actorName = await resolveActorDisplayName(this.usersRepository, actorId);
-
+        const actorName = (await resolveActorDisplayName(this.usersRepository, actorId)) ?? DEFAULT_ACTOR_NAME;
         return this.odontogramRepository.transaction(async (tx: TransactionClient) => {
             const patient = await this.patientsRepository.findByIdForUpdate(patientId, tx);
             if (!patient) {
                 throw new AppError('Paciente não encontrado.', 404);
             }
-
             const existing = await this.odontogramRepository.findRecordByIdForUpdate(patient.id, odontogramId, tx);
             if (!existing) {
                 throw new AppError('Odontograma não encontrado.', 404);
             }
-
             const title = data.title ?? buildDefaultTitle(data.dentitionMode);
             const recordedAt = data.recordedAt ?? existing.recordedAt;
-
             const updated = await this.odontogramRepository.update(
                 existing.id,
                 patient.id,
@@ -256,14 +236,12 @@ export class PatientOdontogramService {
             if (!updated) {
                 throw new AppError('Odontograma não encontrado.', 404);
             }
-
             const affectedTeethCount = Object.keys(normalizedTeeth).length;
             const dentitionLabel = data.dentitionMode === 'deciduous' ? 'decídua' : 'permanente';
             const summary =
                 affectedTeethCount > 0
                     ? `${updated.title} (dentição ${dentitionLabel}) atualizado com ${affectedTeethCount} ${affectedTeethCount === 1 ? 'dente alterado' : 'dentes alterados'}.`
                     : `${updated.title} (dentição ${dentitionLabel}) atualizado sem alterações dentais.`;
-
             await this.timelineRecorder.record(
                 {
                     patientId: patient.id,
@@ -285,7 +263,6 @@ export class PatientOdontogramService {
                 },
                 tx,
             );
-
             await this.auditLogger.record(
                 {
                     actorId,
@@ -301,35 +278,25 @@ export class PatientOdontogramService {
                 },
                 tx,
             );
-
             return toOdontogramView(updated, actorName);
         });
     }
 
     async delete(patientId: string, odontogramId: string, actorId: string): Promise<void> {
         assertActorId(actorId);
-        const actorPermissions = await this.assertPermissions(actorId, patientId, [
-            PERMISSIONS.MEDICAL_RECORDS_SHOW,
-            PERMISSIONS.MEDICAL_RECORDS_UPDATE,
-        ]);
+        const actorPermissions = await this.assertPermissions(actorId, patientId, [PERMISSIONS.MEDICAL_RECORDS_SHOW, PERMISSIONS.MEDICAL_RECORDS_UPDATE]);
         await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_odontogram_delete');
         const actorName = await resolveActorDisplayName(this.usersRepository, actorId);
-
         await this.odontogramRepository.transaction(async (tx: TransactionClient) => {
             const patient = await this.patientsRepository.findByIdForUpdate(patientId, tx);
             if (!patient) {
                 throw new AppError('Paciente não encontrado.', 404);
             }
-
             const existing = await this.odontogramRepository.findRecordByIdForUpdate(patient.id, odontogramId, tx);
             if (!existing) {
                 throw new AppError('Odontograma não encontrado.', 404);
             }
-
-            const canDelete =
-                actorPermissions.includes(PERMISSIONS.ALL) ||
-                existing.createdById === null ||
-                existing.createdById === actorId;
+            const canDelete = actorPermissions.includes(PERMISSIONS.ALL) || existing.createdById === null || existing.createdById === actorId;
             if (!canDelete) {
                 await this.auditLogger.recordBestEffort({
                     actorId,
@@ -346,12 +313,10 @@ export class PatientOdontogramService {
                 });
                 throw new AppError('Acesso negado. Apenas o profissional criador ou um administrador pode excluir este odontograma.', 403);
             }
-
             const deleted = await this.odontogramRepository.delete(existing.id, patient.id, tx);
             if (!deleted) {
                 throw new AppError('Odontograma não encontrado.', 404);
             }
-
             await this.timelineRecorder.record(
                 {
                     patientId: patient.id,
@@ -369,7 +334,6 @@ export class PatientOdontogramService {
                 },
                 tx,
             );
-
             await this.auditLogger.record(
                 {
                     actorId,

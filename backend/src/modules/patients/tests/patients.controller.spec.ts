@@ -10,6 +10,8 @@ describe('[UNIT TEST]: Módulo de Pacientes - Controller', () => {
         show: ReturnType<typeof vi.fn>;
         create: ReturnType<typeof vi.fn>;
         update: ReturnType<typeof vi.fn>;
+        setAvatar: ReturnType<typeof vi.fn>;
+        removeAvatar: ReturnType<typeof vi.fn>;
         delete: ReturnType<typeof vi.fn>;
     };
     let patientsController: PatientsController;
@@ -23,6 +25,8 @@ describe('[UNIT TEST]: Módulo de Pacientes - Controller', () => {
             show: vi.fn(),
             create: vi.fn(),
             update: vi.fn(),
+            setAvatar: vi.fn(),
+            removeAvatar: vi.fn(),
             delete: vi.fn(),
         };
 
@@ -134,6 +138,36 @@ describe('[UNIT TEST]: Módulo de Pacientes - Controller', () => {
             expect(mockPatientsService.update).toHaveBeenCalledWith('patient-1', mockReq.body, 'actor-123');
             expect(mockRes.status).toHaveBeenCalledWith(200);
             expect(mockRes.json).toHaveBeenCalledWith({ patient: fakeUpdated });
+        });
+    });
+
+    describe('[method]: #setAvatar', () => {
+        it('deve repassar id, uploadId e actorId ao service e retornar 200 com { patient }', async () => {
+            const uploadId = '11111111-1111-4111-8111-111111111111';
+            mockReq.params = { id: 'patient-1' };
+            mockReq.body = { uploadId };
+            const fakePatient = { id: 'patient-1', avatarUploadId: uploadId, avatarUrl: `/api/uploads/${uploadId}/content` };
+            mockPatientsService.setAvatar.mockResolvedValue(fakePatient);
+
+            await patientsController.setAvatar(mockReq as Request, mockRes as Response);
+
+            expect(mockPatientsService.setAvatar).toHaveBeenCalledWith('patient-1', uploadId, 'actor-123');
+            expect(mockRes.status).toHaveBeenCalledWith(200);
+            expect(mockRes.json).toHaveBeenCalledWith({ patient: fakePatient });
+        });
+    });
+
+    describe('[method]: #removeAvatar', () => {
+        it('deve repassar id e actorId ao service e retornar 200 com { patient }', async () => {
+            mockReq.params = { id: 'patient-1' };
+            const fakePatient = { id: 'patient-1', avatarUploadId: null, avatarUrl: null };
+            mockPatientsService.removeAvatar.mockResolvedValue(fakePatient);
+
+            await patientsController.removeAvatar(mockReq as Request, mockRes as Response);
+
+            expect(mockPatientsService.removeAvatar).toHaveBeenCalledWith('patient-1', 'actor-123');
+            expect(mockRes.status).toHaveBeenCalledWith(200);
+            expect(mockRes.json).toHaveBeenCalledWith({ patient: fakePatient });
         });
     });
 

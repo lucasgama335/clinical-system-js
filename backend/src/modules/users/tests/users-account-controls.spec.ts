@@ -71,6 +71,11 @@ class InMemoryUsersRepo implements IUsersRepository {
             firstName: data.firstName,
             lastName: data.lastName,
             phone: data.phone ?? null,
+            avatarUploadId: data.avatarUploadId ?? null,
+            professionalCouncilType: data.professionalCouncilType ?? null,
+            professionalCouncilState: data.professionalCouncilState ?? null,
+            professionalCouncilNumber: data.professionalCouncilNumber ?? null,
+            professionalRqe: data.professionalRqe ?? null,
             email: data.email,
             passwordHash: data.passwordHash,
             isEmailConfirmed: data.isEmailConfirmed ?? true,
@@ -91,6 +96,14 @@ class InMemoryUsersRepo implements IUsersRepository {
         const user = this.items.find((u) => u.id === userId);
         if (!user) return null;
         Object.assign(user, data, { updatedAt: new Date() });
+        return { ...user };
+    }
+
+    async updateAvatar(userId: string, avatarUploadId: string | null): Promise<User | null> {
+        const user = this.items.find((u) => u.id === userId);
+        if (!user) return null;
+        user.avatarUploadId = avatarUploadId;
+        user.updatedAt = new Date();
         return { ...user };
     }
 

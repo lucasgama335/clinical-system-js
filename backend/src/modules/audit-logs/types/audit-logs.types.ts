@@ -1,12 +1,16 @@
 import { auditLogs, auditLogStatus } from '@/database/schema';
 import type { AuditLogsCursor } from '../utils/audit-logs-cursor';
+
 export type AuditLog = typeof auditLogs.$inferSelect;
 export type AuditLogStatus = (typeof auditLogStatus.enumValues)[number];
 export type { AuditLogsCursor };
+
 export const AUDIT_ACTIONS = {
     USER_CREATED: 'user.created',
     USER_PROFILE_UPDATED: 'user.profile_updated',
     USER_UPDATED: 'user.updated',
+    USER_AVATAR_UPDATED: 'user.avatar_updated',
+    USER_AVATAR_REMOVED: 'user.avatar_removed',
     USER_EMAIL_CHANGED: 'user.email_changed',
     USER_DELETED: 'user.deleted',
     USER_EMAIL_CONFIRMED: 'user.email_confirmed',
@@ -73,6 +77,8 @@ export const AUDIT_ACTIONS = {
     CLINICAL_EVOLUTION_GRANT_CREATED: 'clinical_evolution_grant.created',
     CLINICAL_EVOLUTION_GRANT_REVOKED: 'clinical_evolution_grant.revoked',
     PATIENT_UPDATED: 'patient.updated',
+    PATIENT_AVATAR_UPDATED: 'patient.avatar_updated',
+    PATIENT_AVATAR_REMOVED: 'patient.avatar_removed',
     PATIENT_DELETED: 'patient.deleted',
     APPOINTMENT_CREATED: 'appointment.created',
     APPOINTMENT_VIEWED: 'appointment.viewed',
@@ -95,9 +101,13 @@ export const AUDIT_ACTIONS = {
     FINANCIAL_PAYMENT_REMOVED: 'financial_payment.removed',
     PROFESSIONAL_PAYOUT_CREATED: 'professional_payout.created',
     PROFESSIONAL_PAYOUT_REOPENED: 'professional_payout.reopened',
+    UPLOAD_COMPLETED: 'upload.completed',
+    UPLOAD_DISCARDED: 'upload.discarded',
     ACCESS_DENIED: 'access.denied',
 } as const;
+
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS] | (string & {});
+
 export interface CreateAuditLogInput {
     actorId: string | null;
     action: string;
@@ -110,6 +120,7 @@ export interface CreateAuditLogInput {
     userAgent: string | null;
     requestId: string | null;
 }
+
 export interface RecordAuditLogInput {
     action: AuditAction;
     entityType: string;
@@ -119,6 +130,7 @@ export interface RecordAuditLogInput {
     status?: AuditLogStatus;
     metadata?: Record<string, unknown>;
 }
+
 export interface AuditLogsFilters {
     actorId?: string;
     subjectId?: string;
@@ -129,10 +141,12 @@ export interface AuditLogsFilters {
     startDate?: Date;
     endDate?: Date;
 }
+
 export interface AuditLogsFindManyResponse {
     logs: AuditLog[];
     hasMore: boolean;
 }
+
 export interface CursorPaginatedAuditLogsResponse {
     logs: AuditLog[];
     meta: {

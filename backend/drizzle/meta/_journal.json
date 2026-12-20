@@ -197,6 +197,20 @@
       "when": 1797528859035,
       "tag": "0027_add_service_and_payment_method_links",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797643932544,
+      "tag": "0028_kind_lily_hollister",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797644135252,
+      "tag": "0029_chubby_dust",
+      "breakpoints": true
     }
   ]
 }

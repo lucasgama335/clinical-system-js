@@ -213,6 +213,57 @@ describe('[UNIT TEST]: DrizzlePatientsRepository', () => {
         });
     });
 
+    describe('[method]: #updateAvatar', () => {
+        const VALID_ACTOR_ID = '11111111-1111-4111-8111-111111111111';
+        const VALID_UPLOAD_ID = '22222222-2222-4222-8222-222222222222';
+
+        it.each([
+            { id: 'nao-e-uuid', avatarUploadId: VALID_UPLOAD_ID, actorId: VALID_ACTOR_ID },
+            { id: VALID_UUID, avatarUploadId: 'nao-e-uuid', actorId: VALID_ACTOR_ID },
+            { id: VALID_UUID, avatarUploadId: '   ', actorId: VALID_ACTOR_ID },
+            { id: VALID_UUID, avatarUploadId: VALID_UPLOAD_ID, actorId: 'nao-e-uuid' },
+        ])('SEGURANÇA (anti-22P02): deve retornar null sem consultar o banco para IDs inválidos ($id, $avatarUploadId, $actorId)', async ({ id, avatarUploadId, actorId }) => {
+            const result = await repository.updateAvatar(id, avatarUploadId, actorId);
+
+            expect(result).toBeNull();
+            expect(updateMock).not.toHaveBeenCalled();
+        });
+
+        it('deve atualizar avatarUploadId, updatedById e updatedAt usando db principal ou transação', async () => {
+            const updatedRow = { id: VALID_UUID, avatarUploadId: VALID_UPLOAD_ID, updatedById: VALID_ACTOR_ID };
+            const returning = vi.fn().mockResolvedValueOnce([updatedRow]);
+            const where = vi.fn(() => ({ returning }));
+            const set = vi.fn(() => ({ where }));
+            updateMock.mockReturnValueOnce({ set });
+
+            const result = await repository.updateAvatar(VALID_UUID, VALID_UPLOAD_ID, VALID_ACTOR_ID);
+            expect(result).toEqual(updatedRow);
+            expect(set).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    avatarUploadId: VALID_UPLOAD_ID,
+                    updatedById: VALID_ACTOR_ID,
+                    updatedAt: expect.anything(),
+                }),
+            );
+
+            const txReturningEmpty = vi.fn().mockResolvedValueOnce([]);
+            const txWhere = vi.fn(() => ({ returning: txReturningEmpty }));
+            const txSet = vi.fn(() => ({ where: txWhere }));
+            const txUpdate = vi.fn(() => ({ set: txSet }));
+            const fakeTx = { update: txUpdate } as unknown as TransactionClient;
+
+            expect(await repository.updateAvatar(VALID_UUID, null, VALID_ACTOR_ID, fakeTx)).toBeNull();
+            expect(txUpdate).toHaveBeenCalledOnce();
+            expect(txSet).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    avatarUploadId: null,
+                    updatedById: VALID_ACTOR_ID,
+                    updatedAt: expect.anything(),
+                }),
+            );
+        });
+    });
+
     describe('[method]: #hasClinicalRecords', () => {
         it('SEGURANÇA (anti-22P02): deve retornar false sem consultar o banco para UUID malformado', async () => {
             expect(await repository.hasClinicalRecords('nao-e-uuid')).toBe(false);

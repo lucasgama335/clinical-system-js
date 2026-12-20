@@ -1,3 +1,5 @@
+import { PERMISSIONS } from '@/common/constants/permissions';
+import { AppError } from '@/common/exceptions/AppError';
 import { ensureAuthenticatedMiddleware } from '@/common/http/middlewares/ensure-authenticated-middleware';
 import { GeoipLiteProvider } from '@/common/infra/providers/geo-location.provider';
 import { Argon2Provider } from '@/common/infra/providers/hash.provider';
@@ -5,19 +7,27 @@ import { JsonWebTokenProvider } from '@/common/infra/providers/token.provider';
 import { UaParserJsProvider } from '@/common/infra/providers/user-agent.provider';
 import { redisClient } from '@/common/infra/redis-client.provider';
 import {
+    appointmentGrantsRepository,
     auditLogsRepository,
     consentsRepository,
     mailOutboxRepository,
+    patientAccessGrantsRepository,
+    patientsRepository,
     refreshTokenRepository,
+    uploadsRepository,
     userDepartmentsRepository,
     userPermissionsRepository,
     userRepository,
 } from '@/database/repositories';
 import { env } from '@/env';
 import { AuditLogsService } from '@/modules/audit-logs/audit-logs.service';
+import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import { OtpAuthTotpProvider } from '@/modules/authentication/providers/totp.provider';
 import { TwoFactorStateProvider } from '@/modules/authentication/providers/two-factor-state.provider';
 import { UserConsentsComplianceProvider } from '@/modules/consents/providers/consents-compliance-cache.provider';
+import { PatientAccessPolicy } from '@/modules/patients/shared/patient-access-policy';
+import type { UploadReadAuthorizerRegistry } from '@/modules/uploads/types/uploads.types';
+import { type ActorEmailConfirmationContext, UploadsService } from '@/modules/uploads/uploads.service';
 import { UserEmailConfirmationProvider } from '@/modules/users/providers/email-confirmation-cache.provider';
 import { UserSessionsRevocationProvider } from '../modules/authentication/providers/authentication.provider';
 import { RefreshGraceCacheProvider } from '../modules/authentication/providers/refresh-grace-cache.provider';
@@ -28,6 +38,10 @@ import { ensureEmailConfirmedMiddleware } from './http/middlewares/ensure-email-
 import { createRateLimiterFactory } from './http/middlewares/rate-limiter.middleware';
 import { MailProvider, mailTransporter } from './infra/providers/mail.provider';
 import { OutboxMailProvider } from './infra/providers/outbox-mail.provider';
+import { createStorageProvider } from './infra/providers/storage/storage-provider.factory';
+
+const UPLOAD_READY_TTL_MINUTES = 60;
+const UPLOAD_ACCESS_DENIED_DEDUPE_TTL_SECONDS = 60;
 
 export const hashProvider = new Argon2Provider({
     maxConcurrent: env.ARGON2_MAX_CONCURRENT,
@@ -51,6 +65,104 @@ export const twoFactorStateProvider = new TwoFactorStateProvider(redisClient);
 export const smtpMailProvider = new MailProvider(mailTransporter());
 export const mailProvider = new OutboxMailProvider(mailOutboxRepository, smtpMailProvider);
 export const auditLogsService = new AuditLogsService(auditLogsRepository);
+
+export const storageProvider = createStorageProvider();
+
+export const patientAccessPolicy = new PatientAccessPolicy(userPermissionsProvider, patientsRepository, patientAccessGrantsRepository, auditLogsService);
+
+async function assertActorEmailConfirmed(context: ActorEmailConfirmationContext): Promise<void> {
+    if (typeof context.isEmailConfirmed === 'boolean') {
+        if (!context.isEmailConfirmed) {
+            throw new AppError('Acesso negado. Por favor, confirme seu e-mail para realizar esta ação.', 403);
+        }
+        return;
+    }
+
+    const status = await userEmailConfirmationProvider.getStatus(context.actorId);
+    if (status === 'not_found') {
+        throw new AppError('Usuário não encontrado.', 404);
+    }
+    if (status === 'unconfirmed') {
+        throw new AppError('Acesso negado. Por favor, confirme seu e-mail para realizar esta ação.', 403);
+    }
+}
+
+const uploadReadAuthorizers: UploadReadAuthorizerRegistry = {
+    user_avatar: async ({ upload, actorId }) => {
+        if (upload.ownerEntityType !== 'user' || !upload.ownerEntityId) {
+            throw new Error(`Upload de avatar de usuário "${upload.id}" está em estado inconsistente.`);
+        }
+
+        if (upload.ownerEntityId === actorId) {
+            return;
+        }
+
+        const actorPermissions = await userPermissionsProvider.getPermissions(actorId);
+        if (
+            actorPermissions.includes(PERMISSIONS.ALL) ||
+            actorPermissions.includes(PERMISSIONS.USERS_SHOW) ||
+            actorPermissions.includes(PERMISSIONS.APPOINTMENTS_SHOW_ALL) ||
+            actorPermissions.includes(PERMISSIONS.APPOINTMENTS_GRANTS_MANAGE)
+        ) {
+            return;
+        }
+
+        const activeAppointmentGrant = await appointmentGrantsRepository.findActiveMatching({
+            granteeUserId: actorId,
+            targetProfessionalId: upload.ownerEntityId,
+        });
+        if (activeAppointmentGrant) {
+            return;
+        }
+
+        let shouldRecordAudit: boolean;
+        const dedupeKey = `audit:upload-access-denied:${actorId}:${upload.id}`;
+        try {
+            const acquired = await redisClient.set(dedupeKey, '1', 'EX', UPLOAD_ACCESS_DENIED_DEDUPE_TTL_SECONDS, 'NX');
+            shouldRecordAudit = acquired === 'OK';
+        } catch {
+            shouldRecordAudit = true;
+        }
+
+        if (shouldRecordAudit) {
+            await auditLogsService.recordBestEffort({
+                actorId,
+                action: AUDIT_ACTIONS.ACCESS_DENIED,
+                status: 'failure',
+                entityType: 'upload',
+                entityId: upload.id,
+                subjectId: upload.ownerEntityId,
+                metadata: {
+                    reason: 'user_avatar_access_denied',
+                    purpose: upload.purpose,
+                },
+            });
+        }
+
+        throw new AppError('Upload não encontrado.', 404, 'UPLOAD_NOT_FOUND');
+    },
+    patient_avatar: async ({ upload, actorId }) => {
+        if (upload.ownerEntityType !== 'patient' || !upload.ownerEntityId) {
+            throw new Error(`Upload de avatar de paciente "${upload.id}" está em estado inconsistente.`);
+        }
+
+        await patientAccessPolicy.assertCanAccessPatient(actorId, upload.ownerEntityId, 'patient_avatar_read');
+    },
+};
+
+export const uploadsService = new UploadsService(
+    uploadsRepository,
+    storageProvider,
+    uploadReadAuthorizers,
+    {
+        pendingTtlMinutes: env.UPLOAD_PENDING_TTL_MINUTES,
+        readyTtlMinutes: UPLOAD_READY_TTL_MINUTES,
+        presignExpiresSeconds: env.S3_PRESIGN_EXPIRES_SECONDS,
+    },
+    auditLogsService,
+    assertActorEmailConfirmed,
+);
+
 export const createRateLimiter = createRateLimiterFactory(redisClient);
 export const globalApiLimiter = createRateLimiter({
     scope: 'ip',

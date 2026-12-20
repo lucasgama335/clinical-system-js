@@ -2,6 +2,7 @@ import { PERMISSIONS } from '@/common/constants/permissions';
 import { maskCpfForList } from '@/common/utils/cpf';
 import { TransactionClient } from '@/database';
 import { Patient } from '@/modules/patients/registration/patients.types';
+import { buildUploadContentUrl } from '@/modules/uploads/utils/uploads.helpers';
 import { randomUUID } from 'node:crypto';
 import { canReadAppointment } from '../../appointments-access-policy';
 import { IAppointmentsRepository } from '../../repositories/appointments.repository';
@@ -26,7 +27,12 @@ export interface InMemoryAppointmentProfessional {
     firstName: string;
     lastName: string;
     isActive: boolean;
+    avatarUploadId?: string | null;
     departments?: string[];
+}
+
+function toAvatarUrl(avatarUploadId: string | null | undefined): string | null {
+    return typeof avatarUploadId === 'string' && avatarUploadId.length > 0 ? buildUploadContentUrl(avatarUploadId) : null;
 }
 
 export class InMemoryAppointmentsRepository implements IAppointmentsRepository {
@@ -44,8 +50,10 @@ export class InMemoryAppointmentsRepository implements IAppointmentsRepository {
             id: record.id,
             patientId: record.patientId,
             patientName: resolvedPatientName,
+            patientAvatarUrl: toAvatarUrl(patient?.avatarUploadId),
             professionalId: record.professionalId,
             professionalName: resolvedProfName,
+            professionalAvatarUrl: toAvatarUrl(prof?.avatarUploadId),
             departmentId: record.departmentId,
             departmentName: record.departmentName,
             date: toClinicIsoDate(record.startsAt),
@@ -86,10 +94,7 @@ export class InMemoryAppointmentsRepository implements IAppointmentsRepository {
 
     async findMany(accessPolicy: AppointmentAccessPolicy, filters: AppointmentsListFilters): Promise<{ appointments: AppointmentView[]; truncated: boolean }> {
         let filtered = this.items.filter(
-            (item) =>
-                canReadAppointment(item, accessPolicy) &&
-                item.startsAt.getTime() >= filters.startDate.getTime() &&
-                item.startsAt.getTime() <= filters.endDate.getTime(),
+            (item) => canReadAppointment(item, accessPolicy) && item.startsAt.getTime() >= filters.startDate.getTime() && item.startsAt.getTime() <= filters.endDate.getTime(),
         );
 
         if (filters.professionalId) {
@@ -111,11 +116,7 @@ export class InMemoryAppointmentsRepository implements IAppointmentsRepository {
             const term = filters.search.trim().toLowerCase();
             filtered = filtered.filter((item) => {
                 const view = this.toView(item);
-                return (
-                    view.patientName.toLowerCase().includes(term) ||
-                    view.professionalName.toLowerCase().includes(term) ||
-                    (view.notes ?? '').toLowerCase().includes(term)
-                );
+                return view.patientName.toLowerCase().includes(term) || view.professionalName.toLowerCase().includes(term) || (view.notes ?? '').toLowerCase().includes(term);
             });
         }
 
@@ -226,6 +227,7 @@ export class InMemoryAppointmentsRepository implements IAppointmentsRepository {
                       insuranceName: patient.insuranceName,
                       insurancePlan: patient.insurancePlan,
                       administrativeNotes: patient.administrativeNotes,
+                      avatarUrl: toAvatarUrl(patient.avatarUploadId),
                   }
                 : null,
         };
@@ -241,7 +243,6 @@ export class InMemoryAppointmentsRepository implements IAppointmentsRepository {
                 (item) =>
                     item.professionalId === professionalId &&
                     !INACTIVE_CONFLICT_STATUSES.includes(item.status) &&
-                    item.type !== 'overbooking' &&
                     item.startsAt.getTime() < endsAt.getTime() &&
                     item.endsAt.getTime() > startsAt.getTime() &&
                     (!excludeId || item.id !== excludeId),
@@ -303,6 +304,7 @@ export class InMemoryAppointmentsRepository implements IAppointmentsRepository {
                     id: prof.id,
                     name: `${prof.firstName} ${prof.lastName}`.trim(),
                     subtitle: prof.departments && prof.departments.length > 0 ? prof.departments.slice(0, 2).join(', ') : null,
+                    avatarUrl: toAvatarUrl(prof.avatarUploadId),
                     accessLevel: canCreate || canUpdate || canDelete ? ('manage' as const) : ('read' as const),
                     canCreate,
                     canUpdate,

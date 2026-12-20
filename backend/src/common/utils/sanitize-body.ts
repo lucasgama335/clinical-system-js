@@ -78,7 +78,11 @@ const SENSITIVE_KEYS = new Set([
     'plan',
     'diagnoses',
     'vitalsigns',
+    'originalfilename',
+    'storagekey',
+    'uploadurl',
 ]);
+
 export function sanitizeBody(body: unknown): unknown {
     if (!body || typeof body !== 'object') return body;
     if (Array.isArray(body)) return body.map(sanitizeBody);

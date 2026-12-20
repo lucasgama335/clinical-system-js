@@ -74,6 +74,7 @@ describe('[UNIT TEST]: Módulo de Pacientes - PatientAnthropometryService', () =
                     occupation: null,
                     workplace: null,
                     administrativeNotes: null,
+                    avatarUploadId: null,
                     spouseName: null,
                     spouseCpf: null,
                     spouseBirthDate: null,
@@ -101,7 +102,7 @@ describe('[UNIT TEST]: Módulo de Pacientes - PatientAnthropometryService', () =
 
         const userPermissionsProvider: IUserPermissionsProvider = {
             getPermissions: async (userId: string) => permissionsByUser.get(userId) ?? [],
-        };
+        } as unknown as IUserPermissionsProvider;
         const patientsRepo: Pick<IPatientsRepository, 'findById' | 'findByIdForUpdate'> = {
             findById: async (id: string) => patientsById.get(id) ?? null,
             findByIdForUpdate: async (id: string) => patientsById.get(id) ?? null,
@@ -220,5 +221,38 @@ describe('[UNIT TEST]: Módulo de Pacientes - PatientAnthropometryService', () =
             measurements: { weightKg: 999 },
         });
         expect(outOfRangeResult.success).toBe(false);
+    });
+
+    it('deve usar nome padrão do profissional quando o usuário ator não é encontrado no cadastro', async () => {
+        const UNKNOWN_ACTOR_ID = '22222222-2222-4222-8222-2222222222ff';
+        permissionsByUser.set(UNKNOWN_ACTOR_ID, ['patients:show', 'medical-records:show', 'medical-records:update']);
+
+        const created = await service.create(
+            PATIENT_A_ID,
+            createPatientAnthropometrySchema.parse({
+                measurements: { weightKg: 70, heightCm: 170 },
+            }),
+            UNKNOWN_ACTOR_ID,
+        );
+
+        expect(created.createdBy?.name).toBe('Profissional da equipe');
+        expect(timelineRecorder.record).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                actorId: UNKNOWN_ACTOR_ID,
+                actorName: 'Profissional da equipe',
+            }),
+            expect.anything(),
+        );
+
+        const updated = await service.update(
+            PATIENT_A_ID,
+            created.id,
+            createPatientAnthropometrySchema.parse({
+                measurements: { weightKg: 69.5, heightCm: 170 },
+            }),
+            UNKNOWN_ACTOR_ID,
+        );
+
+        expect(updated.updatedBy?.name).toBe('Profissional da equipe');
     });
 });

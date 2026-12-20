@@ -47,7 +47,7 @@ describe('[UNIT TEST]: Módulo de Agendamentos - AppointmentsService', () => {
     let auditRepo: InMemoryAuditLogsRepository;
     let auditService: AuditLogsService;
     let permissionsByUser: Map<string, string[]>;
-    let usersById: Map<string, { id: string; firstName: string; lastName: string; isActive: boolean }>;
+    let usersById: Map<string, { id: string; firstName: string; lastName: string; isActive: boolean; avatarUploadId: string | null }>;
     let linkedPatientsByUser: Map<string, Set<string>>;
     let timelineRecorder: { record: ReturnType<typeof vi.fn> };
     let viewDedupeCache: IPatientViewDedupeCache;
@@ -67,10 +67,10 @@ describe('[UNIT TEST]: Módulo de Agendamentos - AppointmentsService', () => {
         ]);
 
         usersById = new Map([
-            [DOCTOR_A_ID, { id: DOCTOR_A_ID, firstName: 'Ana', lastName: 'Cardoso', isActive: true }],
-            [DOCTOR_B_ID, { id: DOCTOR_B_ID, firstName: 'Bruno', lastName: 'Mendes', isActive: true }],
-            [RECEPTION_ID, { id: RECEPTION_ID, firstName: 'Clara', lastName: 'Recepção', isActive: true }],
-            [ADMIN_ID, { id: ADMIN_ID, firstName: 'Admin', lastName: 'Sistema', isActive: true }],
+            [DOCTOR_A_ID, { id: DOCTOR_A_ID, firstName: 'Ana', lastName: 'Cardoso', isActive: true, avatarUploadId: null }],
+            [DOCTOR_B_ID, { id: DOCTOR_B_ID, firstName: 'Bruno', lastName: 'Mendes', isActive: true, avatarUploadId: null }],
+            [RECEPTION_ID, { id: RECEPTION_ID, firstName: 'Clara', lastName: 'Recepção', isActive: true, avatarUploadId: null }],
+            [ADMIN_ID, { id: ADMIN_ID, firstName: 'Admin', lastName: 'Sistema', isActive: true, avatarUploadId: null }],
         ]);
 
         appointmentsRepo.professionalsMap.set(DOCTOR_A_ID, { id: DOCTOR_A_ID, firstName: 'Ana', lastName: 'Cardoso', isActive: true, departments: ['Cardiologia'] });
@@ -109,7 +109,8 @@ describe('[UNIT TEST]: Módulo de Agendamentos - AppointmentsService', () => {
 
         const patientsRepo = {
             findById: vi.fn(async (id: string) => appointmentsRepo.patientsMap.get(id) ?? null),
-        } as unknown as Pick<IPatientsRepository, 'findById'>;
+            hasDirectLinkToPatient: vi.fn(async (actorId: string, patientId: string) => linkedPatientsByUser.get(actorId)?.has(patientId) ?? false),
+        } as unknown as Pick<IPatientsRepository, 'findById'> & Partial<Pick<IPatientAccessLinkRepository, 'hasDirectLinkToPatient'>>;
 
         const usersRepo = {
             findById: vi.fn(async (id: string) => (usersById.get(id) as unknown as Awaited<ReturnType<IUsersRepository['findById']>>) ?? null),
@@ -227,13 +228,24 @@ describe('[UNIT TEST]: Módulo de Agendamentos - AppointmentsService', () => {
     });
 
     describe('Conflitos, concorrência e vínculo de paciente', () => {
-        it('deve impedir criação/reativação em horário conflitante salvo quando encaixe (overbooking) for confirmado', async () => {
+        it('deve permitir criação em horário conflitante (aviso) e reportar conflitos ativos via checkConflicts', async () => {
             const first = await service.create(makeCreateDto(), DOCTOR_A_ID);
 
-            await expect(service.create(makeCreateDto({ patientName: 'Outro Paciente' }), DOCTOR_A_ID)).rejects.toMatchObject({
-                statusCode: 409,
-                code: 'APPOINTMENT_TIME_CONFLICT',
-            });
+            const overlapping = await service.create(makeCreateDto({ patientName: 'Outro Paciente' }), DOCTOR_A_ID);
+            expect(overlapping.id).not.toBe(first.id);
+
+            // Reativação em horário conflitante também é permitida (conflito é apenas avisado via checkConflicts)
+            const cancelledOverlapping = await service.updateStatus(
+                overlapping.id,
+                { status: 'cancelled', allowOverbooking: false },
+                DOCTOR_A_ID,
+            );
+            const reactivatedOverlapping = await service.updateStatus(
+                cancelledOverlapping.id,
+                { status: 'confirmed', allowOverbooking: false },
+                DOCTOR_A_ID,
+            );
+            expect(reactivatedOverlapping.status).toBe('confirmed');
 
             const overbooked = await service.create(
                 makeCreateDto({ patientName: 'Encaixe Urgente', type: 'overbooking', allowOverbooking: true }),
@@ -241,17 +253,79 @@ describe('[UNIT TEST]: Módulo de Agendamentos - AppointmentsService', () => {
             );
             expect(overbooked.type).toBe('overbooking');
 
-            // Cancela o encaixe, tenta reativar mantendo conflito com `first` -> 409
-            const cancelled = await service.updateStatus(overbooked.id, { status: 'cancelled', allowOverbooking: false }, DOCTOR_A_ID);
-            await service.update(cancelled.id, { expectedUpdatedAt: cancelled.updatedAt, type: 'consultation' }, DOCTOR_A_ID);
-            const afterTypeChange = appointmentsRepo.items.find((i) => i.id === cancelled.id)!;
-            await expect(
-                service.updateStatus(cancelled.id, { expectedUpdatedAt: afterTypeChange.updatedAt, status: 'confirmed', allowOverbooking: false }, DOCTOR_A_ID),
-            ).rejects.toMatchObject({
-                statusCode: 409,
-                code: 'APPOINTMENT_TIME_CONFLICT',
+            const cancelled = await service.create(
+                makeCreateDto({ patientName: 'Cancelado', startsAt: new Date('2026-12-16T12:00:00.000Z'), endsAt: new Date('2026-12-16T12:30:00.000Z') }),
+                DOCTOR_A_ID,
+            );
+            await service.updateStatus(cancelled.id, { status: 'cancelled', allowOverbooking: false }, DOCTOR_A_ID);
+
+            const conflicts = await service.checkConflicts(DOCTOR_A_ID, {
+                professionalId: DOCTOR_A_ID,
+                startsAt: new Date('2026-12-16T12:15:00.000Z'),
+                endsAt: new Date('2026-12-16T12:45:00.000Z'),
             });
-            expect(first.id).toBeDefined();
+            expect(conflicts.map((item) => item.id)).toEqual([first.id, overlapping.id, overbooked.id]);
+            expect(conflicts.some((item) => item.type === 'overbooking')).toBe(true);
+
+            const withoutExcluded = await service.checkConflicts(DOCTOR_A_ID, {
+                professionalId: DOCTOR_A_ID,
+                startsAt: new Date('2026-12-16T12:15:00.000Z'),
+                endsAt: new Date('2026-12-16T12:45:00.000Z'),
+                excludeId: first.id,
+            });
+            expect(withoutExcluded.map((item) => item.id)).toEqual([overlapping.id, overbooked.id]);
+        });
+
+        it('deve retornar lista vazia quando intervalos apenas encostam ou não se sobrepõem', async () => {
+            await service.create(makeCreateDto(), DOCTOR_A_ID);
+
+            expect(
+                await service.checkConflicts(DOCTOR_A_ID, {
+                    professionalId: DOCTOR_A_ID,
+                    startsAt: new Date('2026-12-16T12:30:00.000Z'),
+                    endsAt: new Date('2026-12-16T13:00:00.000Z'),
+                }),
+            ).toEqual([]);
+            expect(
+                await service.checkConflicts(DOCTOR_A_ID, {
+                    professionalId: DOCTOR_A_ID,
+                    startsAt: new Date('2026-12-16T11:30:00.000Z'),
+                    endsAt: new Date('2026-12-16T12:00:00.000Z'),
+                }),
+            ).toEqual([]);
+        });
+
+        it('deve negar checkConflicts para ator sem permissão de escrita na agenda e auditar ACCESS_DENIED', async () => {
+            await grantsRepo.create({
+                granteeUserId: DOCTOR_B_ID,
+                targetProfessionalId: DOCTOR_A_ID,
+                accessLevel: 'read',
+                expiresAt: null,
+                reason: 'Cobertura',
+                grantedById: ADMIN_ID,
+            });
+            auditRepo.items = [];
+
+            await expect(
+                service.checkConflicts(DOCTOR_B_ID, {
+                    professionalId: DOCTOR_A_ID,
+                    startsAt: new Date('2026-12-16T12:00:00.000Z'),
+                    endsAt: new Date('2026-12-16T12:30:00.000Z'),
+                }),
+            ).rejects.toMatchObject({ statusCode: 403 });
+
+            expect(auditRepo.items).toContainEqual(
+                expect.objectContaining({
+                    actorId: DOCTOR_B_ID,
+                    action: AUDIT_ACTIONS.ACCESS_DENIED,
+                    status: 'failure',
+                    entityType: 'appointment',
+                    metadata: expect.objectContaining({
+                        reason: 'appointment_conflicts_scope_denied',
+                        targetProfessionalId: DOCTOR_A_ID,
+                    }),
+                }),
+            );
         });
 
         it('deve detectar conflito de versão otimista (APPOINTMENT_STALE_VERSION) em update e updateStatus', async () => {
@@ -573,6 +647,334 @@ describe('[UNIT TEST]: Módulo de Agendamentos - AppointmentsService', () => {
 
             // Usuário sem acesso recebe fila vazia sem erro 403
             expect(await service.getWaitingQueue(randomUUID())).toEqual({ items: [], isMultiSchedule: false });
+        });
+    });
+
+    describe('Avatares de pacientes e profissionais', () => {
+        const DOCTOR_A_AVATAR_UPLOAD_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
+        const DOCTOR_B_AVATAR_UPLOAD_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2';
+        const PATIENT_A_AVATAR_UPLOAD_ID = 'cccccccc-cccc-4ccc-8ccc-ccccccccccc3';
+        const PATIENT_B_AVATAR_UPLOAD_ID = 'dddddddd-dddd-4ddd-8ddd-ddddddddddd4';
+
+        const avatarUrl = (uploadId: string): string => `/api/uploads/${uploadId}/content`;
+
+        function setPatientAvatar(patientId: string, avatarUploadId: string | null): void {
+            const patient = appointmentsRepo.patientsMap.get(patientId);
+            if (!patient) {
+                throw new Error(`Paciente de teste não encontrado: ${patientId}`);
+            }
+            patient.avatarUploadId = avatarUploadId;
+        }
+
+        function setProfessionalAvatar(professionalId: string, avatarUploadId: string | null): void {
+            const professional = usersById.get(professionalId);
+            if (!professional) {
+                throw new Error(`Profissional de teste não encontrado: ${professionalId}`);
+            }
+            professional.avatarUploadId = avatarUploadId;
+            const repoProfessional = appointmentsRepo.professionalsMap.get(professionalId);
+            if (repoProfessional) {
+                repoProfessional.avatarUploadId = avatarUploadId;
+            }
+        }
+
+        it('create deve resolver avatares do profissional e do paciente respeitando status e escopo global', async () => {
+            setProfessionalAvatar(DOCTOR_A_ID, DOCTOR_A_AVATAR_UPLOAD_ID);
+            setPatientAvatar(PATIENT_A_ID, PATIENT_A_AVATAR_UPLOAD_ID);
+
+            const ownScheduled = await service.create(
+                makeCreateDto({ patientId: PATIENT_A_ID, patientName: null, professionalId: DOCTOR_A_ID }),
+                DOCTOR_A_ID,
+            );
+            expect(ownScheduled.professionalAvatarUrl).toBe(avatarUrl(DOCTOR_A_AVATAR_UPLOAD_ID));
+            expect(ownScheduled.patientAvatarUrl).toBe(avatarUrl(PATIENT_A_AVATAR_UPLOAD_ID));
+
+            const ownCancelled = await service.create(
+                makeCreateDto({
+                    patientId: PATIENT_A_ID,
+                    patientName: null,
+                    professionalId: DOCTOR_A_ID,
+                    startsAt: new Date('2026-12-16T13:00:00.000Z'),
+                    endsAt: new Date('2026-12-16T13:30:00.000Z'),
+                    status: 'cancelled',
+                }),
+                DOCTOR_A_ID,
+            );
+            expect(ownCancelled.professionalAvatarUrl).toBe(avatarUrl(DOCTOR_A_AVATAR_UPLOAD_ID));
+            expect(ownCancelled.patientAvatarUrl).toBeNull();
+
+            const byReception = await service.create(
+                makeCreateDto({
+                    patientId: PATIENT_A_ID,
+                    patientName: null,
+                    professionalId: DOCTOR_A_ID,
+                    startsAt: new Date('2026-12-16T14:00:00.000Z'),
+                    endsAt: new Date('2026-12-16T14:30:00.000Z'),
+                }),
+                RECEPTION_ID,
+            );
+            expect(byReception.patientAvatarUrl).toBe(avatarUrl(PATIENT_A_AVATAR_UPLOAD_ID));
+
+            const walkIn = await service.create(
+                makeCreateDto({
+                    patientName: 'Paciente Avulso',
+                    professionalId: DOCTOR_A_ID,
+                    startsAt: new Date('2026-12-16T15:00:00.000Z'),
+                    endsAt: new Date('2026-12-16T15:30:00.000Z'),
+                }),
+                RECEPTION_ID,
+            );
+            expect(walkIn.patientAvatarUrl).toBeNull();
+            expect(walkIn.professionalAvatarUrl).toBe(avatarUrl(DOCTOR_A_AVATAR_UPLOAD_ID));
+        });
+
+        it('update deve resolver avatares ao trocar profissional/paciente e em edição sem pré-busca', async () => {
+            setProfessionalAvatar(DOCTOR_A_ID, DOCTOR_A_AVATAR_UPLOAD_ID);
+            setProfessionalAvatar(DOCTOR_B_ID, DOCTOR_B_AVATAR_UPLOAD_ID);
+            setPatientAvatar(PATIENT_A_ID, PATIENT_A_AVATAR_UPLOAD_ID);
+            setPatientAvatar(PATIENT_B_ID, PATIENT_B_AVATAR_UPLOAD_ID);
+
+            const created = await service.create(
+                makeCreateDto({ patientId: PATIENT_A_ID, patientName: null, professionalId: DOCTOR_A_ID }),
+                RECEPTION_ID,
+            );
+            expect(created.professionalAvatarUrl).toBe(avatarUrl(DOCTOR_A_AVATAR_UPLOAD_ID));
+            expect(created.patientAvatarUrl).toBe(avatarUrl(PATIENT_A_AVATAR_UPLOAD_ID));
+
+            const reassigned = await service.update(
+                created.id,
+                {
+                    expectedUpdatedAt: created.updatedAt,
+                    professionalId: DOCTOR_B_ID,
+                    patientId: PATIENT_B_ID,
+                },
+                RECEPTION_ID,
+            );
+            expect(reassigned.professionalAvatarUrl).toBe(avatarUrl(DOCTOR_B_AVATAR_UPLOAD_ID));
+            expect(reassigned.patientAvatarUrl).toBe(avatarUrl(PATIENT_B_AVATAR_UPLOAD_ID));
+
+            const notesOnly = await service.update(reassigned.id, { expectedUpdatedAt: reassigned.updatedAt, notes: 'Observação' }, RECEPTION_ID);
+            expect(notesOnly.professionalAvatarUrl).toBe(avatarUrl(DOCTOR_B_AVATAR_UPLOAD_ID));
+            expect(notesOnly.patientAvatarUrl).toBe(avatarUrl(PATIENT_B_AVATAR_UPLOAD_ID));
+        });
+
+        it('updateStatus deve resolver avatares e ocultar avatar do paciente ao cancelar para o profissional dono', async () => {
+            setProfessionalAvatar(DOCTOR_A_ID, DOCTOR_A_AVATAR_UPLOAD_ID);
+            setPatientAvatar(PATIENT_A_ID, PATIENT_A_AVATAR_UPLOAD_ID);
+
+            const created = await service.create(makeCreateDto({ patientId: PATIENT_A_ID, patientName: null }), DOCTOR_A_ID);
+            const confirmed = await service.updateStatus(created.id, { status: 'confirmed', allowOverbooking: false }, DOCTOR_A_ID);
+            expect(confirmed.professionalAvatarUrl).toBe(avatarUrl(DOCTOR_A_AVATAR_UPLOAD_ID));
+            expect(confirmed.patientAvatarUrl).toBe(avatarUrl(PATIENT_A_AVATAR_UPLOAD_ID));
+
+            const cancelled = await service.updateStatus(confirmed.id, { status: 'cancelled', allowOverbooking: false }, DOCTOR_A_ID);
+            expect(cancelled.professionalAvatarUrl).toBe(avatarUrl(DOCTOR_A_AVATAR_UPLOAD_ID));
+            expect(cancelled.patientAvatarUrl).toBeNull();
+        });
+
+        it('show deve aplicar visibilidade do avatar do paciente por escopo, vínculo, status e existência de avatar', async () => {
+            setProfessionalAvatar(DOCTOR_A_ID, DOCTOR_A_AVATAR_UPLOAD_ID);
+            setPatientAvatar(PATIENT_A_ID, PATIENT_A_AVATAR_UPLOAD_ID);
+
+            const created = await service.create(
+                makeCreateDto({ patientId: PATIENT_A_ID, patientName: null, professionalId: DOCTOR_A_ID }),
+                DOCTOR_A_ID,
+            );
+            const cancelled = await service.create(
+                makeCreateDto({
+                    patientId: PATIENT_A_ID,
+                    patientName: null,
+                    professionalId: DOCTOR_A_ID,
+                    startsAt: new Date('2026-12-16T13:00:00.000Z'),
+                    endsAt: new Date('2026-12-16T13:30:00.000Z'),
+                    status: 'cancelled',
+                }),
+                DOCTOR_A_ID,
+            );
+
+            const ownActiveDetail = await service.show(created.id, DOCTOR_A_ID);
+            expect(ownActiveDetail.patientAvatarUrl).toBe(avatarUrl(PATIENT_A_AVATAR_UPLOAD_ID));
+            expect(ownActiveDetail.linkedPatient?.avatarUrl).toBe(avatarUrl(PATIENT_A_AVATAR_UPLOAD_ID));
+            expect(ownActiveDetail.professionalAvatarUrl).toBe(avatarUrl(DOCTOR_A_AVATAR_UPLOAD_ID));
+
+            // Remove vínculo direto para validar que o dono da agenda deixa de ver o avatar do paciente em agendamento cancelado
+            linkedPatientsByUser.get(DOCTOR_A_ID)?.delete(PATIENT_A_ID);
+
+            const ownCancelledDetail = await service.show(cancelled.id, DOCTOR_A_ID);
+            expect(ownCancelledDetail.patientAvatarUrl).toBeNull();
+            expect(ownCancelledDetail.linkedPatient?.avatarUrl).toBeNull();
+            expect(ownCancelledDetail.professionalAvatarUrl).toBe(avatarUrl(DOCTOR_A_AVATAR_UPLOAD_ID));
+
+            await grantsRepo.create({
+                granteeUserId: DOCTOR_B_ID,
+                targetProfessionalId: DOCTOR_A_ID,
+                accessLevel: 'read',
+                expiresAt: null,
+                reason: 'Cobertura',
+                grantedById: ADMIN_ID,
+            });
+
+            const readerWithoutLink = await service.show(created.id, DOCTOR_B_ID);
+            expect(readerWithoutLink.patientAvatarUrl).toBeNull();
+            expect(readerWithoutLink.linkedPatient?.avatarUrl).toBeNull();
+            expect(readerWithoutLink.professionalAvatarUrl).toBe(avatarUrl(DOCTOR_A_AVATAR_UPLOAD_ID));
+
+            linkedPatientsByUser.get(DOCTOR_B_ID)?.add(PATIENT_A_ID);
+            const readerWithLink = await service.show(created.id, DOCTOR_B_ID);
+            expect(readerWithLink.patientAvatarUrl).toBe(avatarUrl(PATIENT_A_AVATAR_UPLOAD_ID));
+            expect(readerWithLink.linkedPatient?.avatarUrl).toBe(avatarUrl(PATIENT_A_AVATAR_UPLOAD_ID));
+
+            const receptionCancelled = await service.show(cancelled.id, RECEPTION_ID);
+            expect(receptionCancelled.patientAvatarUrl).toBe(avatarUrl(PATIENT_A_AVATAR_UPLOAD_ID));
+            expect(receptionCancelled.linkedPatient?.avatarUrl).toBe(avatarUrl(PATIENT_A_AVATAR_UPLOAD_ID));
+
+            setPatientAvatar(PATIENT_A_ID, null);
+            const withoutPatientAvatar = await service.show(created.id, RECEPTION_ID);
+            expect(withoutPatientAvatar.patientAvatarUrl).toBeNull();
+            expect(withoutPatientAvatar.linkedPatient?.avatarUrl).toBeNull();
+            expect(withoutPatientAvatar.professionalAvatarUrl).toBe(avatarUrl(DOCTOR_A_AVATAR_UPLOAD_ID));
+        });
+
+        it('list deve aplicar visibilidade do avatar do paciente por profissional, status e acesso global', async () => {
+            setProfessionalAvatar(DOCTOR_A_ID, DOCTOR_A_AVATAR_UPLOAD_ID);
+            setProfessionalAvatar(DOCTOR_B_ID, DOCTOR_B_AVATAR_UPLOAD_ID);
+            setPatientAvatar(PATIENT_A_ID, PATIENT_A_AVATAR_UPLOAD_ID);
+            setPatientAvatar(PATIENT_B_ID, PATIENT_B_AVATAR_UPLOAD_ID);
+
+            const activeA = await service.create(
+                makeCreateDto({ patientId: PATIENT_A_ID, patientName: null, professionalId: DOCTOR_A_ID, startsAt: new Date('2026-12-16T12:00:00.000Z'), endsAt: new Date('2026-12-16T12:30:00.000Z') }),
+                DOCTOR_A_ID,
+            );
+            const cancelledA = await service.create(
+                makeCreateDto({
+                    patientId: PATIENT_A_ID,
+                    patientName: null,
+                    professionalId: DOCTOR_A_ID,
+                    startsAt: new Date('2026-12-16T13:00:00.000Z'),
+                    endsAt: new Date('2026-12-16T13:30:00.000Z'),
+                    status: 'cancelled',
+                }),
+                DOCTOR_A_ID,
+            );
+            const activeB = await service.create(
+                makeCreateDto({ patientId: PATIENT_B_ID, patientName: null, professionalId: DOCTOR_B_ID, startsAt: new Date('2026-12-16T14:00:00.000Z'), endsAt: new Date('2026-12-16T14:30:00.000Z') }),
+                DOCTOR_B_ID,
+            );
+
+            const filters = { startDate: new Date('2026-12-16T00:00:00.000Z'), endDate: new Date('2026-12-17T23:59:59.000Z') };
+
+            const doctorAList = await service.list(DOCTOR_A_ID, filters);
+            expect(doctorAList.appointments.map((item) => item.id).sort()).toEqual([activeA.id, cancelledA.id].sort());
+            expect(doctorAList.appointments.find((item) => item.id === activeA.id)).toMatchObject({
+                patientAvatarUrl: avatarUrl(PATIENT_A_AVATAR_UPLOAD_ID),
+                professionalAvatarUrl: avatarUrl(DOCTOR_A_AVATAR_UPLOAD_ID),
+            });
+            expect(doctorAList.appointments.find((item) => item.id === cancelledA.id)?.patientAvatarUrl).toBeNull();
+
+            await grantsRepo.create({
+                granteeUserId: DOCTOR_A_ID,
+                targetProfessionalId: DOCTOR_B_ID,
+                accessLevel: 'read',
+                expiresAt: null,
+                reason: 'Cobertura',
+                grantedById: ADMIN_ID,
+            });
+            const withReadGrant = await service.list(DOCTOR_A_ID, filters);
+            expect(withReadGrant.appointments.find((item) => item.id === activeB.id)).toMatchObject({
+                patientAvatarUrl: null,
+                professionalAvatarUrl: avatarUrl(DOCTOR_B_AVATAR_UPLOAD_ID),
+            });
+
+            const receptionList = await service.list(RECEPTION_ID, filters);
+            expect(receptionList.appointments).toHaveLength(3);
+            expect(receptionList.appointments.find((item) => item.id === cancelledA.id)?.patientAvatarUrl).toBe(avatarUrl(PATIENT_A_AVATAR_UPLOAD_ID));
+            expect(receptionList.appointments.find((item) => item.id === activeB.id)?.patientAvatarUrl).toBe(avatarUrl(PATIENT_B_AVATAR_UPLOAD_ID));
+        });
+
+        it('getWaitingQueue, getActiveAttendance e getSummary devem aplicar visibilidade do avatar do paciente', async () => {
+            setProfessionalAvatar(DOCTOR_A_ID, DOCTOR_A_AVATAR_UPLOAD_ID);
+            setProfessionalAvatar(DOCTOR_B_ID, DOCTOR_B_AVATAR_UPLOAD_ID);
+            setPatientAvatar(PATIENT_A_ID, PATIENT_A_AVATAR_UPLOAD_ID);
+            setPatientAvatar(PATIENT_B_ID, PATIENT_B_AVATAR_UPLOAD_ID);
+
+            const waitingA = await service.create(
+                makeCreateDto({ patientId: PATIENT_A_ID, patientName: null, professionalId: DOCTOR_A_ID, status: 'waiting_room' }),
+                DOCTOR_A_ID,
+            );
+            const waitingB = await service.create(
+                makeCreateDto({
+                    patientId: PATIENT_B_ID,
+                    patientName: null,
+                    professionalId: DOCTOR_B_ID,
+                    status: 'waiting_room',
+                    startsAt: new Date('2026-12-16T13:00:00.000Z'),
+                    endsAt: new Date('2026-12-16T13:30:00.000Z'),
+                }),
+                DOCTOR_B_ID,
+            );
+            const inProgressA = await service.create(
+                makeCreateDto({
+                    patientId: PATIENT_A_ID,
+                    patientName: null,
+                    professionalId: DOCTOR_A_ID,
+                    status: 'in_progress',
+                    startsAt: new Date('2026-12-16T15:00:00.000Z'),
+                    endsAt: new Date('2026-12-16T15:30:00.000Z'),
+                }),
+                DOCTOR_A_ID,
+            );
+
+            const queueA = await service.getWaitingQueue(DOCTOR_A_ID);
+            expect(queueA.items.find((item) => item.id === waitingA.id)?.patientAvatarUrl).toBe(avatarUrl(PATIENT_A_AVATAR_UPLOAD_ID));
+
+            await grantsRepo.create({
+                granteeUserId: DOCTOR_A_ID,
+                targetProfessionalId: DOCTOR_B_ID,
+                accessLevel: 'read',
+                expiresAt: null,
+                reason: 'Cobertura',
+                grantedById: ADMIN_ID,
+            });
+            const queueWithGrant = await service.getWaitingQueue(DOCTOR_A_ID);
+            expect(queueWithGrant.items.find((item) => item.id === waitingB.id)).toMatchObject({
+                patientAvatarUrl: null,
+                professionalAvatarUrl: avatarUrl(DOCTOR_B_AVATAR_UPLOAD_ID),
+            });
+
+            const queueReception = await service.getWaitingQueue(RECEPTION_ID);
+            expect(queueReception.items.find((item) => item.id === waitingB.id)?.patientAvatarUrl).toBe(avatarUrl(PATIENT_B_AVATAR_UPLOAD_ID));
+
+            const activeAttendance = await service.getActiveAttendance(DOCTOR_A_ID);
+            expect(activeAttendance.appointment).toMatchObject({
+                id: inProgressA.id,
+                patientAvatarUrl: avatarUrl(PATIENT_A_AVATAR_UPLOAD_ID),
+                professionalAvatarUrl: avatarUrl(DOCTOR_A_AVATAR_UPLOAD_ID),
+            });
+
+            const summaryQuery = {
+                startDate: new Date('2026-12-16T03:00:00.000Z'),
+                endDate: new Date('2026-12-17T02:59:59.999Z'),
+                calendarStartDate: new Date('2026-12-01T03:00:00.000Z'),
+                calendarEndDate: new Date('2027-01-01T02:59:59.999Z'),
+                selectedDate: '2026-12-16',
+            };
+            const summaryWithGrant = await service.getSummary(DOCTOR_A_ID, { ...summaryQuery, professionalId: DOCTOR_B_ID });
+            expect(summaryWithGrant.dailySummary.nextPending?.id).toBe(waitingB.id);
+            expect(summaryWithGrant.dailySummary.nextPending?.patientAvatarUrl).toBeNull();
+            expect(summaryWithGrant.dailySummary.nextPending?.professionalAvatarUrl).toBe(avatarUrl(DOCTOR_B_AVATAR_UPLOAD_ID));
+
+            const summaryReception = await service.getSummary(RECEPTION_ID, { ...summaryQuery, professionalId: DOCTOR_B_ID });
+            expect(summaryReception.dailySummary.nextPending?.id).toBe(waitingB.id);
+            expect(summaryReception.dailySummary.nextPending?.patientAvatarUrl).toBe(avatarUrl(PATIENT_B_AVATAR_UPLOAD_ID));
+        });
+
+        it('listProfessionals deve expor avatarUrl dos profissionais', async () => {
+            setProfessionalAvatar(DOCTOR_A_ID, DOCTOR_A_AVATAR_UPLOAD_ID);
+            setProfessionalAvatar(DOCTOR_B_ID, DOCTOR_B_AVATAR_UPLOAD_ID);
+
+            const professionals = await service.listProfessionals(RECEPTION_ID);
+            expect(professionals.find((item) => item.id === DOCTOR_A_ID)?.avatarUrl).toBe(avatarUrl(DOCTOR_A_AVATAR_UPLOAD_ID));
+            expect(professionals.find((item) => item.id === DOCTOR_B_ID)?.avatarUrl).toBe(avatarUrl(DOCTOR_B_AVATAR_UPLOAD_ID));
         });
     });
 });

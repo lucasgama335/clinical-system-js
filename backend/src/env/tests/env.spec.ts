@@ -385,4 +385,84 @@ describe('[UNIT TEST]: Env Schema (Validação e Hardening de Produção)', () =
         expect(envSchema.safeParse({ ...baseDevEnv, MAX_TRUSTED_DEVICES_PER_USER: '101' }).success).toBe(false);
         expect(envSchema.safeParse({ ...baseDevEnv, MAIL_WORKER_CONCURRENCY: '21' }).success).toBe(false);
     });
+
+    it('deve aplicar defaults de armazenamento/uploads quando omitidos ou vazios ("")', () => {
+        const parsed = envSchema.safeParse({
+            ...baseDevEnv,
+            STORAGE_DRIVER: '',
+            STORAGE_LOCAL_DIR: '',
+            S3_FORCE_PATH_STYLE: '',
+            S3_PRESIGN_EXPIRES_SECONDS: '',
+            UPLOAD_PENDING_TTL_MINUTES: '',
+        });
+
+        expect(parsed.success).toBe(true);
+        if (parsed.success) {
+            expect(parsed.data.STORAGE_DRIVER).toBe('local');
+            expect(parsed.data.STORAGE_LOCAL_DIR).toBe('./uploads');
+            expect(parsed.data.S3_FORCE_PATH_STYLE).toBe('false');
+            expect(parsed.data.S3_PRESIGN_EXPIRES_SECONDS).toBe(300);
+            expect(parsed.data.UPLOAD_PENDING_TTL_MINUTES).toBe(30);
+        }
+    });
+
+    it.each([
+        { STORAGE_DRIVER: 'gcs' },
+        { STORAGE_LOCAL_DIR: '   ' },
+        { S3_FORCE_PATH_STYLE: 'yes' },
+        { S3_PRESIGN_EXPIRES_SECONDS: '29' },
+        { S3_PRESIGN_EXPIRES_SECONDS: '3601' },
+        { S3_PRESIGN_EXPIRES_SECONDS: '60.5' },
+        { UPLOAD_PENDING_TTL_MINUTES: '0' },
+        { UPLOAD_PENDING_TTL_MINUTES: '1441' },
+        { UPLOAD_PENDING_TTL_MINUTES: '10.5' },
+        { S3_ENDPOINT: 'nao-e-url' },
+        { S3_ENDPOINT: 'ftp://storage.internal' },
+    ])('deve rejeitar configuração inválida de storage/uploads (%o)', (override) => {
+        const result = envSchema.safeParse({ ...baseDevEnv, ...override });
+        expect(result.success).toBe(false);
+    });
+
+    it('SEGURANÇA: deve exigir S3_BUCKET, S3_REGION, S3_ACCESS_KEY_ID e S3_SECRET_ACCESS_KEY quando STORAGE_DRIVER=s3', () => {
+        const missing = envSchema.safeParse({ ...baseDevEnv, STORAGE_DRIVER: 's3' });
+        expect(missing.success).toBe(false);
+        if (!missing.success) {
+            const paths = new Set(missing.error.issues.map((issue) => issue.path[0]));
+            expect(paths).toEqual(new Set(['S3_BUCKET', 'S3_REGION', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY']));
+        }
+
+        const validS3 = envSchema.safeParse({
+            ...baseDevEnv,
+            STORAGE_DRIVER: 's3',
+            S3_BUCKET: 'vertice-uploads',
+            S3_REGION: 'sa-east-1',
+            S3_ACCESS_KEY_ID: 'AKIAEXAMPLE',
+            S3_SECRET_ACCESS_KEY: 'super-secret-key',
+            S3_ENDPOINT: 'https://s3.sa-east-1.amazonaws.com',
+            S3_FORCE_PATH_STYLE: 'true',
+            S3_PRESIGN_EXPIRES_SECONDS: '600',
+        });
+        expect(validS3.success).toBe(true);
+        if (validS3.success) {
+            expect(validS3.data.S3_FORCE_PATH_STYLE).toBe('true');
+            expect(validS3.data.S3_PRESIGN_EXPIRES_SECONDS).toBe(600);
+        }
+    });
+
+    it('SEGURANÇA: em produção deve exigir HTTPS em S3_ENDPOINT quando configurado', () => {
+        const httpProd = envSchema.safeParse({
+            ...baseProdEnv,
+            S3_ENDPOINT: 'http://minio.internal:9000',
+        });
+        expect(httpProd.success).toBe(false);
+        if (!httpProd.success) {
+            expect(httpProd.error.issues.some((issue) => issue.path.includes('S3_ENDPOINT'))).toBe(true);
+        }
+
+        const httpsProd = envSchema.safeParse({
+            ...baseProdEnv,
+            S3_ENDPOINT: 'https://minio.internal:9000',
+        });
+        expect(httpsProd.success).toBe(true);
+    });
 });

@@ -7,7 +7,10 @@ import { env } from '@/env';
 import { IRedisCache, IUserSessionsRevocationProvider, UserSessionsRevocationProvider } from '@/modules/authentication/providers/authentication.provider';
 import { InMemoryLoginAttemptsRepository } from '@/modules/authentication/tests/repositories/in-memory-login-attempts.repository';
 import { InMemoryRefreshTokensRepository } from '@/modules/authentication/tests/repositories/in-memory-refresh-tokens.repository';
+import { IAuditLogger } from '@/modules/audit-logs/audit-logs.service';
+import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
+import type { IUserAvatarUploadManager } from '../services/user-avatar.service';
 import { Request, Response } from 'express';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { IUserEmailConfirmationProvider } from '../providers/email-confirmation-cache.provider';
@@ -772,6 +775,274 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
 
             expect(spyFunc).toHaveBeenCalledWith(createdUser.id, createdUser.email, false);
             expect(mailProvider.sendMail).toHaveBeenCalledWith(createdUser.email, 'Confirmação de E-mail', expect.any(String));
+        });
+    });
+
+    describe('[method]: #avatars (setOwnAvatar, removeOwnAvatar, updateUserAvatar, removeUserAvatar)', () => {
+        const OWN_AVATAR_UPLOAD_ID = '11111111-1111-4111-8111-111111111111';
+        const PREVIOUS_AVATAR_UPLOAD_ID = '22222222-2222-4222-8222-222222222222';
+        const RELEASED_REF = {
+            id: PREVIOUS_AVATAR_UPLOAD_ID,
+            storageDriver: 'local' as const,
+            storageKey: 'user_avatar/2026/12/previous.png',
+        };
+
+        function createServices() {
+            const uploadsService = {
+                claimUpload: vi.fn(async (params: { uploadId: string; actorId: string; ownerEntityId: string }) => ({
+                    id: params.uploadId,
+                    uploadedById: params.actorId,
+                    ownerEntityType: 'user',
+                    ownerEntityId: params.ownerEntityId,
+                })),
+                releaseUpload: vi.fn().mockResolvedValue(RELEASED_REF),
+                deleteObjectAfterCommit: vi.fn().mockResolvedValue(undefined),
+            };
+            const auditLogger: IAuditLogger = {
+                record: vi.fn().mockResolvedValue(undefined),
+                recordBestEffort: vi.fn().mockResolvedValue(undefined),
+            };
+
+            const service = new UserService({
+                userRepository: usersRepository,
+                hashProvider,
+                tokenProvider,
+                mailProvider,
+                userPermissionsProvider,
+                userSessionRevocationProvider,
+                refreshTokenRepository,
+                loginAttemptsRepository,
+                userEmailConfirmationProvider,
+                auditLogger,
+                uploadsService: uploadsService as unknown as IUserAvatarUploadManager,
+            });
+
+            return { service, uploadsService, auditLogger };
+        }
+
+        it('deve retornar 500 UPLOAD_SERVICE_UNAVAILABLE nas rotas de avatar quando uploadsService não estiver configurado', async () => {
+            const user = await usersRepository.create(makeCreateUser());
+
+            await expect(usersService.setOwnAvatar(user.id, OWN_AVATAR_UPLOAD_ID)).rejects.toMatchObject({
+                statusCode: 500,
+                code: 'UPLOAD_SERVICE_UNAVAILABLE',
+            });
+            await expect(usersService.removeOwnAvatar(user.id)).rejects.toMatchObject({
+                statusCode: 500,
+                code: 'UPLOAD_SERVICE_UNAVAILABLE',
+            });
+        });
+
+        it('deve definir o próprio avatar usando o usuário autenticado como ator do upload', async () => {
+            const user = await usersRepository.create(makeCreateUser());
+            const { service, uploadsService, auditLogger } = createServices();
+
+            const result = await service.setOwnAvatar(user.id, OWN_AVATAR_UPLOAD_ID);
+
+            expect(uploadsService.claimUpload).toHaveBeenCalledWith(
+                {
+                    uploadId: OWN_AVATAR_UPLOAD_ID,
+                    actorId: user.id,
+                    expectedPurpose: 'user_avatar',
+                    ownerEntityType: 'user',
+                    ownerEntityId: user.id,
+                },
+                undefined,
+            );
+            expect(result.avatarUploadId).toBe(OWN_AVATAR_UPLOAD_ID);
+            expect(result.avatarUrl).toBe(`/api/uploads/${OWN_AVATAR_UPLOAD_ID}/content`);
+            expect(uploadsService.deleteObjectAfterCommit).toHaveBeenCalledWith(null);
+            expect(auditLogger.record).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    actorId: user.id,
+                    action: AUDIT_ACTIONS.USER_AVATAR_UPDATED,
+                    metadata: { avatarUploadId: OWN_AVATAR_UPLOAD_ID, replacedPrevious: false, updatedBySelf: true },
+                }),
+                undefined,
+            );
+        });
+
+        it('deve remover o próprio avatar liberando o upload anterior', async () => {
+            const user = await usersRepository.create(makeCreateUser({ avatarUploadId: PREVIOUS_AVATAR_UPLOAD_ID }));
+            const { service, uploadsService, auditLogger } = createServices();
+
+            const result = await service.removeOwnAvatar(user.id);
+
+            expect(uploadsService.releaseUpload).toHaveBeenCalledWith(
+                {
+                    uploadId: PREVIOUS_AVATAR_UPLOAD_ID,
+                    expectedOwnerEntityType: 'user',
+                    expectedOwnerEntityId: user.id,
+                },
+                undefined,
+            );
+            expect(uploadsService.deleteObjectAfterCommit).toHaveBeenCalledWith(RELEASED_REF);
+            expect(auditLogger.record).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    actorId: user.id,
+                    action: AUDIT_ACTIONS.USER_AVATAR_REMOVED,
+                    metadata: { previousAvatarUploadId: PREVIOUS_AVATAR_UPLOAD_ID, updatedBySelf: true },
+                }),
+                undefined,
+            );
+            expect(result.avatarUrl).toBeNull();
+            expect((await usersRepository.findById(user.id))?.avatarUploadId).toBeNull();
+        });
+
+        it('updateUserAvatar deve validar ator, existência do alvo e permissões antes de alterar o avatar', async () => {
+            const { service, uploadsService } = createServices();
+            const actor = await usersRepository.create(makeCreateUser());
+            const target = await usersRepository.create(makeCreateUser());
+            const superAdminTarget = await usersRepository.create(makeCreateUser({ isSuperUser: true }));
+
+            await expect(service.updateUserAvatar(target.id, OWN_AVATAR_UPLOAD_ID, '')).rejects.toMatchObject({ statusCode: 401 });
+            await expect(service.updateUserAvatar('usuario-inexistente', OWN_AVATAR_UPLOAD_ID, actor.id)).rejects.toMatchObject({ statusCode: 404 });
+            await expect(service.updateUserAvatar(superAdminTarget.id, OWN_AVATAR_UPLOAD_ID, actor.id)).rejects.toMatchObject({ statusCode: 403 });
+            expect(uploadsService.claimUpload).not.toHaveBeenCalled();
+
+            vi.mocked(userPermissionsProvider.getPermissions).mockImplementation(async (userId) => {
+                if (userId === actor.id) return ['users:update', 'users:show'];
+                return ['users:show', 'finance:approve'];
+            });
+
+            await expect(service.updateUserAvatar(target.id, OWN_AVATAR_UPLOAD_ID, actor.id)).rejects.toMatchObject({
+                statusCode: 403,
+                message: 'Acesso negado. Você não pode gerenciar um usuário que possui permissões que você não possui.',
+            });
+            expect(uploadsService.claimUpload).not.toHaveBeenCalled();
+        });
+
+        it('updateUserAvatar deve permitir alteração administrativa quando o ator cobre as permissões do alvo', async () => {
+            const { service, uploadsService, auditLogger } = createServices();
+            const actor = await usersRepository.create(makeCreateUser());
+            const target = await usersRepository.create(makeCreateUser());
+
+            vi.mocked(userPermissionsProvider.getPermissions).mockImplementation(async (userId) => {
+                if (userId === actor.id) return ['users:update', 'users:show'];
+                return ['users:show'];
+            });
+
+            const result = await service.updateUserAvatar(target.id, OWN_AVATAR_UPLOAD_ID, actor.id);
+
+            expect(uploadsService.claimUpload).toHaveBeenCalledWith(
+                {
+                    uploadId: OWN_AVATAR_UPLOAD_ID,
+                    actorId: actor.id,
+                    expectedPurpose: 'user_avatar',
+                    ownerEntityType: 'user',
+                    ownerEntityId: target.id,
+                },
+                undefined,
+            );
+            expect(auditLogger.record).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    actorId: actor.id,
+                    action: AUDIT_ACTIONS.USER_AVATAR_UPDATED,
+                    entityId: target.id,
+                    metadata: { avatarUploadId: OWN_AVATAR_UPLOAD_ID, replacedPrevious: false, updatedBySelf: false },
+                }),
+                undefined,
+            );
+            expect(result.avatarUrl).toBe(`/api/uploads/${OWN_AVATAR_UPLOAD_ID}/content`);
+        });
+
+        it('removeUserAvatar deve validar ator, alvo e autorização e remover o avatar do alvo', async () => {
+            const { service, uploadsService } = createServices();
+            const actor = await usersRepository.create(makeCreateUser());
+            const target = await usersRepository.create(makeCreateUser({ avatarUploadId: PREVIOUS_AVATAR_UPLOAD_ID }));
+            const superAdminTarget = await usersRepository.create(makeCreateUser({ isSuperUser: true }));
+
+            await expect(service.removeUserAvatar(target.id, '')).rejects.toMatchObject({ statusCode: 401 });
+            await expect(service.removeUserAvatar('usuario-inexistente', actor.id)).rejects.toMatchObject({ statusCode: 404 });
+            await expect(service.removeUserAvatar(superAdminTarget.id, actor.id)).rejects.toMatchObject({ statusCode: 403 });
+            expect(uploadsService.releaseUpload).not.toHaveBeenCalled();
+
+            // Alvo gerenciando o próprio avatar é permitido sem consultar cobertura de permissões
+            const ownResult = await service.removeUserAvatar(target.id, target.id);
+            expect(ownResult.avatarUrl).toBeNull();
+            expect(uploadsService.releaseUpload).toHaveBeenCalledWith(
+                {
+                    uploadId: PREVIOUS_AVATAR_UPLOAD_ID,
+                    expectedOwnerEntityType: 'user',
+                    expectedOwnerEntityId: target.id,
+                },
+                undefined,
+            );
+        });
+    });
+
+    describe('[method]: #deleteUser com avatar', () => {
+        it('deve liberar o avatar do usuário excluído dentro da transação e remover o objeto após commit', async () => {
+            const releasedRef = {
+                id: '22222222-2222-4222-8222-222222222222',
+                storageDriver: 'local' as const,
+                storageKey: 'user_avatar/2026/12/previous.png',
+            };
+            const uploadsService = {
+                claimUpload: vi.fn(),
+                releaseUpload: vi.fn().mockResolvedValue(releasedRef),
+                deleteObjectAfterCommit: vi.fn().mockResolvedValue(undefined),
+            };
+            const service = new UserService({
+                userRepository: usersRepository,
+                hashProvider,
+                tokenProvider,
+                mailProvider,
+                userPermissionsProvider,
+                userSessionRevocationProvider,
+                refreshTokenRepository,
+                loginAttemptsRepository,
+                userEmailConfirmationProvider,
+                uploadsService: uploadsService as unknown as IUserAvatarUploadManager,
+            });
+
+            const actor = await usersRepository.create(makeCreateUser({ isSuperUser: true }));
+            const target = await usersRepository.create(makeCreateUser({ avatarUploadId: releasedRef.id }));
+            const spyDelete = vi.spyOn(usersRepository, 'delete');
+
+            await service.deleteUser(target.id, actor.id);
+
+            expect(uploadsService.releaseUpload).toHaveBeenCalledWith(
+                {
+                    uploadId: releasedRef.id,
+                    expectedOwnerEntityType: 'user',
+                    expectedOwnerEntityId: target.id,
+                },
+                undefined,
+            );
+            expect(uploadsService.deleteObjectAfterCommit).toHaveBeenCalledWith(releasedRef);
+            expect(spyDelete).toHaveBeenCalledWith(target.id, undefined);
+            expect(vi.mocked(uploadsService.deleteObjectAfterCommit).mock.invocationCallOrder[0]).toBeGreaterThan(spyDelete.mock.invocationCallOrder[0]);
+            expect(await usersRepository.findById(target.id)).toBeNull();
+        });
+
+        it('deve chamar deleteObjectAfterCommit(null) sem liberar upload quando o usuário excluído não possui avatar', async () => {
+            const uploadsService = {
+                claimUpload: vi.fn(),
+                releaseUpload: vi.fn(),
+                deleteObjectAfterCommit: vi.fn().mockResolvedValue(undefined),
+            };
+            const service = new UserService({
+                userRepository: usersRepository,
+                hashProvider,
+                tokenProvider,
+                mailProvider,
+                userPermissionsProvider,
+                userSessionRevocationProvider,
+                refreshTokenRepository,
+                loginAttemptsRepository,
+                userEmailConfirmationProvider,
+                uploadsService: uploadsService as unknown as IUserAvatarUploadManager,
+            });
+
+            const actor = await usersRepository.create(makeCreateUser({ isSuperUser: true }));
+            const target = await usersRepository.create(makeCreateUser({ avatarUploadId: null }));
+
+            await service.deleteUser(target.id, actor.id);
+
+            expect(uploadsService.releaseUpload).not.toHaveBeenCalled();
+            expect(uploadsService.deleteObjectAfterCommit).toHaveBeenCalledWith(null);
+            expect(await usersRepository.findById(target.id)).toBeNull();
         });
     });
 });

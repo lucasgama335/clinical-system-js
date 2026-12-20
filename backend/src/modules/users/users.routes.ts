@@ -9,6 +9,7 @@ import {
     changeUserEmailSchema,
     confirmEmailSchema,
     registerUserSchema,
+    setUserAvatarSchema,
     updateOwnProfileSchema,
     updateUserSchema,
     updateUserStatusSchema,
@@ -41,6 +42,25 @@ usersRoutes.patch(
     validateDataMiddleware(updateOwnProfileSchema),
     usersController.updateOwnProfile,
 );
+usersRoutes.put(
+    '/me/avatar',
+    authMiddleware,
+    authenticatedUserApiLimiter.middleware,
+    emailConfirmationMiddleware,
+    consentsComplianceMiddleware,
+    usersLimiters.updateAvatarUser.middleware,
+    validateDataMiddleware(setUserAvatarSchema),
+    usersController.setOwnAvatar,
+);
+usersRoutes.delete(
+    '/me/avatar',
+    authMiddleware,
+    authenticatedUserApiLimiter.middleware,
+    emailConfirmationMiddleware,
+    consentsComplianceMiddleware,
+    usersLimiters.updateAvatarUser.middleware,
+    usersController.removeOwnAvatar,
+);
 usersRoutes.get(
     '/:id',
     authMiddleware,
@@ -61,6 +81,29 @@ usersRoutes.patch(
     validateParamsMiddleware(idParamSchema),
     validateDataMiddleware(updateUserSchema),
     usersController.update,
+);
+usersRoutes.put(
+    '/:id/avatar',
+    authMiddleware,
+    authenticatedUserApiLimiter.middleware,
+    emailConfirmationMiddleware,
+    consentsComplianceMiddleware,
+    authorize([PERMISSIONS.USERS_UPDATE]),
+    usersLimiters.updateAvatarUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    validateDataMiddleware(setUserAvatarSchema),
+    usersController.setUserAvatar,
+);
+usersRoutes.delete(
+    '/:id/avatar',
+    authMiddleware,
+    authenticatedUserApiLimiter.middleware,
+    emailConfirmationMiddleware,
+    consentsComplianceMiddleware,
+    authorize([PERMISSIONS.USERS_UPDATE]),
+    usersLimiters.updateAvatarUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    usersController.removeUserAvatar,
 );
 usersRoutes.patch(
     '/:id/status',

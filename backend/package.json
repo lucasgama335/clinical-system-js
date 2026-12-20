@@ -23,7 +23,9 @@
     "keywords": [],
     "type": "commonjs",
     "dependencies": {
-        "@sentry/node": "^11.27.0",
+        "@aws-sdk/client-s3": "^3.1194.0",
+        "@aws-sdk/s3-request-presigner": "^3.1194.0",
+        "@sentry/node": "^11.28.0",
         "argon2": "^0.45.3",
         "cookie-parser": "^1.4.7",
         "cors": "^2.8.6",
@@ -42,6 +44,7 @@
         "pino-http": "^11.0.0",
         "pino-roll": "^4.0.0",
         "rate-limit-redis": "^6.0.2",
+        "sharp": "^0.35.6",
         "ua-parser-js": "^2.0.11",
         "zod": "^4.6.7"
     },

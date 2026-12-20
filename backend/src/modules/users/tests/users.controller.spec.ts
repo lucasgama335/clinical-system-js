@@ -20,6 +20,10 @@ describe('[UNIT TEST]: Módulo de Usuários - Controller', () => {
             registerUser: vi.fn(),
             confirmEmail: vi.fn(),
             resendConfirmEmail: vi.fn(),
+            setOwnAvatar: vi.fn(),
+            removeOwnAvatar: vi.fn(),
+            updateUserAvatar: vi.fn(),
+            removeUserAvatar: vi.fn(),
         };
 
         usersController = new UsersController(mockUsersService as UserService);
@@ -119,6 +123,60 @@ describe('[UNIT TEST]: Módulo de Usuários - Controller', () => {
             expect(mockUsersService.resendConfirmEmail).toHaveBeenCalledWith(mockReq.user?.id);
             expect(mockRes.status).toHaveBeenCalledWith(200);
             expect(mockRes.json).toHaveBeenCalledWith({ message: 'Um novo e-mail de confirmação foi enviado para o endereço cadastrado.' });
+        });
+    });
+
+    describe('[methods]: #setOwnAvatar / #removeOwnAvatar', () => {
+        it('deve repassar uploadId e usuário autenticado ao definir o próprio avatar', async () => {
+            const uploadId = '11111111-1111-4111-8111-111111111111';
+            const fakeUser = { id: 'user-123', avatarUploadId: uploadId, avatarUrl: `/api/uploads/${uploadId}/content` };
+            mockReq.body = { uploadId };
+            mockUsersService.setOwnAvatar.mockResolvedValue(fakeUser);
+
+            await usersController.setOwnAvatar(mockReq as Request, mockRes as Response);
+
+            expect(mockUsersService.setOwnAvatar).toHaveBeenCalledWith('user-123', uploadId);
+            expect(mockRes.status).toHaveBeenCalledWith(200);
+            expect(mockRes.json).toHaveBeenCalledWith(fakeUser);
+        });
+
+        it('deve repassar usuário autenticado ao remover o próprio avatar', async () => {
+            const fakeUser = { id: 'user-123', avatarUploadId: null, avatarUrl: null };
+            mockUsersService.removeOwnAvatar.mockResolvedValue(fakeUser);
+
+            await usersController.removeOwnAvatar(mockReq as Request, mockRes as Response);
+
+            expect(mockUsersService.removeOwnAvatar).toHaveBeenCalledWith('user-123');
+            expect(mockRes.status).toHaveBeenCalledWith(200);
+            expect(mockRes.json).toHaveBeenCalledWith(fakeUser);
+        });
+    });
+
+    describe('[methods]: #setUserAvatar / #removeUserAvatar', () => {
+        it('deve repassar id validado, uploadId e ator ao definir avatar de outro usuário', async () => {
+            const uploadId = '22222222-2222-4222-8222-222222222222';
+            const fakeUser = { id: 'user-target', avatarUploadId: uploadId, avatarUrl: `/api/uploads/${uploadId}/content` };
+            mockReq.params = { id: 'user-target' };
+            mockReq.body = { uploadId };
+            mockUsersService.updateUserAvatar.mockResolvedValue(fakeUser);
+
+            await usersController.setUserAvatar(mockReq as Request, mockRes as Response);
+
+            expect(mockUsersService.updateUserAvatar).toHaveBeenCalledWith('user-target', uploadId, 'user-123');
+            expect(mockRes.status).toHaveBeenCalledWith(200);
+            expect(mockRes.json).toHaveBeenCalledWith(fakeUser);
+        });
+
+        it('deve repassar id validado e ator ao remover avatar de outro usuário', async () => {
+            const fakeUser = { id: 'user-target', avatarUploadId: null, avatarUrl: null };
+            mockReq.params = { id: 'user-target' };
+            mockUsersService.removeUserAvatar.mockResolvedValue(fakeUser);
+
+            await usersController.removeUserAvatar(mockReq as Request, mockRes as Response);
+
+            expect(mockUsersService.removeUserAvatar).toHaveBeenCalledWith('user-target', 'user-123');
+            expect(mockRes.status).toHaveBeenCalledWith(200);
+            expect(mockRes.json).toHaveBeenCalledWith(fakeUser);
         });
     });
 });

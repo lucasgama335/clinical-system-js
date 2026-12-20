@@ -4,6 +4,7 @@ import {
     changeUserEmailSchema,
     confirmEmailSchema,
     registerUserSchema,
+    setUserAvatarSchema,
     updateOwnProfileSchema,
     updateUserSchema,
     updateUserStatusSchema,
@@ -251,6 +252,24 @@ describe('[UNIT TEST]: Módulo de Usuários - Schemas', () => {
                     isEmailConfirmed: true,
                     isActive: false,
                 });
+            }
+        });
+    });
+
+    describe('[schema]: setUserAvatarSchema', () => {
+        it('deve aceitar somente objeto estrito com uploadId em formato UUID', () => {
+            const valid = setUserAvatarSchema.safeParse({ uploadId: '550e8400-e29b-41d4-a716-446655440000' });
+            expect(valid.success).toBe(true);
+
+            for (const payload of [
+                {},
+                { uploadId: '' },
+                { uploadId: 'nao-e-uuid' },
+                { uploadId: 123 },
+                { uploadId: '550e8400-e29b-41d4-a716-446655440000', extra: true },
+                null,
+            ]) {
+                expect(setUserAvatarSchema.safeParse(payload).success, JSON.stringify(payload)).toBe(false);
             }
         });
     });

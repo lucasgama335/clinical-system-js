@@ -46,6 +46,13 @@ export const patientsLimiters = {
         max: 60,
         prefix: 'rl:patients:user_id:write:',
     }),
+    updateAvatarUser: createRateLimiter({
+        scope: 'userId',
+        windowMs: WRITE_WINDOW_MS,
+        max: 20,
+        prefix: 'rl:patients:user_id:avatar:',
+        name: 'patients-avatar',
+    }),
     deleteUser: createRateLimiter({
         scope: 'userId',
         windowMs: WRITE_WINDOW_MS,

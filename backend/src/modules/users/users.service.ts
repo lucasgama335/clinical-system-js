@@ -19,6 +19,7 @@ import { PaginatedUsersResponse, SafeUser, toSafeUser, UpdateOwnProfileDTO, Upda
 import { IUserEmailConfirmationProvider } from './providers/email-confirmation-cache.provider';
 import { IUsersRepository } from './repositories/users.repository';
 import { RegisterUserDTO } from './schemas/users.schemas';
+import { IUserAvatarUploadManager, UserAvatarService } from './services/user-avatar.service';
 import { UserEmailVerificationService } from './services/user-email-verification.service';
 import { UserSelfService } from './services/user-self.service';
 
@@ -35,6 +36,7 @@ export interface UserServiceDeps {
     auditLogger?: IAuditLogger;
     trustedDevicesRepository?: ITrustedDevicesRepository;
     userDepartmentsRepository?: Pick<IUserDepartmentsRepository, 'getDepartmentsByUserId'>;
+    uploadsService?: IUserAvatarUploadManager;
 }
 
 export class UserService {
@@ -49,8 +51,10 @@ export class UserService {
     private readonly userEmailConfirmationProvider?: IUserEmailConfirmationProvider;
     private readonly auditLogger: IAuditLogger;
     private readonly trustedDevicesRepository?: ITrustedDevicesRepository;
+    private readonly uploadsService?: IUserAvatarUploadManager;
     private readonly emailVerificationService: UserEmailVerificationService;
     private readonly selfService: UserSelfService;
+    private readonly avatarService: UserAvatarService;
 
     constructor(deps: UserServiceDeps) {
         this.userRepository = deps.userRepository;
@@ -64,7 +68,7 @@ export class UserService {
         this.userEmailConfirmationProvider = deps.userEmailConfirmationProvider;
         this.auditLogger = deps.auditLogger ?? noopAuditLogger;
         this.trustedDevicesRepository = deps.trustedDevicesRepository;
-
+        this.uploadsService = deps.uploadsService;
         this.emailVerificationService = new UserEmailVerificationService({
             userRepository: deps.userRepository,
             tokenProvider: deps.tokenProvider,
@@ -72,11 +76,15 @@ export class UserService {
             userEmailConfirmationProvider: deps.userEmailConfirmationProvider,
             auditLogger: this.auditLogger,
         });
-
         this.selfService = new UserSelfService({
             userRepository: deps.userRepository,
             userPermissionsProvider: deps.userPermissionsProvider,
             userDepartmentsRepository: deps.userDepartmentsRepository,
+            auditLogger: this.auditLogger,
+        });
+        this.avatarService = new UserAvatarService({
+            userRepository: deps.userRepository,
+            uploadsService: deps.uploadsService,
             auditLogger: this.auditLogger,
         });
     }
@@ -150,6 +158,34 @@ export class UserService {
 
     updateOwnProfile(userId: string, data: UpdateOwnProfileDTO): Promise<SafeUser> {
         return this.selfService.updateOwnProfile(userId, data);
+    }
+
+    setOwnAvatar(userId: string, uploadId: string): Promise<SafeUser> {
+        return this.avatarService.setAvatar(userId, uploadId, userId);
+    }
+
+    removeOwnAvatar(userId: string): Promise<SafeUser> {
+        return this.avatarService.removeAvatar(userId, userId);
+    }
+
+    async updateUserAvatar(id: string, uploadId: string, actorId: string): Promise<SafeUser> {
+        assertActorId(actorId);
+        const targetUser = await this.userRepository.findById(id);
+        if (!targetUser) {
+            throw new AppError('Usuário não encontrado.', 404);
+        }
+        await this.assertCanManageTargetUser(targetUser, actorId, 'update');
+        return this.avatarService.setAvatar(id, uploadId, actorId);
+    }
+
+    async removeUserAvatar(id: string, actorId: string): Promise<SafeUser> {
+        assertActorId(actorId);
+        const targetUser = await this.userRepository.findById(id);
+        if (!targetUser) {
+            throw new AppError('Usuário não encontrado.', 404);
+        }
+        await this.assertCanManageTargetUser(targetUser, actorId, 'update');
+        return this.avatarService.removeAvatar(id, actorId);
     }
 
     confirmEmail(confirmEmailToken: string): Promise<void> {
@@ -312,7 +348,6 @@ export class UserService {
         const updatedUser = emailChanged
             ? await this.applyAdminEmailChangeUpdate(id, updatePayload, previousEmail, changedFields, actorId, revokedAt!)
             : await this.applyAdminProfileUpdate(id, updatePayload, changedFields, actorId);
-
         if (!updatedUser) {
             throw new AppError('Ocorreu algum problema durante a atualização do usuário.', 500);
         }
@@ -337,10 +372,25 @@ export class UserService {
             throw new AppError('Usuário não encontrado.', 404);
         }
         await this.assertCanManageTargetUser(targetUser, actorId, 'delete');
-        await this.userRepository.transaction(async (tx) => {
-            if (this.loginAttemptsRepository) {
-                await this.loginAttemptsRepository.anonymizeByUser(id, targetUser.email, tx);
+        const releasedAvatarRef = await this.userRepository.transaction(async (tx) => {
+            const lockedUser = await this.userRepository.findByIdForUpdate(id, tx);
+            if (!lockedUser) {
+                throw new AppError('Usuário não encontrado.', 404);
             }
+            if (this.loginAttemptsRepository) {
+                await this.loginAttemptsRepository.anonymizeByUser(id, lockedUser.email, tx);
+            }
+            const released =
+                lockedUser.avatarUploadId && this.uploadsService
+                    ? await this.uploadsService.releaseUpload(
+                          {
+                              uploadId: lockedUser.avatarUploadId,
+                              expectedOwnerEntityType: 'user',
+                              expectedOwnerEntityId: lockedUser.id,
+                          },
+                          tx,
+                      )
+                    : null;
             await this.userRepository.delete(id, tx);
             await this.auditLogger.record(
                 {
@@ -352,8 +402,10 @@ export class UserService {
                 },
                 tx,
             );
+            return released;
         });
         await Promise.all([
+            this.uploadsService ? this.uploadsService.deleteObjectAfterCommit(releasedAvatarRef) : Promise.resolve(),
             this.userPermissionsProvider.invalidatePermissions(id),
             this.userEmailConfirmationProvider ? this.userEmailConfirmationProvider.invalidate(id) : Promise.resolve(),
             this.userSessionRevocationProvider ? this.userSessionRevocationProvider.markUserRevokedInCache(id) : Promise.resolve(),

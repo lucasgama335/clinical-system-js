@@ -1,6 +1,6 @@
-import { getValidatedQuery } from '@/common/http/typed-request';
+import { getValidatedParams, getValidatedQuery } from '@/common/http/typed-request';
 import { Request, Response } from 'express';
-import { UsersListQuery } from './schemas/users.schemas';
+import { SetUserAvatarDTO, UsersListQuery } from './schemas/users.schemas';
 import { UserService } from './users.service';
 
 export class UsersController {
@@ -43,6 +43,17 @@ export class UsersController {
         return res.status(200).json(user);
     };
 
+    setOwnAvatar = async (req: Request, res: Response): Promise<Response> => {
+        const { uploadId } = req.body as SetUserAvatarDTO;
+        const user = await this.userService.setOwnAvatar(req.user.id, uploadId);
+        return res.status(200).json(user);
+    };
+
+    removeOwnAvatar = async (req: Request, res: Response): Promise<Response> => {
+        const user = await this.userService.removeOwnAvatar(req.user.id);
+        return res.status(200).json(user);
+    };
+
     show = async (req: Request, res: Response): Promise<Response> => {
         const { id } = req.params as { id: string };
         const user = await this.userService.getProfile(id);
@@ -53,6 +64,19 @@ export class UsersController {
         const { id } = req.params as { id: string };
         const actorId = req.user.id;
         const user = await this.userService.updateUser(id, req.body, actorId);
+        return res.status(200).json(user);
+    };
+
+    setUserAvatar = async (req: Request, res: Response): Promise<Response> => {
+        const { id } = getValidatedParams<{ id: string }>(req);
+        const { uploadId } = req.body as SetUserAvatarDTO;
+        const user = await this.userService.updateUserAvatar(id, uploadId, req.user.id);
+        return res.status(200).json(user);
+    };
+
+    removeUserAvatar = async (req: Request, res: Response): Promise<Response> => {
+        const { id } = getValidatedParams<{ id: string }>(req);
+        const user = await this.userService.removeUserAvatar(id, req.user.id);
         return res.status(200).json(user);
     };
 

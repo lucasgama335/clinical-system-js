@@ -3,7 +3,9 @@ import { DatabaseType, TransactionClient } from '@/database';
 import { departmentPermissions, departments, permissions, userDepartments, users } from '@/database/schema';
 import { and, asc, count, desc, eq, gte, ilike, inArray, lte, or } from 'drizzle-orm';
 import { CreateUserDTO, UpdateUserDTO, User, UserDepartmentSummary, UsersFilters, UsersFindManyResponse } from '../types/users.types';
+
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const SAFE_USER_COLUMNS = {
     id: users.id,
     firstName: users.firstName,
@@ -13,6 +15,7 @@ const SAFE_USER_COLUMNS = {
     professionalCouncilState: users.professionalCouncilState,
     professionalCouncilNumber: users.professionalCouncilNumber,
     professionalRqe: users.professionalRqe,
+    avatarUploadId: users.avatarUploadId,
     email: users.email,
     isEmailConfirmed: users.isEmailConfirmed,
     isSuperUser: users.isSuperUser,
@@ -23,11 +26,13 @@ const SAFE_USER_COLUMNS = {
     updatedAt: users.updatedAt,
     lastLoginAt: users.lastLoginAt,
 };
+
 export interface UserAuthSecurityState {
     isActive: boolean;
     tokensRevokedAt: Date | null;
     isEmailConfirmed: boolean;
 }
+
 export interface IUsersRepository {
     checkDepartmentsExist(ids: string[]): Promise<boolean>;
     getDepartmentsPermissionCodes(departmentIds: string[]): Promise<string[]>;
@@ -37,6 +42,7 @@ export interface IUsersRepository {
     findByIdForUpdate(id: string, db: TransactionClient): Promise<User | null>;
     create(data: CreateUserDTO, grantedById?: string, db?: TransactionClient): Promise<User>;
     update(userId: string, data: UpdateUserDTO, db?: TransactionClient): Promise<User | null>;
+    updateAvatar(userId: string, avatarUploadId: string | null, db?: TransactionClient): Promise<User | null>;
     delete(userId: string, db?: TransactionClient): Promise<void>;
     isUserSuperAdmin(userId: string): Promise<boolean>;
     isUserActive(userId: string, db?: TransactionClient): Promise<boolean>;
@@ -51,8 +57,10 @@ export interface IUsersRepository {
     enableTwoFactorIfDisabled(userId: string, totpSecret: string, db?: TransactionClient): Promise<User | null>;
     transaction<T>(fn: (db: TransactionClient) => Promise<T>): Promise<T>;
 }
+
 export class DrizzleUsersRepository implements IUsersRepository {
     constructor(private readonly db: DatabaseType) {}
+
     async checkDepartmentsExist(ids: string[]): Promise<boolean> {
         if (!ids || ids.length === 0) {
             return true;
@@ -61,6 +69,7 @@ export class DrizzleUsersRepository implements IUsersRepository {
         const found = await this.db.select({ id: departments.id }).from(departments).where(inArray(departments.id, uniqueIds));
         return found.length === uniqueIds.length;
     }
+
     async getDepartmentsPermissionCodes(departmentIds: string[]): Promise<string[]> {
         if (!departmentIds || departmentIds.length === 0) {
             return [];
@@ -72,6 +81,7 @@ export class DrizzleUsersRepository implements IUsersRepository {
             .where(inArray(departmentPermissions.departmentId, departmentIds));
         return results.map((row) => row.code);
     }
+
     async findMany(page: number, limit: number, filters?: UsersFilters): Promise<UsersFindManyResponse> {
         const offset = (page - 1) * limit;
         const conditions = [];
@@ -128,10 +138,12 @@ export class DrizzleUsersRepository implements IUsersRepository {
             total,
         };
     }
+
     async findByEmail(email: string): Promise<User | null> {
         const [result] = await this.db.select().from(users).where(eq(users.email, email));
         return result || null;
     }
+
     async findById(id: string, db?: TransactionClient): Promise<User | null> {
         if (!UUID_REGEX.test(id)) {
             return null;
@@ -140,6 +152,7 @@ export class DrizzleUsersRepository implements IUsersRepository {
         const [result] = await executor.select().from(users).where(eq(users.id, id));
         return result || null;
     }
+
     async findByIdForUpdate(id: string, db: TransactionClient): Promise<User | null> {
         if (!UUID_REGEX.test(id)) {
             return null;
@@ -147,6 +160,7 @@ export class DrizzleUsersRepository implements IUsersRepository {
         const [result] = await db.select().from(users).where(eq(users.id, id)).for('update');
         return result || null;
     }
+
     async create(data: CreateUserDTO, grantedById?: string, db?: TransactionClient): Promise<User> {
         const execute = async (executor: DatabaseType | TransactionClient): Promise<User> => {
             const { departments: departmentsList, ...userData } = data;
@@ -167,6 +181,7 @@ export class DrizzleUsersRepository implements IUsersRepository {
         }
         return await this.db.transaction(async (tx) => execute(tx));
     }
+
     async update(userId: string, data: UpdateUserDTO, db?: TransactionClient): Promise<User | null> {
         const executor = db || this.db;
         const [result] = await executor
@@ -176,20 +191,36 @@ export class DrizzleUsersRepository implements IUsersRepository {
             .returning();
         return result || null;
     }
+
+    async updateAvatar(userId: string, avatarUploadId: string | null, db?: TransactionClient): Promise<User | null> {
+        if (!UUID_REGEX.test(userId)) {
+            return null;
+        }
+        if (avatarUploadId !== null && !UUID_REGEX.test(avatarUploadId)) {
+            return null;
+        }
+        const executor = db || this.db;
+        const [result] = await executor.update(users).set({ avatarUploadId, updatedAt: new Date() }).where(eq(users.id, userId)).returning();
+        return result || null;
+    }
+
     async delete(userId: string, db?: TransactionClient): Promise<void> {
         const executor = db || this.db;
         await executor.delete(users).where(eq(users.id, userId));
     }
+
     async isUserSuperAdmin(userId: string): Promise<boolean> {
         const [result] = await this.db.select({ isSuperUser: users.isSuperUser }).from(users).where(eq(users.id, userId));
         return result?.isSuperUser || false;
     }
+
     async isUserActive(userId: string, db?: TransactionClient): Promise<boolean> {
         if (!UUID_REGEX.test(userId)) return false;
         const executor = db || this.db;
         const [result] = await executor.select({ isActive: users.isActive }).from(users).where(eq(users.id, userId));
         return result?.isActive ?? false;
     }
+
     async getAuthSecurityState(userId: string): Promise<UserAuthSecurityState | null> {
         if (!UUID_REGEX.test(userId)) {
             return null;
@@ -204,19 +235,23 @@ export class DrizzleUsersRepository implements IUsersRepository {
             .where(eq(users.id, userId));
         return result ?? null;
     }
+
     async updateStatus(userId: string, isActive: boolean, db?: TransactionClient): Promise<User | null> {
         const executor = db || this.db;
         const [result] = await executor.update(users).set({ isActive, updatedAt: new Date() }).where(eq(users.id, userId)).returning();
         return result || null;
     }
+
     async getTokensRevokedAt(userId: string): Promise<Date | null> {
         const [user] = await this.db.select({ tokensRevokedAt: users.tokensRevokedAt }).from(users).where(eq(users.id, userId));
         return user?.tokensRevokedAt || null;
     }
+
     async setTokensRevokedAt(userId: string, date: Date, db?: TransactionClient): Promise<void> {
         const executor = db || this.db;
         await executor.update(users).set({ tokensRevokedAt: date }).where(eq(users.id, userId));
     }
+
     async updatePassword(userId: string, newPassword: string, options?: { confirmEmail?: boolean }, db?: TransactionClient): Promise<User> {
         const executor = db || this.db;
         const updateData: { passwordHash: string; updatedAt: Date; isEmailConfirmed?: boolean } = {
@@ -229,9 +264,11 @@ export class DrizzleUsersRepository implements IUsersRepository {
         const [result] = await executor.update(users).set(updateData).where(eq(users.id, userId)).returning();
         return result;
     }
+
     async updateLastLogin(userId: string, date: Date): Promise<void> {
         await this.db.update(users).set({ lastLoginAt: date }).where(eq(users.id, userId));
     }
+
     async confirmEmail(userId: string, expectedEmail?: string): Promise<boolean> {
         const conditions = [eq(users.id, userId), eq(users.isActive, true), eq(users.isEmailConfirmed, false)];
         if (expectedEmail) {
@@ -244,11 +281,13 @@ export class DrizzleUsersRepository implements IUsersRepository {
             .returning({ id: users.id });
         return updated.length > 0;
     }
+
     async updateTwoFactor(userId: string, totpSecret: string | null, isTwoFactorEnabled: boolean, db?: TransactionClient): Promise<User> {
         const executor = db || this.db;
         const [updated] = await executor.update(users).set({ totpSecret, isTwoFactorEnabled, updatedAt: new Date() }).where(eq(users.id, userId)).returning();
         return updated;
     }
+
     async enableTwoFactorIfDisabled(userId: string, totpSecret: string, db?: TransactionClient): Promise<User | null> {
         const executor = db || this.db;
         const [updated] = await executor
@@ -258,6 +297,7 @@ export class DrizzleUsersRepository implements IUsersRepository {
             .returning();
         return updated || null;
     }
+
     async transaction<T>(fn: (db: TransactionClient) => Promise<T>): Promise<T> {
         return await this.db.transaction(fn);
     }

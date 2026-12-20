@@ -46,6 +46,8 @@ const controllerMocks = vi.hoisted(() => ({
         show: vi.fn((_req, res) => res.status(200).json({ patient: { id: 'ok' } })),
         create: vi.fn((_req, res) => res.status(201).json({ patient: { id: 'created' } })),
         update: vi.fn((_req, res) => res.status(200).json({ patient: { id: 'updated' } })),
+        setAvatar: vi.fn((_req, res) => res.status(200).json({ patient: { id: 'updated', avatarUrl: '/api/uploads/avatar/content' } })),
+        removeAvatar: vi.fn((_req, res) => res.status(200).json({ patient: { id: 'updated', avatarUrl: null } })),
         delete: vi.fn((_req, res) => res.status(204).send()),
     },
     accessGrants: {
@@ -66,10 +68,35 @@ const controllerMocks = vi.hoisted(() => ({
         createGrant: vi.fn((_req, res) => res.status(201).json({ grant: {} })),
         revokeGrant: vi.fn((_req, res) => res.status(204).send()),
         list: vi.fn((_req, res) => res.status(200).json({ evolutions: [], meta: {} })),
+        listAuthors: vi.fn((_req, res) => res.status(200).json({ authors: [] })),
+        printByAuthor: vi.fn((_req, res) => res.status(200).json({ author: null, evolutions: [] })),
         attendanceStatus: vi.fn((_req, res) => res.status(200).json({ isInProgress: true, canCreateOutsideAttendance: false, canCreateNow: true })),
+        printOne: vi.fn((_req, res) => res.status(200).json({ evolution: {} })),
         show: vi.fn((_req, res) => res.status(200).json({ evolution: {} })),
         create: vi.fn((_req, res) => res.status(201).json({ evolution: {} })),
         update: vi.fn((_req, res) => res.status(200).json({ evolution: {} })),
+        delete: vi.fn((_req, res) => res.status(204).send()),
+    },
+    documents: {
+        list: vi.fn((_req, res) => res.status(200).json({ documents: [], meta: {} })),
+        printOne: vi.fn((_req, res) => res.status(200).json({ document: {} })),
+        show: vi.fn((_req, res) => res.status(200).json({ document: {} })),
+        create: vi.fn((_req, res) => res.status(201).json({ document: {} })),
+        update: vi.fn((_req, res) => res.status(200).json({ document: {} })),
+        delete: vi.fn((_req, res) => res.status(204).send()),
+    },
+    odontogram: {
+        list: vi.fn((_req, res) => res.status(200).json({ odontograms: [] })),
+        show: vi.fn((_req, res) => res.status(200).json({ odontogram: {} })),
+        create: vi.fn((_req, res) => res.status(201).json({ odontogram: {} })),
+        update: vi.fn((_req, res) => res.status(200).json({ odontogram: {} })),
+        delete: vi.fn((_req, res) => res.status(204).send()),
+    },
+    anthropometry: {
+        list: vi.fn((_req, res) => res.status(200).json({ assessments: [] })),
+        show: vi.fn((_req, res) => res.status(200).json({ assessment: {} })),
+        create: vi.fn((_req, res) => res.status(201).json({ assessment: {} })),
+        update: vi.fn((_req, res) => res.status(200).json({ assessment: {} })),
         delete: vi.fn((_req, res) => res.status(204).send()),
     },
 }));
@@ -106,6 +133,9 @@ vi.mock('../patients.composition', () => ({
     patientTimelineController: controllerMocks.timeline,
     patientClinicalProfileController: controllerMocks.clinicalProfile,
     patientClinicalEvolutionsController: controllerMocks.evolutions,
+    patientDocumentsController: controllerMocks.documents,
+    patientOdontogramController: controllerMocks.odontogram,
+    patientAnthropometryController: controllerMocks.anthropometry,
 }));
 
 import { errorHandler } from '@/common/http/middlewares/error-handler-middleware';
@@ -195,6 +225,33 @@ describe('[INTEGRATION TEST]: Patients Routes - Ordenação de Rotas, RBAC, Vali
         const allowedRes = await request(server).patch(`/api/patients/${PATIENT_UUID}`).send({ city: 'Aracaju' });
         expect(allowedRes.status).toBe(200);
         expect(controllerMocks.patients.update).toHaveBeenCalledOnce();
+    });
+
+    it('RBAC /avatar: PUT e DELETE /:id/avatar exigem patients:update e validam params/body com Zod', async () => {
+        const uploadId = '99999999-9999-4999-8999-999999999999';
+
+        authState.permissions = ['patients:show'];
+        expect((await request(server).put(`/api/patients/${PATIENT_UUID}/avatar`).send({ uploadId })).status).toBe(403);
+        expect((await request(server).delete(`/api/patients/${PATIENT_UUID}/avatar`)).status).toBe(403);
+        expect(controllerMocks.patients.setAvatar).not.toHaveBeenCalled();
+        expect(controllerMocks.patients.removeAvatar).not.toHaveBeenCalled();
+
+        authState.permissions = ['patients:update'];
+        expect((await request(server).put('/api/patients/nao-uuid/avatar').send({ uploadId })).status).toBe(400);
+        expect((await request(server).put(`/api/patients/${PATIENT_UUID}/avatar`).send({ uploadId: 'invalido' })).status).toBe(400);
+        expect((await request(server).put(`/api/patients/${PATIENT_UUID}/avatar`).send({ uploadId, extra: true })).status).toBe(400);
+        expect((await request(server).delete('/api/patients/nao-uuid/avatar')).status).toBe(400);
+        expect(controllerMocks.patients.setAvatar).not.toHaveBeenCalled();
+        expect(controllerMocks.patients.removeAvatar).not.toHaveBeenCalled();
+
+        expect((await request(server).put(`/api/patients/${PATIENT_UUID}/avatar`).send({ uploadId })).status).toBe(200);
+        expect(controllerMocks.patients.setAvatar).toHaveBeenCalledOnce();
+        expect(controllerMocks.patients.setAvatar.mock.calls[0]?.[0]?.params).toEqual({ id: PATIENT_UUID });
+        expect(controllerMocks.patients.setAvatar.mock.calls[0]?.[0]?.body).toEqual({ uploadId });
+
+        expect((await request(server).delete(`/api/patients/${PATIENT_UUID}/avatar`)).status).toBe(200);
+        expect(controllerMocks.patients.removeAvatar).toHaveBeenCalledOnce();
+        expect(controllerMocks.patients.removeAvatar.mock.calls[0]?.[0]?.params).toEqual({ id: PATIENT_UUID });
     });
 
     it('RBAC Evoluções & Concessões: usuário apenas com patients:show pode consultar evoluções/departamentos para uso de concessões de leitura', async () => {

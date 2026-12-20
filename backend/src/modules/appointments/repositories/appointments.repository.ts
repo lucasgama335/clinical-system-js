@@ -4,6 +4,7 @@ import { escapeLikePattern } from '@/common/utils/escape-like';
 import { DatabaseType, TransactionClient } from '@/database';
 import { appointments, departments, patients, userDepartments, users } from '@/database/schema';
 import { CLINIC_TIMEZONE } from '@/modules/patients/registration/patients.schemas';
+import { buildUploadContentUrl } from '@/modules/uploads/utils/uploads.helpers';
 import { and, asc, desc, eq, gt, gte, ilike, inArray, lt, lte, ne, notInArray, or, SQL, sql } from 'drizzle-orm';
 import { toClinicIsoDate, toClinicTimeHHmm } from '../schemas/appointments.schemas';
 import {
@@ -44,6 +45,10 @@ export interface IAppointmentsRepository {
     transaction<T>(fn: (db: TransactionClient) => Promise<T>): Promise<T>;
 }
 
+function toAvatarUrl(avatarUploadId: string | null | undefined): string | null {
+    return typeof avatarUploadId === 'string' && avatarUploadId.length > 0 ? buildUploadContentUrl(avatarUploadId) : null;
+}
+
 function formatPersonName(firstName: string | null | undefined, lastName: string | null | undefined, fallback: string): string {
     const liveName = [firstName, lastName].filter(Boolean).join(' ').trim();
     return liveName || fallback;
@@ -78,21 +83,24 @@ function mapRowToAppointmentView(row: {
     appointment: AppointmentRecord;
     patientFullName: string | null;
     patientSocialName: string | null;
+    patientAvatarUploadId: string | null;
     profFirstName: string | null;
     profLastName: string | null;
+    profAvatarUploadId: string | null;
     liveDepartmentName: string | null;
 }): AppointmentView {
     const { appointment } = row;
     const resolvedPatientName = (row.patientSocialName ?? '').trim() || (row.patientFullName ?? '').trim() || appointment.patientName;
     const resolvedProfessionalName = formatPersonName(row.profFirstName, row.profLastName, appointment.professionalName);
     const resolvedDepartmentName = row.liveDepartmentName?.trim() || appointment.departmentName?.trim() || null;
-
     return {
         id: appointment.id,
         patientId: appointment.patientId,
         patientName: resolvedPatientName,
+        patientAvatarUrl: toAvatarUrl(row.patientAvatarUploadId),
         professionalId: appointment.professionalId,
         professionalName: resolvedProfessionalName,
+        professionalAvatarUrl: toAvatarUrl(row.profAvatarUploadId),
         departmentId: appointment.departmentId,
         departmentName: resolvedDepartmentName,
         date: toClinicIsoDate(appointment.startsAt),
@@ -123,7 +131,6 @@ export class DrizzleAppointmentsRepository implements IAppointmentsRepository {
 
     async findMany(accessPolicy: AppointmentAccessPolicy, filters: AppointmentsListFilters): Promise<{ appointments: AppointmentView[]; truncated: boolean }> {
         const conditions: SQL[] = [gte(appointments.startsAt, filters.startDate), lte(appointments.startsAt, filters.endDate)];
-
         const scopeCondition = buildScopeCondition(accessPolicy);
         if (scopeCondition) {
             conditions.push(scopeCondition);
@@ -156,14 +163,15 @@ export class DrizzleAppointmentsRepository implements IAppointmentsRepository {
                 conditions.push(searchCondition);
             }
         }
-
         const rows = await this.db
             .select({
                 appointment: appointments,
                 patientFullName: patients.fullName,
                 patientSocialName: patients.socialName,
+                patientAvatarUploadId: patients.avatarUploadId,
                 profFirstName: users.firstName,
                 profLastName: users.lastName,
+                profAvatarUploadId: users.avatarUploadId,
                 liveDepartmentName: departments.name,
             })
             .from(appointments)
@@ -173,7 +181,6 @@ export class DrizzleAppointmentsRepository implements IAppointmentsRepository {
             .where(and(...conditions))
             .orderBy(asc(appointments.startsAt), asc(appointments.id))
             .limit(MAX_LIST_RESULTS + 1);
-
         const truncated = rows.length > MAX_LIST_RESULTS;
         const boundedRows = truncated ? rows.slice(0, MAX_LIST_RESULTS) : rows;
         return {
@@ -191,14 +198,15 @@ export class DrizzleAppointmentsRepository implements IAppointmentsRepository {
         if (professionalId) {
             conditions.push(eq(appointments.professionalId, professionalId));
         }
-
         const [row] = await this.db
             .select({
                 appointment: appointments,
                 patientFullName: patients.fullName,
                 patientSocialName: patients.socialName,
+                patientAvatarUploadId: patients.avatarUploadId,
                 profFirstName: users.firstName,
                 profLastName: users.lastName,
+                profAvatarUploadId: users.avatarUploadId,
                 liveDepartmentName: departments.name,
             })
             .from(appointments)
@@ -208,7 +216,6 @@ export class DrizzleAppointmentsRepository implements IAppointmentsRepository {
             .where(and(...conditions))
             .orderBy(asc(sql`COALESCE(${appointments.waitingRoomAt}, ${appointments.updatedAt})`), asc(appointments.startsAt), asc(appointments.id))
             .limit(1);
-
         return row ? mapRowToAppointmentView(row) : null;
     }
 
@@ -221,7 +228,6 @@ export class DrizzleAppointmentsRepository implements IAppointmentsRepository {
         if (professionalId) {
             conditions.push(eq(appointments.professionalId, professionalId));
         }
-
         const dayExpr = sql<string>`to_char(${appointments.startsAt} AT TIME ZONE ${CLINIC_TIMEZONE}, 'YYYY-MM-DD')`;
         const rows = await this.db
             .select({
@@ -231,7 +237,6 @@ export class DrizzleAppointmentsRepository implements IAppointmentsRepository {
             .from(appointments)
             .where(and(...conditions))
             .groupBy(sql`1`);
-
         const result: Record<string, number> = {};
         for (const row of rows) {
             result[row.day] = Number(row.total);
@@ -245,7 +250,6 @@ export class DrizzleAppointmentsRepository implements IAppointmentsRepository {
         if (scopeCondition) {
             conditions.push(scopeCondition);
         }
-
         const rows = await this.db
             .select({
                 professionalId: appointments.professionalId,
@@ -254,7 +258,6 @@ export class DrizzleAppointmentsRepository implements IAppointmentsRepository {
             .from(appointments)
             .where(and(...conditions))
             .groupBy(appointments.professionalId);
-
         const result: Record<string, number> = { all: 0 };
         for (const row of rows) {
             const countValue = Number(row.total);
@@ -275,7 +278,6 @@ export class DrizzleAppointmentsRepository implements IAppointmentsRepository {
         if (professionalId) {
             conditions.push(eq(appointments.professionalId, professionalId));
         }
-
         const rows = await this.db
             .select({
                 status: appointments.status,
@@ -284,7 +286,6 @@ export class DrizzleAppointmentsRepository implements IAppointmentsRepository {
             .from(appointments)
             .where(and(...conditions))
             .groupBy(appointments.status);
-
         const result: Record<AppointmentStatus | 'all', number> = {
             all: 0,
             scheduled: 0,
@@ -309,7 +310,6 @@ export class DrizzleAppointmentsRepository implements IAppointmentsRepository {
         if (!UUID_REGEX.test(id)) {
             return null;
         }
-
         const [row] = await this.db
             .select({
                 appointment: appointments,
@@ -322,8 +322,10 @@ export class DrizzleAppointmentsRepository implements IAppointmentsRepository {
                 patientInsuranceName: patients.insuranceName,
                 patientInsurancePlan: patients.insurancePlan,
                 patientAdministrativeNotes: patients.administrativeNotes,
+                patientAvatarUploadId: patients.avatarUploadId,
                 profFirstName: users.firstName,
                 profLastName: users.lastName,
+                profAvatarUploadId: users.avatarUploadId,
                 liveDepartmentName: departments.name,
             })
             .from(appointments)
@@ -331,11 +333,9 @@ export class DrizzleAppointmentsRepository implements IAppointmentsRepository {
             .leftJoin(users, eq(appointments.professionalId, users.id))
             .leftJoin(departments, eq(appointments.departmentId, departments.id))
             .where(eq(appointments.id, id));
-
         if (!row) {
             return null;
         }
-
         const baseView = mapRowToAppointmentView(row);
         const linkedPatient =
             includeLinkedPatient && row.patientIdJoined && row.patientFullName && row.patientPhone && row.patientCpf && row.patientCoverageType
@@ -348,9 +348,9 @@ export class DrizzleAppointmentsRepository implements IAppointmentsRepository {
                       insuranceName: row.patientInsuranceName,
                       insurancePlan: row.patientInsurancePlan,
                       administrativeNotes: row.patientAdministrativeNotes,
+                      avatarUrl: toAvatarUrl(row.patientAvatarUploadId),
                   }
                 : null;
-
         return {
             ...baseView,
             linkedPatient,
@@ -379,7 +379,6 @@ export class DrizzleAppointmentsRepository implements IAppointmentsRepository {
         if (excludeId && UUID_REGEX.test(excludeId)) {
             conditions.push(ne(appointments.id, excludeId));
         }
-
         const rows = await executor
             .select({
                 id: appointments.id,
@@ -396,7 +395,6 @@ export class DrizzleAppointmentsRepository implements IAppointmentsRepository {
             .where(and(...conditions))
             .orderBy(asc(appointments.startsAt))
             .limit(10);
-
         return rows.map((row) => ({
             id: row.id,
             patientName: (row.patientSocialName ?? '').trim() || (row.patientFullName ?? '').trim() || row.patientName,
@@ -419,7 +417,6 @@ export class DrizzleAppointmentsRepository implements IAppointmentsRepository {
         if (excludeId && UUID_REGEX.test(excludeId)) {
             conditions.push(ne(appointments.id, excludeId));
         }
-
         const [row] = await executor
             .select({
                 id: appointments.id,
@@ -435,11 +432,9 @@ export class DrizzleAppointmentsRepository implements IAppointmentsRepository {
             .leftJoin(patients, eq(appointments.patientId, patients.id))
             .where(and(...conditions))
             .limit(1);
-
         if (!row) {
             return null;
         }
-
         return {
             id: row.id,
             patientName: (row.patientSocialName ?? '').trim() || (row.patientFullName ?? '').trim() || row.patientName,
@@ -462,7 +457,6 @@ export class DrizzleAppointmentsRepository implements IAppointmentsRepository {
             .from(appointments)
             .where(and(eq(appointments.patientId, patientId), eq(appointments.professionalId, professionalId), eq(appointments.status, 'in_progress')))
             .limit(1);
-
         return Boolean(row);
     }
 
@@ -470,14 +464,15 @@ export class DrizzleAppointmentsRepository implements IAppointmentsRepository {
         if (!UUID_REGEX.test(professionalId)) {
             return null;
         }
-
         const [row] = await this.db
             .select({
                 appointment: appointments,
                 patientFullName: patients.fullName,
                 patientSocialName: patients.socialName,
+                patientAvatarUploadId: patients.avatarUploadId,
                 profFirstName: users.firstName,
                 profLastName: users.lastName,
+                profAvatarUploadId: users.avatarUploadId,
                 liveDepartmentName: departments.name,
             })
             .from(appointments)
@@ -487,7 +482,6 @@ export class DrizzleAppointmentsRepository implements IAppointmentsRepository {
             .where(and(eq(appointments.professionalId, professionalId), eq(appointments.status, 'in_progress')))
             .orderBy(desc(appointments.inProgressAt), desc(appointments.updatedAt))
             .limit(1);
-
         return row ? mapRowToAppointmentView(row) : null;
     }
 
@@ -497,14 +491,15 @@ export class DrizzleAppointmentsRepository implements IAppointmentsRepository {
         if (scopeCondition) {
             conditions.push(scopeCondition);
         }
-
         const rows = await this.db
             .select({
                 appointment: appointments,
                 patientFullName: patients.fullName,
                 patientSocialName: patients.socialName,
+                patientAvatarUploadId: patients.avatarUploadId,
                 profFirstName: users.firstName,
                 profLastName: users.lastName,
+                profAvatarUploadId: users.avatarUploadId,
                 liveDepartmentName: departments.name,
             })
             .from(appointments)
@@ -514,7 +509,6 @@ export class DrizzleAppointmentsRepository implements IAppointmentsRepository {
             .where(and(...conditions))
             .orderBy(asc(sql`COALESCE(${appointments.waitingRoomAt}, ${appointments.updatedAt})`), asc(appointments.startsAt), asc(appointments.id))
             .limit(100);
-
         return rows.map(mapRowToAppointmentView);
     }
 
@@ -527,12 +521,12 @@ export class DrizzleAppointmentsRepository implements IAppointmentsRepository {
             }
             conditions.push(inArray(users.id, allowedIds));
         }
-
         const rows = await this.db
             .select({
                 id: users.id,
                 firstName: users.firstName,
                 lastName: users.lastName,
+                avatarUploadId: users.avatarUploadId,
                 departmentName: departments.name,
             })
             .from(users)
@@ -541,28 +535,26 @@ export class DrizzleAppointmentsRepository implements IAppointmentsRepository {
             .where(and(...conditions))
             .orderBy(asc(users.firstName), asc(users.lastName))
             .limit(500);
-
         const manageGrantSet = new Set(accessPolicy.grantedManageProfessionalIds);
-        const byId = new Map<string, { id: string; name: string; departments: string[] }>();
+        const byId = new Map<string, { id: string; name: string; avatarUploadId: string | null; departments: string[] }>();
         for (const row of rows) {
             const existing = byId.get(row.id);
             if (!existing) {
                 byId.set(row.id, {
                     id: row.id,
                     name: `${row.firstName} ${row.lastName}`.trim(),
+                    avatarUploadId: row.avatarUploadId ?? null,
                     departments: row.departmentName ? [row.departmentName] : [],
                 });
             } else if (row.departmentName && !existing.departments.includes(row.departmentName)) {
                 existing.departments.push(row.departmentName);
             }
         }
-
         const isAdmin = actorPermissions.includes(PERMISSIONS.ALL);
         const isAllScope = accessPolicy.scope === 'all';
         const canCreatePerm = actorPermissions.includes(PERMISSIONS.APPOINTMENTS_CREATE);
         const canUpdatePerm = actorPermissions.includes(PERMISSIONS.APPOINTMENTS_UPDATE);
         const canDeletePerm = actorPermissions.includes(PERMISSIONS.APPOINTMENTS_DELETE);
-
         return Array.from(byId.values())
             .map((item) => {
                 const isSelf = item.id === accessPolicy.actorId;
@@ -571,11 +563,11 @@ export class DrizzleAppointmentsRepository implements IAppointmentsRepository {
                 const canUpdate = isAdmin || hasManageGrant || ((isAllScope || isSelf) && canUpdatePerm);
                 const canDelete = isAdmin || hasManageGrant || ((isAllScope || isSelf) && canDeletePerm);
                 const accessLevel = canCreate || canUpdate || canDelete ? ('manage' as const) : ('read' as const);
-
                 return {
                     id: item.id,
                     name: item.name,
                     subtitle: item.departments.length > 0 ? item.departments.slice(0, 2).join(', ') : null,
+                    avatarUrl: toAvatarUrl(item.avatarUploadId),
                     accessLevel,
                     canCreate,
                     canUpdate,

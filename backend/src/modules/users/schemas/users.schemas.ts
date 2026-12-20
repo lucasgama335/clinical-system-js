@@ -38,8 +38,7 @@ const emptyStringToNull = (val: unknown): unknown => {
     return val;
 };
 
-const optionalCouncilTypeSchema = z
-    .preprocess(emptyStringToNull, z.union([z.enum(HEALTH_COUNCIL_CODES, { error: 'Conselho profissional inválido.' }), z.null()]).optional());
+const optionalCouncilTypeSchema = z.preprocess(emptyStringToNull, z.union([z.enum(HEALTH_COUNCIL_CODES, { error: 'Conselho profissional inválido.' }), z.null()]).optional());
 
 const optionalCouncilStateSchema = z.preprocess(
     (val) => (typeof val === 'string' ? (val.trim() === '' ? null : val.trim().toUpperCase()) : val),
@@ -62,16 +61,7 @@ const optionalCouncilNumberSchema = z.preprocess(
 
 const optionalRqeSchema = z.preprocess(
     emptyStringToNull,
-    z
-        .union([
-            z
-                .string()
-                .trim()
-                .min(2, 'O número de RQE deve ter pelo menos 2 caracteres.')
-                .max(30, 'O número de RQE deve ter no máximo 30 caracteres.'),
-            z.null(),
-        ])
-        .optional(),
+    z.union([z.string().trim().min(2, 'O número de RQE deve ter pelo menos 2 caracteres.').max(30, 'O número de RQE deve ter no máximo 30 caracteres.'), z.null()]).optional(),
 );
 
 function validateCouncilConsistency(
@@ -85,7 +75,6 @@ function validateCouncilConsistency(
     const hasType = typeof data.professionalCouncilType === 'string' && data.professionalCouncilType.length > 0;
     const hasState = typeof data.professionalCouncilState === 'string' && data.professionalCouncilState.length > 0;
     const hasNumber = typeof data.professionalCouncilNumber === 'string' && data.professionalCouncilNumber.length > 0;
-
     if (!hasType && !hasState && !hasNumber) {
         return;
     }
@@ -117,15 +106,11 @@ export const registerUserSchema = z
         firstName: firstNameSchema,
         lastName: lastNameSchema,
         phone: optionalPhoneSchema,
-
         email: emailSchema.nonoptional(),
-
         password: strongPasswordSchema,
-
         passwordConfirmation: z.string({
             error: 'O campo de confirmação de senha é obrigatório, mas não foi encontrado',
         }),
-
         departments: z.array(z.uuid('O ID dos departamentos não são UUIDs válidos.')).max(100, 'Máximo de 100 departamentos permitidos.').optional(),
         professionalCouncilType: optionalCouncilTypeSchema,
         professionalCouncilState: optionalCouncilStateSchema,
@@ -163,6 +148,12 @@ export const updateUserSchema = z
     })
     .superRefine(validateCouncilConsistency);
 
+export const setUserAvatarSchema = z
+    .object({
+        uploadId: z.uuid('O ID do upload informado não é um UUID válido.'),
+    })
+    .strict();
+
 export const confirmEmailSchema = z.object({
     token: createJwtTokenSchema('O campo token é obrigatório.'),
 });
@@ -193,4 +184,5 @@ export type UpdateUserStatusDTO = z.infer<typeof updateUserStatusSchema>;
 export type ChangeUserEmailDTO = z.infer<typeof changeUserEmailSchema>;
 export type RegisterUserDTO = z.infer<typeof registerUserSchema>;
 export type ConfirmEmailDTO = z.infer<typeof confirmEmailSchema>;
+export type SetUserAvatarDTO = z.infer<typeof setUserAvatarSchema>;
 export type UsersListQuery = z.infer<typeof usersListQuerySchema>;

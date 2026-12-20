@@ -9,11 +9,14 @@ import { departmentsRoutes } from './modules/departments/departments.routes';
 import { financialRoutes } from './modules/financial/financial.routes';
 import { patientsRoutes } from './modules/patients/patients.routes';
 import { permissionsRoutes } from './modules/permissions/permissions.routes';
+import { uploadsRoutes } from './modules/uploads/uploads.routes';
 import { userAccessRoutes } from './modules/user-access/user-access.routes';
 import { usersRoutes } from './modules/users/users.routes';
 
 export const routes = Router();
+
 const authRouteSubPath = env.AUTH_ROUTE_PREFIX.slice('/api'.length);
+
 routes.use(authRouteSubPath, authRoutes);
 routes.use('/users', usersRoutes);
 routes.use('/consents', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsRoutes);
@@ -24,3 +27,4 @@ routes.use('/audit-logs', authMiddleware, authenticatedUserApiLimiter.middleware
 routes.use('/patients', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, patientsRoutes);
 routes.use('/appointments', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, appointmentsRoutes);
 routes.use('/financial', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, financialRoutes);
+routes.use('/uploads', authMiddleware, authenticatedUserApiLimiter.middleware, consentsComplianceMiddleware, uploadsRoutes);

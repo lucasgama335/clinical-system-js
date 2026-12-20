@@ -1,17 +1,17 @@
-import '@/instrument'; // Sempre o primeiro import: inicializa o Sentry antes de Express, pg e ioredis
+import '@/instrument';
 
 import { app } from '@/common/app';
-import { mailProvider, smtpMailProvider } from '@/common/composition-root';
+import { mailProvider, smtpMailProvider, storageProvider } from '@/common/composition-root';
 import { redisClient } from '@/common/infra/redis-client.provider';
 import { startSessionCleanupJob } from '@/common/jobs/session-cleanup.job';
+import { startUploadCleanupJob } from '@/common/jobs/upload-cleanup.job';
 import { startMailOutboxWorker } from '@/common/queues/mail-outbox.worker';
 import { logger } from '@/common/utils/logger';
 import { closeDatabaseConnection, testDatabaseConnection } from '@/database';
-import { auditLogsRepository, loginAttemptRepository, mailOutboxRepository, refreshTokenRepository, trustedDevicesRepository } from '@/database/repositories';
+import { auditLogsRepository, loginAttemptRepository, mailOutboxRepository, refreshTokenRepository, trustedDevicesRepository, uploadsRepository } from '@/database/repositories';
 import { env } from '@/env';
 import * as Sentry from '@sentry/node';
 
-// Acima do socketTimeout do SMTP (15s) + retentativas de markSent para drenar envios em andamento sem duplicação
 const SHUTDOWN_TIMEOUT_MS = 25_000;
 
 function flushLogger(): Promise<void> {
@@ -30,10 +30,8 @@ let isFatalExiting = false;
 async function handleFatalProcessError(event: 'unhandledRejection' | 'uncaughtException', error: unknown): Promise<void> {
     if (isFatalExiting) return;
     isFatalExiting = true;
-
     logger.fatal({ err: error, event }, 'Erro fatal não tratado no processo. Encerrando servidor...');
     Sentry.captureException(error, { tags: { component: 'process', event } });
-
     await Promise.allSettled([Sentry.flush(2_000), flushLogger()]);
     process.exit(1);
 }
@@ -41,7 +39,6 @@ async function handleFatalProcessError(event: 'unhandledRejection' | 'uncaughtEx
 process.on('unhandledRejection', (reason) => {
     void handleFatalProcessError('unhandledRejection', reason);
 });
-
 process.on('uncaughtException', (error) => {
     void handleFatalProcessError('uncaughtException', error);
 });
@@ -65,12 +62,10 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: s
 
 async function ensureRedisConnected(timeoutMs = env.REDIS_CONNECT_TIMEOUT_MS): Promise<void> {
     const timeoutMessage = `Timeout ao conectar no Redis após ${timeoutMs}ms (status: ${redisClient.status})`;
-
     if (redisClient.status === 'ready') {
         await withTimeout(redisClient.ping(), timeoutMs, timeoutMessage);
         return;
     }
-
     if (redisClient.status === 'wait') {
         await withTimeout(
             redisClient.connect().then(() => redisClient.ping()),
@@ -79,38 +74,31 @@ async function ensureRedisConnected(timeoutMs = env.REDIS_CONNECT_TIMEOUT_MS): P
         );
         return;
     }
-
     await new Promise<void>((resolve, reject) => {
         const cleanup = () => {
             clearTimeout(timer);
             redisClient.off('ready', onReady);
             redisClient.off('error', onError);
         };
-
         const onReady = () => {
             cleanup();
             resolve();
         };
-
         const onError = (err: Error) => {
             cleanup();
             reject(err);
         };
-
         const timer = setTimeout(() => {
             cleanup();
             reject(new Error(timeoutMessage));
         }, timeoutMs);
         timer.unref();
-
         redisClient.once('ready', onReady);
         redisClient.once('error', onError);
-
         if (redisClient.status === 'ready') {
             onReady();
         }
     });
-
     await withTimeout(redisClient.ping(), timeoutMs, timeoutMessage);
 }
 
@@ -123,22 +111,18 @@ async function bootstrap() {
         await flushLogger();
         process.exit(1);
     }
-
     try {
         await ensureRedisConnected();
         logger.info('Conexão com Redis estabelecida com sucesso.');
     } catch (error) {
-        // Fail-open: a API pode subir mesmo com o Redis temporariamente indisponível
         logger.warn({ err: error }, 'Falha ao conectar no Redis na inicialização (seguindo em modo fail-open).');
     }
-
     const smtpConnected = await mailProvider.checkConnection();
     if (smtpConnected) {
         logger.info('Conexão com servidor SMTP verificada com sucesso.');
     } else {
         logger.warn('Servidor SMTP inacessível na inicialização (seguindo em modo degradado para envios de e-mail).');
     }
-
     const cleanupJob = startSessionCleanupJob({
         refreshTokenRepository,
         loginAttemptsRepository: loginAttemptRepository,
@@ -148,7 +132,11 @@ async function bootstrap() {
         auditLogRetentionDays: env.AUDIT_LOG_RETENTION_DAYS,
         lockClient: redisClient,
     });
-
+    const uploadCleanupJob = startUploadCleanupJob({
+        uploadsRepository,
+        storageProvider,
+        lockClient: redisClient,
+    });
     const mailWorker =
         env.MAIL_WORKER_EMBEDDED === 'true'
             ? startMailOutboxWorker(mailOutboxRepository, smtpMailProvider, {
@@ -157,30 +145,23 @@ async function bootstrap() {
                   concurrency: env.MAIL_WORKER_CONCURRENCY,
               })
             : null;
-
     if (mailWorker) {
         mailProvider.setOnEnqueuedListener(() => mailWorker.wakeUp());
         logger.info('Worker da fila de e-mails (PostgreSQL Outbox) iniciado em modo embutido.');
     }
-
     const server = app.listen(env.SERVER_PORT, () => {
         logger.info(`Servidor rodando na porta ${env.SERVER_PORT} (${env.NODE_ENV})`);
     });
-    // Acima do keepalive_timeout padrão do Nginx (60s) para evitar 502 Bad Gateway intermitentes
     server.keepAliveTimeout = 65_000;
     server.headersTimeout = 66_000;
     server.requestTimeout = 30_000;
-
     let isShuttingDown = false;
-
     const gracefulShutdown = (signal: string) => {
         if (isShuttingDown) return;
         isShuttingDown = true;
-
         logger.info({ signal }, 'Sinal de encerramento recebido. Fechando servidor...');
         cleanupJob.stop();
-
-        // Interrompe imediatamente novos polls do worker enquanto conexões HTTP drenam
+        uploadCleanupJob.stop();
         let stopMailWorkerPromise: Promise<void> = Promise.resolve();
         if (mailWorker) {
             mailProvider.setOnEnqueuedListener(undefined);
@@ -188,39 +169,35 @@ async function bootstrap() {
                 logger.error({ err: error }, 'Erro ao encerrar worker da fila de e-mails.');
             });
         }
-
+        const stopUploadCleanupPromise = uploadCleanupJob.waitForCurrentRun().catch((error) => {
+            logger.error({ err: error }, 'Erro ao aguardar encerramento do job de limpeza de uploads.');
+        });
         const forceExitTimer = setTimeout(async () => {
             logger.error('Tempo limite de encerramento atingido. Forçando saída.');
             await Promise.allSettled([Sentry.flush(2_000), flushLogger()]);
             process.exit(1);
         }, SHUTDOWN_TIMEOUT_MS);
         forceExitTimer.unref();
-
         server.closeIdleConnections?.();
-
         server.close(async () => {
-            await stopMailWorkerPromise;
+            await Promise.all([stopMailWorkerPromise, stopUploadCleanupPromise]);
             mailProvider.close();
-
             try {
                 await redisClient.quit();
             } catch {
                 redisClient.disconnect();
             }
-
             try {
                 await closeDatabaseConnection();
             } catch (error) {
                 logger.error({ err: error }, 'Erro ao encerrar pool do PostgreSQL.');
             }
-
             clearTimeout(forceExitTimer);
             logger.info('Servidor encerrado com segurança.');
             await Promise.allSettled([Sentry.flush(2_000), flushLogger()]);
             process.exit(0);
         });
     };
-
     process.on('SIGINT', () => gracefulShutdown('SIGINT'));
     process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
 }

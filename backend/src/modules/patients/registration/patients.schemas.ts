@@ -4,15 +4,10 @@ import { isValidCpf, normalizeDigits } from '@/common/utils/cpf';
 import z from 'zod';
 
 export const CLINIC_TIMEZONE = 'America/Sao_Paulo';
-
 export const PATIENT_BIOLOGICAL_SEX_VALUES = ['male', 'female', 'intersex'] as const;
-
 export const PATIENT_GENDER_IDENTITY_VALUES = ['cisgender_man', 'cisgender_woman', 'transgender_man', 'transgender_woman', 'non_binary', 'other', 'not_disclosed'] as const;
-
 export const PATIENT_MARITAL_STATUS_VALUES = ['single', 'married', 'common_law_marriage', 'divorced', 'widowed', 'separated', 'not_informed'] as const;
-
 export const PATIENT_COVERAGE_TYPE_VALUES = ['particular', 'convenio'] as const;
-
 export const BRAZILIAN_UFS = [
     'AC',
     'AL',
@@ -133,15 +128,10 @@ const clinicDateFormatter = new Intl.DateTimeFormat('en-CA', {
     day: '2-digit',
 });
 
-/**
- * Retorna a data civil atual (YYYY-MM-DD) no fuso horário da clínica (America/Sao_Paulo),
- * garantindo comportamento determinístico mesmo quando o servidor roda em UTC.
- */
 export function getTodayClinicIsoDate(referenceDate: Date = new Date()): string {
     return clinicDateFormatter.format(referenceDate);
 }
 
-// Alias mantido para compatibilidade com imports existentes
 export const getTodayLocalIsoDate = getTodayClinicIsoDate;
 
 export function calculateAgeFromIsoDate(birthDate: string, referenceDate: Date = new Date()): number | null {
@@ -150,33 +140,26 @@ export function calculateAgeFromIsoDate(birthDate: string, referenceDate: Date =
     if (!match) {
         return null;
     }
-
     const year = Number(match[1]);
     const month = Number(match[2]);
     const day = Number(match[3]);
-
     if (year < MIN_BIRTH_YEAR) {
         return null;
     }
-
     const parsed = new Date(Date.UTC(year, month - 1, day));
     if (parsed.getUTCFullYear() !== year || parsed.getUTCMonth() !== month - 1 || parsed.getUTCDate() !== day) {
         return null;
     }
-
     const todayIso = getTodayClinicIsoDate(referenceDate);
     if (normalized > todayIso) {
         return null;
     }
-
     const [refYear, refMonth, refDay] = todayIso.split('-').map(Number);
-
     let age = refYear - year;
     const monthDiff = refMonth - month;
     if (monthDiff < 0 || (monthDiff === 0 && refDay < day)) {
         age -= 1;
     }
-
     return age >= 0 ? age : null;
 }
 
@@ -320,19 +303,16 @@ const basePatientFields = {
     genderIdentityOther: optionalNullableCapitalizedField(100, 'A especificação de identidade de gênero deve ter no máximo 100 caracteres.'),
     maritalStatus: optionalNullableMaritalStatusField,
     isIncapable: z.boolean().default(false),
-
     phone: requiredPhoneField,
     email: optionalNullableEmailField,
     emergencyContactName: optionalNullableCapitalizedField(180, 'O nome do contato de emergência deve ter no máximo 180 caracteres.'),
     emergencyContactPhone: optionalNullablePhoneField,
-
     zipCode: optionalNullableZipCodeField,
     street: optionalNullableCapitalizedField(200, 'O logradouro deve ter no máximo 200 caracteres.'),
     streetNumber: optionalNullableTrimmedField(20, 'O número deve ter no máximo 20 caracteres.'),
     neighborhood: optionalNullableCapitalizedField(120, 'O bairro deve ter no máximo 120 caracteres.'),
     city: optionalNullableCapitalizedField(120, 'A cidade deve ter no máximo 120 caracteres.'),
     state: optionalNullableStateField,
-
     coverageType: z
         .enum(PATIENT_COVERAGE_TYPE_VALUES, {
             message: 'Tipo de atendimento inválido. Valores aceitos: particular, convenio.',
@@ -341,16 +321,13 @@ const basePatientFields = {
     insuranceName: optionalNullableTrimmedField(150, 'O nome do convênio deve ter no máximo 150 caracteres.'),
     insuranceCardNumber: optionalNullableTrimmedField(80, 'O número da carteirinha deve ter no máximo 80 caracteres.'),
     insurancePlan: optionalNullableCapitalizedField(100, 'O plano do convênio deve ter no máximo 100 caracteres.'),
-
     occupation: optionalNullableCapitalizedField(120, 'A ocupação deve ter no máximo 120 caracteres.'),
     workplace: optionalNullableCapitalizedField(180, 'O local de trabalho deve ter no máximo 180 caracteres.'),
     administrativeNotes: optionalNullableTrimmedField(500, 'A observação administrativa deve ter no máximo 500 caracteres.'),
-
     spouseName: optionalNullableCapitalizedField(180, 'O nome do cônjuge deve ter no máximo 180 caracteres.'),
     spouseCpf: optionalNullableCpfField,
     spouseBirthDate: optionalNullableBirthDateField,
     spousePhone: optionalNullablePhoneField,
-
     legalGuardianName: optionalNullableCapitalizedField(180, 'O nome do responsável legal deve ter no máximo 180 caracteres.'),
     legalGuardianRelationship: optionalNullableCapitalizedField(80, 'O vínculo do responsável legal deve ter no máximo 80 caracteres.'),
     legalGuardianCpf: optionalNullableCpfField,
@@ -367,7 +344,6 @@ export const createPatientSchema = z.object(basePatientFields).superRefine((data
                 message: 'O nome do convênio é obrigatório para atendimentos por convênio.',
             });
         }
-
         if (!data.insuranceCardNumber || data.insuranceCardNumber.length < 2) {
             ctx.addIssue({
                 code: 'custom',
@@ -376,7 +352,6 @@ export const createPatientSchema = z.object(basePatientFields).superRefine((data
             });
         }
     }
-
     const requiresGuardian = isMinorFromIsoDate(data.birthDate) || data.isIncapable;
     if (requiresGuardian) {
         if (!data.legalGuardianName || data.legalGuardianName.length < 3) {
@@ -386,7 +361,6 @@ export const createPatientSchema = z.object(basePatientFields).superRefine((data
                 message: 'O nome completo do responsável legal é obrigatório para menores de 18 anos ou pacientes incapazes.',
             });
         }
-
         if (!data.legalGuardianRelationship || data.legalGuardianRelationship.length < 2) {
             ctx.addIssue({
                 code: 'custom',
@@ -394,7 +368,6 @@ export const createPatientSchema = z.object(basePatientFields).superRefine((data
                 message: 'O vínculo/parentesco do responsável legal é obrigatório.',
             });
         }
-
         if (!data.legalGuardianPhone || data.legalGuardianPhone.length < 8) {
             ctx.addIssue({
                 code: 'custom',
@@ -407,7 +380,6 @@ export const createPatientSchema = z.object(basePatientFields).superRefine((data
 
 export const updatePatientSchema = z
     .object({
-        // Concorrência otimista: quando informado, garante que o registro não foi alterado por outro operador
         expectedUpdatedAt: z
             .union(
                 [
@@ -422,7 +394,6 @@ export const updatePatientSchema = z
                 { error: 'expectedUpdatedAt deve ser uma data ISO 8601 válida.' },
             )
             .optional(),
-
         fullName: patientFullNameField.optional(),
         socialName: basePatientFields.socialName,
         cpf: requiredCpfField.optional(),
@@ -436,19 +407,16 @@ export const updatePatientSchema = z
         genderIdentityOther: basePatientFields.genderIdentityOther,
         maritalStatus: basePatientFields.maritalStatus,
         isIncapable: z.boolean().optional(),
-
         phone: requiredPhoneField.optional(),
         email: basePatientFields.email,
         emergencyContactName: basePatientFields.emergencyContactName,
         emergencyContactPhone: basePatientFields.emergencyContactPhone,
-
         zipCode: basePatientFields.zipCode,
         street: basePatientFields.street,
         streetNumber: basePatientFields.streetNumber,
         neighborhood: basePatientFields.neighborhood,
         city: basePatientFields.city,
         state: basePatientFields.state,
-
         coverageType: z
             .enum(PATIENT_COVERAGE_TYPE_VALUES, {
                 message: 'Tipo de atendimento inválido. Valores aceitos: particular, convenio.',
@@ -457,16 +425,13 @@ export const updatePatientSchema = z
         insuranceName: basePatientFields.insuranceName,
         insuranceCardNumber: basePatientFields.insuranceCardNumber,
         insurancePlan: basePatientFields.insurancePlan,
-
         occupation: basePatientFields.occupation,
         workplace: basePatientFields.workplace,
         administrativeNotes: basePatientFields.administrativeNotes,
-
         spouseName: basePatientFields.spouseName,
         spouseCpf: basePatientFields.spouseCpf,
         spouseBirthDate: basePatientFields.spouseBirthDate,
         spousePhone: basePatientFields.spousePhone,
-
         legalGuardianName: basePatientFields.legalGuardianName,
         legalGuardianRelationship: basePatientFields.legalGuardianRelationship,
         legalGuardianCpf: basePatientFields.legalGuardianCpf,
@@ -477,7 +442,12 @@ export const updatePatientSchema = z
         message: 'Nenhum campo foi enviado para atualização.',
     });
 
-// Teto reduzido para 50 registros por página como mitigação contra exfiltração em massa de PII (LGPD)
+export const setPatientAvatarSchema = z
+    .object({
+        uploadId: z.uuid('O ID do upload informado não é um UUID válido.'),
+    })
+    .strict();
+
 export const patientsListQuerySchema = createPaginationSchema(20, 50)
     .extend({
         search: z.string().trim().max(120, 'A busca deve ter no máximo 120 caracteres.').optional(),
@@ -501,4 +471,5 @@ export const patientsListQuerySchema = createPaginationSchema(20, 50)
 
 export type CreatePatientDTO = z.infer<typeof createPatientSchema>;
 export type UpdatePatientDTO = z.infer<typeof updatePatientSchema>;
+export type SetPatientAvatarDTO = z.infer<typeof setPatientAvatarSchema>;
 export type PatientsListQuery = z.infer<typeof patientsListQuerySchema>;

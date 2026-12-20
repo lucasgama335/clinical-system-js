@@ -21,6 +21,7 @@ function toPatientListItem(patient: Patient): PatientListItem {
         insuranceName: patient.insuranceName,
         insuranceCardNumber: patient.insuranceCardNumber,
         insurancePlan: patient.insurancePlan,
+        avatarUploadId: patient.avatarUploadId,
         createdAt: patient.createdAt,
         updatedAt: patient.updatedAt,
     };
@@ -148,6 +149,7 @@ export class InMemoryPatientsRepository implements IPatientsRepository {
             legalGuardianPhone: data.legalGuardianPhone ?? null,
             createdById: data.createdById ?? null,
             updatedById: data.updatedById ?? null,
+            avatarUploadId: null,
             createdAt: now,
             updatedAt: now,
         };
@@ -166,6 +168,23 @@ export class InMemoryPatientsRepository implements IPatientsRepository {
         const updated: Patient = {
             ...current,
             ...data,
+            updatedAt: new Date(Math.max(Date.now(), current.updatedAt.getTime() + 1)),
+        };
+        this.items[index] = updated;
+        return { ...updated };
+    }
+
+    async updateAvatar(id: string, avatarUploadId: string | null, updatedById: string, _db?: TransactionClient): Promise<Patient | null> {
+        const index = this.items.findIndex((patient) => patient.id === id);
+        if (index === -1) {
+            return null;
+        }
+
+        const current = this.items[index];
+        const updated: Patient = {
+            ...current,
+            avatarUploadId,
+            updatedById,
             updatedAt: new Date(Math.max(Date.now(), current.updatedAt.getTime() + 1)),
         };
         this.items[index] = updated;

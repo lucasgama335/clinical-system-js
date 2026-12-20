@@ -1,17 +1,22 @@
+import { buildUploadContentUrl } from '@/modules/uploads/utils/uploads.helpers';
 import { users } from '../../../database/schema';
 import { LoginAttempt, RefreshToken } from '../../authentication/types/authentication.types';
 import { Department } from '../../departments/types/departments.types';
 import { Permission } from '../../permissions/types/permissions.types';
+
 export type UserRelations = {
     departments: Department[];
     permissions: Permission[];
     refreshTokens: RefreshToken[];
     loginAttempts: LoginAttempt[];
 };
+
 export type User = typeof users.$inferSelect & Partial<UserRelations>;
+
 export type CreateUserDTO = typeof users.$inferInsert & {
     departments?: string[];
 };
+
 export interface UpdateOwnProfileDTO {
     firstName?: string;
     lastName?: string;
@@ -21,6 +26,7 @@ export interface UpdateOwnProfileDTO {
     professionalCouncilNumber?: string | null;
     professionalRqe?: string | null;
 }
+
 export interface UpdateUserDTO {
     firstName?: string;
     lastName?: string;
@@ -32,6 +38,7 @@ export interface UpdateUserDTO {
     professionalRqe?: string | null;
     isEmailConfirmed?: boolean;
 }
+
 export interface UsersFilters {
     search?: string;
     isEmailConfirmed?: boolean;
@@ -39,19 +46,30 @@ export interface UsersFilters {
     startDate?: Date;
     endDate?: Date;
 }
+
 export interface UserDepartmentSummary {
     id: string;
     name: string;
 }
+
 const SENSITIVE_USER_FIELDS = ['passwordHash', 'totpSecret'] as const;
-export type SafeUser = Omit<User, (typeof SENSITIVE_USER_FIELDS)[number]>;
-export type SafeUserListItem = Omit<SafeUser, 'departments'> & {
-    departments: UserDepartmentSummary[];
+
+type BaseSafeUser = Omit<User, (typeof SENSITIVE_USER_FIELDS)[number]>;
+
+export type SafeUser = BaseSafeUser & {
+    avatarUrl?: string | null;
 };
+
+export type SafeUserListItem = Omit<BaseSafeUser, 'departments'> & {
+    departments: UserDepartmentSummary[];
+    avatarUrl?: string | null;
+};
+
 export interface UsersFindManyResponse {
     users: SafeUserListItem[];
     total: number;
 }
+
 export interface PaginatedUsersResponse {
     users: SafeUserListItem[];
     meta: {
@@ -61,10 +79,18 @@ export interface PaginatedUsersResponse {
         totalPages: number;
     };
 }
-export function toSafeUser<T extends Omit<SafeUser, 'departments'>>(user: T): Omit<T, (typeof SENSITIVE_USER_FIELDS)[number]> {
+
+export function toSafeUser<T extends Omit<BaseSafeUser, 'departments'>>(user: T): Omit<T, (typeof SENSITIVE_USER_FIELDS)[number]> & { avatarUrl: string | null } {
     const clone = { ...user };
-    for (const field of SENSITIVE_USER_FIELDS) delete (clone as Record<string, unknown>)[field];
-    return clone;
+    for (const field of SENSITIVE_USER_FIELDS) {
+        delete (clone as Record<string, unknown>)[field];
+    }
+    const avatarUploadId = typeof clone.avatarUploadId === 'string' && clone.avatarUploadId.length > 0 ? clone.avatarUploadId : null;
+    return {
+        ...clone,
+        avatarUrl: avatarUploadId ? buildUploadContentUrl(avatarUploadId) : null,
+    };
 }
+
 export type UserWith<K extends keyof UserRelations> = User & Pick<UserRelations, K>;
 export type SafeUserWith<K extends keyof UserRelations> = SafeUser & Pick<UserRelations, K>;

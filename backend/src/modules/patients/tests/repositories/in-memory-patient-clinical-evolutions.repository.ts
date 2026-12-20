@@ -4,6 +4,7 @@ import { IPatientClinicalEvolutionsRepository } from '../../clinical-evolutions/
 import {
     CreatePatientClinicalEvolutionPersistenceInput,
     PatientClinicalEvolutionAccessPolicy,
+    PatientClinicalEvolutionAuthorSummary,
     PatientClinicalEvolutionCursor,
     PatientClinicalEvolutionRecord,
     PatientClinicalEvolutionRow,
@@ -14,6 +15,7 @@ import {
 } from '../../clinical-evolutions/patient-clinical-evolutions.types';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DEFAULT_MAX_PRINT_RESULTS = 500;
 
 export interface InMemoryEvolutionItem extends PatientClinicalEvolutionRecord {
     occurredAtRaw?: string;
@@ -139,6 +141,62 @@ export class InMemoryPatientClinicalEvolutionsRepository implements IPatientClin
         return {
             evolutions: sliced.map((item) => this.toView(item)),
             hasMore,
+        };
+    }
+
+    async findAuthorsByPatient(patientId: string, accessPolicy: PatientClinicalEvolutionAccessPolicy): Promise<PatientClinicalEvolutionAuthorSummary[]> {
+        if (!UUID_REGEX.test(patientId)) {
+            return [];
+        }
+
+        const grouped = new Map<string, PatientClinicalEvolutionAuthorSummary>();
+        for (const item of this.items) {
+            if (item.patientId !== patientId || !item.authorId || !this.matchesAccessPolicy(item, accessPolicy)) {
+                continue;
+            }
+            const view = this.toView(item);
+            const existing = grouped.get(item.authorId);
+            if (existing) {
+                existing.evolutionsCount += 1;
+            } else {
+                grouped.set(item.authorId, {
+                    id: item.authorId,
+                    name: view.author?.name ?? 'Profissional da equipe',
+                    evolutionsCount: 1,
+                });
+            }
+        }
+
+        return Array.from(grouped.values()).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+    }
+
+    async findAllByPatientAndAuthor(
+        patientId: string,
+        authorId: string,
+        accessPolicy: PatientClinicalEvolutionAccessPolicy,
+        maxResults = DEFAULT_MAX_PRINT_RESULTS,
+    ): Promise<{ evolutions: PatientClinicalEvolutionView[]; truncated: boolean }> {
+        if (!UUID_REGEX.test(patientId) || !UUID_REGEX.test(authorId)) {
+            return { evolutions: [], truncated: false };
+        }
+
+        const filtered = this.items
+            .filter((item) => item.patientId === patientId && item.authorId === authorId && this.matchesAccessPolicy(item, accessPolicy))
+            .sort((a, b) => {
+                const timeDiff = b.occurredAt.getTime() - a.occurredAt.getTime();
+                return timeDiff !== 0 ? timeDiff : b.id.localeCompare(a.id);
+            });
+
+        const boundedMax = Math.max(1, Math.min(maxResults, DEFAULT_MAX_PRINT_RESULTS));
+        const truncated = filtered.length > boundedMax;
+        const sliced = truncated ? filtered.slice(0, boundedMax) : filtered;
+
+        return {
+            evolutions: sliced.map((item) => {
+                const { occurredAtRaw: _raw, ...view } = this.toView(item);
+                return view;
+            }),
+            truncated,
         };
     }
 

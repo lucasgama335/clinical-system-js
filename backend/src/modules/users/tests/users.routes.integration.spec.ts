@@ -47,8 +47,12 @@ const controllerMock = vi.hoisted(() => ({
     showPermissions: vi.fn((_req, res) => res.status(200).json({ permissions: [] })),
     showOwnDepartments: vi.fn((_req, res) => res.status(200).json({ departments: [] })),
     updateOwnProfile: vi.fn((_req, res) => res.status(200).json({ user: { id: authState.actorId } })),
+    setOwnAvatar: vi.fn((_req, res) => res.status(200).json({ user: { id: authState.actorId, avatarUrl: '/api/uploads/avatar/content' } })),
+    removeOwnAvatar: vi.fn((_req, res) => res.status(200).json({ user: { id: authState.actorId, avatarUrl: null } })),
     show: vi.fn((_req, res) => res.status(200).json({ user: { id: USER_UUID } })),
     update: vi.fn((_req, res) => res.status(200).json({ user: { id: USER_UUID } })),
+    setUserAvatar: vi.fn((_req, res) => res.status(200).json({ user: { id: USER_UUID, avatarUrl: '/api/uploads/avatar/content' } })),
+    removeUserAvatar: vi.fn((_req, res) => res.status(200).json({ user: { id: USER_UUID, avatarUrl: null } })),
     updateStatus: vi.fn((_req, res) => res.status(200).json({ user: { id: USER_UUID, isActive: false } })),
     changeEmail: vi.fn((_req, res) => res.status(200).json({ user: { id: USER_UUID } })),
     revokeSessions: vi.fn((_req, res) => res.status(200).json({ ok: true })),
@@ -178,6 +182,54 @@ describe('[INTEGRATION TEST]: Users Routes - Gates Progressivos, Ordenação, RB
             firstName: 'Ana',
             phone: null,
         });
+    });
+
+    it('AVATAR PRÓPRIO: /me/avatar exige autenticação, e-mail confirmado, consentimentos e valida uploadId', async () => {
+        const uploadId = '99999999-9999-4999-8999-999999999999';
+        authState.authenticated = false;
+        expect((await request(server).put('/api/users/me/avatar').send({ uploadId })).status).toBe(401);
+        expect((await request(server).delete('/api/users/me/avatar')).status).toBe(401);
+
+        authState.authenticated = true;
+        authState.emailConfirmed = false;
+        expect((await request(server).put('/api/users/me/avatar').send({ uploadId })).status).toBe(403);
+
+        authState.emailConfirmed = true;
+        authState.consentsCompliant = false;
+        expect((await request(server).delete('/api/users/me/avatar')).status).toBe(403);
+        expect(controllerMock.setOwnAvatar).not.toHaveBeenCalled();
+        expect(controllerMock.removeOwnAvatar).not.toHaveBeenCalled();
+
+        authState.consentsCompliant = true;
+        expect((await request(server).put('/api/users/me/avatar').send({ uploadId: 'invalido' })).status).toBe(400);
+        expect((await request(server).put('/api/users/me/avatar').send({ uploadId, extra: true })).status).toBe(400);
+        expect((await request(server).put('/api/users/me/avatar').send({ uploadId })).status).toBe(200);
+        expect((await request(server).delete('/api/users/me/avatar')).status).toBe(200);
+
+        expect(controllerMock.setOwnAvatar).toHaveBeenCalledOnce();
+        expect(controllerMock.setOwnAvatar.mock.calls[0]?.[0]?.body).toEqual({ uploadId });
+        expect(controllerMock.removeOwnAvatar).toHaveBeenCalledOnce();
+    });
+
+    it('AVATAR ADMINISTRATIVO: /:id/avatar exige users:update, valida params e body, e libera com permissão', async () => {
+        const uploadId = '99999999-9999-4999-8999-999999999999';
+        authState.permissions = ['users:show'];
+        expect((await request(server).put(`/api/users/${USER_UUID}/avatar`).send({ uploadId })).status).toBe(403);
+        expect((await request(server).delete(`/api/users/${USER_UUID}/avatar`)).status).toBe(403);
+        expect(controllerMock.setUserAvatar).not.toHaveBeenCalled();
+
+        authState.permissions = ['users:update'];
+        expect((await request(server).put('/api/users/nao-uuid/avatar').send({ uploadId })).status).toBe(400);
+        expect((await request(server).put(`/api/users/${USER_UUID}/avatar`).send({ uploadId: 'invalido' })).status).toBe(400);
+        expect((await request(server).put(`/api/users/${USER_UUID}/avatar`).send({ uploadId, extra: true })).status).toBe(400);
+        expect((await request(server).delete('/api/users/nao-uuid/avatar')).status).toBe(400);
+        expect(controllerMock.setUserAvatar).not.toHaveBeenCalled();
+        expect(controllerMock.removeUserAvatar).not.toHaveBeenCalled();
+
+        expect((await request(server).put(`/api/users/${USER_UUID}/avatar`).send({ uploadId })).status).toBe(200);
+        expect((await request(server).delete(`/api/users/${USER_UUID}/avatar`)).status).toBe(200);
+        expect(controllerMock.setUserAvatar).toHaveBeenCalledOnce();
+        expect(controllerMock.removeUserAvatar).toHaveBeenCalledOnce();
     });
 
     it('RBAC ADMINISTRATIVO: cada rota administrativa exige sua permissão exata', async () => {

@@ -14,11 +14,9 @@ import { IPatientTimelineRecorder, noopPatientTimelineRecorder } from '../timeli
 import { PATIENT_TIMELINE_ACTIONS } from '../timeline/patient-timeline.types';
 import { IPatientAnthropometryRepository } from './patient-anthropometry.repository';
 import { CreatePatientAnthropometryDTO, UpdatePatientAnthropometryDTO } from './patient-anthropometry.schemas';
-import {
-    PatientAnthropometryMeasurementsJson,
-    PatientAnthropometryRecord,
-    PatientAnthropometryView,
-} from './patient-anthropometry.types';
+import { PatientAnthropometryMeasurementsJson, PatientAnthropometryRecord, PatientAnthropometryView } from './patient-anthropometry.types';
+
+const DEFAULT_ACTOR_NAME = 'Profissional da equipe';
 
 function buildSummaryText(title: string, m: PatientAnthropometryMeasurementsJson): string {
     const parts: string[] = [];
@@ -42,7 +40,6 @@ function buildSummaryText(title: string, m: PatientAnthropometryMeasurementsJson
 function toView(record: PatientAnthropometryRecord, fallbackActorName: string | null): PatientAnthropometryView {
     const creatorName = record.createdByName?.trim() || fallbackActorName;
     const editorName = record.updatedByName?.trim() || fallbackActorName;
-
     return {
         id: record.id,
         patientId: record.patientId,
@@ -54,14 +51,14 @@ function toView(record: PatientAnthropometryRecord, fallbackActorName: string | 
             record.createdById || creatorName
                 ? {
                       id: record.createdById,
-                      name: creatorName ?? 'Profissional da equipe',
+                      name: creatorName ?? DEFAULT_ACTOR_NAME,
                   }
                 : null,
         updatedBy:
             record.updatedById || editorName
                 ? {
                       id: record.updatedById,
-                      name: editorName ?? 'Profissional da equipe',
+                      name: editorName ?? DEFAULT_ACTOR_NAME,
                   }
                 : null,
         createdAt: record.createdAt,
@@ -117,14 +114,8 @@ export class PatientAnthropometryService {
         await this.assertPermissions(actorId, patientId, [PERMISSIONS.MEDICAL_RECORDS_SHOW]);
         await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_anthropometry_list');
         await this.assertPatientExists(patientId);
-
         const assessments = await this.anthropometryRepository.findManyByPatientId(patientId);
-
-        const shouldAudit = await shouldAuditPatientView(
-            this.viewDedupeCache,
-            `audit:patient-anthropometry-viewed:${actorId}:${patientId}`,
-            PATIENT_VIEW_DEDUPE_TTL_SECONDS,
-        );
+        const shouldAudit = await shouldAuditPatientView(this.viewDedupeCache, `audit:patient-anthropometry-viewed:${actorId}:${patientId}`, PATIENT_VIEW_DEDUPE_TTL_SECONDS);
         if (shouldAudit) {
             await this.auditLogger.recordBestEffort({
                 actorId,
@@ -135,7 +126,6 @@ export class PatientAnthropometryService {
                 metadata: { total: assessments.length },
             });
         }
-
         return assessments;
     }
 
@@ -144,12 +134,10 @@ export class PatientAnthropometryService {
         await this.assertPermissions(actorId, patientId, [PERMISSIONS.MEDICAL_RECORDS_SHOW]);
         await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_anthropometry_show');
         await this.assertPatientExists(patientId);
-
         const assessment = await this.anthropometryRepository.findById(patientId, assessmentId);
         if (!assessment) {
             throw new AppError('Avaliação antropométrica não encontrada.', 404);
         }
-
         return assessment;
     }
 
@@ -157,17 +145,14 @@ export class PatientAnthropometryService {
         assertActorId(actorId);
         await this.assertPermissions(actorId, patientId, [PERMISSIONS.MEDICAL_RECORDS_SHOW, PERMISSIONS.MEDICAL_RECORDS_UPDATE]);
         await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_anthropometry_create');
-
-        const actorName = await resolveActorDisplayName(this.usersRepository, actorId);
+        const actorName = (await resolveActorDisplayName(this.usersRepository, actorId)) ?? DEFAULT_ACTOR_NAME;
         const title = data.title ?? 'Avaliação Antropométrica';
         const recordedAt = data.recordedAt ?? new Date();
-
         return this.anthropometryRepository.transaction(async (tx: TransactionClient) => {
             const patient = await this.patientsRepository.findByIdForUpdate(patientId, tx);
             if (!patient) {
                 throw new AppError('Paciente não encontrado.', 404);
             }
-
             const created = await this.anthropometryRepository.create(
                 {
                     patientId: patient.id,
@@ -182,7 +167,6 @@ export class PatientAnthropometryService {
                 },
                 tx,
             );
-
             await this.timelineRecorder.record(
                 {
                     patientId: patient.id,
@@ -204,7 +188,6 @@ export class PatientAnthropometryService {
                 },
                 tx,
             );
-
             await this.auditLogger.record(
                 {
                     actorId,
@@ -216,7 +199,6 @@ export class PatientAnthropometryService {
                 },
                 tx,
             );
-
             return toView(created, actorName);
         });
     }
@@ -225,23 +207,18 @@ export class PatientAnthropometryService {
         assertActorId(actorId);
         await this.assertPermissions(actorId, patientId, [PERMISSIONS.MEDICAL_RECORDS_SHOW, PERMISSIONS.MEDICAL_RECORDS_UPDATE]);
         await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_anthropometry_update');
-
-        const actorName = await resolveActorDisplayName(this.usersRepository, actorId);
-
+        const actorName = (await resolveActorDisplayName(this.usersRepository, actorId)) ?? DEFAULT_ACTOR_NAME;
         return this.anthropometryRepository.transaction(async (tx: TransactionClient) => {
             const patient = await this.patientsRepository.findByIdForUpdate(patientId, tx);
             if (!patient) {
                 throw new AppError('Paciente não encontrado.', 404);
             }
-
             const existing = await this.anthropometryRepository.findRecordByIdForUpdate(patient.id, assessmentId, tx);
             if (!existing) {
                 throw new AppError('Avaliação antropométrica não encontrada.', 404);
             }
-
             const title = data.title ?? 'Avaliação Antropométrica';
             const recordedAt = data.recordedAt ?? existing.recordedAt;
-
             const updated = await this.anthropometryRepository.update(
                 existing.id,
                 patient.id,
@@ -258,7 +235,6 @@ export class PatientAnthropometryService {
             if (!updated) {
                 throw new AppError('Avaliação antropométrica não encontrada.', 404);
             }
-
             await this.timelineRecorder.record(
                 {
                     patientId: patient.id,
@@ -280,7 +256,6 @@ export class PatientAnthropometryService {
                 },
                 tx,
             );
-
             await this.auditLogger.record(
                 {
                     actorId,
@@ -292,35 +267,25 @@ export class PatientAnthropometryService {
                 },
                 tx,
             );
-
             return toView(updated, actorName);
         });
     }
 
     async delete(patientId: string, assessmentId: string, actorId: string): Promise<void> {
         assertActorId(actorId);
-        const actorPermissions = await this.assertPermissions(actorId, patientId, [
-            PERMISSIONS.MEDICAL_RECORDS_SHOW,
-            PERMISSIONS.MEDICAL_RECORDS_UPDATE,
-        ]);
+        const actorPermissions = await this.assertPermissions(actorId, patientId, [PERMISSIONS.MEDICAL_RECORDS_SHOW, PERMISSIONS.MEDICAL_RECORDS_UPDATE]);
         await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_anthropometry_delete');
         const actorName = await resolveActorDisplayName(this.usersRepository, actorId);
-
         await this.anthropometryRepository.transaction(async (tx: TransactionClient) => {
             const patient = await this.patientsRepository.findByIdForUpdate(patientId, tx);
             if (!patient) {
                 throw new AppError('Paciente não encontrado.', 404);
             }
-
             const existing = await this.anthropometryRepository.findRecordByIdForUpdate(patient.id, assessmentId, tx);
             if (!existing) {
                 throw new AppError('Avaliação antropométrica não encontrada.', 404);
             }
-
-            const canDelete =
-                actorPermissions.includes(PERMISSIONS.ALL) ||
-                existing.createdById === null ||
-                existing.createdById === actorId;
+            const canDelete = actorPermissions.includes(PERMISSIONS.ALL) || existing.createdById === null || existing.createdById === actorId;
             if (!canDelete) {
                 await this.auditLogger.recordBestEffort({
                     actorId,
@@ -337,12 +302,10 @@ export class PatientAnthropometryService {
                 });
                 throw new AppError('Acesso negado. Apenas o profissional criador ou um administrador pode excluir esta avaliação.', 403);
             }
-
             const deleted = await this.anthropometryRepository.delete(existing.id, patient.id, tx);
             if (!deleted) {
                 throw new AppError('Avaliação antropométrica não encontrada.', 404);
             }
-
             await this.timelineRecorder.record(
                 {
                     patientId: patient.id,
@@ -360,7 +323,6 @@ export class PatientAnthropometryService {
                 },
                 tx,
             );
-
             await this.auditLogger.record(
                 {
                     actorId,
