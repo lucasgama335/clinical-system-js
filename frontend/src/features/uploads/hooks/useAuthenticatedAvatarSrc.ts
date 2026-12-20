@@ -7,10 +7,7 @@ export function useAuthenticatedAvatarSrc(src: string | null | undefined): strin
     const authStatus = useAuthStore((s) => s.status);
     const trimmedSrc = src?.trim() || '';
     const isProtected = isProtectedUploadUrl(trimmedSrc);
-    const [resolved, setResolved] = useState<{
-        sourceUrl: string;
-        objectUrl: string | null;
-    } | null>(null);
+    const [, setFetchVersion] = useState(0);
 
     const syncCachedUrl =
         isProtected && authStatus === 'authenticated' ? getCachedAvatarObjectUrl(trimmedSrc) : null;
@@ -25,8 +22,8 @@ export function useAuthenticatedAvatarSrc(src: string | null | undefined): strin
 
         let active = true;
         void resolveAvatarObjectUrl(trimmedSrc).then((objectUrl) => {
-            if (active) {
-                setResolved({ sourceUrl: trimmedSrc, objectUrl });
+            if (active && objectUrl) {
+                setFetchVersion((v) => v + 1);
             }
         });
 
@@ -35,10 +32,7 @@ export function useAuthenticatedAvatarSrc(src: string | null | undefined): strin
         };
     }, [trimmedSrc, isProtected, authStatus]);
 
-    if (!trimmedSrc) return null;
-    if (!isProtected) return trimmedSrc;
+    if (!trimmedSrc || !isProtected) return trimmedSrc || null;
     if (authStatus !== 'authenticated') return null;
-    if (syncCachedUrl) return syncCachedUrl;
-    if (resolved?.sourceUrl === trimmedSrc) return resolved.objectUrl;
-    return null;
+    return syncCachedUrl;
 }

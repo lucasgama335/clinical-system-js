@@ -53,8 +53,8 @@ const CHUNKS = [
             'src/features/financial/api/**,src/features/financial/pages/**,src/features/financial/schemas/**,src/features/financial/types/**,src/features/financial/utils/**',
     },
     {
-        name: 'frontend-10-financial-components',
-        include: 'src/features/financial/components/**',
+        name: 'frontend-10-financial-components-and-uploads',
+        include: 'src/features/financial/components/**,src/features/uploads/**',
     },
 ];
 

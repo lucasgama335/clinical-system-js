@@ -16,7 +16,18 @@ describe('[UNIT TEST]: rótulos de auditoria', () => {
     it('traduz ações conhecidas e mantém desconhecidas', () => {
         expect(getAuditActionLabel('patient.created')).toBe('Paciente cadastrado');
         expect(getAuditActionLabel('auth.2fa_enabled')).toBe('2FA ativado');
+        expect(getAuditActionLabel('patient.avatar_updated')).toBe('Foto de paciente atualizada');
+        expect(getAuditActionLabel('patient.avatar_removed')).toBe('Foto de paciente removida');
+        expect(getAuditActionLabel('user.avatar_updated')).toBe('Foto de usuário atualizada');
+        expect(getAuditActionLabel('user.avatar_removed')).toBe('Foto de usuário removida');
+        expect(getAuditActionLabel('upload.completed')).toBe('Upload de arquivo concluído');
+        expect(getAuditActionLabel('upload.discarded')).toBe('Upload de arquivo descartado');
         expect(getAuditActionLabel('acao.desconhecida')).toBe('acao.desconhecida');
+    });
+
+    it('traduz entidades de upload', () => {
+        expect(getAuditEntityLabel('upload')).toBe('Upload / Arquivo');
+        expect(AUDIT_ENTITY_OPTIONS).toContainEqual({ value: 'upload', label: 'Upload / Arquivo' });
     });
 
     it('encurta UUIDs longos para exibição', () => {

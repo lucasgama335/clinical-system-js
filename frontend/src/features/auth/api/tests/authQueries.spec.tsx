@@ -12,6 +12,8 @@ const server = setupServer();
 
 const USER = {
     id: 'u1',
+    avatarUploadId: null,
+    avatarUrl: null,
     firstName: 'Ana',
     lastName: 'Souza',
     phone: null,

@@ -1,7 +1,12 @@
 import { useAuthStore } from '@/shared/stores/authStore';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+    clearAvatarObjectUrlCache,
+    getCachedAvatarObjectUrl,
+    getOrFetchAvatarObjectUrl,
+} from '@/features/uploads/utils/avatarObjectUrlCache';
 import {
     apiClient,
     getApiErrorCode,
@@ -194,6 +199,32 @@ describe('[INTEGRATION TEST]: httpClient e fluxo de autenticação', () => {
             accessToken: null,
             status: 'unauthenticated',
         });
+    });
+
+    it('limpa e revoga os avatares em cache ao invalidar a sessão', async () => {
+        const revokeObjectURL = vi.fn();
+        Object.defineProperty(URL, 'createObjectURL', {
+            configurable: true,
+            writable: true,
+            value: vi.fn(() => 'blob:avatar-sessao'),
+        });
+        Object.defineProperty(URL, 'revokeObjectURL', {
+            configurable: true,
+            writable: true,
+            value: revokeObjectURL,
+        });
+        await getOrFetchAvatarObjectUrl(
+            '/api/uploads/sessao/content',
+            async () => new Blob(['imagem'], { type: 'image/png' }),
+        );
+        expect(getCachedAvatarObjectUrl('/api/uploads/sessao/content')).toBe('blob:avatar-sessao');
+
+        invalidateLocalSession(false);
+
+        expect(getCachedAvatarObjectUrl('/api/uploads/sessao/content')).toBeNull();
+        expect(revokeObjectURL).toHaveBeenCalledWith('blob:avatar-sessao');
+        expect(useAuthStore.getState().status).toBe('unauthenticated');
+        clearAvatarObjectUrlCache();
     });
 
     it('extrai código e status de erros da API', () => {
