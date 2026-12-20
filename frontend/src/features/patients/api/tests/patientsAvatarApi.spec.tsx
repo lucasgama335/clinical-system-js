@@ -97,7 +97,7 @@ async function seedAvatarCache() {
 
 describe('[INTEGRATION TEST]: mutações de avatar de pacientes', () => {
     beforeAll(() => {
-        server.listen({ onUnhandledRequest: 'error' });
+        server.listen({ onUnhandledFrame: 'error' });
     });
 
     beforeEach(() => {

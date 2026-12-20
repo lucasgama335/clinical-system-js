@@ -49,7 +49,7 @@ function createWrapper() {
 
 describe('[INTEGRATION TEST]: queries de autenticação', () => {
     beforeAll(() => {
-        server.listen({ onUnhandledRequest: 'error' });
+        server.listen({ onUnhandledFrame: 'error' });
     });
 
     afterEach(() => {

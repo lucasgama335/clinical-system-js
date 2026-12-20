@@ -129,6 +129,9 @@ describe('AuthenticationService', () => {
                 usedTotpCounters.add(key);
                 return true;
             }),
+            releaseTotpCounterUsed: vi.fn(async (userId: string, counter: number) => {
+                usedTotpCounters.delete(`${userId}:${counter}`);
+            }),
             reserveUserTwoFactorAttempt: vi.fn(async (userId: string, maxFailures: number) => {
                 if (userTwoFactorLocks.has(userId)) {
                     return { attempts: -1, locked: true, shouldSendAlert: false };
@@ -192,7 +195,7 @@ describe('AuthenticationService', () => {
             revokeSession: vi.fn().mockResolvedValue(undefined),
             isSessionRevoked: vi.fn().mockResolvedValue(false),
             isUserActive: vi.fn(async () => true),
-            invalidateUserActiveCache: vi.fn().mockResolvedValue(undefined),
+            markUserActiveInCache: vi.fn().mockResolvedValue(undefined),
         };
         authRateLimiter = {
             resetLoginLimits: vi.fn(),

@@ -3,7 +3,7 @@ import { IRedisCache } from '@/modules/authentication/providers/authentication.p
 import * as Sentry from '@sentry/node';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONSENT_POLICIES, ConsentPolicyDefinition, getRequiredConsentsFingerprint } from '../policies/consent-policies.catalog';
-import { UserConsentsComplianceProvider } from '../providers/consents-compliance-cache.provider';
+import { persistNonCompliantConsentsInCache, UserConsentsComplianceProvider } from '../providers/consents-compliance-cache.provider';
 import { InMemoryConsentsRepository } from './repositories/in-memory-consents.repository';
 
 vi.mock('@/common/utils/logger', () => ({
@@ -20,7 +20,9 @@ vi.mock('@sentry/node', () => ({
 
 class InMemoryCache implements IRedisCache {
     public store = new Map<string, string>();
+    public ttls = new Map<string, number>();
     public shouldThrowOnGet = false;
+    public shouldThrowOnSet = false;
     public shouldThrowOnDel = false;
 
     async get(key: string): Promise<string | null> {
@@ -28,13 +30,17 @@ class InMemoryCache implements IRedisCache {
         return this.store.get(key) ?? null;
     }
 
-    async set(key: string, value: string): Promise<'OK'> {
+    async set(key: string, value: string, _mode?: 'EX', seconds?: number, nx?: 'NX'): Promise<'OK' | null> {
+        if (this.shouldThrowOnSet) throw new Error('Redis offline');
+        if (nx === 'NX' && this.store.has(key)) return null;
         this.store.set(key, value);
+        if (seconds !== undefined) this.ttls.set(key, seconds);
         return 'OK';
     }
 
     async del(key: string): Promise<number> {
         if (this.shouldThrowOnDel) throw new Error('Redis offline');
+        this.ttls.delete(key);
         return this.store.delete(key) ? 1 : 0;
     }
 }
@@ -55,12 +61,17 @@ describe('[UNIT TEST]: UserConsentsComplianceProvider', () => {
         expect(provider.getFingerprint()).toBe(getRequiredConsentsFingerprint(CONSENT_POLICIES));
     });
 
-    it('deve retornar false quando faltarem consentimentos obrigatórios e gravar "0" no cache', async () => {
+    it('deve retornar false quando faltarem consentimentos obrigatórios e gravar "0" no cache com TTL de 60s e NX', async () => {
         const spyFind = vi.spyOn(consentsRepository, 'findActiveByUserId');
+        const setSpy = vi.spyOn(cache, 'set');
 
         expect(await provider.isCompliant('user-1')).toBe(false);
         expect(await provider.isCompliant('user-1')).toBe(false);
         expect(spyFind).toHaveBeenCalledTimes(1);
+        const cacheKey = `user-consents-compliant:user-1:${provider.getFingerprint()}`;
+        expect(cache.store.get(cacheKey)).toBe('0');
+        expect(cache.ttls.get(cacheKey)).toBe(60);
+        expect(setSpy).toHaveBeenCalledWith(cacheKey, '0', 'EX', 60, 'NX');
     });
 
     it('deve retornar true após aceitar os 3 termos obrigatórios vigentes (marketing opcional não bloqueia)', async () => {
@@ -122,7 +133,7 @@ describe('[UNIT TEST]: UserConsentsComplianceProvider', () => {
         expect(Sentry.captureException).not.toHaveBeenCalled();
     });
 
-    it('OBSERVABILIDADE: deve logar erro e alertar Sentry com throttle de 60s quando invalidate() falhar mesmo após retentativa', async () => {
+    it('OBSERVABILIDADE: deve logar erro e alertar Sentry com throttle de 60s quando invalidate() falhar mesmo após retentativas', async () => {
         cache.shouldThrowOnDel = true;
 
         await expect(provider.invalidate('user-1')).resolves.toBeUndefined();
@@ -133,8 +144,60 @@ describe('[UNIT TEST]: UserConsentsComplianceProvider', () => {
         expect(Sentry.captureException).toHaveBeenCalledWith(
             expect.any(Error),
             expect.objectContaining({
-                tags: { component: 'consents-compliance-cache', operation: 'invalidate-consents-compliance' },
+                tags: {
+                    component: 'consents-compliance-cache',
+                    operation: 'invalidate-consents-compliance',
+                    stage: 'inline',
+                    security_cache_failure: 'true',
+                },
             }),
         );
+    });
+
+    it('markNonCompliant deve sobrescrever cache para "0" com TTL de 3600s sem consultar o repositório', async () => {
+        const cacheKey = `user-consents-compliant:user-1:${provider.getFingerprint()}`;
+        await provider.isCompliant('user-1');
+        cache.store.set(cacheKey, '1');
+        cache.ttls.set(cacheKey, 60);
+        const spyFind = vi.spyOn(consentsRepository, 'findActiveByUserId');
+
+        await provider.markNonCompliant('user-1');
+
+        expect(cache.store.get(cacheKey)).toBe('0');
+        expect(cache.ttls.get(cacheKey)).toBe(3600);
+        expect(await provider.isCompliant('user-1')).toBe(false);
+        expect(spyFind).not.toHaveBeenCalled();
+    });
+
+    it('markNonCompliant deve ser fail-open e agendar reconciliação em falha do Redis', async () => {
+        cache.shouldThrowOnSet = true;
+
+        await expect(provider.markNonCompliant('user-1')).resolves.toBeUndefined();
+        expect(logger.error).toHaveBeenCalledTimes(1);
+        expect(Sentry.captureException).toHaveBeenCalledWith(
+            expect.any(Error),
+            expect.objectContaining({
+                tags: expect.objectContaining({
+                    component: 'consents-compliance-cache',
+                    operation: 'mark-consents-non-compliant',
+                    stage: 'inline',
+                    security_cache_failure: 'true',
+                }),
+            }),
+        );
+    });
+
+    it('persistNonCompliantConsentsInCache deve usar markNonCompliant quando disponível e invalidate como fallback', async () => {
+        const markNonCompliant = vi.fn().mockResolvedValue(undefined);
+        const invalidate = vi.fn().mockResolvedValue(undefined);
+
+        await persistNonCompliantConsentsInCache({ markNonCompliant, invalidate }, 'user-1');
+        expect(markNonCompliant).toHaveBeenCalledWith('user-1');
+        expect(invalidate).not.toHaveBeenCalled();
+
+        await persistNonCompliantConsentsInCache({ invalidate }, 'user-2');
+        expect(invalidate).toHaveBeenCalledWith('user-2');
+
+        await expect(persistNonCompliantConsentsInCache(undefined, 'user-3')).resolves.toBeUndefined();
     });
 });

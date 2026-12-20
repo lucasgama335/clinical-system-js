@@ -46,7 +46,10 @@ describe('[UNIT TEST]: documentos do paciente', () => {
             includeCid: false,
             observations: '',
         });
-        expect(defaults.startDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        expect(defaults.type).toBe('medical_certificate');
+        if (defaults.type === 'medical_certificate') {
+            expect(defaults.startDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        }
         expect(defaults.issuedAtLocal).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
     });
 

@@ -8,8 +8,11 @@ import {
     sortAllergiesBySeverity,
 } from '../clinicalProfile';
 
-function makeAllergy(id: string, severity: 'mild' | 'moderate' | 'severe') {
-    return { id, severity } as unknown as ApiClinicalAllergyItem;
+function makeAllergy(
+    substance: string,
+    severity: 'mild' | 'moderate' | 'severe',
+): ApiClinicalAllergyItem {
+    return { substance, category: 'other', reaction: null, severity };
 }
 
 describe('[UNIT TEST]: perfil clínico do paciente', () => {
@@ -23,13 +26,13 @@ describe('[UNIT TEST]: perfil clínico do paciente', () => {
 
         const sorted = sortAllergiesBySeverity(input);
 
-        expect(sorted.map((allergy) => allergy.id)).toEqual([
+        expect(sorted.map((allergy) => allergy.substance)).toEqual([
             'grave',
             'grave-2',
             'moderada',
             'leve',
         ]);
-        expect(input.map((allergy) => allergy.id)).toEqual([
+        expect(input.map((allergy) => allergy.substance)).toEqual([
             'leve',
             'grave',
             'moderada',

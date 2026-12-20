@@ -17,6 +17,7 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
     let complianceProvider: {
         isCompliant: ReturnType<typeof vi.fn>;
         invalidate: ReturnType<typeof vi.fn>;
+        markNonCompliant: ReturnType<typeof vi.fn>;
     };
     let consentsService: ConsentsService;
 
@@ -28,6 +29,7 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
         complianceProvider = {
             isCompliant: vi.fn().mockResolvedValue(true),
             invalidate: vi.fn().mockResolvedValue(undefined),
+            markNonCompliant: vi.fn().mockResolvedValue(undefined),
         };
 
         consentsService = new ConsentsService(consentsRepository, usersRepository, auditLogsService, complianceProvider as unknown as IUserConsentsComplianceProvider);
@@ -54,6 +56,16 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
                 subjectId: user.id,
                 metadata: { type: 'terms_of_service', version: '1.0.0' },
             });
+        });
+
+        it('não deve invalidar o cache de compliance ao registrar consentimento opcional (marketing)', async () => {
+            const user = await usersRepository.create(makeCreateUser());
+
+            const consent = await consentsService.registerConsent(user.id, { type: 'marketing', version: '1.0.0' }, '127.0.0.1', 'Chrome');
+
+            expect(consent.type).toBe('marketing');
+            expect(complianceProvider.invalidate).not.toHaveBeenCalled();
+            expect(complianceProvider.markNonCompliant).not.toHaveBeenCalled();
         });
 
         it('deve rejeitar com 400 quando a versão informada não corresponder à versão vigente do catálogo', async () => {
@@ -154,6 +166,15 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
             expect(auditLogsRepository.items).toHaveLength(3);
         });
 
+        it('não deve invalidar o cache de compliance quando o lote contém apenas consentimentos opcionais', async () => {
+            const user = await usersRepository.create(makeCreateUser());
+
+            await consentsService.registerConsentsBatch(user.id, { consents: [{ type: 'marketing', version: '1.0.0' }] }, '10.0.0.1', 'Chrome');
+
+            expect(complianceProvider.invalidate).not.toHaveBeenCalled();
+            expect(complianceProvider.markNonCompliant).not.toHaveBeenCalled();
+        });
+
         it('IDEMPOTÊNCIA: deve auditar apenas novos itens do lote e não auditar nem invalidar cache em reenvio idempotente completo', async () => {
             const user = await usersRepository.create(makeCreateUser());
             await consentsService.registerConsent(user.id, { type: 'terms_of_service', version: '1.0.0' }, '10.0.0.1', 'Chrome');
@@ -247,14 +268,15 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
     });
 
     describe('[method]: #revokeMyConsent', () => {
-        it('deve revogar consentimento ativo mantendo o registro histórico (LGPD Art. 18, IX), invalidar cache e auditar', async () => {
+        it('deve revogar consentimento ativo mantendo o registro histórico (LGPD Art. 18, IX), sem invalidar cache para política opcional, e auditar', async () => {
             const user = await usersRepository.create(makeCreateUser());
             await consentsService.registerConsent(user.id, { type: 'marketing', version: '1.0.0' }, '127.0.0.1', 'Chrome');
 
             const revoked = await consentsService.revokeMyConsent(user.id, 'marketing');
 
             expect(revoked.revokedAt).toBeInstanceOf(Date);
-            expect(complianceProvider.invalidate).toHaveBeenCalledTimes(2);
+            expect(complianceProvider.invalidate).not.toHaveBeenCalled();
+            expect(complianceProvider.markNonCompliant).not.toHaveBeenCalled();
 
             const overview = await consentsService.getMyConsents(user.id);
             expect(overview.active).toHaveLength(0);
@@ -269,10 +291,43 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
             });
         });
 
-        it('AUDITORIA TRANSACIONAL: deve propagar erro e não invalidar cache caso auditLogger.record falhe ao revogar', async () => {
+        it('deve marcar cache de não conformidade imediatamente ao revogar política obrigatória (via markNonCompliant)', async () => {
             const user = await usersRepository.create(makeCreateUser());
-            await consentsService.registerConsent(user.id, { type: 'marketing', version: '1.0.0' }, '127.0.0.1', 'Chrome');
+            await consentsService.registerConsent(user.id, { type: 'terms_of_service', version: '1.0.0' }, '127.0.0.1', 'Chrome');
             complianceProvider.invalidate.mockClear();
+            complianceProvider.markNonCompliant.mockClear();
+
+            await consentsService.revokeMyConsent(user.id, 'terms_of_service');
+
+            expect(complianceProvider.markNonCompliant).toHaveBeenCalledTimes(1);
+            expect(complianceProvider.markNonCompliant).toHaveBeenCalledWith(user.id);
+            expect(complianceProvider.invalidate).not.toHaveBeenCalled();
+        });
+
+        it('deve usar invalidate como fallback quando o provider de compliance não implementa markNonCompliant', async () => {
+            const user = await usersRepository.create(makeCreateUser());
+            await consentsService.registerConsent(user.id, { type: 'terms_of_service', version: '1.0.0' }, '127.0.0.1', 'Chrome');
+            const legacyProvider = {
+                isCompliant: vi.fn().mockResolvedValue(true),
+                invalidate: vi.fn().mockResolvedValue(undefined),
+            };
+            const legacyService = new ConsentsService(
+                consentsRepository,
+                usersRepository,
+                auditLogsService,
+                legacyProvider as unknown as IUserConsentsComplianceProvider,
+            );
+
+            await legacyService.revokeMyConsent(user.id, 'terms_of_service');
+
+            expect(legacyProvider.invalidate).toHaveBeenCalledWith(user.id);
+        });
+
+        it('AUDITORIA TRANSACIONAL: deve propagar erro e não alterar cache caso auditLogger.record falhe ao revogar política obrigatória', async () => {
+            const user = await usersRepository.create(makeCreateUser());
+            await consentsService.registerConsent(user.id, { type: 'terms_of_service', version: '1.0.0' }, '127.0.0.1', 'Chrome');
+            complianceProvider.invalidate.mockClear();
+            complianceProvider.markNonCompliant.mockClear();
 
             const failingAuditLogger = {
                 record: vi.fn().mockRejectedValue(new Error('Audit revoke failure')),
@@ -285,8 +340,9 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
                 complianceProvider as unknown as IUserConsentsComplianceProvider,
             );
 
-            await expect(serviceWithFailingAudit.revokeMyConsent(user.id, 'marketing')).rejects.toThrow('Audit revoke failure');
+            await expect(serviceWithFailingAudit.revokeMyConsent(user.id, 'terms_of_service')).rejects.toThrow('Audit revoke failure');
             expect(complianceProvider.invalidate).not.toHaveBeenCalled();
+            expect(complianceProvider.markNonCompliant).not.toHaveBeenCalled();
         });
 
         it('deve retornar 404 ao tentar revogar um consentimento que não está ativo', async () => {

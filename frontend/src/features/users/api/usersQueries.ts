@@ -190,6 +190,18 @@ export function useRevokeUserSessions() {
     });
 }
 
+function resolvePreviousAvatarUrl(
+    queryClient: ReturnType<typeof useQueryClient>,
+    userId: string,
+): string | null | undefined {
+    const detailUser = queryClient.getQueryData<ApiUser>(userKeys.detail(userId));
+    if (detailUser) {
+        return detailUser.avatarUrl;
+    }
+    const currentUser = queryClient.getQueryData<AuthenticatedUser>(authKeys.me());
+    return currentUser?.id === userId ? currentUser.avatarUrl : undefined;
+}
+
 function syncUserAvatarCaches(
     queryClient: ReturnType<typeof useQueryClient>,
     updatedUser: ApiUser,
@@ -230,9 +242,7 @@ export function useUpdateUserAvatar() {
             return apiUserSchema.parse(data);
         },
         onSuccess: (updatedUser, variables) => {
-            const previousUrl = queryClient.getQueryData<ApiUser>(
-                userKeys.detail(variables.id),
-            )?.avatarUrl;
+            const previousUrl = resolvePreviousAvatarUrl(queryClient, variables.id);
             syncUserAvatarCaches(queryClient, updatedUser, previousUrl);
         },
     });
@@ -247,9 +257,7 @@ export function useRemoveUserAvatar() {
             return apiUserSchema.parse(data);
         },
         onSuccess: (updatedUser, variables) => {
-            const previousUrl = queryClient.getQueryData<ApiUser>(
-                userKeys.detail(variables.id),
-            )?.avatarUrl;
+            const previousUrl = resolvePreviousAvatarUrl(queryClient, variables.id);
             syncUserAvatarCaches(queryClient, updatedUser, previousUrl);
         },
     });

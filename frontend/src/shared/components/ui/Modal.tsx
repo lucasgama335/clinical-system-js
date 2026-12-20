@@ -147,7 +147,7 @@ export function Modal({
                             <div className="min-w-0 flex-1">
                                 <h2
                                     id={titleId}
-                                    className="text-lg font-semibold text-slate-900 dark:text-white break-words"
+                                    className="text-lg font-semibold text-slate-900 dark:text-white wrap-break-word"
                                 >
                                     {title}
                                 </h2>

@@ -3,7 +3,7 @@ import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.s
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import { IUsersRepository } from '@/modules/users/repositories/users.repository';
 import { computePendingRequiredPolicies, CONSENT_POLICIES, ConsentPolicyDefinition, getConsentPolicy } from './policies/consent-policies.catalog';
-import { IUserConsentsComplianceProvider } from './providers/consents-compliance-cache.provider';
+import { IUserConsentsComplianceProvider, persistNonCompliantConsentsInCache } from './providers/consents-compliance-cache.provider';
 import { IConsentsRepository } from './repositories/consents.repository';
 import { RegisterConsentDTO, RegisterConsentsBatchDTO } from './schemas/consents.schemas';
 import { ConsentType, UserConsent, UserConsentsOverview } from './types/consents.types';
@@ -22,18 +22,15 @@ export class ConsentsService {
         if (!policy) {
             throw new AppError('Tipo de política/consentimento não encontrado no catálogo vigente.', 400);
         }
-
         if (policy.version !== version) {
             throw new AppError(`A versão informada (${version}) não corresponde à versão vigente (${policy.version}) de "${policy.title}".`, 400);
         }
-
         return policy;
     }
 
     private buildOverview(history: UserConsent[]): UserConsentsOverview {
         const active = history.filter((consent) => consent.revokedAt === null);
         const pendingRequired = computePendingRequiredPolicies(active, this.catalog);
-
         return {
             active,
             history,
@@ -52,9 +49,7 @@ export class ConsentsService {
         if (!user) {
             throw new AppError('Usuário não encontrado.', 404);
         }
-
-        this.assertValidCurrentPolicyVersion(data.type, data.version);
-
+        const policy = this.assertValidCurrentPolicyVersion(data.type, data.version);
         const { consent, created } = await this.usersRepository.transaction(async (tx) => {
             const result = await this.consentsRepository.grantConsent(
                 {
@@ -66,7 +61,6 @@ export class ConsentsService {
                 },
                 tx,
             );
-
             if (result.created) {
                 await this.auditLogger.record(
                     {
@@ -83,14 +77,11 @@ export class ConsentsService {
                     tx,
                 );
             }
-
             return result;
         });
-
-        if (created) {
+        if (created && policy.required) {
             await this.consentsComplianceProvider?.invalidate(userId);
         }
-
         return consent;
     }
 
@@ -99,12 +90,10 @@ export class ConsentsService {
         if (!user) {
             throw new AppError('Usuário não encontrado.', 404);
         }
-
         for (const item of data.consents) {
             this.assertValidCurrentPolicyVersion(item.type, item.version);
         }
-
-        const { history, hasChanges } = await this.usersRepository.transaction(async (tx) => {
+        const { history, hasRequiredChanges } = await this.usersRepository.transaction(async (tx) => {
             const grantedResults = await this.consentsRepository.grantConsentsBatch(
                 data.consents.map((item) => ({
                     userId,
@@ -115,9 +104,7 @@ export class ConsentsService {
                 })),
                 tx,
             );
-
             const newlyCreated = grantedResults.filter((item) => item.created).map((item) => item.consent);
-
             for (const consent of newlyCreated) {
                 await this.auditLogger.record(
                     {
@@ -135,15 +122,13 @@ export class ConsentsService {
                     tx,
                 );
             }
-
             const updatedHistory = await this.consentsRepository.findAllByUserId(userId, undefined, tx);
-            return { history: updatedHistory, hasChanges: newlyCreated.length > 0 };
+            const hasRequiredChanges = newlyCreated.some((consent) => Boolean(getConsentPolicy(consent.type, this.catalog)?.required));
+            return { history: updatedHistory, hasRequiredChanges };
         });
-
-        if (hasChanges) {
+        if (hasRequiredChanges) {
             await this.consentsComplianceProvider?.invalidate(userId);
         }
-
         return this.buildOverview(history);
     }
 
@@ -152,7 +137,6 @@ export class ConsentsService {
         if (!user) {
             throw new AppError('Usuário não encontrado.', 404);
         }
-
         const history = await this.consentsRepository.findAllByUserId(userId);
         return this.buildOverview(history);
     }
@@ -162,13 +146,11 @@ export class ConsentsService {
         if (!user) {
             throw new AppError('Usuário não encontrado.', 404);
         }
-
         const revoked = await this.usersRepository.transaction(async (tx) => {
             const updated = await this.consentsRepository.revokeActiveByType(userId, type, tx);
             if (!updated) {
                 throw new AppError('Nenhum consentimento ativo encontrado para este tipo.', 404);
             }
-
             await this.auditLogger.record(
                 {
                     actorId: userId,
@@ -183,12 +165,11 @@ export class ConsentsService {
                 },
                 tx,
             );
-
             return updated;
         });
-
-        await this.consentsComplianceProvider?.invalidate(userId);
-
+        if (getConsentPolicy(type, this.catalog)?.required) {
+            await persistNonCompliantConsentsInCache(this.consentsComplianceProvider, userId);
+        }
         return revoked;
     }
 
@@ -196,14 +177,11 @@ export class ConsentsService {
         if (!actorId || actorId.trim().length === 0) {
             throw new AppError('Usuário não autenticado.', 401);
         }
-
         const user = await this.usersRepository.findById(targetUserId);
         if (!user) {
             throw new AppError('Usuário não encontrado.', 404);
         }
-
         const history = await this.consentsRepository.findAllByUserId(targetUserId);
-
         await this.auditLogger.recordBestEffort({
             actorId,
             action: AUDIT_ACTIONS.CONSENT_VIEWED_BY_ADMIN,
@@ -211,7 +189,6 @@ export class ConsentsService {
             entityId: targetUserId,
             subjectId: targetUserId,
         });
-
         return this.buildOverview(history);
     }
 }

@@ -44,6 +44,12 @@ export interface ITwoFactorStateProvider {
     tryMarkTotpCounterUsed(userId: string, counter: number): Promise<boolean>;
 
     /**
+     * Libera um contador TOTP previamente marcado quando a operação de banco
+     * que dependia dele falhou e sofreu rollback.
+     */
+    releaseTotpCounterUsed(userId: string, counter: number): Promise<void>;
+
+    /**
      * Reserva atomicamente uma tentativa de verificação 2FA para o usuário ANTES de testar o código.
      * - Se já bloqueado: retorna { attempts: -1, locked: true, shouldSendAlert: false }.
      * - Se ultrapassar maxFailures (ex.: rajada concorrente > 10): aplica lock e retorna locked: true.
@@ -205,6 +211,14 @@ export class TwoFactorStateProvider implements ITwoFactorStateProvider {
         } catch (error) {
             logger.error({ err: error, userId }, '[TwoFactorState] Falha ao marcar anti-replay TOTP no Redis (fail-closed)');
             throw new AppError('Serviço de autenticação em dois fatores temporariamente indisponível. Tente novamente.', 503);
+        }
+    }
+
+    async releaseTotpCounterUsed(userId: string, counter: number): Promise<void> {
+        try {
+            await this.cache.del(this.replayKey(userId, counter));
+        } catch (error) {
+            logger.warn({ err: error, userId }, '[TwoFactorState] Falha ao liberar contador anti-replay TOTP após rollback');
         }
     }
 

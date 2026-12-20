@@ -301,7 +301,7 @@ describe('[UNIT TEST]: Bloco 2 - UserService (Suspensão, Revogação Administra
             revokeSession: vi.fn().mockResolvedValue(undefined),
             isSessionRevoked: vi.fn().mockResolvedValue(false),
             isUserActive: vi.fn().mockResolvedValue(true),
-            invalidateUserActiveCache: vi.fn().mockResolvedValue(undefined),
+            markUserActiveInCache: vi.fn().mockResolvedValue(undefined),
             getSessionValidationState: vi.fn().mockResolvedValue({
                 isActive: true,
                 revokedAt: null,
@@ -445,8 +445,8 @@ describe('[UNIT TEST]: Bloco 2 - UserService (Suspensão, Revogação Administra
         // Reativar conta
         const reactivated = await userService.updateUserStatus(target.id, true, admin.id);
         expect(reactivated.isActive).toBe(true);
-        expect(userSessionRevocationProvider.invalidateUserActiveCache).toHaveBeenCalledTimes(1);
-        expect(userSessionRevocationProvider.invalidateUserActiveCache).toHaveBeenCalledWith(target.id);
+        expect(userSessionRevocationProvider.markUserActiveInCache).toHaveBeenCalledTimes(1);
+        expect(userSessionRevocationProvider.markUserActiveInCache).toHaveBeenCalledWith(target.id, expect.any(Date));
         expect(auditRecords.some((r) => r.action === AUDIT_ACTIONS.USER_REACTIVATED && r.subjectId === target.id)).toBe(true);
     });
 

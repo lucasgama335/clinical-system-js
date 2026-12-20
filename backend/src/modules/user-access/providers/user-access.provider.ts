@@ -1,6 +1,7 @@
 import { createResilientSecurityCacheWriter } from '@/common/infra/redis-security-cache';
 import { IUserDepartmentsRepository } from '@/modules/departments/repositories/user-departments.repository';
 import { IUserPermissionsRepository } from '@/modules/user-access/repositories/user-permissions.repository';
+import { randomUUID } from 'node:crypto';
 
 export interface IUserPermissionsProvider {
     getPermissions(userId: string): Promise<string[]>;
@@ -14,14 +15,19 @@ export interface IUserPermissionsProvider {
 
 export interface IRedisCache {
     get(key: string): Promise<string | null>;
+    mget?(...keys: string[]): Promise<(string | null)[]>;
     set(key: string, value: string, mode: 'EX', seconds: number): Promise<'OK' | null>;
+    set(key: string, value: string, mode: 'EX', seconds: number, nx: 'NX'): Promise<'OK' | null>;
     del(...keys: string[]): Promise<number>;
     unlink?(...keys: string[]): Promise<number>;
 }
 
+const GLOBAL_VERSION_KEY = 'rbac:permissions-version';
+const USER_VERSION_KEY_PREFIX = 'user-permissions-version:';
+const CACHE_TTL_SECONDS = 60;
+const VERSION_KEY_TTL_SECONDS = 86_400;
+
 export class UserPermissionsProvider implements IUserPermissionsProvider {
-    private readonly CACHE_TTL_SECONDS = 300;
-    private readonly BATCH_SIZE = 500;
     private readonly runSecurityCacheWrite = createResilientSecurityCacheWriter({
         component: 'user-permissions-cache',
         logPrefix: '[UserPermissions]',
@@ -33,57 +39,86 @@ export class UserPermissionsProvider implements IUserPermissionsProvider {
         private readonly cache: IRedisCache,
     ) {}
 
-    private buildKey(userId: string): string {
-        return `user-permissions:${userId}`;
+    private buildUserVersionKey(userId: string): string {
+        return `${USER_VERSION_KEY_PREFIX}${userId}`;
     }
 
-    private async deleteKeysWithRetry(keys: string[], context: Record<string, unknown>): Promise<void> {
-        if (keys.length === 0) {
-            return;
-        }
+    private buildDataKey(userId: string, globalVersion: string, userVersion: string): string {
+        return `user-permissions:${userId}:${globalVersion}:${userVersion}`;
+    }
 
-        await this.runSecurityCacheWrite('invalidate-permissions', context, async () => {
-            if (this.cache.unlink) {
-                await this.cache.unlink(...keys);
-                return;
-            }
-            if (keys.length === 1) {
-                await this.cache.del(keys[0]);
-                return;
-            }
-            await Promise.all(keys.map((key) => this.cache.del(key)));
-        });
+    private async readVersions(userId: string): Promise<{ globalVersion: string; userVersion: string } | null> {
+        if (this.runSecurityCacheWrite.hasPending('rbac-perm-ver:global') || this.runSecurityCacheWrite.hasPending(`user-perm-ver:${userId}`)) {
+            return null;
+        }
+        const userVersionKey = this.buildUserVersionKey(userId);
+        try {
+            const values = this.cache.mget
+                ? await this.cache.mget(GLOBAL_VERSION_KEY, userVersionKey)
+                : await Promise.all([this.cache.get(GLOBAL_VERSION_KEY), this.cache.get(userVersionKey)]);
+            return {
+                globalVersion: values[0] ?? '0',
+                userVersion: values[1] ?? '0',
+            };
+        } catch {
+            return null;
+        }
+    }
+
+    private async bumpGlobalVersion(context: Record<string, unknown>): Promise<void> {
+        const nextVersion = randomUUID();
+        await this.runSecurityCacheWrite(
+            'invalidate-permissions-global',
+            context,
+            async () => {
+                await this.cache.set(GLOBAL_VERSION_KEY, nextVersion, 'EX', VERSION_KEY_TTL_SECONDS);
+            },
+            { queueKey: 'rbac-perm-ver:global' },
+        );
     }
 
     async getPermissions(userId: string): Promise<string[]> {
-        const cacheKey = this.buildKey(userId);
+        const versions = await this.readVersions(userId);
+        const cacheKey = versions ? this.buildDataKey(userId, versions.globalVersion, versions.userVersion) : null;
 
         // TENTA BUSCAR NO REDIS PRIMEIRO
-        try {
-            const cached = await this.cache.get(cacheKey);
-            if (cached !== null) {
-                return JSON.parse(cached) as string[];
+        if (cacheKey) {
+            try {
+                const cached = await this.cache.get(cacheKey);
+                if (cached !== null) {
+                    return JSON.parse(cached) as string[];
+                }
+            } catch {
+                // FAIL-OPEN: Redis fora do ar.
+                // Ignoramos a exceção silenciosamente e deixamos o fluxo seguir para o banco.
             }
-        } catch {
-            // FAIL-OPEN: Redis fora do ar.
-            // Ignoramos a exceção silenciosamente e deixamos o fluxo seguir para o banco.
         }
 
         // CACHE MISS (Ou Redis indisponível): Busca no Banco de Dados
         const permissions = await this.userPermissionsRepository.getPermissionsCode(userId);
 
-        try {
-            await this.cache.set(cacheKey, JSON.stringify(permissions), 'EX', this.CACHE_TTL_SECONDS);
-        } catch {
-            // FAIL-OPEN: Se o Redis não conseguir gravar, a requisição atual do usuário
-            // não deve ser interrompida com um Erro 500. Segue o jogo!
+        if (cacheKey) {
+            try {
+                await this.cache.set(cacheKey, JSON.stringify(permissions), 'EX', CACHE_TTL_SECONDS, 'NX');
+            } catch {
+                // FAIL-OPEN: Se o Redis não conseguir gravar, a requisição atual do usuário
+                // não deve ser interrompida com um Erro 500. Segue o jogo!
+            }
         }
 
         return permissions;
     }
 
     async invalidatePermissions(userId: string): Promise<void> {
-        await this.deleteKeysWithRetry([this.buildKey(userId)], { userId });
+        const nextVersion = randomUUID();
+        await this.runSecurityCacheWrite(
+            'invalidate-permissions',
+            { userId },
+            async () => {
+                await this.cache.set(this.buildUserVersionKey(userId), nextVersion, 'EX', VERSION_KEY_TTL_SECONDS);
+            },
+            { queueKey: `user-perm-ver:${userId}` },
+        );
     }
 
     async getAffectedUserIdsByDepartment(departmentId: string): Promise<string[]> {
@@ -99,29 +134,18 @@ export class UserPermissionsProvider implements IUserPermissionsProvider {
         if (uniqueUserIds.length === 0) {
             return;
         }
-
-        // Se o cliente Redis suporta UNLINK variadic, dispara 1 comando por lote de 500 chaves
-        if (this.cache.unlink) {
-            for (let i = 0; i < uniqueUserIds.length; i += this.BATCH_SIZE) {
-                const batchKeys = uniqueUserIds.slice(i, i + this.BATCH_SIZE).map((userId) => this.buildKey(userId));
-                await this.deleteKeysWithRetry(batchKeys, { batchSize: batchKeys.length });
-            }
+        if (uniqueUserIds.length === 1) {
+            await this.invalidatePermissions(uniqueUserIds[0]);
             return;
         }
-
-        for (let i = 0; i < uniqueUserIds.length; i += this.BATCH_SIZE) {
-            const batch = uniqueUserIds.slice(i, i + this.BATCH_SIZE);
-            await Promise.all(batch.map((userId) => this.invalidatePermissions(userId)));
-        }
+        await this.bumpGlobalVersion({ affectedUsersCount: uniqueUserIds.length });
     }
 
     async invalidatePermissionsByDepartment(departmentId: string): Promise<void> {
-        const userIds = await this.getAffectedUserIdsByDepartment(departmentId);
-        await this.invalidatePermissionsForUsers(userIds);
+        await this.bumpGlobalVersion({ departmentId });
     }
 
     async invalidatePermissionsByPermission(permissionId: string): Promise<void> {
-        const userIds = await this.getAffectedUserIdsByPermission(permissionId);
-        await this.invalidatePermissionsForUsers(userIds);
+        await this.bumpGlobalVersion({ permissionId });
     }
 }

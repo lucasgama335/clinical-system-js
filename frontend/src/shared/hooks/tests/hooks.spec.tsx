@@ -39,9 +39,10 @@ describe('[UNIT TEST]: hooks compartilhados', () => {
         expect(formatDocumentTitle('   ')).toBe(APP_TITLE);
         expect(formatDocumentTitle(null)).toBe(APP_TITLE);
 
+        const initialProps: { title: string | null } = { title: 'Agenda' };
         const { rerender } = renderHook(
             ({ title }: { title: string | null }) => useDocumentTitle(title),
-            { initialProps: { title: 'Agenda' } },
+            { initialProps },
         );
         expect(document.title).toBe(`Agenda | ${APP_TITLE}`);
 

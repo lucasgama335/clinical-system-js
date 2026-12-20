@@ -105,6 +105,77 @@ describe('[UNIT TEST]: DrizzleUsersRepository', () => {
         });
     });
 
+    describe('[method]: #setTokensRevokedAt', () => {
+        function collectSqlText(node: unknown, out: string[] = []): string[] {
+            if (typeof node === 'string') {
+                out.push(node);
+                return out;
+            }
+            if (!node || typeof node !== 'object') {
+                return out;
+            }
+            if (Array.isArray(node)) {
+                for (const item of node) {
+                    collectSqlText(item, out);
+                }
+                return out;
+            }
+            const record = node as Record<string, unknown>;
+            if (typeof record.name === 'string' && 'table' in record) {
+                out.push(record.name);
+            }
+            if (typeof record.value === 'string') {
+                out.push(record.value);
+            } else if (Array.isArray(record.value)) {
+                for (const chunk of record.value) {
+                    collectSqlText(chunk, out);
+                }
+            }
+            if (Array.isArray(record.queryChunks)) {
+                collectSqlText(record.queryChunks, out);
+            }
+            return out;
+        }
+
+        const VALID_USER_ID = '550e8400-e29b-41d4-a716-446655440000';
+
+        it('deve atualizar tokensRevokedAt com GREATEST/COALESCE para manter a revogação monotônica', async () => {
+            const updateMock = vi.fn();
+            const localRepository = new DrizzleUsersRepository({ update: updateMock } as unknown as DatabaseType);
+            const where = vi.fn().mockResolvedValue(undefined);
+            const set = vi.fn((_payload: Record<string, unknown>) => ({ where }));
+            updateMock.mockReturnValueOnce({ set });
+            const revokedAt = new Date('2026-12-20T12:30:00.000Z');
+
+            await localRepository.setTokensRevokedAt(VALID_USER_ID, revokedAt);
+
+            expect(updateMock).toHaveBeenCalledOnce();
+            expect(set).toHaveBeenCalledOnce();
+            expect(where).toHaveBeenCalledOnce();
+            const setPayload = set.mock.calls[0][0] as Record<string, unknown>;
+            const sqlText = collectSqlText(setPayload.tokensRevokedAt).join(' ');
+            expect(sqlText).toContain('GREATEST');
+            expect(sqlText).toContain('COALESCE');
+            expect(sqlText).toContain('tokens_revoked_at');
+        });
+
+        it('deve usar a transação recebida quando tx for informado, sem chamar o db principal', async () => {
+            const mainUpdate = vi.fn();
+            const localRepository = new DrizzleUsersRepository({ update: mainUpdate } as unknown as DatabaseType);
+            const txWhere = vi.fn().mockResolvedValue(undefined);
+            const txSet = vi.fn(() => ({ where: txWhere }));
+            const txUpdate = vi.fn(() => ({ set: txSet }));
+            const fakeTx = { update: txUpdate } as unknown as TransactionClient;
+            const revokedAt = new Date('2026-12-20T12:30:00.000Z');
+
+            await localRepository.setTokensRevokedAt(VALID_USER_ID, revokedAt, fakeTx);
+
+            expect(mainUpdate).not.toHaveBeenCalled();
+            expect(txUpdate).toHaveBeenCalledOnce();
+            expect(txWhere).toHaveBeenCalledOnce();
+        });
+    });
+
     describe('[method]: #updateAvatar', () => {
         const VALID_USER_ID = '550e8400-e29b-41d4-a716-446655440000';
         const VALID_UPLOAD_ID = '11111111-1111-4111-8111-111111111111';

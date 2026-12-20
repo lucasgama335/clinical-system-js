@@ -16,7 +16,7 @@ import { Department } from '@/modules/departments/types/departments.types';
 import { assertActorCoversTargetUserPermissions } from '@/modules/user-access/helpers/assert-actor-covers-target';
 import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
 import { PaginatedUsersResponse, SafeUser, toSafeUser, UpdateOwnProfileDTO, UpdateUserDTO, User, UsersFilters } from '@/modules/users/types/users.types';
-import { IUserEmailConfirmationProvider } from './providers/email-confirmation-cache.provider';
+import { IUserEmailConfirmationProvider, persistEmailUnconfirmedInCache } from './providers/email-confirmation-cache.provider';
 import { IUsersRepository } from './repositories/users.repository';
 import { RegisterUserDTO } from './schemas/users.schemas';
 import { IUserAvatarUploadManager, UserAvatarService } from './services/user-avatar.service';
@@ -37,6 +37,14 @@ export interface UserServiceDeps {
     trustedDevicesRepository?: ITrustedDevicesRepository;
     userDepartmentsRepository?: Pick<IUserDepartmentsRepository, 'getDepartmentsByUserId'>;
     uploadsService?: IUserAvatarUploadManager;
+}
+
+let lastUserStatusChangeMs = 0;
+
+function allocateUserStatusChangeDate(): Date {
+    const now = Date.now();
+    lastUserStatusChangeMs = Math.max(now, lastUserStatusChangeMs + 1);
+    return new Date(lastUserStatusChangeMs);
 }
 
 export class UserService {
@@ -355,7 +363,7 @@ export class UserService {
             return { ...toSafeUser(updatedUser) };
         }
         await Promise.all([
-            this.userEmailConfirmationProvider ? this.userEmailConfirmationProvider.invalidate(id) : Promise.resolve(),
+            persistEmailUnconfirmedInCache(this.userEmailConfirmationProvider, id),
             revokedAt ? persistGlobalRevocationInCache(this.userSessionRevocationProvider, id, revokedAt) : Promise.resolve(),
         ]);
         this.mailProvider.notifyEnqueued?.();
@@ -425,14 +433,17 @@ export class UserService {
         if (targetUser.isActive === isActive) {
             return { ...toSafeUser(targetUser) };
         }
-        const revokedAt = new Date();
+        const statusChangedAtInsideTx = { value: allocateUserStatusChangeDate() };
         const updatedUser = await this.userRepository.transaction(async (tx) => {
             const savedUser = await this.userRepository.updateStatus(id, isActive, tx);
             if (!savedUser) {
                 return null;
             }
+            // A data é alocada após o UPDATE (que já adquiriu o lock da linha),
+            // garantindo que mudanças concorrentes de status tenham timestamps ordenados.
+            statusChangedAtInsideTx.value = allocateUserStatusChangeDate();
             if (!isActive) {
-                await this.userRepository.setTokensRevokedAt(id, revokedAt, tx);
+                await this.userRepository.setTokensRevokedAt(id, statusChangedAtInsideTx.value, tx);
                 await this.revokeSessionTokensAndDevices(id, tx);
             }
             await this.auditLogger.record(
@@ -453,9 +464,9 @@ export class UserService {
         }
         if (this.userSessionRevocationProvider) {
             if (!isActive) {
-                await this.userSessionRevocationProvider.markUserRevokedInCache(id, revokedAt);
+                await this.userSessionRevocationProvider.markUserRevokedInCache(id, statusChangedAtInsideTx.value);
             } else {
-                await this.userSessionRevocationProvider.invalidateUserActiveCache(id);
+                await this.userSessionRevocationProvider.markUserActiveInCache(id, statusChangedAtInsideTx.value);
             }
         }
         return { ...toSafeUser(updatedUser) };

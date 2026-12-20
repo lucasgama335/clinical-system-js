@@ -19,8 +19,13 @@ vi.mock('@sentry/node', () => ({
     captureException: vi.fn(),
 }));
 
+const GLOBAL_VERSION_KEY = 'rbac:permissions-version';
+const userVersionKey = (userId: string) => `user-permissions-version:${userId}`;
+const dataKey = (userId: string, globalVersion = '0', userVersion = '0') => `user-permissions:${userId}:${globalVersion}:${userVersion}`;
+
 class InMemoryRedisCache implements IRedisCache {
-    private readonly store = new Map<string, string>();
+    public store = new Map<string, string>();
+    public ttls = new Map<string, number>();
 
     public shouldThrowOnGet = false;
     public shouldThrowOnSet = false;
@@ -31,9 +36,11 @@ class InMemoryRedisCache implements IRedisCache {
         return this.store.get(key) ?? null;
     }
 
-    async set(key: string, value: string): Promise<'OK' | null> {
+    async set(key: string, value: string, _mode?: 'EX', seconds?: number, nx?: 'NX'): Promise<'OK' | null> {
         if (this.shouldThrowOnSet) throw new Error('Redis indisponível (simulado)');
+        if (nx === 'NX' && this.store.has(key)) return null;
         this.store.set(key, value);
+        if (seconds !== undefined) this.ttls.set(key, seconds);
         return 'OK';
     }
 
@@ -41,6 +48,7 @@ class InMemoryRedisCache implements IRedisCache {
         if (this.shouldThrowOnDel) throw new Error('Redis indisponível (simulado)');
         let removed = 0;
         for (const key of keys) {
+            this.ttls.delete(key);
             if (this.store.delete(key)) {
                 removed += 1;
             }
@@ -52,19 +60,13 @@ class InMemoryRedisCache implements IRedisCache {
         return this.store.has(key);
     }
 
-    public seed(key: string, value: string): void {
-        this.store.set(key, value);
+    public getTtl(key: string): number | undefined {
+        return this.ttls.get(key);
     }
-}
 
-class InMemoryRedisCacheWithUnlink extends InMemoryRedisCache {
-    public unlinkCalls: string[][] = [];
-    public shouldThrowOnUnlink = false;
-
-    async unlink(...keys: string[]): Promise<number> {
-        this.unlinkCalls.push(keys);
-        if (this.shouldThrowOnUnlink) throw new Error('Redis UNLINK falhou (simulado)');
-        return super.del(...keys);
+    public seed(key: string, value: string, ttlSeconds?: number): void {
+        this.store.set(key, value);
+        if (ttlSeconds !== undefined) this.ttls.set(key, ttlSeconds);
     }
 }
 
@@ -109,8 +111,17 @@ describe('[UNIT TEST]: UserPermissionsProvider', () => {
     let userPermissionsRepository: InMemoryUserPermissionsRepository;
     let userDepartmentsRepository: InMemoryUserDepartmentsRepository;
     let cache: InMemoryRedisCache;
-
     let service: UserPermissionsProvider;
+
+    const seedUserWithPermission = (userId: string, permission: Permission) => {
+        if (!userPermissionsRepository.users.some((user) => user.id === userId)) {
+            userPermissionsRepository.users.push(buildUser({ id: userId }));
+        }
+        if (!userPermissionsRepository.permissions.some((item) => item.id === permission.id)) {
+            userPermissionsRepository.permissions.push(permission);
+        }
+        userPermissionsRepository.userPermissionsMap.set(userId, [permission.id]);
+    };
 
     beforeEach(() => {
         vi.clearAllMocks();
@@ -122,8 +133,8 @@ describe('[UNIT TEST]: UserPermissionsProvider', () => {
     });
 
     describe('[method]: #getPermissions', () => {
-        it('deve retornar do cache (cache hit) sem consultar o repositório', async () => {
-            cache.seed('user-permissions:user-1', JSON.stringify(['users:show']));
+        it('deve retornar do cache (cache hit) sem consultar o repositório quando a versão atual bate', async () => {
+            cache.seed(dataKey('user-1'), JSON.stringify(['users:show']));
             const spyRepo = vi.spyOn(userPermissionsRepository, 'getPermissionsCode');
 
             const result = await service.getPermissions('user-1');
@@ -132,30 +143,55 @@ describe('[UNIT TEST]: UserPermissionsProvider', () => {
             expect(spyRepo).not.toHaveBeenCalled();
         });
 
-        it('deve consultar o repositório e gravar no cache quando houver cache miss', async () => {
-            userPermissionsRepository.users.push(buildUser({ id: 'user-1' }));
-            userPermissionsRepository.permissions.push(buildPermission({ id: 'perm-1', code: 'users:show' }));
-            userPermissionsRepository.userPermissionsMap.set('user-1', ['perm-1']);
+        it('deve compor a chave de cache com versão global e versão do usuário', async () => {
+            cache.seed(GLOBAL_VERSION_KEY, 'global-v1');
+            cache.seed(userVersionKey('user-1'), 'user-v2');
+            cache.seed(dataKey('user-1', 'global-v1', 'user-v2'), JSON.stringify(['users:show']));
+            const spyRepo = vi.spyOn(userPermissionsRepository, 'getPermissionsCode');
 
             const result = await service.getPermissions('user-1');
 
             expect(result).toEqual(['users:show']);
-            expect(cache.has('user-permissions:user-1')).toBe(true);
+            expect(spyRepo).not.toHaveBeenCalled();
         });
 
-        it('deve cair para o repositório (fail-open) quando o Redis falha na leitura', async () => {
-            userPermissionsRepository.users.push(buildUser({ id: 'user-1' }));
-            userPermissionsRepository.permissions.push(buildPermission({ id: 'perm-1', code: 'users:show' }));
-            userPermissionsRepository.userPermissionsMap.set('user-1', ['perm-1']);
+        it('deve consultar o repositório e gravar no cache com TTL de 60s e NX quando houver cache miss', async () => {
+            seedUserWithPermission('user-1', buildPermission({ id: 'perm-1', code: 'users:show' }));
+            const setSpy = vi.spyOn(cache, 'set');
+
+            const result = await service.getPermissions('user-1');
+
+            expect(result).toEqual(['users:show']);
+            expect(cache.store.get(dataKey('user-1'))).toBe(JSON.stringify(['users:show']));
+            expect(cache.getTtl(dataKey('user-1'))).toBe(60);
+            expect(setSpy).toHaveBeenCalledWith(dataKey('user-1'), JSON.stringify(['users:show']), 'EX', 60, 'NX');
+        });
+
+        it('CONCORRÊNCIA: escrita NX não sobrescreve valor mais novo já cacheado por outra requisição', async () => {
+            const setSpy = vi.spyOn(cache, 'set');
+            vi.spyOn(userPermissionsRepository, 'getPermissionsCode').mockImplementationOnce(async () => {
+                cache.seed(dataKey('user-1'), JSON.stringify(['users:newer']));
+                return ['users:stale'];
+            });
+
+            const result = await service.getPermissions('user-1');
+
+            expect(result).toEqual(['users:stale']);
+            expect(cache.store.get(dataKey('user-1'))).toBe(JSON.stringify(['users:newer']));
+            expect(setSpy).toHaveBeenCalledWith(dataKey('user-1'), JSON.stringify(['users:stale']), 'EX', 60, 'NX');
+        });
+
+        it('deve cair para o repositório (fail-open) quando o Redis falha na leitura sem tentar gravar cache', async () => {
+            seedUserWithPermission('user-1', buildPermission({ id: 'perm-1', code: 'users:show' }));
             cache.shouldThrowOnGet = true;
+            const setSpy = vi.spyOn(cache, 'set');
 
             await expect(service.getPermissions('user-1')).resolves.toEqual(['users:show']);
+            expect(setSpy).not.toHaveBeenCalled();
         });
 
         it('não deve lançar erro (fail-open) quando o Redis falha ao gravar no cache', async () => {
-            userPermissionsRepository.users.push(buildUser({ id: 'user-1' }));
-            userPermissionsRepository.permissions.push(buildPermission({ id: 'perm-1', code: 'users:show' }));
-            userPermissionsRepository.userPermissionsMap.set('user-1', ['perm-1']);
+            seedUserWithPermission('user-1', buildPermission({ id: 'perm-1', code: 'users:show' }));
             cache.shouldThrowOnSet = true;
 
             await expect(service.getPermissions('user-1')).resolves.toEqual(['users:show']);
@@ -163,29 +199,42 @@ describe('[UNIT TEST]: UserPermissionsProvider', () => {
     });
 
     describe('[method]: #invalidatePermissions', () => {
-        it('deve apagar a chave do usuário, forçando um cache miss na próxima consulta', async () => {
-            cache.seed('user-permissions:user-1', JSON.stringify(['users:show']));
+        it('deve incrementar a versão do usuário (TTL de 24h), forçando cache miss na próxima consulta sem afetar outros usuários', async () => {
+            seedUserWithPermission('user-1', buildPermission({ id: 'perm-1', code: 'users:show' }));
+            seedUserWithPermission('user-2', buildPermission({ id: 'perm-1', code: 'users:show' }));
+            await service.getPermissions('user-1');
+            await service.getPermissions('user-2');
+            const spyRepo = vi.spyOn(userPermissionsRepository, 'getPermissionsCode');
+            spyRepo.mockClear();
 
             await service.invalidatePermissions('user-1');
 
-            expect(cache.has('user-permissions:user-1')).toBe(false);
+            expect(cache.has(userVersionKey('user-1'))).toBe(true);
+            expect(cache.store.get(userVersionKey('user-1'))).not.toBe('0');
+            expect(cache.getTtl(userVersionKey('user-1'))).toBe(86_400);
+
+            await expect(service.getPermissions('user-1')).resolves.toEqual(['users:show']);
+            expect(spyRepo).toHaveBeenCalledTimes(1);
+            await expect(service.getPermissions('user-2')).resolves.toEqual(['users:show']);
+            expect(spyRepo).toHaveBeenCalledTimes(1);
         });
 
-        it('RESILIÊNCIA: deve retentar 1 vez em falha transitória do Redis sem acionar logger.error nem Sentry', async () => {
-            cache.seed('user-permissions:user-1', JSON.stringify(['users:show']));
-            const originalDel = cache.del.bind(cache);
-            const delSpy = vi.spyOn(cache, 'del').mockRejectedValueOnce(new Error('Transient Redis error')).mockImplementationOnce(originalDel);
+        it('RESILIÊNCIA: deve retentar em falha transitória do Redis sem acionar logger.error nem Sentry', async () => {
+            seedUserWithPermission('user-1', buildPermission({ id: 'perm-1', code: 'users:show' }));
+            await service.getPermissions('user-1');
+            const originalSet = cache.set.bind(cache);
+            const setSpy = vi.spyOn(cache, 'set').mockRejectedValueOnce(new Error('Transient Redis error')).mockImplementation(originalSet);
 
             await service.invalidatePermissions('user-1');
 
-            expect(delSpy).toHaveBeenCalledTimes(2);
-            expect(cache.has('user-permissions:user-1')).toBe(false);
+            expect(setSpy).toHaveBeenCalledTimes(2);
+            expect(cache.has(userVersionKey('user-1'))).toBe(true);
             expect(logger.error).not.toHaveBeenCalled();
             expect(Sentry.captureException).not.toHaveBeenCalled();
         });
 
-        it('OBSERVABILIDADE: não deve lançar erro (fail-open), mas deve logar erro e alertar Sentry com throttle quando a invalidação falhar após retentativa', async () => {
-            cache.shouldThrowOnDel = true;
+        it('OBSERVABILIDADE: não deve lançar erro (fail-open), mas deve logar erro e alertar Sentry com throttle quando a invalidação falhar após retentativas', async () => {
+            cache.shouldThrowOnSet = true;
 
             await expect(service.invalidatePermissions('user-1')).resolves.toBeUndefined();
             await expect(service.invalidatePermissions('user-2')).resolves.toBeUndefined();
@@ -195,137 +244,173 @@ describe('[UNIT TEST]: UserPermissionsProvider', () => {
             expect(Sentry.captureException).toHaveBeenCalledWith(
                 expect.any(Error),
                 expect.objectContaining({
-                    tags: { component: 'user-permissions-cache', operation: 'invalidate-permissions' },
+                    tags: {
+                        component: 'user-permissions-cache',
+                        operation: 'invalidate-permissions',
+                        stage: 'inline',
+                        security_cache_failure: 'true',
+                    },
                 }),
             );
+            cache.shouldThrowOnSet = false;
+        });
+    });
+
+    describe('[method]: #invalidatePermissionsForUsers', () => {
+        it('não deve acessar o cache quando a lista estiver vazia', async () => {
+            const setSpy = vi.spyOn(cache, 'set');
+            const delSpy = vi.spyOn(cache, 'del');
+
+            await expect(service.invalidatePermissionsForUsers([])).resolves.toBeUndefined();
+            expect(setSpy).not.toHaveBeenCalled();
+            expect(delSpy).not.toHaveBeenCalled();
+        });
+
+        it('deve invalidar diretamente a versão do usuário quando houver apenas 1 ID único (deduplicado)', async () => {
+            const spyInvalidate = vi.spyOn(service, 'invalidatePermissions');
+
+            await service.invalidatePermissionsForUsers(['user-1', 'user-1']);
+
+            expect(spyInvalidate).toHaveBeenCalledTimes(1);
+            expect(spyInvalidate).toHaveBeenCalledWith('user-1');
+            expect(cache.has(GLOBAL_VERSION_KEY)).toBe(false);
+        });
+
+        it('deve bumpar a versão global (1 única escrita) quando houver múltiplos usuários', async () => {
+            seedUserWithPermission('user-1', buildPermission({ id: 'perm-1', code: 'users:show' }));
+            seedUserWithPermission('user-2', buildPermission({ id: 'perm-1', code: 'users:show' }));
+            await service.getPermissions('user-1');
+            await service.getPermissions('user-2');
+            const setSpy = vi.spyOn(cache, 'set');
+            const spyRepo = vi.spyOn(userPermissionsRepository, 'getPermissionsCode');
+            spyRepo.mockClear();
+
+            await service.invalidatePermissionsForUsers(['user-1', 'user-2', 'user-1']);
+
+            expect(setSpy).toHaveBeenCalledTimes(1);
+            expect(setSpy).toHaveBeenCalledWith(GLOBAL_VERSION_KEY, expect.any(String), 'EX', 86_400);
+            expect(cache.getTtl(GLOBAL_VERSION_KEY)).toBe(86_400);
+            await service.getPermissions('user-1');
+            await service.getPermissions('user-2');
+            expect(spyRepo).toHaveBeenCalledTimes(2);
+        });
+
+        it('RESILIÊNCIA: deve retentar em falha transitória do Redis ao bumpar versão global', async () => {
+            const originalSet = cache.set.bind(cache);
+            const setSpy = vi.spyOn(cache, 'set').mockRejectedValueOnce(new Error('Redis blip')).mockImplementation(originalSet);
+
+            await service.invalidatePermissionsForUsers(['user-1', 'user-2']);
+
+            expect(setSpy).toHaveBeenCalledTimes(2);
+            expect(cache.has(GLOBAL_VERSION_KEY)).toBe(true);
+            expect(logger.error).not.toHaveBeenCalled();
+            expect(Sentry.captureException).not.toHaveBeenCalled();
+        });
+
+        it('OBSERVABILIDADE: deve logar erro e alertar Sentry quando o bump global falhar após retentativas', async () => {
+            cache.shouldThrowOnSet = true;
+
+            await expect(service.invalidatePermissionsForUsers(['user-1', 'user-2'])).resolves.toBeUndefined();
+
+            expect(logger.error).toHaveBeenCalledTimes(1);
+            expect(Sentry.captureException).toHaveBeenCalledWith(
+                expect.any(Error),
+                expect.objectContaining({
+                    tags: {
+                        component: 'user-permissions-cache',
+                        operation: 'invalidate-permissions-global',
+                        stage: 'inline',
+                        security_cache_failure: 'true',
+                    },
+                    extra: expect.objectContaining({ affectedUsersCount: 2 }),
+                }),
+            );
+            cache.shouldThrowOnSet = false;
         });
     });
 
     describe('[method]: #invalidatePermissionsByDepartment', () => {
-        it('deve invalidar o cache de todos os usuários vinculados ao departamento', async () => {
-            userDepartmentsRepository.userDepartmentsMap.set('user-1', ['dep-1']);
-            userDepartmentsRepository.userDepartmentsMap.set('user-2', ['dep-1']);
-            cache.seed('user-permissions:user-1', JSON.stringify(['x']));
-            cache.seed('user-permissions:user-2', JSON.stringify(['x']));
+        it('deve invalidar via bump de versão global, forçando cache miss mesmo para usuários de outros departamentos', async () => {
+            seedUserWithPermission('user-1', buildPermission({ id: 'perm-1', code: 'users:show' }));
+            seedUserWithPermission('user-2', buildPermission({ id: 'perm-1', code: 'users:show' }));
+            await service.getPermissions('user-1');
+            await service.getPermissions('user-2');
+            const spyRepo = vi.spyOn(userPermissionsRepository, 'getPermissionsCode');
+            spyRepo.mockClear();
 
             await service.invalidatePermissionsByDepartment('dep-1');
 
-            expect(cache.has('user-permissions:user-1')).toBe(false);
-            expect(cache.has('user-permissions:user-2')).toBe(false);
+            expect(cache.has(GLOBAL_VERSION_KEY)).toBe(true);
+            expect(cache.getTtl(GLOBAL_VERSION_KEY)).toBe(86_400);
+            await service.getPermissions('user-1');
+            await service.getPermissions('user-2');
+            expect(spyRepo).toHaveBeenCalledTimes(2);
         });
 
-        it('não deve invalidar o cache de usuários de outros departamentos', async () => {
-            userDepartmentsRepository.userDepartmentsMap.set('user-1', ['dep-1']);
-            userDepartmentsRepository.userDepartmentsMap.set('user-2', ['dep-2']);
-            cache.seed('user-permissions:user-1', JSON.stringify(['x']));
-            cache.seed('user-permissions:user-2', JSON.stringify(['x']));
-
-            await service.invalidatePermissionsByDepartment('dep-1');
-
-            expect(cache.has('user-permissions:user-1')).toBe(false);
-            expect(cache.has('user-permissions:user-2')).toBe(true); // preservado
-        });
-
-        it('não deve lançar erro quando o departamento não tem nenhum usuário vinculado', async () => {
+        it('não deve lançar erro e deve bumpar a versão mesmo quando o departamento não tem usuários vinculados', async () => {
             await expect(service.invalidatePermissionsByDepartment('dep-vazio')).resolves.toBeUndefined();
+            expect(cache.has(GLOBAL_VERSION_KEY)).toBe(true);
         });
 
-        it('🔒 deve invalidar TODOS os usuários mesmo quando excedem um único lote de batching (> 500)', async () => {
-            const TOTAL_USERS = 501; // cruza o BATCH_SIZE (500) por uma unidade
-            for (let i = 0; i < TOTAL_USERS; i++) {
-                const userId = `user-${i}`;
-                userDepartmentsRepository.userDepartmentsMap.set(userId, ['dep-1']);
-                cache.seed(`user-permissions:${userId}`, JSON.stringify(['x']));
+        it('deve invalidar TODOS os usuários com 1 única escrita mesmo quando excedem 500 usuários', async () => {
+            for (let i = 0; i < 501; i += 1) {
+                cache.seed(dataKey(`user-${i}`), JSON.stringify(['x']));
             }
+            const setSpy = vi.spyOn(cache, 'set');
 
             await service.invalidatePermissionsByDepartment('dep-1');
 
-            expect(cache.has('user-permissions:user-0')).toBe(false); // primeiro lote
-            expect(cache.has('user-permissions:user-499')).toBe(false); // fim do primeiro lote
-            expect(cache.has('user-permissions:user-500')).toBe(false); // início do segundo lote
+            expect(setSpy).toHaveBeenCalledTimes(1);
+            expect(setSpy).toHaveBeenCalledWith(GLOBAL_VERSION_KEY, expect.any(String), 'EX', 86_400);
+            expect(cache.has(userVersionKey('user-0'))).toBe(false);
         });
 
-        it('PERFORMANCE (UNLINK variadic): deve usar 1 chamada unlink por lote de 500 chaves, deduplicar IDs e retentar em falha transitória', async () => {
-            const unlinkCache = new InMemoryRedisCacheWithUnlink();
-            const serviceWithUnlink = new UserPermissionsProvider(userPermissionsRepository, userDepartmentsRepository, unlinkCache);
+        it('deve delegar a listagem de usuários do departamento ao repositório', async () => {
+            userDepartmentsRepository.userDepartmentsMap.set('user-1', ['dep-1']);
 
-            const userIds: string[] = [];
-            for (let i = 0; i < 501; i++) {
-                const userId = `user-${i}`;
-                userIds.push(userId);
-                unlinkCache.seed(`user-permissions:${userId}`, JSON.stringify(['x']));
-            }
-            // Duplicatas devem ser removidas antes de montar os lotes
-            userIds.push('user-0', 'user-1');
-
-            const originalUnlink = unlinkCache.unlink.bind(unlinkCache);
-            vi.spyOn(unlinkCache, 'unlink').mockRejectedValueOnce(new Error('Transient Redis UNLINK blip')).mockImplementation(originalUnlink);
-
-            await serviceWithUnlink.invalidatePermissionsForUsers(userIds);
-
-            // 1º lote falhou e foi retentado (2 chamadas com 500 chaves) + 2º lote (1 chamada com 1 chave)
-            expect(unlinkCache.unlinkCalls).toHaveLength(2);
-            expect(unlinkCache.unlinkCalls[0]).toHaveLength(500);
-            expect(unlinkCache.unlinkCalls[1]).toEqual(['user-permissions:user-500']);
-            expect(unlinkCache.has('user-permissions:user-0')).toBe(false);
-            expect(unlinkCache.has('user-permissions:user-500')).toBe(false);
-            expect(logger.error).not.toHaveBeenCalled();
-            expect(Sentry.captureException).not.toHaveBeenCalled();
+            await expect(service.getAffectedUserIdsByDepartment('dep-1')).resolves.toEqual(['user-1']);
         });
     });
 
     describe('[method]: #invalidatePermissionsByPermission', () => {
-        it('deve invalidar o cache de um usuário que tem a permissão concedida diretamente', async () => {
-            userPermissionsRepository.userPermissionsMap.set('user-1', ['perm-1']);
-            cache.seed('user-permissions:user-1', JSON.stringify(['x']));
+        it('deve invalidar via bump de versão global para usuários com permissão direta', async () => {
+            seedUserWithPermission('user-1', buildPermission({ id: 'perm-1', code: 'users:show' }));
+            await service.getPermissions('user-1');
+            const spyRepo = vi.spyOn(userPermissionsRepository, 'getPermissionsCode');
+            spyRepo.mockClear();
 
             await service.invalidatePermissionsByPermission('perm-1');
 
-            expect(cache.has('user-permissions:user-1')).toBe(false);
+            expect(cache.has(GLOBAL_VERSION_KEY)).toBe(true);
+            await service.getPermissions('user-1');
+            expect(spyRepo).toHaveBeenCalledTimes(1);
         });
 
-        it('deve invalidar o cache de todos os usuários que herdam a permissão via departamento', async () => {
+        it('deve invalidar via bump de versão global usuários que herdam a permissão por departamento', async () => {
             userPermissionsRepository.departmentPermissionsMap.set('dep-1', ['perm-1']);
             userPermissionsRepository.userDepartmentsMap.set('user-1', ['dep-1']);
-            userPermissionsRepository.userDepartmentsMap.set('user-2', ['dep-1']);
-            cache.seed('user-permissions:user-1', JSON.stringify(['x']));
-            cache.seed('user-permissions:user-2', JSON.stringify(['x']));
+            userPermissionsRepository.users.push(buildUser({ id: 'user-1' }));
+            userPermissionsRepository.permissions.push(buildPermission({ id: 'perm-1', code: 'users:show' }));
+            cache.seed(dataKey('user-1'), JSON.stringify(['users:show']));
+            const spyRepo = vi.spyOn(userPermissionsRepository, 'getPermissionsCode').mockResolvedValue(['users:show']);
 
             await service.invalidatePermissionsByPermission('perm-1');
 
-            expect(cache.has('user-permissions:user-1')).toBe(false);
-            expect(cache.has('user-permissions:user-2')).toBe(false);
+            await service.getPermissions('user-1');
+            expect(spyRepo).toHaveBeenCalledTimes(1);
         });
 
-        it('deve invalidar apenas uma vez quando o usuário tem a mesma permissão direta E herdada (sem duplicar a chamada)', async () => {
-            userPermissionsRepository.userPermissionsMap.set('user-1', ['perm-1']);
-            userPermissionsRepository.departmentPermissionsMap.set('dep-1', ['perm-1']);
-            userPermissionsRepository.userDepartmentsMap.set('user-1', ['dep-1']);
-            const spyInvalidate = vi.spyOn(service, 'invalidatePermissions');
-
-            await service.invalidatePermissionsByPermission('perm-1');
-
-            expect(spyInvalidate).toHaveBeenCalledTimes(1);
-            expect(spyInvalidate).toHaveBeenCalledWith('user-1');
-        });
-
-        it('não deve invalidar o cache de usuários que não têm relação nenhuma com a permissão', async () => {
-            userPermissionsRepository.userPermissionsMap.set('user-1', ['perm-1']);
-            userPermissionsRepository.userPermissionsMap.set('user-2', ['perm-outra']);
-            cache.seed('user-permissions:user-1', JSON.stringify(['x']));
-            cache.seed('user-permissions:user-2', JSON.stringify(['x']));
-
-            await service.invalidatePermissionsByPermission('perm-1');
-
-            expect(cache.has('user-permissions:user-1')).toBe(false);
-            expect(cache.has('user-permissions:user-2')).toBe(true); // preservado
-        });
-
-        it('não deve lançar erro quando nenhum usuário possui a permissão (direta ou herdada)', async () => {
-            const spyInvalidate = vi.spyOn(service, 'invalidatePermissions');
-
+        it('não deve lançar erro quando nenhum usuário possui a permissão', async () => {
             await expect(service.invalidatePermissionsByPermission('perm-sem-uso')).resolves.toBeUndefined();
-            expect(spyInvalidate).not.toHaveBeenCalled();
+            expect(cache.has(GLOBAL_VERSION_KEY)).toBe(true);
+        });
+
+        it('deve delegar a listagem de usuários afetados pela permissão ao repositório', async () => {
+            userPermissionsRepository.users.push(buildUser({ id: 'user-1' }));
+            userPermissionsRepository.permissions.push(buildPermission({ id: 'perm-1' }));
+            userPermissionsRepository.userPermissionsMap.set('user-1', ['perm-1']);
+
+            await expect(service.getAffectedUserIdsByPermission('perm-1')).resolves.toEqual(['user-1']);
         });
     });
 });

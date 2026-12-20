@@ -130,9 +130,12 @@ describe('[UNIT TEST]: TwoFactorStateProvider', () => {
         expect(await provider.getLoginChallenge('challenge-hash-1')).toBeNull();
     });
 
-    it('deve impedir reuso do mesmo time-step TOTP (anti-replay) e operar fail-closed (503) se o Redis cair', async () => {
+    it('deve impedir reuso do mesmo time-step TOTP (anti-replay), liberar em rollback e operar fail-closed (503) se o Redis cair', async () => {
         expect(await provider.tryMarkTotpCounterUsed('user-1', 123456)).toBe(true);
         expect(await provider.tryMarkTotpCounterUsed('user-1', 123456)).toBe(false);
+
+        await provider.releaseTotpCounterUsed('user-1', 123456);
+        expect(await provider.tryMarkTotpCounterUsed('user-1', 123456)).toBe(true);
 
         cache.shouldThrow = true;
         await expect(provider.tryMarkTotpCounterUsed('user-1', 999999)).rejects.toMatchObject({ statusCode: 503 });

@@ -48,7 +48,7 @@ describe('[INTEGRATION TEST]: API de uploads', () => {
     const revokeObjectURL = vi.fn();
 
     beforeAll(() => {
-        server.listen({ onUnhandledRequest: 'error' });
+        server.listen({ onUnhandledFrame: 'error' });
     });
 
     beforeEach(() => {
@@ -80,7 +80,7 @@ describe('[INTEGRATION TEST]: API de uploads', () => {
     describe('uploadAvatarFile', () => {
         it('executa o fluxo local completo: iniciar, enviar binário e concluir', async () => {
             let initBody: unknown = null;
-            let putHeaders: Headers | null = null;
+            const captured: { headers?: Headers } = {};
             let putSize = 0;
             let completeCalls = 0;
 
@@ -90,7 +90,7 @@ describe('[INTEGRATION TEST]: API de uploads', () => {
                     return HttpResponse.json({ upload: uploadSummary, target: localTarget });
                 }),
                 http.put(`*/uploads/${UPLOAD_ID}/binary`, async ({ request }) => {
-                    putHeaders = request.headers;
+                    captured.headers = request.headers;
                     putSize = (await request.arrayBuffer()).byteLength;
                     return new HttpResponse(null, { status: 200 });
                 }),
@@ -112,7 +112,7 @@ describe('[INTEGRATION TEST]: API de uploads', () => {
                 sizeBytes: 1024,
             });
             expect(putSize).toBe(1024);
-            expect(putHeaders?.get('x-custom')).toBe('ok');
+            expect(captured.headers?.get('x-custom')).toBe('ok');
             expect(result).toMatchObject({ id: UPLOAD_ID, status: 'ready' });
             expect(completeCalls).toBe(1);
         });

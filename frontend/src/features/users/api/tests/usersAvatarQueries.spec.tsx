@@ -7,7 +7,7 @@ import {
 } from '@/features/uploads/utils/avatarObjectUrlCache';
 import { useAuthStore } from '@/shared/stores/authStore';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import type { ReactNode } from 'react';
@@ -83,7 +83,7 @@ async function seedAvatarCache() {
 
 describe('[INTEGRATION TEST]: mutações de avatar de usuários', () => {
     beforeAll(() => {
-        server.listen({ onUnhandledRequest: 'error' });
+        server.listen({ onUnhandledFrame: 'error' });
     });
 
     beforeEach(() => {
@@ -250,5 +250,130 @@ describe('[INTEGRATION TEST]: mutações de avatar de usuários', () => {
             avatarUrl: null,
         });
         expect(getCachedAvatarObjectUrl(OLD_AVATAR_URL)).toBeNull();
+    });
+
+    it('mantém o cache do objeto quando a URL do avatar não mudou', async () => {
+        const updatedUser = {
+            ...CURRENT_USER,
+            avatarUploadId: 'upload-old',
+            avatarUrl: OLD_AVATAR_URL,
+        };
+        server.use(http.put('*/users/:id/avatar', () => HttpResponse.json(updatedUser)));
+
+        const { queryClient, wrapper } = createWrapper();
+        queryClient.setQueryData(userKeys.detail('u1'), updatedUser);
+        await seedAvatarCache();
+        const revokeSpy = vi.fn();
+        Object.defineProperty(URL, 'revokeObjectURL', {
+            configurable: true,
+            writable: true,
+            value: revokeSpy,
+        });
+
+        const { result } = renderHook(() => useUpdateUserAvatar(), { wrapper });
+        await act(async () => {
+            await result.current.mutateAsync({ id: 'u1', uploadId: 'upload-old' });
+        });
+
+        expect(getCachedAvatarObjectUrl(OLD_AVATAR_URL)).toBe('blob:old-avatar');
+        expect(revokeSpy).not.toHaveBeenCalled();
+    });
+
+    it('rejeita resposta de atualização em formato inválido sem alterar caches', async () => {
+        server.use(
+            http.put('*/users/:id/avatar', () =>
+                HttpResponse.json({ ...TARGET_USER, email: undefined }),
+            ),
+        );
+
+        const { queryClient, wrapper } = createWrapper();
+        queryClient.setQueryData(userKeys.detail('u2'), TARGET_USER);
+        const { result } = renderHook(() => useUpdateUserAvatar(), { wrapper });
+
+        await act(async () => {
+            await expect(
+                result.current.mutateAsync({ id: 'u2', uploadId: 'upload-1' }),
+            ).rejects.toThrow();
+        });
+        await waitFor(() => {
+            expect(result.current.isError).toBe(true);
+        });
+        expect(queryClient.getQueryData(userKeys.detail('u2'))).toEqual(TARGET_USER);
+    });
+
+    it('rejeita resposta de remoção em formato inválido sem alterar caches', async () => {
+        server.use(
+            http.delete('*/users/:id/avatar', () =>
+                HttpResponse.json({ ...TARGET_USER, id: undefined }),
+            ),
+        );
+
+        const { queryClient, wrapper } = createWrapper();
+        queryClient.setQueryData(userKeys.detail('u2'), TARGET_USER);
+        const { result } = renderHook(() => useRemoveUserAvatar(), { wrapper });
+
+        await act(async () => {
+            await expect(result.current.mutateAsync({ id: 'u2' })).rejects.toThrow();
+        });
+        await waitFor(() => {
+            expect(result.current.isError).toBe(true);
+        });
+        expect(queryClient.getQueryData(userKeys.detail('u2'))).toEqual(TARGET_USER);
+    });
+
+    it('sincroniza e limpa o cache do objeto do próprio avatar usando authKeys.me quando o detalhe não está em cache', async () => {
+        const updatedSelf = {
+            ...CURRENT_USER,
+            avatarUploadId: 'upload-me-2',
+            avatarUrl: '/api/uploads/upload-me-2/content',
+        };
+        server.use(http.put('*/users/me/avatar', () => HttpResponse.json(updatedSelf)));
+
+        const { queryClient, wrapper } = createWrapper();
+        queryClient.setQueryData(authKeys.me(), {
+            ...CURRENT_USER,
+            avatarUploadId: 'upload-old',
+            avatarUrl: OLD_AVATAR_URL,
+        });
+        await seedAvatarCache();
+
+        const { result } = renderHook(() => useUpdateUserAvatar(), { wrapper });
+        await act(async () => {
+            await result.current.mutateAsync({ id: 'u1', uploadId: 'upload-me-2', isSelf: true });
+        });
+
+        expect(getCachedAvatarObjectUrl(OLD_AVATAR_URL)).toBeNull();
+        expect(queryClient.getQueryData(authKeys.me())).toEqual(updatedSelf);
+        expect(queryClient.getQueryData(userKeys.detail('u1'))).toEqual(updatedSelf);
+    });
+
+    it('remove o próprio avatar quando apenas authKeys.me está em cache e limpa o objeto antigo', async () => {
+        let requestPath = '';
+        server.use(
+            http.delete('*/users/me/avatar', ({ request }) => {
+                requestPath = new URL(request.url).pathname;
+                return HttpResponse.json({ ...CURRENT_USER, avatarUrl: null });
+            }),
+        );
+
+        const { queryClient, wrapper } = createWrapper();
+        queryClient.setQueryData(authKeys.me(), {
+            ...CURRENT_USER,
+            avatarUploadId: 'upload-old',
+            avatarUrl: OLD_AVATAR_URL,
+        });
+        await seedAvatarCache();
+
+        const { result } = renderHook(() => useRemoveUserAvatar(), { wrapper });
+        await act(async () => {
+            await result.current.mutateAsync({ id: 'u1', isSelf: true });
+        });
+
+        expect(requestPath).toMatch(/\/users\/me\/avatar$/);
+        expect(getCachedAvatarObjectUrl(OLD_AVATAR_URL)).toBeNull();
+        expect(queryClient.getQueryData(authKeys.me())).toMatchObject({
+            id: 'u1',
+            avatarUrl: null,
+        });
     });
 });

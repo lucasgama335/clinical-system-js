@@ -2,7 +2,7 @@ import { logger } from '@/common/utils/logger';
 import { IRedisCache } from '@/modules/authentication/providers/authentication.provider';
 import * as Sentry from '@sentry/node';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { UserEmailConfirmationProvider } from '../providers/email-confirmation-cache.provider';
+import { UserEmailConfirmationProvider, persistEmailUnconfirmedInCache } from '../providers/email-confirmation-cache.provider';
 import { makeCreateUser } from './factories/users.factory';
 import { InMemoryUsersRepository } from './repositories/in-memory-users.repository';
 
@@ -20,6 +20,7 @@ vi.mock('@sentry/node', () => ({
 
 class InMemoryRedisCache implements IRedisCache {
     public store = new Map<string, string>();
+    public ttls = new Map<string, number>();
     public shouldThrowOnGet = false;
     public shouldThrowOnSet = false;
     public shouldThrowOnDel = false;
@@ -29,14 +30,17 @@ class InMemoryRedisCache implements IRedisCache {
         return this.store.get(key) ?? null;
     }
 
-    async set(key: string, value: string): Promise<'OK' | null> {
+    async set(key: string, value: string, _mode?: 'EX', seconds?: number, nx?: 'NX'): Promise<'OK' | null> {
         if (this.shouldThrowOnSet) throw new Error('Redis indisponível (simulado)');
+        if (nx === 'NX' && this.store.has(key)) return null;
         this.store.set(key, value);
+        if (seconds !== undefined) this.ttls.set(key, seconds);
         return 'OK';
     }
 
     async del(key: string): Promise<number> {
         if (this.shouldThrowOnDel) throw new Error('Redis indisponível (simulado)');
+        this.ttls.delete(key);
         return this.store.delete(key) ? 1 : 0;
     }
 }
@@ -63,15 +67,19 @@ describe('[UNIT TEST]: UserEmailConfirmationProvider', () => {
         expect(spyFindById).not.toHaveBeenCalled();
     });
 
-    it('deve consultar o banco em cache miss e gravar o status no Redis', async () => {
+    it('deve consultar o banco em cache miss e gravar o status no Redis com TTL de 60s e NX', async () => {
         const confirmedUser = await usersRepository.create(makeCreateUser({ isEmailConfirmed: true }));
         const pendingUser = await usersRepository.create(makeCreateUser({ isEmailConfirmed: false }));
+        const setSpy = vi.spyOn(cache, 'set');
 
         expect(await provider.getStatus(confirmedUser.id)).toBe('confirmed');
         expect(cache.store.get(`user-email-confirmed:${confirmedUser.id}`)).toBe('1');
+        expect(cache.ttls.get(`user-email-confirmed:${confirmedUser.id}`)).toBe(60);
+        expect(setSpy).toHaveBeenCalledWith(`user-email-confirmed:${confirmedUser.id}`, '1', 'EX', 60, 'NX');
 
         expect(await provider.getStatus(pendingUser.id)).toBe('unconfirmed');
         expect(cache.store.get(`user-email-confirmed:${pendingUser.id}`)).toBe('0');
+        expect(setSpy).toHaveBeenCalledWith(`user-email-confirmed:${pendingUser.id}`, '0', 'EX', 60, 'NX');
     });
 
     it('deve retornar not_found sem gravar chave no cache quando o usuário não existe', async () => {
@@ -100,7 +108,7 @@ describe('[UNIT TEST]: UserEmailConfirmationProvider', () => {
         expect(Sentry.captureException).not.toHaveBeenCalled();
     });
 
-    it('OBSERVABILIDADE: deve logar erro e alertar Sentry com throttle de 60s quando invalidate() falhar mesmo após retentativa', async () => {
+    it('OBSERVABILIDADE: deve logar erro e alertar Sentry com throttle de 60s quando invalidate() falhar mesmo após retentativas', async () => {
         cache.shouldThrowOnDel = true;
 
         await expect(provider.invalidate('user-1')).resolves.toBeUndefined();
@@ -111,7 +119,12 @@ describe('[UNIT TEST]: UserEmailConfirmationProvider', () => {
         expect(Sentry.captureException).toHaveBeenCalledWith(
             expect.any(Error),
             expect.objectContaining({
-                tags: { component: 'email-confirmation-cache', operation: 'invalidate-email-confirmed' },
+                tags: {
+                    component: 'email-confirmation-cache',
+                    operation: 'invalidate-email-confirmed',
+                    stage: 'inline',
+                    security_cache_failure: 'true',
+                },
             }),
         );
     });
@@ -125,5 +138,50 @@ describe('[UNIT TEST]: UserEmailConfirmationProvider', () => {
 
         await expect(provider.getStatus(user.id)).resolves.toBe('confirmed');
         await expect(provider.invalidate(user.id)).resolves.toBeUndefined();
+    });
+
+    it('markUnconfirmed deve sobrescrever cache para "0" com TTL de 3600s sem consultar o repositório', async () => {
+        cache.store.set('user-email-confirmed:user-1', '1');
+        cache.ttls.set('user-email-confirmed:user-1', 60);
+        const spyFindById = vi.spyOn(usersRepository, 'findById');
+
+        await provider.markUnconfirmed('user-1');
+
+        expect(cache.store.get('user-email-confirmed:user-1')).toBe('0');
+        expect(cache.ttls.get('user-email-confirmed:user-1')).toBe(3600);
+        expect(await provider.getStatus('user-1')).toBe('unconfirmed');
+        expect(spyFindById).not.toHaveBeenCalled();
+    });
+
+    it('markUnconfirmed deve ser fail-open e agendar reconciliação em falha do Redis', async () => {
+        cache.shouldThrowOnSet = true;
+
+        await expect(provider.markUnconfirmed('user-1')).resolves.toBeUndefined();
+        expect(logger.error).toHaveBeenCalledTimes(1);
+        expect(Sentry.captureException).toHaveBeenCalledWith(
+            expect.any(Error),
+            expect.objectContaining({
+                tags: expect.objectContaining({
+                    component: 'email-confirmation-cache',
+                    operation: 'mark-email-unconfirmed',
+                    stage: 'inline',
+                    security_cache_failure: 'true',
+                }),
+            }),
+        );
+    });
+
+    it('persistEmailUnconfirmedInCache deve usar markUnconfirmed quando disponível e invalidate como fallback', async () => {
+        const markUnconfirmed = vi.fn().mockResolvedValue(undefined);
+        const invalidate = vi.fn().mockResolvedValue(undefined);
+
+        await persistEmailUnconfirmedInCache({ markUnconfirmed, invalidate }, 'user-1');
+        expect(markUnconfirmed).toHaveBeenCalledWith('user-1');
+        expect(invalidate).not.toHaveBeenCalled();
+
+        await persistEmailUnconfirmedInCache({ invalidate }, 'user-2');
+        expect(invalidate).toHaveBeenCalledWith('user-2');
+
+        await expect(persistEmailUnconfirmedInCache(undefined, 'user-3')).resolves.toBeUndefined();
     });
 });

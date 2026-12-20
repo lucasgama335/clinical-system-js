@@ -63,16 +63,28 @@ describe('[UNIT TEST]: TwoFactorController', () => {
         expect(mockRes.json).toHaveBeenCalledWith({ backupCodes: ['AAAA-BBBB-23'] });
     });
 
-    it('disable: deve repassar payload completo (senha + TOTP/recoveryCode), limpar cookie trustedDevice e retornar 204', async () => {
+    it('disable: deve repassar payload completo (senha + TOTP/recoveryCode), limpar cookies refreshToken e trustedDevice e retornar 204', async () => {
         mockReq.body = { password: 'Password@123', code: '654321' };
         mockService.disable.mockResolvedValue(undefined);
 
         await controller.disable(mockReq as Request, mockRes as Response);
 
         expect(mockService.disable).toHaveBeenCalledWith('user-1', { password: 'Password@123', code: '654321' });
+        expect(mockRes.clearCookie).toHaveBeenCalledWith('refreshToken', expect.objectContaining({ path: env.AUTH_ROUTE_PREFIX, httpOnly: true }));
         expect(mockRes.clearCookie).toHaveBeenCalledWith(TRUSTED_DEVICE_COOKIE_NAME, expect.objectContaining({ path: env.AUTH_ROUTE_PREFIX }));
+        expect(mockRes.clearCookie).toHaveBeenCalledTimes(2);
         expect(mockRes.status).toHaveBeenCalledWith(204);
         expect(mockRes.send).toHaveBeenCalled();
+    });
+
+    it('disable: não deve limpar cookies nem retornar 204 quando o serviço rejeitar', async () => {
+        mockReq.body = { password: 'Password@123', recoveryCode: 'INVALID-CODE' };
+        mockService.disable.mockRejectedValue(new Error('invalid recovery code'));
+
+        await expect(controller.disable(mockReq as Request, mockRes as Response)).rejects.toThrow('invalid recovery code');
+
+        expect(mockRes.clearCookie).not.toHaveBeenCalled();
+        expect(mockRes.status).not.toHaveBeenCalled();
     });
 
     it('regenerateBackupCodes: deve repassar userId, password e code TOTP e retornar 200 com os novos códigos', async () => {

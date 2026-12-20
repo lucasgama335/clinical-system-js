@@ -1,8 +1,3 @@
-import { useDisableTwoFactor } from '../../api/profileQueries';
-import {
-    disableTwoFactorSchema,
-    type DisableTwoFactorValues,
-} from '../../schemas/profileSecuritySchemas';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { Input } from '@/shared/components/ui/FormFields';
@@ -10,18 +5,20 @@ import { Modal } from '@/shared/components/ui/Modal';
 import { useAppStore } from '@/shared/stores/appStore';
 import { cn } from '@/shared/utils/cn';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { KeyRound, Smartphone } from 'lucide-react';
+import { AlertTriangle, KeyRound, Smartphone } from 'lucide-react';
 import { useForm, useWatch } from 'react-hook-form';
-
+import { useDisableTwoFactor } from '../../api/profileQueries';
+import {
+    disableTwoFactorSchema,
+    type DisableTwoFactorValues,
+} from '../../schemas/profileSecuritySchemas';
 interface DisableTwoFactorModalProps {
     open: boolean;
     onClose: () => void;
 }
-
 export function DisableTwoFactorModal({ open, onClose }: DisableTwoFactorModalProps) {
     const addToast = useAppStore((s) => s.addToast);
     const disableMutation = useDisableTwoFactor();
-
     const {
         register,
         handleSubmit,
@@ -40,19 +37,15 @@ export function DisableTwoFactorModal({ open, onClose }: DisableTwoFactorModalPr
             recoveryCode: '',
         },
     });
-
     const method = useWatch({ control, name: 'method' });
-
     const handleClose = () => {
         reset();
         onClose();
     };
-
     const handleSwitchMethod = (nextMethod: 'authenticator' | 'backup') => {
         setValue('method', nextMethod);
         clearErrors(['code', 'recoveryCode']);
     };
-
     const onSubmit = async (values: DisableTwoFactorValues) => {
         try {
             const payload =
@@ -62,14 +55,14 @@ export function DisableTwoFactorModal({ open, onClose }: DisableTwoFactorModalPr
                           password: values.password,
                           recoveryCode: values.recoveryCode.toUpperCase(),
                       };
-
             await disableMutation.mutateAsync(payload);
             reset();
             onClose();
             addToast({
                 variant: 'info',
                 title: '2FA desativado',
-                description: 'Os códigos de recuperação e dispositivos confiáveis foram removidos.',
+                description:
+                    'Os códigos de recuperação e dispositivos confiáveis foram removidos. Todas as sessões foram encerradas — entre novamente.',
             });
         } catch (error) {
             const message = getApiErrorMessage(error, 'Não foi possível validar suas credenciais.');
@@ -82,17 +75,26 @@ export function DisableTwoFactorModal({ open, onClose }: DisableTwoFactorModalPr
             }
         }
     };
-
     return (
         <Modal
             open={open}
             onClose={handleClose}
             dismissible={!disableMutation.isPending}
             title="Desativar autenticação em dois fatores"
-            description="Sua conta ficará protegida apenas por senha e todos os dispositivos confiáveis serão revogados."
+            description="Sua conta ficará protegida apenas por senha, os dispositivos confiáveis serão revogados e todas as sessões ativas serão encerradas."
             size="sm"
         >
             <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+                <div
+                    role="alert"
+                    className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200"
+                >
+                    <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>
+                        Por segurança, ao confirmar você será desconectado imediatamente desta e de
+                        outras sessões e precisará entrar novamente.
+                    </span>
+                </div>
                 <Input
                     label="Confirme sua senha atual"
                     type="password"
@@ -101,7 +103,6 @@ export function DisableTwoFactorModal({ open, onClose }: DisableTwoFactorModalPr
                     error={errors.password?.message}
                     {...register('password')}
                 />
-
                 <div
                     role="tablist"
                     aria-label="Método de confirmação para desativar 2FA"
@@ -138,7 +139,6 @@ export function DisableTwoFactorModal({ open, onClose }: DisableTwoFactorModalPr
                         <span>Recuperação</span>
                     </button>
                 </div>
-
                 {method === 'authenticator' ? (
                     <Input
                         label="Código de verificação (6 dígitos)"
@@ -161,7 +161,6 @@ export function DisableTwoFactorModal({ open, onClose }: DisableTwoFactorModalPr
                         {...register('recoveryCode')}
                     />
                 )}
-
                 <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">
                     <Button
                         type="button"

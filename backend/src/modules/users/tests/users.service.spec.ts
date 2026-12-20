@@ -86,7 +86,7 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
             revokeSession: vi.fn().mockResolvedValue(undefined),
             isSessionRevoked: vi.fn().mockResolvedValue(false),
             isUserActive: vi.fn().mockResolvedValue(true),
-            invalidateUserActiveCache: vi.fn().mockResolvedValue(undefined),
+            markUserActiveInCache: vi.fn().mockResolvedValue(undefined),
         };
 
         userEmailConfirmationProvider = {

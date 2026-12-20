@@ -23,7 +23,7 @@ const server = setupServer();
 
 describe('[INTEGRATION TEST]: httpClient e fluxo de autenticação', () => {
     beforeAll(() => {
-        server.listen({ onUnhandledRequest: 'error' });
+        server.listen({ onUnhandledFrame: 'error' });
     });
 
     afterEach(() => {

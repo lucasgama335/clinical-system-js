@@ -91,12 +91,16 @@ describe('[UNIT TEST]: Bloco 2 - UserSessionsRevocationProvider (Cache isUserAct
 
     beforeEach(() => {
         store = new Map<string, string>();
+        const setMock = vi.fn(async (key: string, value: string, _mode: 'EX', _seconds: number, nx?: 'NX') => {
+            if (nx === 'NX' && store.has(key)) {
+                return null;
+            }
+            store.set(key, value);
+            return 'OK' as const;
+        });
         cache = {
             get: vi.fn<IRedisCache['get']>(async (key) => store.get(key) ?? null),
-            set: vi.fn<IRedisCache['set']>(async (key, value) => {
-                store.set(key, value);
-                return 'OK' as const;
-            }),
+            set: setMock as unknown as IRedisCache['set'],
             del: vi.fn<IRedisCache['del']>(async (key) => (store.delete(key) ? 1 : 0)),
         };
         userRepository = {
@@ -107,22 +111,39 @@ describe('[UNIT TEST]: Bloco 2 - UserSessionsRevocationProvider (Cache isUserAct
         provider = new UserSessionsRevocationProvider(userRepository as IUsersRepository, cache);
     });
 
-    it('deve consultar Postgres em cache miss, popular Redis com TTL de 300s e invalidar corretamente', async () => {
+    it('deve consultar Postgres em cache miss, popular Redis com NX e TTL de 60s e invalidar corretamente', async () => {
         const userId = crypto.randomUUID();
 
         expect(await provider.isUserActive(userId)).toBe(true);
         expect(userRepository.isUserActive).toHaveBeenCalledTimes(1);
-        expect(cache.set).toHaveBeenCalledWith(`user-active:${userId}`, '1', 'EX', 300);
+        expect(cache.set).toHaveBeenCalledWith(`user-active:${userId}`, expect.stringMatching(/^1:\d+$/), 'EX', 60, 'NX');
 
         // 2ª chamada vem do cache
         expect(await provider.isUserActive(userId)).toBe(true);
         expect(userRepository.isUserActive).toHaveBeenCalledTimes(1);
 
-        // Após suspensão + invalidação, busca o novo estado no banco
+        // Suspensão substitui o cache por inativo (sem consultar o banco)
         vi.mocked(userRepository.isUserActive).mockResolvedValueOnce(false);
-        await provider.invalidateUserActiveCache(userId);
+        await provider.markUserRevokedInCache(userId);
         expect(await provider.isUserActive(userId)).toBe(false);
+        expect(store.get(`user-active:${userId}`)).toMatch(/^0:/);
+
+        // Reativação posterior marca ativo no cache (sem depender de delete)
+        await provider.markUserActiveInCache(userId);
+        expect(await provider.isUserActive(userId)).toBe(true);
+        expect(store.get(`user-active:${userId}`)).toMatch(/^1:/);
+    });
+
+    it('não sobrescreve snapshot concorrente quando o Redis já possui valor (NX)', async () => {
+        const userId = crypto.randomUUID();
+        vi.mocked(cache.get).mockImplementationOnce(async () => {
+            store.set(`user-active:${userId}`, '0');
+            return null;
+        });
+
+        expect(await provider.isUserActive(userId)).toBe(true);
         expect(store.get(`user-active:${userId}`)).toBe('0');
+        expect(cache.set).toHaveBeenCalledWith(`user-active:${userId}`, expect.stringMatching(/^1:\d+$/), 'EX', 60, 'NX');
     });
 
     it('markUserRevokedInCache deve marcar tokens-revoked-at e user-active=0 por 3600s', async () => {
@@ -130,9 +151,35 @@ describe('[UNIT TEST]: Bloco 2 - UserSessionsRevocationProvider (Cache isUserAct
 
         await provider.markUserRevokedInCache(userId);
 
-        expect(store.get(`user-active:${userId}`)).toBe('0');
+        expect(store.get(`user-active:${userId}`)).toMatch(/^0:/);
         expect(await provider.isUserActive(userId)).toBe(false);
         expect(userRepository.isUserActive).not.toHaveBeenCalled();
+        expect(cache.set).toHaveBeenCalledWith(`tokens-revoked-at:${userId}`, expect.any(String), 'EX', 3600);
+        expect(cache.set).toHaveBeenCalledWith(`user-active:${userId}`, expect.stringMatching(/^0:\d+$/), 'EX', 3600);
+    });
+
+    it('uma aspensão mais antiga não sobrescreve a reativação mais recente no cache de atividade', async () => {
+        const userId = crypto.randomUUID();
+        const suspendedAt = new Date('2026-12-20T12:00:00.000Z');
+        const reactivatedAt = new Date('2026-12-20T12:00:05.000Z');
+
+        await provider.markUserActiveInCache(userId, reactivatedAt);
+        await provider.markUserRevokedInCache(userId, suspendedAt);
+
+        expect(store.get(`user-active:${userId}`)).toBe(`1:${reactivatedAt.getTime()}`);
+        expect(await provider.isUserActive(userId)).toBe(true);
+    });
+
+    it('uma suspensão mais recente deve prevalecer sobre a reativação mais antiga', async () => {
+        const userId = crypto.randomUUID();
+        const reactivatedAt = new Date('2026-12-20T12:00:00.000Z');
+        const suspendedAt = new Date('2026-12-20T12:00:05.000Z');
+
+        await provider.markUserActiveInCache(userId, reactivatedAt);
+        await provider.markUserRevokedInCache(userId, suspendedAt);
+
+        expect(store.get(`user-active:${userId}`)).toBe(`0:${suspendedAt.getTime()}`);
+        expect(await provider.isUserActive(userId)).toBe(false);
     });
 
     it('FAIL-OPEN: quando o Redis falhar, deve consultar o Postgres diretamente', async () => {
@@ -166,7 +213,7 @@ describe('[UNIT TEST]: Bloco 2 - ensureAuthenticatedMiddleware (Conta Suspensa)'
             revokeSession: vi.fn(),
             isSessionRevoked: vi.fn().mockResolvedValue(false),
             isUserActive: vi.fn().mockResolvedValue(false),
-            invalidateUserActiveCache: vi.fn(),
+            markUserActiveInCache: vi.fn(),
         };
 
         const middleware = ensureAuthenticatedMiddleware(tokenProvider, revocationProvider);
@@ -285,7 +332,7 @@ describe('[UNIT TEST]: Bloco 2 - AuthenticationService (Bloqueio de Conta Suspen
             revokeSession: vi.fn().mockResolvedValue(undefined),
             isSessionRevoked: vi.fn().mockResolvedValue(false),
             isUserActive: vi.fn(async (userId) => usersById.get(userId)?.isActive ?? false),
-            invalidateUserActiveCache: vi.fn().mockResolvedValue(undefined),
+            markUserActiveInCache: vi.fn().mockResolvedValue(undefined),
             getSessionValidationState: vi.fn(async (userId) => ({
                 isActive: usersById.get(userId)?.isActive ?? false,
                 revokedAt: null,
@@ -343,6 +390,7 @@ describe('[UNIT TEST]: Bloco 2 - AuthenticationService (Bloqueio de Conta Suspen
             consumeLoginChallenge: vi.fn().mockResolvedValue(true),
             deleteLoginChallenge: vi.fn().mockResolvedValue(undefined),
             tryMarkTotpCounterUsed: vi.fn().mockResolvedValue(true),
+            releaseTotpCounterUsed: vi.fn().mockResolvedValue(undefined),
             reserveUserTwoFactorAttempt: vi.fn().mockResolvedValue({ attempts: 1, locked: false, shouldSendAlert: false }),
             lockUserTwoFactor: vi.fn().mockResolvedValue({ shouldSendAlert: false }),
             resetUserTwoFactorFailures: vi.fn().mockResolvedValue(undefined),

@@ -6,11 +6,14 @@ import { IConsentsRepository } from '../repositories/consents.repository';
 export interface IUserConsentsComplianceProvider {
     isCompliant(userId: string): Promise<boolean>;
     invalidate(userId: string): Promise<void>;
+    markNonCompliant?(userId: string): Promise<void>;
     getFingerprint?(): string;
 }
 
+const CACHE_TTL_SECONDS = 60;
+const NON_COMPLIANT_CACHE_TTL_SECONDS = 3600;
+
 export class UserConsentsComplianceProvider implements IUserConsentsComplianceProvider {
-    private readonly CACHE_TTL_SECONDS = 300;
     private readonly fingerprint: string;
     private readonly runSecurityCacheWrite = createResilientSecurityCacheWriter({
         component: 'consents-compliance-cache',
@@ -33,33 +36,74 @@ export class UserConsentsComplianceProvider implements IUserConsentsCompliancePr
         return `user-consents-compliant:${userId}:${this.fingerprint}`;
     }
 
+    private buildQueueKey(userId: string): string {
+        return `consents-compliant:${userId}:${this.fingerprint}`;
+    }
+
     async isCompliant(userId: string): Promise<boolean> {
         const cacheKey = this.buildKey(userId);
-
-        try {
-            const cached = await this.cache.get(cacheKey);
-            if (cached === '1') return true;
-            if (cached === '0') return false;
-        } catch {
-            // Fail-open: Redis indisponível cai direto para o PostgreSQL
+        const hasPendingWrite = this.runSecurityCacheWrite.hasPending(this.buildQueueKey(userId));
+        if (!hasPendingWrite) {
+            try {
+                const cached = await this.cache.get(cacheKey);
+                if (cached === '1') return true;
+                if (cached === '0') return false;
+            } catch {
+                // Fail-open: Redis indisponível cai direto para o PostgreSQL
+            }
         }
-
         const activeConsents = await this.consentsRepository.findActiveByUserId(userId);
         const pending = computePendingRequiredPolicies(activeConsents, this.catalog);
         const compliant = pending.length === 0;
-
-        try {
-            await this.cache.set(cacheKey, compliant ? '1' : '0', 'EX', this.CACHE_TTL_SECONDS);
-        } catch {
-            // Falha ao popular cache não interrompe a requisição
+        if (!hasPendingWrite) {
+            try {
+                await this.cache.set(cacheKey, compliant ? '1' : '0', 'EX', CACHE_TTL_SECONDS, 'NX');
+            } catch {
+                // Falha ao popular cache não interrompe a requisição
+            }
         }
-
         return compliant;
     }
 
-    async invalidate(userId: string): Promise<void> {
-        await this.runSecurityCacheWrite('invalidate-consents-compliance', { userId }, async () => {
-            await this.cache.del(this.buildKey(userId));
-        });
+    async markNonCompliant(userId: string): Promise<void> {
+        const cacheKey = this.buildKey(userId);
+        const queueKey = this.buildQueueKey(userId);
+        this.runSecurityCacheWrite.cancelPending(queueKey);
+        await this.runSecurityCacheWrite(
+            'mark-consents-non-compliant',
+            { userId },
+            async () => {
+                await this.cache.set(cacheKey, '0', 'EX', NON_COMPLIANT_CACHE_TTL_SECONDS);
+            },
+            { queueKey },
+        );
     }
+
+    async invalidate(userId: string): Promise<void> {
+        const cacheKey = this.buildKey(userId);
+        const queueKey = this.buildQueueKey(userId);
+        this.runSecurityCacheWrite.cancelPending(queueKey);
+        await this.runSecurityCacheWrite(
+            'invalidate-consents-compliance',
+            { userId },
+            async () => {
+                await this.cache.del(cacheKey);
+            },
+            { queueKey },
+        );
+    }
+}
+
+export async function persistNonCompliantConsentsInCache(
+    provider: Pick<IUserConsentsComplianceProvider, 'markNonCompliant' | 'invalidate'> | undefined,
+    userId: string,
+): Promise<void> {
+    if (!provider) {
+        return;
+    }
+    if (provider.markNonCompliant) {
+        await provider.markNonCompliant(userId);
+        return;
+    }
+    await provider.invalidate(userId);
 }

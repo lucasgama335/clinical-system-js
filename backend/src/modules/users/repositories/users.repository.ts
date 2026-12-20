@@ -1,7 +1,7 @@
 import { escapeLikePattern } from '@/common/utils/escape-like';
 import { DatabaseType, TransactionClient } from '@/database';
 import { departmentPermissions, departments, permissions, userDepartments, users } from '@/database/schema';
-import { and, asc, count, desc, eq, gte, ilike, inArray, lte, or } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, ilike, inArray, lte, or, sql } from 'drizzle-orm';
 import { CreateUserDTO, UpdateUserDTO, User, UserDepartmentSummary, UsersFilters, UsersFindManyResponse } from '../types/users.types';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -249,7 +249,13 @@ export class DrizzleUsersRepository implements IUsersRepository {
 
     async setTokensRevokedAt(userId: string, date: Date, db?: TransactionClient): Promise<void> {
         const executor = db || this.db;
-        await executor.update(users).set({ tokensRevokedAt: date }).where(eq(users.id, userId));
+        const isoDate = date.toISOString();
+        await executor
+            .update(users)
+            .set({
+                tokensRevokedAt: sql`GREATEST(COALESCE(${users.tokensRevokedAt}, ${isoDate}::timestamptz), ${isoDate}::timestamptz)`,
+            })
+            .where(eq(users.id, userId));
     }
 
     async updatePassword(userId: string, newPassword: string, options?: { confirmEmail?: boolean }, db?: TransactionClient): Promise<User> {

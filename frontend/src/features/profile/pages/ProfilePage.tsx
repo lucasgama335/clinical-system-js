@@ -1,11 +1,11 @@
 import { useCurrentUser } from '@/features/auth/api/authQueries';
 import { ConsentsPrivacyPanel } from '@/features/consents/components/ConsentsPrivacyPanel';
 import { AvatarUploadControl } from '@/features/uploads/components/AvatarUploadControl';
+import { useRemoveUserAvatar, useUpdateUserAvatar } from '@/features/users/api/usersQueries';
 import { formatProfessionalCouncilLabel } from '@/shared/constants/healthCouncils';
 import { cn } from '@/shared/utils/cn';
 import { FileCheck2, ShieldCheck, SlidersHorizontal, Stethoscope, User } from 'lucide-react';
 import { useSearchParams } from 'react-router';
-import { useRemoveMyAvatar, useUpdateMyAvatar } from '../api/profileQueries';
 import { PersonalDataTab } from '../components/PersonalDataTab';
 import { PreferencesTab } from '../components/PreferencesTab';
 import { ProfessionalDataTab } from '../components/ProfessionalDataTab';
@@ -31,8 +31,8 @@ const PROFILE_TABS: readonly { id: ProfileTab; label: string; icon: typeof User 
 
 export function ProfilePage() {
     const [searchParams, setSearchParams] = useSearchParams();
-    const updateMyAvatarMutation = useUpdateMyAvatar();
-    const removeMyAvatarMutation = useRemoveMyAvatar();
+    const updateAvatarMutation = useUpdateUserAvatar();
+    const removeAvatarMutation = useRemoveUserAvatar();
     const tabParam = searchParams.get('tab') as ProfileTab | null;
     const activeTab: ProfileTab = tabParam && VALID_TABS.has(tabParam) ? tabParam : 'personal';
     const setActiveTab = (tab: ProfileTab) => {
@@ -85,11 +85,20 @@ export function ProfilePage() {
                     variant="default"
                     disabled={!currentUser || !currentUser.isEmailConfirmed}
                     onUploadComplete={async (uploadId) => {
-                        const updated = await updateMyAvatarMutation.mutateAsync(uploadId);
+                        if (!currentUser) return null;
+                        const updated = await updateAvatarMutation.mutateAsync({
+                            id: currentUser.id,
+                            uploadId,
+                            isSelf: true,
+                        });
                         return updated.avatarUrl;
                     }}
                     onRemoveAvatar={async () => {
-                        await removeMyAvatarMutation.mutateAsync();
+                        if (!currentUser) return;
+                        await removeAvatarMutation.mutateAsync({
+                            id: currentUser.id,
+                            isSelf: true,
+                        });
                     }}
                 >
                     <div className="min-w-0">
