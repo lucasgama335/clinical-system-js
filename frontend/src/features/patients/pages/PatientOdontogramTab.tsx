@@ -56,8 +56,17 @@ import {
     ShieldAlert,
     Trash2,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
+import { isWebGLAvailable } from '@/features/patients/components/odontogram/three/webglSupport';
 import { usePatientRecordContext } from './patientRecordContext';
+
+const Odontogram3DViewport = lazy(() =>
+    import('@/features/patients/components/odontogram/Odontogram3DViewport').then((module) => ({
+        default: module.Odontogram3DViewport,
+    })),
+);
+
+type OdontogramViewMode = '2d' | '3d';
 
 type BrushTool =
     | { kind: 'inspect' }
@@ -104,10 +113,7 @@ function createBlankDraft(): EditorDraft {
     };
 }
 
-function createDraftFromRecord(
-    record: ApiPatientOdontogram,
-    mode: 'edit' | 'create',
-): EditorDraft {
+function createDraftFromRecord(record: ApiPatientOdontogram, mode: 'edit' | 'create'): EditorDraft {
     return {
         mode,
         sourceId: mode === 'edit' ? record.id : null,
@@ -142,6 +148,8 @@ export function PatientOdontogramTab() {
 
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const [draft, setDraft] = useState<EditorDraft | null>(null);
+    const [viewMode, setViewMode] = useState<OdontogramViewMode>('2d');
+    const supports3D = useMemo(() => isWebGLAvailable(), []);
     const [selectedToothCode, setSelectedToothCode] = useState<string>('11');
     const [activeBrush, setActiveBrush] = useState<BrushTool>({ kind: 'inspect' });
     const [isPrinting, setIsPrinting] = useState(false);
@@ -288,9 +296,7 @@ export function PatientOdontogramTab() {
         }
     };
 
-    const executePendingSwitch = (
-        action: NonNullable<typeof pendingAction>,
-    ) => {
+    const executePendingSwitch = (action: NonNullable<typeof pendingAction>) => {
         if (action.type === 'select') {
             setSelectedId(action.id);
             setDraft(null);
@@ -577,7 +583,7 @@ export function PatientOdontogramTab() {
                             <h3 className="font-display text-lg font-semibold text-slate-950 dark:text-white">
                                 {isCreating
                                     ? 'Novo Odontograma (Padrão FDI)'
-                                    : activeRecord?.title ?? 'Odontograma (Padrão FDI)'}
+                                    : (activeRecord?.title ?? 'Odontograma (Padrão FDI)')}
                             </h3>
                             {isDirty && (
                                 <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
@@ -822,92 +828,192 @@ export function PatientOdontogramTab() {
                 )}
             </section>
 
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 dark:border-slate-800 dark:bg-slate-900 overflow-x-auto">
-                <div className="min-w-170 space-y-4">
-                    <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400 px-2">
-                        <span>Lado Direito (Paciente)</span>
-                        <span>Arcada Superior</span>
-                        <span>Lado Esquerdo (Paciente)</span>
+            <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 dark:border-slate-800 dark:bg-slate-900 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="space-y-0.5">
+                        <h3 className="font-display text-sm font-semibold text-slate-950 dark:text-white">
+                            Visualização do odontograma
+                        </h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                            Alterne entre o mapa esquemático 2D (padrão FDI) e a arcada 3D
+                            interativa.
+                        </p>
                     </div>
-
-                    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-3">
-                        <div className="flex justify-end gap-1">
-                            {quadrants.upperRight.map((code) => (
-                                <ToothSvg
-                                    key={code}
-                                    code={code}
-                                    data={getToothData(teeth, code)}
-                                    isSelected={selectedToothCode === code}
-                                    disabled={!canUpdateClinical}
-                                    onSelectTooth={handleSelectTooth}
-                                    onClickSurface={handleClickSurface}
-                                />
-                            ))}
-                        </div>
-
-                        <div
-                            aria-hidden="true"
-                            className="h-20 w-0.5 rounded-full bg-slate-300 dark:bg-slate-700"
-                        />
-
-                        <div className="flex justify-start gap-1">
-                            {quadrants.upperLeft.map((code) => (
-                                <ToothSvg
-                                    key={code}
-                                    code={code}
-                                    data={getToothData(teeth, code)}
-                                    isSelected={selectedToothCode === code}
-                                    disabled={!canUpdateClinical}
-                                    onSelectTooth={handleSelectTooth}
-                                    onClickSurface={handleClickSurface}
-                                />
-                            ))}
-                        </div>
-                    </div>
-
-                    <div className="border-t border-dashed border-slate-300 dark:border-slate-700" />
-
-                    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-3">
-                        <div className="flex justify-end gap-1">
-                            {quadrants.lowerRight.map((code) => (
-                                <ToothSvg
-                                    key={code}
-                                    code={code}
-                                    data={getToothData(teeth, code)}
-                                    isSelected={selectedToothCode === code}
-                                    disabled={!canUpdateClinical}
-                                    onSelectTooth={handleSelectTooth}
-                                    onClickSurface={handleClickSurface}
-                                />
-                            ))}
-                        </div>
-
-                        <div
-                            aria-hidden="true"
-                            className="h-20 w-0.5 rounded-full bg-slate-300 dark:bg-slate-700"
-                        />
-
-                        <div className="flex justify-start gap-1">
-                            {quadrants.lowerLeft.map((code) => (
-                                <ToothSvg
-                                    key={code}
-                                    code={code}
-                                    data={getToothData(teeth, code)}
-                                    isSelected={selectedToothCode === code}
-                                    disabled={!canUpdateClinical}
-                                    onSelectTooth={handleSelectTooth}
-                                    onClickSurface={handleClickSurface}
-                                />
-                            ))}
-                        </div>
-                    </div>
-
-                    <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400 px-2">
-                        <span>Q4 / Q8</span>
-                        <span>Arcada Inferior</span>
-                        <span>Q3 / Q7</span>
+                    <div
+                        role="group"
+                        aria-label="Modo de visualização do odontograma"
+                        className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100/80 p-0.5 dark:border-slate-800 dark:bg-slate-950"
+                    >
+                        <button
+                            type="button"
+                            aria-pressed={viewMode === '2d'}
+                            onClick={() => setViewMode('2d')}
+                            className={cn(
+                                'min-h-8.5 cursor-pointer rounded-lg px-3 text-xs font-semibold transition-colors',
+                                viewMode === '2d'
+                                    ? 'bg-white text-slate-950 shadow-xs dark:bg-slate-800 dark:text-white'
+                                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200',
+                            )}
+                        >
+                            Mapa 2D (FDI)
+                        </button>
+                        <button
+                            type="button"
+                            aria-pressed={viewMode === '3d'}
+                            disabled={!supports3D}
+                            title={
+                                supports3D
+                                    ? 'Visualização 3D interativa'
+                                    : 'WebGL indisponível neste navegador ou dispositivo'
+                            }
+                            onClick={() => setViewMode('3d')}
+                            className={cn(
+                                'min-h-8.5 rounded-lg px-3 text-xs font-semibold transition-colors',
+                                !supports3D
+                                    ? 'cursor-not-allowed text-slate-400 opacity-60 dark:text-slate-600'
+                                    : 'cursor-pointer',
+                                viewMode === '3d'
+                                    ? 'bg-white text-slate-950 shadow-xs dark:bg-slate-800 dark:text-white'
+                                    : supports3D
+                                      ? 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                                      : '',
+                            )}
+                        >
+                            Modelo 3D
+                        </button>
                     </div>
                 </div>
+
+                {!supports3D && (
+                    <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+                        Visualização 3D indisponível: este navegador ou dispositivo não oferece
+                        suporte a WebGL. O mapa 2D permanece totalmente funcional.
+                    </p>
+                )}
+
+                {viewMode === '3d' ? (
+                    supports3D ? (
+                        <Suspense
+                            fallback={
+                                <div className="flex h-[440px] flex-col items-center justify-center gap-2 rounded-xl border border-slate-800 bg-slate-950 text-xs text-slate-300 sm:h-[540px]">
+                                    <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                                    <span>Carregando visualização 3D...</span>
+                                </div>
+                            }
+                        >
+                            <Odontogram3DViewport
+                                dentitionMode={dentitionMode}
+                                teeth={teeth}
+                                selectedToothCode={selectedToothCode}
+                                canEdit={canUpdateClinical}
+                                isBrushing={activeBrush.kind !== 'inspect'}
+                                onSelectTooth={handleSelectTooth}
+                                onClickSurface={handleClickSurface}
+                                onRequest2D={() => setViewMode('2d')}
+                            />
+                        </Suspense>
+                    ) : (
+                        <div className="flex h-[320px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 text-center text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-950/40 dark:text-slate-400">
+                            <span>Seu dispositivo não suporta WebGL para exibir o modelo 3D.</span>
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => setViewMode('2d')}
+                            >
+                                Usar mapa 2D
+                            </Button>
+                        </div>
+                    )
+                ) : (
+                    <div className="overflow-x-auto">
+                        <div className="min-w-170 space-y-4">
+                            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400 px-2">
+                                <span>Lado Direito (Paciente)</span>
+                                <span>Arcada Superior</span>
+                                <span>Lado Esquerdo (Paciente)</span>
+                            </div>
+
+                            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-3">
+                                <div className="flex justify-end gap-1">
+                                    {quadrants.upperRight.map((code) => (
+                                        <ToothSvg
+                                            key={code}
+                                            code={code}
+                                            data={getToothData(teeth, code)}
+                                            isSelected={selectedToothCode === code}
+                                            disabled={!canUpdateClinical}
+                                            onSelectTooth={handleSelectTooth}
+                                            onClickSurface={handleClickSurface}
+                                        />
+                                    ))}
+                                </div>
+
+                                <div
+                                    aria-hidden="true"
+                                    className="h-20 w-0.5 rounded-full bg-slate-300 dark:bg-slate-700"
+                                />
+
+                                <div className="flex justify-start gap-1">
+                                    {quadrants.upperLeft.map((code) => (
+                                        <ToothSvg
+                                            key={code}
+                                            code={code}
+                                            data={getToothData(teeth, code)}
+                                            isSelected={selectedToothCode === code}
+                                            disabled={!canUpdateClinical}
+                                            onSelectTooth={handleSelectTooth}
+                                            onClickSurface={handleClickSurface}
+                                        />
+                                    ))}
+                                </div>
+                            </div>
+
+                            <div className="border-t border-dashed border-slate-300 dark:border-slate-700" />
+
+                            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-3">
+                                <div className="flex justify-end gap-1">
+                                    {quadrants.lowerRight.map((code) => (
+                                        <ToothSvg
+                                            key={code}
+                                            code={code}
+                                            data={getToothData(teeth, code)}
+                                            isSelected={selectedToothCode === code}
+                                            disabled={!canUpdateClinical}
+                                            onSelectTooth={handleSelectTooth}
+                                            onClickSurface={handleClickSurface}
+                                        />
+                                    ))}
+                                </div>
+
+                                <div
+                                    aria-hidden="true"
+                                    className="h-20 w-0.5 rounded-full bg-slate-300 dark:bg-slate-700"
+                                />
+
+                                <div className="flex justify-start gap-1">
+                                    {quadrants.lowerLeft.map((code) => (
+                                        <ToothSvg
+                                            key={code}
+                                            code={code}
+                                            data={getToothData(teeth, code)}
+                                            isSelected={selectedToothCode === code}
+                                            disabled={!canUpdateClinical}
+                                            onSelectTooth={handleSelectTooth}
+                                            onClickSurface={handleClickSurface}
+                                        />
+                                    ))}
+                                </div>
+                            </div>
+
+                            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400 px-2">
+                                <span>Q4 / Q8</span>
+                                <span>Arcada Inferior</span>
+                                <span>Q3 / Q7</span>
+                            </div>
+                        </div>
+                    </div>
+                )}
             </section>
 
             <ToothDetailPanel
