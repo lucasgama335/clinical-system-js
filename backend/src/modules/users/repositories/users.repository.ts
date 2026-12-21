@@ -11,6 +11,7 @@ const SAFE_USER_COLUMNS = {
     firstName: users.firstName,
     lastName: users.lastName,
     phone: users.phone,
+    birthDate: users.birthDate,
     professionalCouncilType: users.professionalCouncilType,
     professionalCouncilState: users.professionalCouncilState,
     professionalCouncilNumber: users.professionalCouncilNumber,

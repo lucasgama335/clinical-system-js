@@ -71,6 +71,7 @@ class InMemoryUsersRepo implements IUsersRepository {
             firstName: data.firstName,
             lastName: data.lastName,
             phone: data.phone ?? null,
+            birthDate: data.birthDate ?? null,
             avatarUploadId: data.avatarUploadId ?? null,
             professionalCouncilType: data.professionalCouncilType ?? null,
             professionalCouncilState: data.professionalCouncilState ?? null,

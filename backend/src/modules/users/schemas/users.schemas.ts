@@ -1,7 +1,7 @@
 import { HEALTH_COUNCIL_CODES } from '@/common/constants/health-councils';
 import { createJwtTokenSchema, createPaginationSchema, emailSchema, strongPasswordSchema } from '@/common/schemas/common.schemas';
 import { capitalizeName } from '@/common/utils/capitalize-words';
-import { BRAZILIAN_UFS } from '@/modules/patients/registration/patients.schemas';
+import { BRAZILIAN_UFS, calculateAgeFromIsoDate } from '@/modules/patients/registration/patients.schemas';
 import z from 'zod';
 
 const firstNameSchema = z
@@ -37,6 +37,19 @@ const emptyStringToNull = (val: unknown): unknown => {
     }
     return val;
 };
+
+const optionalBirthDateSchema = z.preprocess(
+    emptyStringToNull,
+    z
+        .union([
+            z
+                .string()
+                .trim()
+                .refine((val) => calculateAgeFromIsoDate(val) !== null, 'Informe uma data de nascimento válida e não futura (YYYY-MM-DD).'),
+            z.null(),
+        ])
+        .optional(),
+);
 
 const optionalCouncilTypeSchema = z.preprocess(emptyStringToNull, z.union([z.enum(HEALTH_COUNCIL_CODES, { error: 'Conselho profissional inválido.' }), z.null()]).optional());
 
@@ -106,6 +119,7 @@ export const registerUserSchema = z
         firstName: firstNameSchema,
         lastName: lastNameSchema,
         phone: optionalPhoneSchema,
+        birthDate: optionalBirthDateSchema,
         email: emailSchema.nonoptional(),
         password: strongPasswordSchema,
         passwordConfirmation: z.string({
@@ -128,6 +142,7 @@ export const updateOwnProfileSchema = z
         firstName: firstNameSchema.optional(),
         lastName: lastNameSchema.optional(),
         phone: optionalPhoneSchema,
+        birthDate: optionalBirthDateSchema,
         professionalCouncilType: optionalCouncilTypeSchema,
         professionalCouncilState: optionalCouncilStateSchema,
         professionalCouncilNumber: optionalCouncilNumberSchema,
@@ -141,6 +156,7 @@ export const updateUserSchema = z
         lastName: lastNameSchema.optional(),
         email: emailSchema.optional(),
         phone: optionalPhoneSchema,
+        birthDate: optionalBirthDateSchema,
         professionalCouncilType: optionalCouncilTypeSchema,
         professionalCouncilState: optionalCouncilStateSchema,
         professionalCouncilNumber: optionalCouncilNumberSchema,

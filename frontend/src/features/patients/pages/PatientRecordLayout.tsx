@@ -29,6 +29,7 @@ import { useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import {
     AlertTriangle,
     ArrowLeft,
+    Cake,
     Check,
     CheckCircle2,
     ChevronDown,
@@ -62,6 +63,7 @@ import {
     calculateAge,
     getGuardianRequirementReason,
     getPatientDisplayName,
+    isBirthdayToday,
     isPatientMinor,
 } from '../utils/clinical';
 import {
@@ -287,6 +289,7 @@ export function PatientRecordLayout() {
     const hasSocialName = Boolean(patient.socialName?.trim());
     const age = calculateAge(patient.birthDate, referenceDate);
     const isMinor = isPatientMinor(patient.birthDate, referenceDate);
+    const isBirthday = isBirthdayToday(patient.birthDate, referenceDate);
     const requiresGuardian = isMinor || patient.isIncapable;
     const isConvenio = patient.coverageType === 'convenio';
     const sortedAllergies = clinicalProfile?.allergies
@@ -860,6 +863,25 @@ export function PatientRecordLayout() {
                         })()}
                 </nav>
             </section>
+            {isBirthday && (
+                <div
+                    role="status"
+                    className="flex items-center gap-2.5 rounded-xl border border-pink-200/80 bg-pink-50/70 px-3.5 py-2.5 text-xs text-pink-950 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:border-pink-900/60 dark:bg-pink-950/25 dark:text-pink-100"
+                >
+                    <Cake
+                        className="h-4 w-4 shrink-0 text-pink-700 dark:text-pink-300"
+                        aria-hidden="true"
+                    />
+                    <p className="leading-relaxed">
+                        <strong className="font-semibold">
+                            Hoje é aniversário de {displayName}!
+                        </strong>{' '}
+                        {age !== null && age > 0
+                            ? `Completa ${age} ${age === 1 ? 'ano' : 'anos'} hoje.`
+                            : 'Deseje um feliz aniversário.'}
+                    </p>
+                </div>
+            )}
             <ErrorBoundary resetKey={location.pathname} fallback={<ErrorPage code="500" />}>
                 <Suspense
                     fallback={

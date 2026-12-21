@@ -1,6 +1,7 @@
 import { BRAZILIAN_UFS, HEALTH_COUNCIL_CODES } from '@/shared/constants/healthCouncils';
 import {
     normalizedUserEmailField,
+    optionalBirthDateField,
     optionalPhoneField,
     strongPasswordSchema,
     userFirstNameField,
@@ -97,6 +98,7 @@ export const createUserSchema = z
         lastName: userLastNameField(),
         email: normalizedUserEmailField,
         phone: optionalPhoneField,
+        birthDate: optionalBirthDateField,
         password: strongPasswordSchema,
         passwordConfirmation: z.string().min(1, 'Confirme a senha.'),
         departments: z.array(z.uuid('Cada departamento deve ter um ID válido.')),
@@ -116,6 +118,7 @@ export const updateUserSchema = z
         lastName: userLastNameField(),
         email: normalizedUserEmailField,
         phone: optionalPhoneField,
+        birthDate: optionalBirthDateField,
         ...professionalCouncilShape,
     })
     .superRefine(validateProfessionalCouncilConsistency);

@@ -232,6 +232,13 @@
       "when": 1797890000000,
       "tag": "0032_add_metrics_infrastructure",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797890001000,
+      "tag": "0033_add_user_birth_date",
+      "breakpoints": true
     }
   ]
 }

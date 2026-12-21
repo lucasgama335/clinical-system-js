@@ -4,6 +4,7 @@ import { Button } from '@/shared/components/ui/Button';
 import { Input } from '@/shared/components/ui/FormFields';
 import { useAppStore } from '@/shared/stores/appStore';
 import { capitalizeName } from '@/shared/utils/capitalizeWords';
+import { getTodayIsoDate } from '@/shared/utils/date';
 import { formatPhoneMask } from '@/shared/utils/masks';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMemo, type FocusEvent } from 'react';
@@ -21,8 +22,14 @@ export function PersonalDataTab() {
             firstName: currentUser?.firstName ?? '',
             lastName: currentUser?.lastName ?? '',
             phone: currentUser?.phone ?? '',
+            birthDate: currentUser?.birthDate ?? '',
         }),
-        [currentUser?.firstName, currentUser?.lastName, currentUser?.phone],
+        [
+            currentUser?.firstName,
+            currentUser?.lastName,
+            currentUser?.phone,
+            currentUser?.birthDate,
+        ],
     );
 
     const {
@@ -72,12 +79,14 @@ export function PersonalDataTab() {
                 firstName: values.firstName,
                 lastName: values.lastName,
                 phone: values.phone.trim() ? values.phone.trim() : null,
+                birthDate: values.birthDate.trim() || null,
             });
             reset(
                 {
                     firstName: updatedUser.firstName,
                     lastName: updatedUser.lastName,
                     phone: updatedUser.phone ?? '',
+                    birthDate: updatedUser.birthDate ?? '',
                 },
                 { keepDirtyValues: false, keepErrors: false },
             );
@@ -155,6 +164,18 @@ export function PersonalDataTab() {
                             void handlePhoneBlur(e);
                             void trigger('phone');
                         }}
+                    />
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <Input
+                        label="Data de nascimento"
+                        type="date"
+                        max={getTodayIsoDate()}
+                        autoComplete="bday"
+                        helperText="Opcional. Usada para exibir aniversariantes na dashboard."
+                        error={errors.birthDate?.message}
+                        {...register('birthDate')}
                     />
                 </div>
 

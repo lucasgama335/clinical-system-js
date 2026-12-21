@@ -21,6 +21,7 @@ export interface UpdateOwnProfileDTO {
     firstName?: string;
     lastName?: string;
     phone?: string | null;
+    birthDate?: string | null;
     professionalCouncilType?: string | null;
     professionalCouncilState?: string | null;
     professionalCouncilNumber?: string | null;
@@ -32,6 +33,7 @@ export interface UpdateUserDTO {
     lastName?: string;
     email?: string;
     phone?: string | null;
+    birthDate?: string | null;
     professionalCouncilType?: string | null;
     professionalCouncilState?: string | null;
     professionalCouncilNumber?: string | null;

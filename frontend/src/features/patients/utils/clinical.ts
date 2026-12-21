@@ -193,6 +193,27 @@ export function isPatientMinor(birthDate: string, referenceDate: Date = new Date
     return age !== null && age < 18;
 }
 
+export function isBirthdayToday(birthDate: string, referenceDate: Date = new Date()): boolean {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(birthDate.trim());
+    if (!match) return false;
+
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    if (year < MIN_BIRTH_YEAR) return false;
+
+    const parsed = new Date(year, month - 1, day);
+    if (
+        parsed.getFullYear() !== year ||
+        parsed.getMonth() !== month - 1 ||
+        parsed.getDate() !== day
+    ) {
+        return false;
+    }
+
+    return referenceDate.getMonth() + 1 === month && referenceDate.getDate() === day;
+}
+
 export function getGuardianRequirementReason(isMinor: boolean, isIncapable: boolean): string {
     if (isMinor && isIncapable) {
         return 'paciente menor de 18 anos e com incapacidade civil/cognitiva';

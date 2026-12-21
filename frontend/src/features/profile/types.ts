@@ -68,6 +68,7 @@ export interface UpdateOwnProfilePayload {
     firstName?: string;
     lastName?: string;
     phone?: string | null;
+    birthDate?: string | null;
     professionalCouncilType?: string | null;
     professionalCouncilState?: string | null;
     professionalCouncilNumber?: string | null;

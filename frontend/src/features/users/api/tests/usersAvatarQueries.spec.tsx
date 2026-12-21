@@ -24,6 +24,7 @@ const CURRENT_USER = {
     firstName: 'Ana',
     lastName: 'Souza',
     phone: null,
+    birthDate: null as string | null,
     professionalCouncilType: null,
     professionalCouncilState: null,
     professionalCouncilNumber: null,

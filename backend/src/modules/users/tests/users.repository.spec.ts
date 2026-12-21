@@ -39,6 +39,7 @@ describe('[UNIT TEST]: DrizzleUsersRepository', () => {
                 firstName: 'Ana',
                 lastName: 'Silva',
                 phone: null,
+                birthDate: null,
                 avatarUploadId: null,
                 professionalCouncilType: null,
                 professionalCouncilState: null,

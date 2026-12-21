@@ -11,6 +11,7 @@ import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useAppStore } from '@/shared/stores/appStore';
 import { CalendarDays, Plus } from 'lucide-react';
 import { Link } from 'react-router';
+import { BirthdaysCard } from '../components/BirthdaysCard';
 import { DashboardKpiStrip } from '../components/DashboardKpiStrip';
 import { DashboardViewSwitcher } from '../components/DashboardViewSwitcher';
 import { DepartmentsOverviewCard } from '../components/DepartmentsOverviewCard';
@@ -136,6 +137,7 @@ export function AdminDashboardPage() {
                 reducedMotion={reducedMotion}
                 actions={heroActions}
             />
+            <BirthdaysCard />
             <DashboardKpiStrip
                 currentUser={currentUser}
                 canUsersShow={canUsersShow}

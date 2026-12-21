@@ -33,13 +33,22 @@ describe('[UNIT TEST]: schemas de resposta de autenticação', () => {
         const legacy = authenticatedUserSchema.parse(baseUser);
         expect(legacy.avatarUploadId).toBeNull();
         expect(legacy.avatarUrl).toBeNull();
+        expect(legacy.birthDate).toBeNull();
 
         const explicitNull = authenticatedUserSchema.parse({
             ...baseUser,
             avatarUploadId: null,
             avatarUrl: null,
+            birthDate: null,
         });
         expect(explicitNull.avatarUploadId).toBeNull();
         expect(explicitNull.avatarUrl).toBeNull();
+        expect(explicitNull.birthDate).toBeNull();
+
+        const withBirthDate = authenticatedUserSchema.parse({
+            ...baseUser,
+            birthDate: '1990-05-20',
+        });
+        expect(withBirthDate.birthDate).toBe('1990-05-20');
     });
 });

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, index, inet, pgEnum, pgTable, text, timestamp, uuid, varchar, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { boolean, date, index, inet, pgEnum, pgTable, text, timestamp, uuid, varchar, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { uploads } from './uploads.schema';
 
 // Tabela de Usuários
@@ -12,6 +12,7 @@ export const users = pgTable(
         firstName: varchar('first_name', { length: 100 }).notNull(),
         lastName: varchar('last_name', { length: 100 }).notNull(),
         phone: varchar('phone', { length: 30 }),
+        birthDate: date('birth_date'),
         avatarUploadId: uuid('avatar_upload_id')
             .unique()
             .references((): AnyPgColumn => uploads.id, { onDelete: 'set null' }),

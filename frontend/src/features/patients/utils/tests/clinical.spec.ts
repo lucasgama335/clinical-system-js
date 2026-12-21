@@ -6,6 +6,7 @@ import {
     getGuardianRequirementReason,
     getPatientDisplayName,
     getTodayClinicIsoDate,
+    isBirthdayToday,
     isPatientMinor,
     resolveHealthPlanOption,
 } from '../clinical';
@@ -37,6 +38,13 @@ describe('[UNIT TEST]: utilitários clínicos do paciente', () => {
         expect(isPatientMinor('2010-01-01', new Date(2024, 0, 1))).toBe(true);
         expect(isPatientMinor('2006-01-01', new Date(2024, 0, 1))).toBe(false);
         expect(isPatientMinor('invalida', new Date(2024, 0, 1))).toBe(false);
+    });
+
+    it('identifica aniversário na data de referência', () => {
+        expect(isBirthdayToday('1990-05-20', new Date(2024, 4, 20))).toBe(true);
+        expect(isBirthdayToday('1990-05-20', new Date(2024, 4, 21))).toBe(false);
+        expect(isBirthdayToday('1990-02-30', new Date(2024, 4, 20))).toBe(false);
+        expect(isBirthdayToday('invalida', new Date(2024, 4, 20))).toBe(false);
     });
 
     it('descreve o motivo de exigência de responsável', () => {

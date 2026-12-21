@@ -1,5 +1,6 @@
 import { authKeys } from '@/features/auth/api/authKeys';
 import { authenticatedUserSchema } from '@/features/auth/schemas/authResponseSchemas';
+import { dashboardKeys } from '@/features/dashboard/api/dashboardKeys';
 import { apiClient, invalidateLocalSession, syncAccessToken } from '@/shared/api/httpClient';
 import { useAuthStore } from '@/shared/stores/authStore';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -41,6 +42,7 @@ export function useUpdateOwnProfile() {
         },
         onSuccess: (updatedUser) => {
             queryClient.setQueryData(authKeys.me(), updatedUser);
+            void queryClient.invalidateQueries({ queryKey: dashboardKeys.birthdays() });
         },
     });
 }

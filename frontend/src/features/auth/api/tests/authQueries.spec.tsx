@@ -17,6 +17,7 @@ const USER = {
     firstName: 'Ana',
     lastName: 'Souza',
     phone: null,
+    birthDate: null,
     professionalCouncilType: null,
     professionalCouncilState: null,
     professionalCouncilNumber: null,

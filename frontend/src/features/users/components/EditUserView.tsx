@@ -11,6 +11,7 @@ import {
 import { useAppStore } from '@/shared/stores/appStore';
 import { capitalizeName } from '@/shared/utils/capitalizeWords';
 import { cn } from '@/shared/utils/cn';
+import { getTodayIsoDate } from '@/shared/utils/date';
 import { formatPhoneMask } from '@/shared/utils/masks';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertTriangle, Check, FileCheck2, ShieldCheck, Stethoscope, User } from 'lucide-react';
@@ -192,6 +193,7 @@ export function EditUserView({
             lastName: userDetail.lastName,
             email: userDetail.email,
             phone: userDetail.phone ? formatPhoneMask(userDetail.phone) : '',
+            birthDate: userDetail.birthDate ?? '',
             professionalCouncilType: userDetail.professionalCouncilType ?? '',
             professionalCouncilState: userDetail.professionalCouncilState ?? '',
             professionalCouncilNumber: userDetail.professionalCouncilNumber ?? '',
@@ -202,6 +204,7 @@ export function EditUserView({
             userDetail.lastName,
             userDetail.email,
             userDetail.phone,
+            userDetail.birthDate,
             userDetail.professionalCouncilType,
             userDetail.professionalCouncilState,
             userDetail.professionalCouncilNumber,
@@ -252,7 +255,13 @@ export function EditUserView({
     const hasAnyProfessionalValue = Boolean(councilType || councilState || councilNumber || rqe);
 
     const handleInvalidSubmit = (formErrors: FieldErrors<UpdateUserFormValues>) => {
-        if (formErrors.firstName || formErrors.lastName || formErrors.email || formErrors.phone) {
+        if (
+            formErrors.firstName ||
+            formErrors.lastName ||
+            formErrors.email ||
+            formErrors.phone ||
+            formErrors.birthDate
+        ) {
             setActiveTab('profile');
             return;
         }
@@ -278,6 +287,7 @@ export function EditUserView({
                     lastName: values.lastName,
                     ...(emailChanged ? { email: normalizedEmail } : {}),
                     phone: values.phone.trim() ? values.phone.trim() : null,
+                    birthDate: values.birthDate.trim() || null,
                     professionalCouncilType: values.professionalCouncilType.trim() || null,
                     professionalCouncilState: values.professionalCouncilState.trim()
                         ? values.professionalCouncilState.trim().toUpperCase()
@@ -293,6 +303,7 @@ export function EditUserView({
                     lastName: updatedUser.lastName,
                     email: updatedUser.email,
                     phone: updatedUser.phone ? formatPhoneMask(updatedUser.phone) : '',
+                    birthDate: updatedUser.birthDate ?? '',
                     professionalCouncilType: updatedUser.professionalCouncilType ?? '',
                     professionalCouncilState: updatedUser.professionalCouncilState ?? '',
                     professionalCouncilNumber: updatedUser.professionalCouncilNumber ?? '',
@@ -331,7 +342,11 @@ export function EditUserView({
 
     const { dirtyFields } = form.formState;
     const isProfileDirty = Boolean(
-        dirtyFields.firstName || dirtyFields.lastName || dirtyFields.email || dirtyFields.phone,
+        dirtyFields.firstName ||
+            dirtyFields.lastName ||
+            dirtyFields.email ||
+            dirtyFields.phone ||
+            dirtyFields.birthDate,
     );
     const isProfessionalDirty = Boolean(
         dirtyFields.professionalCouncilType ||
@@ -343,7 +358,8 @@ export function EditUserView({
         form.formState.errors.firstName ||
         form.formState.errors.lastName ||
         form.formState.errors.email ||
-        form.formState.errors.phone,
+        form.formState.errors.phone ||
+        form.formState.errors.birthDate,
     );
     const hasProfessionalErrors = Boolean(
         form.formState.errors.professionalCouncilType ||
@@ -525,6 +541,19 @@ export function EditUserView({
                                         onBlur={field.onBlur}
                                     />
                                 )}
+                            />
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <Input
+                                label="Data de nascimento"
+                                type="date"
+                                max={getTodayIsoDate()}
+                                autoComplete="bday"
+                                disabled={!canEditTargetProfile}
+                                helperText="Opcional. Usada para exibir aniversariantes na dashboard."
+                                error={form.formState.errors.birthDate?.message}
+                                {...form.register('birthDate')}
                             />
                         </div>
 

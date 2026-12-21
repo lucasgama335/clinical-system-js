@@ -154,6 +154,24 @@ describe('[UNIT TEST]: Módulo de Usuários - Schemas', () => {
             expect(updateOwnProfileSchema.safeParse({ lastName: '  b  ' }).success).toBe(false);
         });
 
+        it('deve aceitar data de nascimento válida, converter vazio em null e rejeitar data inválida ou futura', () => {
+            const valid = updateOwnProfileSchema.safeParse({ birthDate: '1990-05-20' });
+            expect(valid.success).toBe(true);
+            if (valid.success) {
+                expect(valid.data.birthDate).toBe('1990-05-20');
+            }
+
+            const cleared = updateOwnProfileSchema.safeParse({ birthDate: '' });
+            expect(cleared.success).toBe(true);
+            if (cleared.success) {
+                expect(cleared.data.birthDate).toBeNull();
+            }
+
+            expect(updateOwnProfileSchema.safeParse({ birthDate: '20/05/1990' }).success).toBe(false);
+            expect(updateOwnProfileSchema.safeParse({ birthDate: '2999-01-01' }).success).toBe(false);
+            expect(updateOwnProfileSchema.safeParse({ birthDate: '1990-02-30' }).success).toBe(false);
+        });
+
         it('deve validar dados profissionais completos, normalizar UF em maiúsculas e rejeitar preenchimento parcial do conselho', () => {
             const valid = updateOwnProfileSchema.safeParse({
                 professionalCouncilType: 'CRM',

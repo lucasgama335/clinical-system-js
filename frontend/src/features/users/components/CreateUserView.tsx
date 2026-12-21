@@ -17,6 +17,7 @@ import { useDebounce } from '@/shared/hooks/useDebounce';
 import { useAppStore } from '@/shared/stores/appStore';
 import { capitalizeName } from '@/shared/utils/capitalizeWords';
 import { cn } from '@/shared/utils/cn';
+import { getTodayIsoDate } from '@/shared/utils/date';
 import { formatPhoneMask } from '@/shared/utils/masks';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
@@ -262,6 +263,7 @@ export function CreateUserView({ canViewDepartments }: CreateUserViewProps) {
             lastName: '',
             email: '',
             phone: '',
+            birthDate: '',
             password: '',
             passwordConfirmation: '',
             departments: [],
@@ -312,7 +314,8 @@ export function CreateUserView({ canViewDepartments }: CreateUserViewProps) {
             formErrors.firstName ||
             formErrors.lastName ||
             formErrors.email ||
-            formErrors.phone
+            formErrors.phone ||
+            formErrors.birthDate
         ) {
             setActiveTab('profile');
             return;
@@ -338,6 +341,7 @@ export function CreateUserView({ canViewDepartments }: CreateUserViewProps) {
                 lastName: values.lastName,
                 email: values.email.trim().toLowerCase(),
                 phone: values.phone.trim() ? values.phone.trim() : null,
+                birthDate: values.birthDate.trim() || null,
                 password: values.password,
                 passwordConfirmation: values.passwordConfirmation,
                 ...(values.departments.length > 0 ? { departments: values.departments } : {}),
@@ -385,7 +389,8 @@ export function CreateUserView({ canViewDepartments }: CreateUserViewProps) {
         form.formState.errors.firstName ||
             form.formState.errors.lastName ||
             form.formState.errors.email ||
-            form.formState.errors.phone,
+            form.formState.errors.phone ||
+            form.formState.errors.birthDate,
     );
     const hasProfessionalErrors = Boolean(
         form.formState.errors.professionalCouncilType ||
@@ -563,6 +568,18 @@ export function CreateUserView({ canViewDepartments }: CreateUserViewProps) {
                                         onBlur={field.onBlur}
                                     />
                                 )}
+                            />
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <Input
+                                label="Data de nascimento"
+                                type="date"
+                                max={getTodayIsoDate()}
+                                autoComplete="bday"
+                                helperText="Opcional. Usada para exibir aniversariantes na dashboard."
+                                error={form.formState.errors.birthDate?.message}
+                                {...form.register('birthDate')}
                             />
                         </div>
                     </div>

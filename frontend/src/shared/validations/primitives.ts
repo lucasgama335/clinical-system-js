@@ -1,4 +1,5 @@
 import { capitalizeName } from '@/shared/utils/capitalizeWords';
+import { getTodayIsoDate } from '@/shared/utils/date';
 import { z } from 'zod';
 
 export const SPECIAL_CHAR_REGEX = /[!@#$%^&*(),.?":{}|<>]/;
@@ -45,6 +46,30 @@ export const optionalPhoneField = z
         (val) => val === '' || (val.length >= 8 && val.length <= 30 && /^[0-9+()\-\s]+$/.test(val)),
         'Informe um telefone válido (ex.: (11) 99999-9999) ou deixe em branco.',
     );
+
+const BIRTH_DATE_ISO_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+export const optionalBirthDateField = z
+    .string()
+    .trim()
+    .refine((val) => {
+        if (val === '') return true;
+        const match = BIRTH_DATE_ISO_REGEX.exec(val);
+        if (!match) return false;
+        const year = Number(match[1]);
+        const month = Number(match[2]);
+        const day = Number(match[3]);
+        if (year < 1900) return false;
+        const parsed = new Date(year, month - 1, day);
+        if (
+            parsed.getFullYear() !== year ||
+            parsed.getMonth() !== month - 1 ||
+            parsed.getDate() !== day
+        ) {
+            return false;
+        }
+        return val <= getTodayIsoDate();
+    }, 'Informe uma data de nascimento válida e não futura.');
 
 export const userFirstNameField = (minMessage = 'O nome deve ter no mínimo 2 caracteres.') =>
     z

@@ -40,43 +40,43 @@ export interface IPatientsRepository {
     transaction<T>(fn: (db: TransactionClient) => Promise<T>): Promise<T>;
 }
 
+export function buildScopedPatientAccessCondition(db: DatabaseType, actorId: string): SQL {
+    return or(
+        exists(
+            db
+                .select({ id: appointments.id })
+                .from(appointments)
+                .where(and(eq(appointments.patientId, patients.id), eq(appointments.professionalId, actorId), ne(appointments.status, 'cancelled'))),
+        ),
+        exists(
+            db
+                .select({ id: patientClinicalEvolutions.id })
+                .from(patientClinicalEvolutions)
+                .where(and(eq(patientClinicalEvolutions.patientId, patients.id), eq(patientClinicalEvolutions.authorId, actorId))),
+        ),
+        exists(
+            db
+                .select({ id: patientAccessGrants.id })
+                .from(patientAccessGrants)
+                .where(
+                    and(
+                        eq(patientAccessGrants.patientId, patients.id),
+                        eq(patientAccessGrants.granteeUserId, actorId),
+                        or(isNull(patientAccessGrants.expiresAt), gt(patientAccessGrants.expiresAt, sql`now()`)),
+                    ),
+                ),
+        ),
+    )!;
+}
+
 export class DrizzlePatientsRepository implements IPatientsRepository, IPatientAccessLinkRepository {
     constructor(private readonly db: DatabaseType) {}
-
-    private buildScopedAccessCondition(actorId: string): SQL {
-        return or(
-            exists(
-                this.db
-                    .select({ id: appointments.id })
-                    .from(appointments)
-                    .where(and(eq(appointments.patientId, patients.id), eq(appointments.professionalId, actorId), ne(appointments.status, 'cancelled'))),
-            ),
-            exists(
-                this.db
-                    .select({ id: patientClinicalEvolutions.id })
-                    .from(patientClinicalEvolutions)
-                    .where(and(eq(patientClinicalEvolutions.patientId, patients.id), eq(patientClinicalEvolutions.authorId, actorId))),
-            ),
-            exists(
-                this.db
-                    .select({ id: patientAccessGrants.id })
-                    .from(patientAccessGrants)
-                    .where(
-                        and(
-                            eq(patientAccessGrants.patientId, patients.id),
-                            eq(patientAccessGrants.granteeUserId, actorId),
-                            or(isNull(patientAccessGrants.expiresAt), gt(patientAccessGrants.expiresAt, sql`now()`)),
-                        ),
-                    ),
-            ),
-        )!;
-    }
 
     async findMany(page: number, limit: number, filters?: PatientsFilters, accessScope?: PatientListAccessScope): Promise<PatientsFindManyResponse> {
         const offset = (page - 1) * limit;
         const conditions: SQL[] = [];
         if (accessScope?.scope === 'scoped') {
-            conditions.push(this.buildScopedAccessCondition(accessScope.actorId));
+            conditions.push(buildScopedPatientAccessCondition(this.db, accessScope.actorId));
         }
         if (filters?.search) {
             const rawSearch = filters.search.trim();

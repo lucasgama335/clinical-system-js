@@ -15,6 +15,7 @@ import { cn } from '@/shared/utils/cn';
 import { formatDateBr } from '@/shared/utils/date';
 import { CalendarDays, User, Wallet } from 'lucide-react';
 import { Link } from 'react-router';
+import { BirthdaysCard } from '../components/BirthdaysCard';
 import { DashboardViewSwitcher } from '../components/DashboardViewSwitcher';
 import { ProfessionalAgendaCard } from '../components/ProfessionalAgendaCard';
 import { ProfessionalFinancialCard } from '../components/ProfessionalFinancialCard';
@@ -306,6 +307,8 @@ export function ProfessionalDashboardPage() {
                 reducedMotion={reducedMotion}
                 actions={heroActions}
             />
+
+            <BirthdaysCard />
 
             {loadingMyPermissions ? (
                 <ProfessionalDashboardSkeleton />

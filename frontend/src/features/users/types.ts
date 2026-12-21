@@ -26,6 +26,7 @@ export interface RegisterUserPayload {
     lastName: string;
     email: string;
     phone: string | null;
+    birthDate?: string | null;
     password: string;
     passwordConfirmation: string;
     departments?: string[];
@@ -39,6 +40,7 @@ export interface UpdateUserPayload {
     lastName?: string;
     email?: string;
     phone?: string | null;
+    birthDate?: string | null;
     professionalCouncilType?: string | null;
     professionalCouncilState?: string | null;
     professionalCouncilNumber?: string | null;

@@ -1,6 +1,7 @@
 import { appointmentKeys } from '@/features/appointments/api/appointmentKeys';
 import { authKeys } from '@/features/auth/api/authKeys';
 import type { AuthenticatedUser } from '@/features/auth/types';
+import { dashboardKeys } from '@/features/dashboard/api/dashboardKeys';
 import { patientKeys } from '@/features/patients/api/patientKeys';
 import { evictAvatarObjectUrl } from '@/features/uploads/utils/avatarObjectUrlCache';
 import { apiClient } from '@/shared/api/httpClient';
@@ -64,6 +65,7 @@ export function useRegisterUser() {
         },
         onSuccess: () => {
             void queryClient.invalidateQueries({ queryKey: userKeys.lists() });
+            void queryClient.invalidateQueries({ queryKey: dashboardKeys.birthdays() });
         },
     });
 }
@@ -79,6 +81,7 @@ export function useUpdateUser() {
             void queryClient.invalidateQueries({ queryKey: userKeys.lists() });
             void queryClient.invalidateQueries({ queryKey: userKeys.access(variables.id) });
             void queryClient.invalidateQueries({ queryKey: authKeys.me() });
+            void queryClient.invalidateQueries({ queryKey: dashboardKeys.birthdays() });
         },
     });
 }
