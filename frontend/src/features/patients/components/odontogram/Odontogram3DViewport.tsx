@@ -10,7 +10,7 @@ import {
     SURFACE_LABELS,
     TOOTH_STATUS_META,
 } from '@/features/patients/utils/odontogram';
-import { Loader2, RotateCcw, TriangleAlert } from 'lucide-react';
+import { Eye, Loader2, RotateCcw, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
     ODONTOGRAM_3D_ATTRIBUTION,
@@ -31,6 +31,7 @@ interface Odontogram3DViewportProps {
     canEdit: boolean;
     isBrushing: boolean;
     onSelectTooth: (code: string) => void;
+    onIsolateTooth: (code: string) => void;
     onClickSurface: (code: string, surface: OdontogramSurfaceKey) => void;
     onRequest2D?: () => void;
 }
@@ -54,19 +55,22 @@ export function Odontogram3DViewport({
     canEdit,
     isBrushing,
     onSelectTooth,
+    onIsolateTooth,
     onClickSurface,
     onRequest2D,
 }: Odontogram3DViewportProps) {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const sceneRef = useRef<Odontogram3DScene | null>(null);
     const loadedModelsRef = useRef<Map<ToothModelKey, LoadedToothModel>>(new Map());
-    const callbacksRef = useRef({ onSelectTooth, onClickSurface });
+    const callbacksRef = useRef({ onSelectTooth, onClickSurface, onIsolateTooth });
     const teethRef = useRef(teeth);
     const selectedCodeRef = useRef(selectedToothCode);
+    const isolatedCodeRef = useRef<string | null>(null);
     const canEditRef = useRef(canEdit);
     const isBrushingRef = useRef(isBrushing);
 
     const [hoveredHit, setHoveredHit] = useState<Odontogram3DHit | null>(null);
+    const [isolatedToothCode, setIsolatedToothCode] = useState<string | null>(null);
     const [isLoadingModels, setIsLoadingModels] = useState(true);
     const [loadProgress, setLoadProgress] = useState<{ completed: number; total: number } | null>(
         null,
@@ -76,8 +80,8 @@ export function Odontogram3DViewport({
     const [retryNonce, setRetryNonce] = useState(0);
 
     useEffect(() => {
-        callbacksRef.current = { onSelectTooth, onClickSurface };
-    }, [onSelectTooth, onClickSurface]);
+        callbacksRef.current = { onSelectTooth, onClickSurface, onIsolateTooth };
+    }, [onSelectTooth, onClickSurface, onIsolateTooth]);
 
     useEffect(() => {
         teethRef.current = teeth;
@@ -88,6 +92,11 @@ export function Odontogram3DViewport({
         selectedCodeRef.current = selectedToothCode;
         sceneRef.current?.setSelectedTooth(selectedToothCode);
     }, [selectedToothCode]);
+
+    useEffect(() => {
+        isolatedCodeRef.current = isolatedToothCode;
+        sceneRef.current?.setIsolatedTooth(isolatedToothCode);
+    }, [isolatedToothCode]);
 
     useEffect(() => {
         canEditRef.current = canEdit;
@@ -110,6 +119,10 @@ export function Odontogram3DViewport({
                 onSelectTooth: (code) => callbacksRef.current.onSelectTooth(code),
                 onClickSurface: (code, surface) =>
                     callbacksRef.current.onClickSurface(code, surface),
+                onClickToothLabel: (code) => {
+                    callbacksRef.current.onIsolateTooth(code);
+                    setIsolatedToothCode(code);
+                },
                 onHover: (hit) => setHoveredHit(hit),
                 onContextLost: () => setSceneError(SCENE_ERROR_FALLBACK),
             });
@@ -182,6 +195,7 @@ export function Odontogram3DViewport({
                 scene.setDentition(dentitionMode, models);
                 scene.setTeeth(teethRef.current);
                 scene.setSelectedTooth(selectedCodeRef.current);
+                scene.setIsolatedTooth(isolatedCodeRef.current);
                 scene.setEditable(canEditRef.current);
                 scene.setBrushing(isBrushingRef.current);
                 setIsLoadingModels(false);
@@ -254,21 +268,41 @@ export function Odontogram3DViewport({
                     </div>
                 )}
 
-                <div className="absolute right-3 top-3 z-10 flex flex-wrap justify-end gap-1.5">
-                    {CAMERA_PRESETS.map((preset) => (
+                {isolatedToothCode && (
+                    <div className="absolute left-3 top-3 z-10 flex max-w-[calc(100%-7rem)] flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-lg border border-sky-400/40 bg-slate-950/85 px-2.5 py-1.5 text-[11px] font-semibold text-sky-100 shadow-lg backdrop-blur">
+                            <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <span>
+                                Dente {isolatedToothCode} ·{' '}
+                                {getToothAnatomicalName(isolatedToothCode)}
+                            </span>
+                        </span>
                         <button
-                            key={preset.id}
                             type="button"
-                            onClick={() => sceneRef.current?.setCameraPreset(preset.id)}
-                            className="cursor-pointer rounded-md border border-white/10 bg-slate-900/75 px-2 py-1 text-[11px] font-medium text-slate-200 backdrop-blur transition-colors hover:bg-slate-800 hover:text-white"
+                            onClick={() => setIsolatedToothCode(null)}
+                            className="cursor-pointer rounded-lg border border-white/15 bg-slate-900/85 px-2.5 py-1.5 text-[11px] font-semibold text-slate-100 shadow-lg backdrop-blur transition-colors hover:bg-slate-800 hover:text-white"
                         >
-                            {preset.label}
+                            Ver arcada completa
                         </button>
-                    ))}
+                    </div>
+                )}
+
+                <div className="absolute right-3 top-3 z-10 flex flex-wrap justify-end gap-1.5">
+                    {!isolatedToothCode &&
+                        CAMERA_PRESETS.map((preset) => (
+                            <button
+                                key={preset.id}
+                                type="button"
+                                onClick={() => sceneRef.current?.setCameraPreset(preset.id)}
+                                className="cursor-pointer rounded-md border border-white/10 bg-slate-900/75 px-2 py-1 text-[11px] font-medium text-slate-200 backdrop-blur transition-colors hover:bg-slate-800 hover:text-white"
+                            >
+                                {preset.label}
+                            </button>
+                        ))}
                     <button
                         type="button"
-                        aria-label="Redefinir câmera"
-                        title="Redefinir câmera"
+                        aria-label={isolatedToothCode ? 'Recentralizar dente' : 'Redefinir câmera'}
+                        title={isolatedToothCode ? 'Recentralizar dente' : 'Redefinir câmera'}
                         onClick={() => sceneRef.current?.resetView()}
                         className="inline-flex cursor-pointer items-center rounded-md border border-white/10 bg-slate-900/75 p-1.5 text-slate-200 backdrop-blur transition-colors hover:bg-slate-800 hover:text-white"
                     >
@@ -327,8 +361,9 @@ export function Odontogram3DViewport({
 
             <div className="flex flex-col gap-1 px-1 text-[11px] leading-relaxed text-slate-500 sm:flex-row sm:items-center sm:justify-between dark:text-slate-400">
                 <span>
-                    Arraste para girar · role para aproximar · passe o mouse para destacar a face ·
-                    clique para marcar.
+                    {isolatedToothCode
+                        ? `Dente ${isolatedToothCode} isolado · arraste para girar · role para aproximar.`
+                        : 'Arraste para girar · role para aproximar · passe o mouse para destacar a face · clique no dente para marcar · clique no número para isolar o dente.'}
                 </span>
                 <span
                     className="text-slate-400 dark:text-slate-500"

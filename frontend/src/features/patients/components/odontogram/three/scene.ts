@@ -29,17 +29,19 @@ export interface Odontogram3DHit {
 export interface Odontogram3DSceneCallbacks {
     onSelectTooth: (code: string) => void;
     onClickSurface: (code: string, surface: OdontogramSurfaceKey) => void;
+    onClickToothLabel: (code: string) => void;
     onHover: (hit: Odontogram3DHit | null) => void;
     onContextLost?: () => void;
 }
 
 interface ToothEntry {
     placement: Odontogram3DToothPlacement;
+    group: THREE.Group;
     mesh: THREE.Mesh;
     materialHandle: ToothMaterialHandle;
     overlay: ToothStatusOverlayHandle;
     labelObject: CSS2DObject;
-    labelElement: HTMLDivElement;
+    labelElement: HTMLButtonElement;
     labelCodeElement: HTMLSpanElement;
     labelStatusElement: HTMLSpanElement;
     status: OdontogramToothStatus;
@@ -48,6 +50,8 @@ interface ToothEntry {
 type InternalCameraView = Odontogram3DCameraPreset | 'perspective';
 
 const DEFAULT_FIT_DISTANCE = 8;
+const DEFAULT_MIN_DISTANCE = 2.4;
+const DEFAULT_MAX_DISTANCE = 28;
 const HOVER_THROTTLE_MS = 30;
 const CLICK_MAX_DISTANCE_PX = 6;
 const CLICK_MAX_DURATION_MS = 700;
@@ -72,6 +76,7 @@ export class Odontogram3DScene {
     private readonly pickMeshes: THREE.Mesh[] = [];
     private teeth: OdontogramTeethMap = {};
     private selectedCode: string | null = null;
+    private isolatedCode: string | null = null;
     private hoveredCode: string | null = null;
     private hoveredSurface: OdontogramSurfaceKey | null = null;
     private hoveredKey: string | null = null;
@@ -84,6 +89,12 @@ export class Odontogram3DScene {
     private readonly archSize = new THREE.Vector3();
     private fitDistance = DEFAULT_FIT_DISTANCE;
     private cameraGoal: { position: THREE.Vector3; target: THREE.Vector3 } | null = null;
+    private savedViewBeforeIsolation: {
+        position: THREE.Vector3;
+        target: THREE.Vector3;
+        minDistance: number;
+        maxDistance: number;
+    } | null = null;
     private frameHandle: number | null = null;
     private lastFrameTime = 0;
     private disposed = false;
@@ -154,8 +165,8 @@ export class Odontogram3DScene {
         this.controls.enablePan = false;
         this.controls.rotateSpeed = 0.85;
         this.controls.zoomSpeed = 0.85;
-        this.controls.minDistance = 2.4;
-        this.controls.maxDistance = 28;
+        this.controls.minDistance = DEFAULT_MIN_DISTANCE;
+        this.controls.maxDistance = DEFAULT_MAX_DISTANCE;
         this.controls.minPolarAngle = 0.05;
         this.controls.maxPolarAngle = Math.PI - 0.05;
         this.controls.addEventListener('start', this.handleControlStart);
@@ -205,6 +216,7 @@ export class Odontogram3DScene {
             mesh.userData.odontogramToothCode = placement.code;
 
             const group = new THREE.Group();
+            group.name = `odontogram-tooth-${placement.code}`;
             group.position.set(placement.x, placement.y, placement.z);
             group.rotation.y = placement.rotationY;
             group.scale.set(
@@ -217,6 +229,20 @@ export class Odontogram3DScene {
             this.pickMeshes.push(mesh);
 
             const labelParts = this.createLabelElement(placement);
+            labelParts.element.addEventListener('click', (event) => {
+                event.stopPropagation();
+                this.callbacks.onClickToothLabel(placement.code);
+            });
+            labelParts.element.addEventListener('pointerenter', () => {
+                if (this.isolatedCode === null) {
+                    this.updateHover({ code: placement.code, surface: null });
+                }
+            });
+            labelParts.element.addEventListener('pointerleave', () => {
+                if (this.hoveredCode === placement.code) {
+                    this.updateHover(null);
+                }
+            });
             const labelObject = new CSS2DObject(labelParts.element);
             const labelPosition = getOdontogram3DLabelPosition(placement);
             labelObject.position.set(labelPosition.x, labelPosition.y, labelPosition.z);
@@ -224,6 +250,7 @@ export class Odontogram3DScene {
 
             this.entries.set(placement.code, {
                 placement,
+                group,
                 mesh,
                 materialHandle,
                 overlay: this.overlayManager.createHandle({
@@ -249,10 +276,21 @@ export class Odontogram3DScene {
             this.archSize.set(5, 2.4, 4.2);
         }
         this.recomputeFitDistance();
+        this.applyIsolationVisibility();
         this.applyTeethData();
         this.updateLabelStyles();
 
-        if (isFirstBuild) {
+        const isolatedEntry = this.isolatedCode
+            ? this.entries.get(this.isolatedCode)
+            : undefined;
+        if (isolatedEntry) {
+            this.focusIsolatedTooth(isolatedEntry, isFirstBuild);
+        } else if (this.isolatedCode) {
+            this.isolatedCode = null;
+            this.applyIsolationVisibility();
+            this.updateLabelVisibility();
+            this.restoreViewAfterIsolation(isFirstBuild);
+        } else if (isFirstBuild) {
             this.applyPreset('perspective', true);
         } else {
             this.applyPreset('perspective', false);
@@ -275,6 +313,32 @@ export class Odontogram3DScene {
         this.updateLabelStyles();
     }
 
+    setIsolatedTooth(code: string | null): void {
+        if (this.disposed) return;
+        const nextCode = code && this.entries.has(code) ? code : null;
+        if (nextCode === this.isolatedCode) return;
+
+        if (nextCode !== null && this.isolatedCode === null) {
+            this.savedViewBeforeIsolation = {
+                position: this.camera.position.clone(),
+                target: this.controls.target.clone(),
+                minDistance: this.controls.minDistance,
+                maxDistance: this.controls.maxDistance,
+            };
+        }
+
+        this.isolatedCode = nextCode;
+        this.applyIsolationVisibility();
+        this.updateLabelStyles();
+
+        if (nextCode) {
+            const entry = this.entries.get(nextCode);
+            if (entry) this.focusIsolatedTooth(entry, false);
+            return;
+        }
+        this.restoreViewAfterIsolation(false);
+    }
+
     setEditable(canEdit: boolean): void {
         this.canEdit = canEdit;
         this.updateCursor();
@@ -286,12 +350,17 @@ export class Odontogram3DScene {
     }
 
     setCameraPreset(preset: Odontogram3DCameraPreset): void {
-        if (this.disposed) return;
+        if (this.disposed || this.isolatedCode !== null) return;
         this.applyPreset(preset, false);
     }
 
     resetView(): void {
         if (this.disposed) return;
+        if (this.isolatedCode !== null) {
+            const entry = this.entries.get(this.isolatedCode);
+            if (entry) this.focusIsolatedTooth(entry, false);
+            return;
+        }
         this.applyPreset('perspective', false);
     }
 
@@ -373,11 +442,14 @@ export class Odontogram3DScene {
     }
 
     private createLabelElement(placement: Odontogram3DToothPlacement): {
-        element: HTMLDivElement;
+        element: HTMLButtonElement;
         code: HTMLSpanElement;
         status: HTMLSpanElement;
     } {
-        const element = document.createElement('div');
+        const element = document.createElement('button');
+        element.type = 'button';
+        element.style.appearance = 'none';
+        element.style.margin = '0';
         element.style.padding = '1px 5px 2px';
         element.style.borderRadius = '5px';
         element.style.border = '1px solid rgba(148, 163, 184, 0.32)';
@@ -388,7 +460,8 @@ export class Odontogram3DScene {
         element.style.whiteSpace = 'nowrap';
         element.style.userSelect = 'none';
         element.style.backdropFilter = 'blur(4px)';
-        element.style.pointerEvents = 'none';
+        element.style.pointerEvents = 'auto';
+        element.style.cursor = 'pointer';
 
         const content = document.createElement('div');
         content.style.display = 'flex';
@@ -447,16 +520,89 @@ export class Odontogram3DScene {
                   ? 'rgba(30, 41, 59, 0.94)'
                   : 'rgba(15, 23, 42, 0.72)';
             entry.labelElement.style.zIndex = isSelected ? '3' : isHovered ? '2' : '1';
+            entry.labelElement.title = `Clique para visualizar o dente ${code} isolado`;
+            entry.labelElement.setAttribute('aria-label', `Dente ${code}: visualizar isolado`);
         }
         this.updateLabelVisibility();
     }
 
     private updateLabelVisibility(): void {
         for (const entry of this.entries.values()) {
+            if (this.isolatedCode !== null) {
+                entry.labelObject.visible = false;
+                continue;
+            }
             const hiddenByView =
                 (this.labelVisibilityMode === 'lowerOnly' && entry.placement.upper) ||
                 (this.labelVisibilityMode === 'upperOnly' && !entry.placement.upper);
             entry.labelObject.visible = !hiddenByView;
+        }
+    }
+
+    private applyIsolationVisibility(): void {
+        const isolationActive = this.isolatedCode !== null;
+        for (const entry of this.entries.values()) {
+            entry.group.visible =
+                !isolationActive || entry.placement.code === this.isolatedCode;
+        }
+        if (
+            isolationActive &&
+            this.hoveredCode !== null &&
+            this.hoveredCode !== this.isolatedCode
+        ) {
+            this.updateHover(null);
+        }
+    }
+
+    private focusIsolatedTooth(entry: ToothEntry, immediate: boolean): void {
+        const bounds = new THREE.Box3().setFromObject(entry.group);
+        if (bounds.isEmpty()) return;
+        const center = bounds.getCenter(new THREE.Vector3());
+        const size = bounds.getSize(new THREE.Vector3());
+        const radius = Math.max(size.x, size.y, size.z) * 0.5;
+        const safeRadius = Math.max(radius, 0.12);
+        const vFov = THREE.MathUtils.degToRad(this.camera.fov);
+        const aspect = Math.max(this.camera.aspect, 0.2);
+        const halfVertical = Math.tan(vFov / 2);
+        const halfHorizontal = halfVertical * aspect;
+        const distance =
+            (safeRadius / Math.min(halfVertical, halfHorizontal)) * 1.35;
+        const direction = new THREE.Vector3(0, 0.28, 1)
+            .normalize()
+            .applyAxisAngle(new THREE.Vector3(0, 1, 0), entry.placement.rotationY);
+        const position = center.clone().add(direction.multiplyScalar(distance));
+
+        this.controls.minDistance = Math.max(0.25, distance * 0.35);
+        this.controls.maxDistance = Math.max(distance * 3.5, 6);
+
+        if (immediate) {
+            this.cameraGoal = null;
+            this.camera.position.copy(position);
+            this.controls.target.copy(center);
+            this.controls.update();
+        } else {
+            this.cameraGoal = { position, target: center };
+        }
+    }
+
+    private restoreViewAfterIsolation(immediate: boolean): void {
+        const saved = this.savedViewBeforeIsolation;
+        this.savedViewBeforeIsolation = null;
+        if (!saved) {
+            this.controls.minDistance = DEFAULT_MIN_DISTANCE;
+            this.controls.maxDistance = DEFAULT_MAX_DISTANCE;
+            this.applyPreset('perspective', immediate);
+            return;
+        }
+        this.controls.minDistance = saved.minDistance;
+        this.controls.maxDistance = saved.maxDistance;
+        if (immediate) {
+            this.cameraGoal = null;
+            this.camera.position.copy(saved.position);
+            this.controls.target.copy(saved.target);
+            this.controls.update();
+        } else {
+            this.cameraGoal = { position: saved.position, target: saved.target };
         }
     }
 
@@ -615,7 +761,13 @@ export class Odontogram3DScene {
         this.pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
         this.raycaster.setFromCamera(this.pointerNdc, this.camera);
 
-        const intersections = this.raycaster.intersectObjects(this.pickMeshes, false);
+        const pickTargets =
+            this.isolatedCode !== null
+                ? this.pickMeshes.filter(
+                      (mesh) => mesh.userData.odontogramToothCode === this.isolatedCode,
+                  )
+                : this.pickMeshes;
+        const intersections = this.raycaster.intersectObjects(pickTargets, false);
         for (const intersection of intersections) {
             const code = intersection.object.userData.odontogramToothCode;
             if (typeof code !== 'string') continue;

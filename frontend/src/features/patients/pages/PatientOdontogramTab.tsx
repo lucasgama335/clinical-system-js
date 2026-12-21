@@ -265,6 +265,10 @@ export function PatientOdontogramTab() {
         }
     };
 
+    const handleIsolateTooth = (code: string) => {
+        setSelectedToothCode(code);
+    };
+
     const handleClickSurface = (code: string, surface: OdontogramSurfaceKey) => {
         setSelectedToothCode(code);
         if (!canUpdateClinical) return;
@@ -908,6 +912,7 @@ export function PatientOdontogramTab() {
                                 canEdit={canUpdateClinical}
                                 isBrushing={activeBrush.kind !== 'inspect'}
                                 onSelectTooth={handleSelectTooth}
+                                onIsolateTooth={handleIsolateTooth}
                                 onClickSurface={handleClickSurface}
                                 onRequest2D={() => setViewMode('2d')}
                             />
