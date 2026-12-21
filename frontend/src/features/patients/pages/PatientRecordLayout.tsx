@@ -73,6 +73,36 @@ import { PATIENT_TOOLS_LIST } from '../utils/odontogram';
 import { PATIENT_DOCUMENT_TYPE_LIST } from '../utils/patientDocuments';
 import type { PatientRecordOutletContext } from './patientRecordContext';
 
+const RECORD_TAB_BASE_CLASS =
+    'relative inline-flex min-h-10 items-center gap-2 rounded-xl px-3.5 text-sm font-medium transition-all whitespace-nowrap shrink-0';
+const RECORD_TAB_ACTIVE_CLASS =
+    'bg-white text-brand-700 shadow-xs ring-1 ring-slate-200/80 dark:bg-slate-800 dark:text-brand-300 dark:ring-slate-700';
+const RECORD_TAB_INACTIVE_CLASS =
+    'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/50 dark:hover:text-white';
+
+const DROPDOWN_MENU_WIDTH = 272;
+
+interface OpenPatientRecordDropdown {
+    type: 'docs' | 'tools';
+    top: number;
+    left: number;
+}
+
+function getDropdownPosition(triggerEl: HTMLButtonElement | null): {
+    top: number;
+    left: number;
+} {
+    const rect = triggerEl?.getBoundingClientRect();
+    if (!rect) return { top: 0, left: 12 };
+    return {
+        top: rect.bottom + 6,
+        left: Math.max(
+            12,
+            Math.min(rect.left, window.innerWidth - DROPDOWN_MENU_WIDTH - 12),
+        ),
+    };
+}
+
 export function PatientRecordLayout() {
     const { patientId } = useParams<{ patientId: string }>();
     const updatePatientAvatarMutation = useUpdatePatientAvatar();
@@ -86,15 +116,9 @@ export function PatientRecordLayout() {
     const docsTriggerRef = useRef<HTMLButtonElement>(null);
     const toolsTriggerRef = useRef<HTMLButtonElement>(null);
     const dropdownMenuRef = useRef<HTMLDivElement>(null);
-    const [openDropdown, setOpenDropdown] = useState<'docs' | 'tools' | null>(null);
-    const [dropdownPos, setDropdownPos] = useState<{ top: number; left: number }>({
-        top: 0,
-        left: 0,
-    });
+    const [openDropdown, setOpenDropdown] = useState<OpenPatientRecordDropdown | null>(null);
     const isValidPatientId = Boolean(patientId && isValidUuid(patientId));
-    const isTimelineRoute = Boolean(
-        useMatch({ path: APP_ROUTES.patientRecord, end: true }),
-    );
+    const isTimelineRoute = Boolean(useMatch({ path: APP_ROUTES.patientRecord, end: true }));
     const { isLoading: loadingMyPermissions, can, canAny } = useMyPermissions();
     const canUpdate = can(PERMISSIONS.PATIENTS_UPDATE);
     const canManagePatientGrants = can(PERMISSIONS.PATIENTS_GRANTS_MANAGE);
@@ -156,26 +180,31 @@ export function PatientRecordLayout() {
     const hasTimelineClinicalViaGrant =
         !canViewClinical && Boolean(cachedTimeline?.pages[0]?.meta.canViewClinical);
 
+    const toggleDropdown = (type: OpenPatientRecordDropdown['type']) => {
+        setOpenDropdown((prev) => {
+            if (prev?.type === type) return null;
+            const triggerEl = type === 'docs' ? docsTriggerRef.current : toolsTriggerRef.current;
+            return { type, ...getDropdownPosition(triggerEl) };
+        });
+    };
+
+    const activeDropdownType = openDropdown?.type ?? null;
+
     useEffect(() => {
-        if (!openDropdown) return;
+        if (!activeDropdownType) return;
         const triggerEl =
-            openDropdown === 'docs' ? docsTriggerRef.current : toolsTriggerRef.current;
+            activeDropdownType === 'docs' ? docsTriggerRef.current : toolsTriggerRef.current;
 
         const updatePosition = () => {
-            const rect = triggerEl?.getBoundingClientRect();
-            if (!rect) return;
-            const menuWidth = 272;
-            const clampedLeft = Math.max(
-                12,
-                Math.min(rect.left, window.innerWidth - menuWidth - 12),
-            );
-            setDropdownPos({
-                top: rect.bottom + 6,
-                left: clampedLeft,
+            setOpenDropdown((prev) => {
+                if (!prev || prev.type !== activeDropdownType) return prev;
+                const nextPosition = getDropdownPosition(triggerEl);
+                if (prev.top === nextPosition.top && prev.left === nextPosition.left) {
+                    return prev;
+                }
+                return { ...prev, ...nextPosition };
             });
         };
-
-        updatePosition();
 
         const handleMouseDown = (event: MouseEvent) => {
             const target = event.target as Node;
@@ -202,7 +231,7 @@ export function PatientRecordLayout() {
             window.removeEventListener('resize', updatePosition);
             window.removeEventListener('scroll', updatePosition, true);
         };
-    }, [openDropdown]);
+    }, [activeDropdownType]);
 
     if (loadingMyPermissions || (isValidPatientId && loadingDetail)) {
         return (
@@ -338,299 +367,382 @@ export function PatientRecordLayout() {
             </div>
             <section
                 aria-label="Resumo do paciente"
-                className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
+                className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900"
             >
-                <div className="p-5 sm:p-6 space-y-4">
-                    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                        <div className="flex items-start gap-4 min-w-0">
-                            {canUpdate ? (
-                                <AvatarUploadControl
-                                    name={displayName}
-                                    avatarUrl={patient.avatarUrl}
-                                    purpose="patient_avatar"
-                                    size="xl"
-                                    variant="minimal"
-                                    onUploadComplete={async (uploadId) => {
-                                        const updated =
-                                            await updatePatientAvatarMutation.mutateAsync({
-                                                id: patient.id,
-                                                uploadId,
-                                            });
-                                        return updated.avatarUrl;
-                                    }}
-                                    onRemoveAvatar={async () => {
-                                        await removePatientAvatarMutation.mutateAsync(patient.id);
-                                    }}
-                                />
-                            ) : (
-                                <Avatar name={displayName} src={patient.avatarUrl} size="xl" />
-                            )}
-                            <div className="min-w-0 space-y-1">
-                                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                                    <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white truncate">
-                                        {displayName}
-                                    </h1>
-                                    <span
-                                        className={cn(
-                                            'inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap',
-                                            isConvenio
-                                                ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300'
-                                                : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
-                                        )}
-                                    >
-                                        {isConvenio ? (
-                                            <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                                        ) : (
-                                            <Wallet className="h-3 w-3" aria-hidden="true" />
-                                        )}
-                                        <span>
-                                            {isConvenio
-                                                ? patient.insuranceName || 'Convênio'
-                                                : 'Particular'}
-                                        </span>
-                                    </span>
-                                    {canViewClinical && knownBloodType && (
-                                        <span
-                                            title="Tipo sanguíneo registrado no perfil clínico"
-                                            className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-rose-800 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-200 whitespace-nowrap"
-                                        >
-                                            <Droplet className="h-3 w-3" aria-hidden="true" />
-                                            <span>{knownBloodType}</span>
-                                        </span>
+                <div className="relative">
+                    <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-linear-to-r from-brand-50/90 via-sky-50/60 to-transparent dark:from-brand-500/10 dark:via-sky-500/5"
+                    />
+                    <div className="relative space-y-4 p-5 sm:p-6">
+                        <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
+                            <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-start">
+                                <div className="relative shrink-0 self-start rounded-full bg-white p-1 shadow-sm ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-700/80">
+                                    {canUpdate ? (
+                                        <AvatarUploadControl
+                                            name={displayName}
+                                            avatarUrl={patient.avatarUrl}
+                                            purpose="patient_avatar"
+                                            size="xl"
+                                            variant="minimal"
+                                            onUploadComplete={async (uploadId) => {
+                                                const updated =
+                                                    await updatePatientAvatarMutation.mutateAsync({
+                                                        id: patient.id,
+                                                        uploadId,
+                                                    });
+                                                return updated.avatarUrl;
+                                            }}
+                                            onRemoveAvatar={async () => {
+                                                await removePatientAvatarMutation.mutateAsync(
+                                                    patient.id,
+                                                );
+                                            }}
+                                        />
+                                    ) : (
+                                        <Avatar
+                                            name={displayName}
+                                            src={patient.avatarUrl}
+                                            size="xl"
+                                        />
                                     )}
                                 </div>
-                                {hasSocialName && (
-                                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                                        Nome civil: {patient.fullName}
-                                    </p>
-                                )}
-                                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-xs text-slate-600 dark:text-slate-300">
-                                    <span className="font-mono tabular-nums">
-                                        CPF {formatCpfDisplay(patient.cpf)}
-                                    </span>
-                                    <span className="inline-flex items-center gap-1 tabular-nums">
-                                        <User
-                                            className="h-3.5 w-3.5 text-slate-400"
-                                            aria-hidden="true"
-                                        />
-                                        <span>
-                                            {age !== null
-                                                ? `${age} ${age === 1 ? 'ano' : 'anos'}`
-                                                : 'Idade não calculada'}{' '}
-                                            ({formatDateBr(patient.birthDate)}) ·{' '}
-                                            {BIOLOGICAL_SEX_LABELS[patient.biologicalSex]}
-                                        </span>
-                                    </span>
-                                    <span className="inline-flex items-center gap-1 font-mono tabular-nums">
-                                        <Phone
-                                            className="h-3.5 w-3.5 text-slate-400"
-                                            aria-hidden="true"
-                                        />
-                                        <span>{formatPhoneMask(patient.phone)}</span>
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-                        {canManagePatientGrants && (
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                leftIcon={<KeyRound className="h-3.5 w-3.5" aria-hidden="true" />}
-                                onClick={() => setAccessGrantsModalOpen(true)}
-                                className="self-start shrink-0"
-                            >
-                                Autorizações de acesso
-                            </Button>
-                        )}
-                    </div>
-                    {requiresGuardian && (
-                        <div
-                            role="status"
-                            className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200"
-                        >
-                            <ShieldAlert
-                                className="h-4 w-4 shrink-0 mt-0.5 text-amber-700 dark:text-amber-400"
-                                aria-hidden="true"
-                            />
-                            <p>
-                                <strong className="font-semibold">
-                                    Acompanhamento com responsável legal:
-                                </strong>{' '}
-                                {getGuardianRequirementReason(isMinor, patient.isIncapable)}
-                                {patient.legalGuardianName
-                                    ? ` · Responsável: ${patient.legalGuardianName}${patient.legalGuardianRelationship ? ` (${patient.legalGuardianRelationship})` : ''}${patient.legalGuardianPhone ? ` · ${formatPhoneMask(patient.legalGuardianPhone)}` : ''}.`
-                                    : '.'}
-                            </p>
-                        </div>
-                    )}
-                    {canViewClinical && (
-                        <div className="space-y-2.5">
-                            {loadingClinicalProfile ? (
-                                <div
-                                    role="status"
-                                    className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-400"
-                                >
-                                    <Loader2
-                                        className="h-3.5 w-3.5 animate-spin"
-                                        aria-hidden="true"
-                                    />
-                                    <span>Carregando alergias e alertas clínicos...</span>
-                                </div>
-                            ) : clinicalProfileError || !clinicalProfile ? (
-                                <div
-                                    role="alert"
-                                    className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-red-300 bg-red-50/90 px-3.5 py-2.5 text-xs text-red-950 dark:border-red-800/80 dark:bg-red-950/40 dark:text-red-100"
-                                >
-                                    <div className="flex items-start gap-2">
-                                        <AlertTriangle
-                                            className="h-4 w-4 shrink-0 mt-0.5 text-red-700 dark:text-red-400"
-                                            aria-hidden="true"
-                                        />
-                                        <p>
-                                            <strong className="font-semibold">
-                                                Atenção — alertas clínicos indisponíveis:
-                                            </strong>{' '}
-                                            Não foi possível carregar alergias e alertas críticos do
-                                            paciente. Confirme diretamente antes de prescrever ou
-                                            administrar medicações.
-                                        </p>
-                                    </div>
-                                    <Button
-                                        type="button"
-                                        variant="secondary"
-                                        size="sm"
-                                        loading={fetchingClinicalProfile}
-                                        onClick={() => void refetchClinicalProfile()}
-                                        leftIcon={
-                                            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                                        }
-                                        className="self-start sm:self-auto shrink-0"
-                                    >
-                                        Tentar novamente
-                                    </Button>
-                                </div>
-                            ) : (
-                                <>
-                                    {clinicalProfile.hasKnownAllergies === true &&
-                                    sortedAllergies.length > 0 ? (
-                                        <div
-                                            role="alert"
-                                            className={cn(
-                                                'flex flex-col gap-2 rounded-xl border px-3.5 py-2.5 text-xs',
-                                                hasSevereAllergy
-                                                    ? 'border-red-300 bg-red-50/90 text-red-950 dark:border-red-800/80 dark:bg-red-950/40 dark:text-red-100'
-                                                    : 'border-amber-300 bg-amber-50/80 text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/30 dark:text-amber-100',
-                                            )}
-                                        >
-                                            <div className="flex items-center justify-between gap-2">
-                                                <span className="inline-flex items-center gap-1.5 font-semibold">
-                                                    <AlertTriangle
-                                                        className={cn(
-                                                            'h-4 w-4 shrink-0',
-                                                            hasSevereAllergy
-                                                                ? 'text-red-700 dark:text-red-400'
-                                                                : 'text-amber-700 dark:text-amber-400',
-                                                        )}
+                                <div className="min-w-0 flex-1 space-y-3">
+                                    <div className="space-y-1.5">
+                                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+                                            <h1 className="font-display text-2xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-[1.75rem] sm:leading-tight">
+                                                {displayName}
+                                            </h1>
+                                            <span
+                                                className={cn(
+                                                    'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap',
+                                                    isConvenio
+                                                        ? 'border-brand-200/80 bg-brand-50 text-brand-800 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-200'
+                                                        : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200',
+                                                )}
+                                            >
+                                                {isConvenio ? (
+                                                    <ShieldCheck
+                                                        className="h-3 w-3"
                                                         aria-hidden="true"
                                                     />
-                                                    <span>
-                                                        Alergias conhecidas (
-                                                        {sortedAllergies.length})
-                                                    </span>
-                                                </span>
-                                                <Link
-                                                    to={buildRoute('patientRecordClinicalProfile', { patientId: patient.id })}
-                                                    className="text-[11px] font-semibold underline underline-offset-2 opacity-80 hover:opacity-100"
-                                                >
-                                                    Ver detalhes
-                                                </Link>
-                                            </div>
-                                            <div className="flex flex-wrap gap-1.5">
-                                                {sortedAllergies
-                                                    .slice(0, 5)
-                                                    .map((allergy, index) => (
-                                                        <span
-                                                            key={`${allergy.substance}-${index}`}
-                                                            className={cn(
-                                                                'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium',
-                                                                ALLERGY_SEVERITY_BADGE_CLASSES[
-                                                                    allergy.severity
-                                                                ],
-                                                            )}
-                                                        >
-                                                            <span className="font-semibold">
-                                                                {allergy.substance}
-                                                            </span>
-                                                            <span className="opacity-75">
-                                                                ·{' '}
-                                                                {
-                                                                    ALLERGY_SEVERITY_LABELS[
-                                                                        allergy.severity
-                                                                    ]
-                                                                }
-                                                            </span>
-                                                        </span>
-                                                    ))}
-                                                {sortedAllergies.length > 5 && (
-                                                    <span className="inline-flex items-center rounded-md bg-white/70 px-2 py-0.5 text-[11px] font-medium dark:bg-slate-900/60">
-                                                        +{sortedAllergies.length - 5} mais
-                                                    </span>
+                                                ) : (
+                                                    <Wallet
+                                                        className="h-3 w-3"
+                                                        aria-hidden="true"
+                                                    />
                                                 )}
+                                                <span>
+                                                    {isConvenio
+                                                        ? patient.insuranceName || 'Convênio'
+                                                        : 'Particular'}
+                                                </span>
+                                            </span>
+                                            {canViewClinical && knownBloodType && (
+                                                <span
+                                                    title="Tipo sanguíneo registrado no perfil clínico"
+                                                    className="inline-flex items-center gap-1.5 rounded-full border border-rose-200/80 bg-rose-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-200 whitespace-nowrap"
+                                                >
+                                                    <Droplet
+                                                        className="h-3 w-3"
+                                                        aria-hidden="true"
+                                                    />
+                                                    <span>{knownBloodType}</span>
+                                                </span>
+                                            )}
+                                        </div>
+                                        {hasSocialName && (
+                                            <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                                                Nome civil: {patient.fullName}
+                                            </p>
+                                        )}
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-2xl border border-slate-200/80 bg-white/75 px-4 py-3 text-xs shadow-xs backdrop-blur-sm dark:border-slate-800 dark:bg-slate-950/35">
+                                        <span className="inline-flex items-center gap-2.5 font-mono tabular-nums">
+                                            <span
+                                                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
+                                                aria-hidden="true"
+                                            >
+                                                <IdCard className="h-3.5 w-3.5" />
+                                            </span>
+                                            <span>
+                                                <span className="block text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-400">
+                                                    CPF
+                                                </span>
+                                                <span className="font-medium text-slate-700 dark:text-slate-200">
+                                                    {formatCpfDisplay(patient.cpf)}
+                                                </span>
+                                            </span>
+                                        </span>
+                                        <span className="inline-flex items-center gap-2.5 tabular-nums">
+                                            <span
+                                                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300"
+                                                aria-hidden="true"
+                                            >
+                                                <User className="h-3.5 w-3.5" />
+                                            </span>
+                                            <span>
+                                                <span className="block text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-400">
+                                                    Nascimento
+                                                </span>
+                                                <span className="font-medium text-slate-700 dark:text-slate-200">
+                                                    {formatDateBr(patient.birthDate)}{' '}
+                                                    {age !== null
+                                                        ? `(${age} ${age === 1 ? 'ano' : 'anos'})`
+                                                        : ''}{' '}
+                                                    · {BIOLOGICAL_SEX_LABELS[patient.biologicalSex]}
+                                                </span>
+                                            </span>
+                                        </span>
+                                        <span className="inline-flex items-center gap-2.5 font-mono tabular-nums">
+                                            <span
+                                                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                                                aria-hidden="true"
+                                            >
+                                                <Phone className="h-3.5 w-3.5" />
+                                            </span>
+                                            <span>
+                                                <span className="block text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-400">
+                                                    Telefone
+                                                </span>
+                                                <span className="font-medium text-slate-700 dark:text-slate-200">
+                                                    {formatPhoneMask(patient.phone)}
+                                                </span>
+                                            </span>
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                            {canManagePatientGrants && (
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    size="sm"
+                                    leftIcon={
+                                        <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                                    }
+                                    onClick={() => setAccessGrantsModalOpen(true)}
+                                    className="self-start shrink-0 whitespace-nowrap rounded-xl"
+                                >
+                                    Autorizações de acesso
+                                </Button>
+                            )}
+                        </div>
+                        {requiresGuardian && (
+                            <div
+                                role="status"
+                                className="flex items-start gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/80 px-4 py-3 text-xs text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/25 dark:text-amber-100"
+                            >
+                                <span
+                                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"
+                                    aria-hidden="true"
+                                >
+                                    <ShieldAlert className="h-4 w-4" />
+                                </span>
+                                <p className="pt-0.5 leading-relaxed">
+                                    <strong className="font-semibold">
+                                        Acompanhamento com responsável legal:
+                                    </strong>{' '}
+                                    {getGuardianRequirementReason(isMinor, patient.isIncapable)}
+                                    {patient.legalGuardianName
+                                        ? ` · Responsável: ${patient.legalGuardianName}${patient.legalGuardianRelationship ? ` (${patient.legalGuardianRelationship})` : ''}${patient.legalGuardianPhone ? ` · ${formatPhoneMask(patient.legalGuardianPhone)}` : ''}.`
+                                        : '.'}
+                                </p>
+                            </div>
+                        )}
+                        {canViewClinical && (
+                            <div className="space-y-2.5">
+                                {loadingClinicalProfile ? (
+                                    <div
+                                        role="status"
+                                        className="inline-flex items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3.5 py-2 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-400"
+                                    >
+                                        <Loader2
+                                            className="h-3.5 w-3.5 animate-spin"
+                                            aria-hidden="true"
+                                        />
+                                        <span>Carregando alergias e alertas clínicos...</span>
+                                    </div>
+                                ) : clinicalProfileError || !clinicalProfile ? (
+                                    <div
+                                        role="alert"
+                                        className="flex flex-col gap-3 rounded-2xl border border-red-300/80 bg-red-50/90 p-4 text-xs text-red-950 dark:border-red-800/70 dark:bg-red-950/35 dark:text-red-100 sm:flex-row sm:items-center sm:justify-between"
+                                    >
+                                        <div className="flex items-start gap-3">
+                                            <span
+                                                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300"
+                                                aria-hidden="true"
+                                            >
+                                                <AlertTriangle className="h-4.5 w-4.5" />
+                                            </span>
+                                            <div className="space-y-1">
+                                                <p className="text-[13px] font-semibold">
+                                                    Alertas clínicos indisponíveis
+                                                </p>
+                                                <p className="leading-relaxed">
+                                                    Não foi possível carregar alergias e alertas
+                                                    críticos do paciente. Confirme diretamente antes
+                                                    de prescrever ou administrar medicações.
+                                                </p>
                                             </div>
                                         </div>
-                                    ) : clinicalProfile.hasKnownAllergies === false ? (
-                                        <div className="flex flex-wrap items-center gap-2 text-xs">
-                                            <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1 font-medium text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300">
-                                                <CheckCircle2
+                                        <Button
+                                            type="button"
+                                            variant="secondary"
+                                            size="sm"
+                                            loading={fetchingClinicalProfile}
+                                            onClick={() => void refetchClinicalProfile()}
+                                            leftIcon={
+                                                <RefreshCw
                                                     className="h-3.5 w-3.5"
                                                     aria-hidden="true"
                                                 />
-                                                <span>Nega alergias conhecidas (NKDA)</span>
-                                            </span>
-                                        </div>
-                                    ) : (
-                                        <div className="flex flex-wrap items-center gap-2 text-xs">
-                                            <Link
-                                                to={buildRoute('patientRecordClinicalProfile', { patientId: patient.id })}
-                                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-medium text-slate-600 hover:border-brand-300 hover:text-brand-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300 dark:hover:border-brand-500/60 dark:hover:text-brand-300 transition-colors"
+                                            }
+                                            className="self-start sm:self-center shrink-0"
+                                        >
+                                            Tentar novamente
+                                        </Button>
+                                    </div>
+                                ) : (
+                                    <>
+                                        {clinicalProfile.hasKnownAllergies === true &&
+                                        sortedAllergies.length > 0 ? (
+                                            <div
+                                                role="alert"
+                                                className={cn(
+                                                    'rounded-2xl border p-4',
+                                                    hasSevereAllergy
+                                                        ? 'border-red-300/80 bg-red-50/90 text-red-950 dark:border-red-800/70 dark:bg-red-950/35 dark:text-red-100'
+                                                        : 'border-amber-300/80 bg-amber-50/80 text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/25 dark:text-amber-100',
+                                                )}
                                             >
-                                                <Stethoscope
-                                                    className="h-3.5 w-3.5"
+                                                <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+                                                    <span
+                                                        className={cn(
+                                                            'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl',
+                                                            hasSevereAllergy
+                                                                ? 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300'
+                                                                : 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
+                                                        )}
+                                                        aria-hidden="true"
+                                                    >
+                                                        <AlertTriangle className="h-4.5 w-4.5" />
+                                                    </span>
+                                                    <div className="min-w-0 flex-1 space-y-2.5">
+                                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                                            <div className="flex flex-wrap items-center gap-2">
+                                                                <span className="text-[13px] font-semibold">
+                                                                    Alergias conhecidas
+                                                                </span>
+                                                                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white/80 px-1.5 text-[10px] font-bold tabular-nums shadow-xs dark:bg-slate-900/50">
+                                                                    {sortedAllergies.length}
+                                                                </span>
+                                                            </div>
+                                                            <Link
+                                                                to={buildRoute(
+                                                                    'patientRecordClinicalProfile',
+                                                                    { patientId: patient.id },
+                                                                )}
+                                                                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold underline-offset-2 transition-colors hover:bg-white/60 hover:underline dark:hover:bg-slate-900/40"
+                                                            >
+                                                                Ver detalhes
+                                                            </Link>
+                                                        </div>
+                                                        <div className="flex flex-wrap gap-1.5">
+                                                            {sortedAllergies
+                                                                .slice(0, 5)
+                                                                .map((allergy, index) => (
+                                                                    <span
+                                                                        key={`${allergy.substance}-${index}`}
+                                                                        className={cn(
+                                                                            'inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-medium shadow-xs',
+                                                                            ALLERGY_SEVERITY_BADGE_CLASSES[
+                                                                                allergy.severity
+                                                                            ],
+                                                                        )}
+                                                                    >
+                                                                        <span className="font-semibold">
+                                                                            {allergy.substance}
+                                                                        </span>
+                                                                        <span className="opacity-75">
+                                                                            ·{' '}
+                                                                            {
+                                                                                ALLERGY_SEVERITY_LABELS[
+                                                                                    allergy.severity
+                                                                                ]
+                                                                            }
+                                                                        </span>
+                                                                    </span>
+                                                                ))}
+                                                            {sortedAllergies.length > 5 && (
+                                                                <span className="inline-flex items-center rounded-lg bg-white/70 px-2 py-0.5 text-[11px] font-medium shadow-xs dark:bg-slate-900/60">
+                                                                    +{sortedAllergies.length - 5}{' '}
+                                                                    mais
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ) : clinicalProfile.hasKnownAllergies === false ? (
+                                            <div className="flex items-center gap-3 rounded-2xl border border-emerald-200/80 bg-emerald-50/70 px-4 py-3 text-xs text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/25 dark:text-emerald-200">
+                                                <span
+                                                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
                                                     aria-hidden="true"
-                                                />
-                                                <span>
+                                                >
+                                                    <CheckCircle2 className="h-4 w-4" />
+                                                </span>
+                                                <span className="font-medium">
+                                                    Nega alergias conhecidas (NKDA)
+                                                </span>
+                                            </div>
+                                        ) : (
+                                            <Link
+                                                to={buildRoute('patientRecordClinicalProfile', {
+                                                    patientId: patient.id,
+                                                })}
+                                                className="group flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 px-4 py-3 text-xs text-slate-600 transition-colors hover:border-brand-300 hover:bg-white hover:text-brand-700 dark:border-slate-800 dark:bg-slate-950/35 dark:text-slate-300 dark:hover:border-brand-500/60 dark:hover:text-brand-300"
+                                            >
+                                                <span
+                                                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white text-slate-500 ring-1 ring-slate-200/80 transition-colors group-hover:text-brand-600 dark:bg-slate-900 dark:text-slate-400 dark:ring-slate-700"
+                                                    aria-hidden="true"
+                                                >
+                                                    <Stethoscope className="h-4 w-4" />
+                                                </span>
+                                                <span className="font-medium">
                                                     Alergias ainda não avaliadas — abrir perfil
                                                     clínico
                                                 </span>
                                             </Link>
-                                        </div>
-                                    )}
-                                    {clinicalAlertsText && (
-                                        <div
-                                            role="alert"
-                                            className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50/80 px-3.5 py-2.5 text-xs text-rose-950 dark:border-rose-900/70 dark:bg-rose-950/35 dark:text-rose-100"
-                                        >
-                                            <AlertTriangle
-                                                className="h-4 w-4 shrink-0 mt-0.5 text-rose-700 dark:text-rose-400"
-                                                aria-hidden="true"
-                                            />
-                                            <p>
-                                                <strong className="font-semibold">
-                                                    Alerta clínico:
-                                                </strong>{' '}
-                                                {clinicalAlertsText}
-                                            </p>
-                                        </div>
-                                    )}
-                                </>
-                            )}
-                        </div>
-                    )}
+                                        )}
+                                        {clinicalAlertsText && (
+                                            <div
+                                                role="alert"
+                                                className="flex items-start gap-3 rounded-2xl border border-rose-200/80 bg-rose-50/80 px-4 py-3 text-xs text-rose-950 dark:border-rose-900/70 dark:bg-rose-950/30 dark:text-rose-100"
+                                            >
+                                                <span
+                                                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300"
+                                                    aria-hidden="true"
+                                                >
+                                                    <AlertTriangle className="h-4 w-4" />
+                                                </span>
+                                                <p className="pt-0.5 leading-relaxed">
+                                                    <strong className="font-semibold">
+                                                        Alerta clínico:
+                                                    </strong>{' '}
+                                                    {clinicalAlertsText}
+                                                </p>
+                                            </div>
+                                        )}
+                                    </>
+                                )}
+                            </div>
+                        )}
+                    </div>
                 </div>
                 <nav
                     aria-label="Seções do prontuário"
-                    className="flex gap-1 overflow-x-auto border-t border-slate-200 bg-slate-50/70 px-4 sm:px-6 dark:border-slate-800 dark:bg-slate-950/40"
+                    className="flex gap-1.5 overflow-x-auto border-t border-slate-200/80 bg-slate-50/70 px-3 py-2.5 sm:px-4 dark:border-slate-800 dark:bg-slate-950/40 scrollbar-none [&::-webkit-scrollbar]:hidden"
                 >
                     {tabs.map((tab) => {
                         const Icon = tab.icon;
@@ -641,36 +753,28 @@ export function PatientRecordLayout() {
                                 end={tab.end}
                                 className={({ isActive }) =>
                                     cn(
-                                        'relative inline-flex min-h-12 items-center gap-2 px-3.5 text-sm font-medium transition-colors whitespace-nowrap shrink-0',
+                                        RECORD_TAB_BASE_CLASS,
                                         isActive
-                                            ? 'text-brand-700 dark:text-brand-300'
-                                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white',
+                                            ? RECORD_TAB_ACTIVE_CLASS
+                                            : RECORD_TAB_INACTIVE_CLASS,
                                     )
                                 }
                             >
-                                {({ isActive }) => (
-                                    <>
-                                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                                        <span>{tab.label}</span>
-                                        {isActive && (
-                                            <span
-                                                aria-hidden="true"
-                                                className="absolute right-0 bottom-0 left-0 h-0.5 bg-brand-700 dark:bg-brand-400"
-                                            />
-                                        )}
-                                    </>
-                                )}
+                                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                <span>{tab.label}</span>
                             </NavLink>
                         );
                     })}
                     {canViewClinical &&
                         (() => {
-                            const docsBase = buildRoute('patientRecordDocumentsBase', { patientId: patient.id });
+                            const docsBase = buildRoute('patientRecordDocumentsBase', {
+                                patientId: patient.id,
+                            });
                             const isDocsActive = location.pathname.startsWith(docsBase);
                             const activeDocItem = PATIENT_DOCUMENT_TYPE_LIST.find(
                                 (item) => location.pathname === `${docsBase}/${item.slug}`,
                             );
-                            const isDocsOpen = openDropdown === 'docs';
+                            const isDocsOpen = openDropdown?.type === 'docs';
                             return (
                                 <button
                                     ref={docsTriggerRef}
@@ -678,20 +782,19 @@ export function PatientRecordLayout() {
                                     aria-haspopup="menu"
                                     aria-expanded={isDocsOpen}
                                     aria-controls={isDocsOpen ? docsDropdownId : undefined}
-                                    onClick={() =>
-                                        setOpenDropdown((prev) => (prev === 'docs' ? null : 'docs'))
-                                    }
+                                    onClick={() => toggleDropdown('docs')}
                                     className={cn(
-                                        'relative inline-flex min-h-12 items-center gap-2 px-3.5 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+                                        RECORD_TAB_BASE_CLASS,
+                                        'cursor-pointer',
                                         isDocsActive
-                                            ? 'text-brand-700 dark:text-brand-300'
-                                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white',
+                                            ? RECORD_TAB_ACTIVE_CLASS
+                                            : RECORD_TAB_INACTIVE_CLASS,
                                     )}
                                 >
                                     <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
                                     <span>Documentos</span>
                                     {activeDocItem && (
-                                        <span className="rounded-md bg-brand-100/80 px-1.5 py-0.5 text-[11px] font-semibold text-brand-800 dark:bg-brand-500/25 dark:text-brand-200">
+                                        <span className="rounded-full bg-brand-50 px-1.5 py-0.5 text-[10px] font-semibold text-brand-800 ring-1 ring-brand-200/70 dark:bg-brand-500/15 dark:text-brand-200 dark:ring-brand-500/30">
                                             {activeDocItem.navLabel}
                                         </span>
                                     )}
@@ -702,27 +805,26 @@ export function PatientRecordLayout() {
                                         )}
                                         aria-hidden="true"
                                     />
-                                    {isDocsActive && (
-                                        <span
-                                            aria-hidden="true"
-                                            className="absolute right-0 bottom-0 left-0 h-0.5 bg-brand-700 dark:bg-brand-400"
-                                        />
-                                    )}
                                 </button>
                             );
                         })()}
                     {canViewClinical &&
                         (() => {
-                            const toolsBase = buildRoute('patientRecordToolsBase', { patientId: patient.id });
+                            const toolsBase = buildRoute('patientRecordToolsBase', {
+                                patientId: patient.id,
+                            });
                             const isToolsActive = location.pathname.startsWith(toolsBase);
                             const activeToolItem = PATIENT_TOOLS_LIST.find(
                                 (item) =>
                                     location.pathname ===
-                                        buildRoute('patientRecordTools', { patientId: patient.id, toolSlug: item.slug }) ||
+                                        buildRoute('patientRecordTools', {
+                                            patientId: patient.id,
+                                            toolSlug: item.slug,
+                                        }) ||
                                     (item.slug === PATIENT_TOOLS_LIST[0].slug &&
                                         location.pathname === toolsBase),
                             );
-                            const isToolsOpen = openDropdown === 'tools';
+                            const isToolsOpen = openDropdown?.type === 'tools';
                             return (
                                 <button
                                     ref={toolsTriggerRef}
@@ -730,22 +832,19 @@ export function PatientRecordLayout() {
                                     aria-haspopup="menu"
                                     aria-expanded={isToolsOpen}
                                     aria-controls={isToolsOpen ? toolsDropdownId : undefined}
-                                    onClick={() =>
-                                        setOpenDropdown((prev) =>
-                                            prev === 'tools' ? null : 'tools',
-                                        )
-                                    }
+                                    onClick={() => toggleDropdown('tools')}
                                     className={cn(
-                                        'relative inline-flex min-h-12 items-center gap-2 px-3.5 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+                                        RECORD_TAB_BASE_CLASS,
+                                        'cursor-pointer',
                                         isToolsActive
-                                            ? 'text-brand-700 dark:text-brand-300'
-                                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white',
+                                            ? RECORD_TAB_ACTIVE_CLASS
+                                            : RECORD_TAB_INACTIVE_CLASS,
                                     )}
                                 >
                                     <Wrench className="h-4 w-4 shrink-0" aria-hidden="true" />
                                     <span>Ferramentas</span>
                                     {activeToolItem && (
-                                        <span className="rounded-md bg-brand-100/80 px-1.5 py-0.5 text-[11px] font-semibold text-brand-800 dark:bg-brand-500/25 dark:text-brand-200">
+                                        <span className="rounded-full bg-brand-50 px-1.5 py-0.5 text-[10px] font-semibold text-brand-800 ring-1 ring-brand-200/70 dark:bg-brand-500/15 dark:text-brand-200 dark:ring-brand-500/30">
                                             {activeToolItem.label}
                                         </span>
                                     )}
@@ -756,12 +855,6 @@ export function PatientRecordLayout() {
                                         )}
                                         aria-hidden="true"
                                     />
-                                    {isToolsActive && (
-                                        <span
-                                            aria-hidden="true"
-                                            className="absolute right-0 bottom-0 left-0 h-0.5 bg-brand-700 dark:bg-brand-400"
-                                        />
-                                    )}
                                 </button>
                             );
                         })()}
@@ -791,7 +884,7 @@ export function PatientRecordLayout() {
                 onClose={() => setAccessGrantsModalOpen(false)}
                 fixedPatient={{ id: patient.id, name: displayName }}
             />
-            {openDropdown === 'docs' &&
+            {openDropdown?.type === 'docs' &&
                 canViewClinical &&
                 createPortal(
                     <div
@@ -799,16 +892,21 @@ export function PatientRecordLayout() {
                         id={docsDropdownId}
                         role="menu"
                         aria-label="Documentos do prontuário"
-                        style={{ top: `${dropdownPos.top}px`, left: `${dropdownPos.left}px` }}
+                        style={{ top: `${openDropdown.top}px`, left: `${openDropdown.left}px` }}
                         className="fixed z-50 w-66 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-800 dark:bg-slate-900"
                     >
                         {PATIENT_DOCUMENT_TYPE_LIST.map((item) => {
-                            const targetPath = buildRoute('patientRecordDocuments', { patientId: patient.id, documentSlug: item.slug });
+                            const targetPath = buildRoute('patientRecordDocuments', {
+                                patientId: patient.id,
+                                documentSlug: item.slug,
+                            });
                             const active =
                                 location.pathname === targetPath ||
                                 (item.slug === PATIENT_DOCUMENT_TYPE_LIST[0].slug &&
                                     location.pathname ===
-                                        buildRoute('patientRecordDocumentsBase', { patientId: patient.id }));
+                                        buildRoute('patientRecordDocumentsBase', {
+                                            patientId: patient.id,
+                                        }));
                             return (
                                 <button
                                     key={item.type}
@@ -844,7 +942,7 @@ export function PatientRecordLayout() {
                     </div>,
                     document.body,
                 )}
-            {openDropdown === 'tools' &&
+            {openDropdown?.type === 'tools' &&
                 canViewClinical &&
                 createPortal(
                     <div
@@ -852,16 +950,21 @@ export function PatientRecordLayout() {
                         id={toolsDropdownId}
                         role="menu"
                         aria-label="Ferramentas clínicas do prontuário"
-                        style={{ top: `${dropdownPos.top}px`, left: `${dropdownPos.left}px` }}
+                        style={{ top: `${openDropdown.top}px`, left: `${openDropdown.left}px` }}
                         className="fixed z-50 w-70 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-800 dark:bg-slate-900"
                     >
                         {PATIENT_TOOLS_LIST.map((tool) => {
-                            const targetPath = buildRoute('patientRecordTools', { patientId: patient.id, toolSlug: tool.slug });
+                            const targetPath = buildRoute('patientRecordTools', {
+                                patientId: patient.id,
+                                toolSlug: tool.slug,
+                            });
                             const active =
                                 location.pathname === targetPath ||
                                 (tool.slug === PATIENT_TOOLS_LIST[0].slug &&
                                     location.pathname ===
-                                        buildRoute('patientRecordToolsBase', { patientId: patient.id }));
+                                        buildRoute('patientRecordToolsBase', {
+                                            patientId: patient.id,
+                                        }));
                             return (
                                 <button
                                     key={tool.id}

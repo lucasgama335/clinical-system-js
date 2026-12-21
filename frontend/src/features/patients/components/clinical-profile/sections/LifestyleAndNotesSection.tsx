@@ -7,25 +7,26 @@ import {
     PHYSICAL_ACTIVITY_OPTIONS,
     SMOKING_STATUS_OPTIONS,
 } from '@/features/patients/utils/clinicalProfile';
+import { ClinicalProfileSection } from './ClinicalProfileSection';
 
 interface LifestyleAndNotesSectionProps {
+    id: string;
     register: UseFormRegister<ClinicalProfileFormValues>;
     errors: FieldErrors<ClinicalProfileFormValues>;
 }
 
-export function LifestyleAndNotesSection({ register, errors }: LifestyleAndNotesSectionProps) {
+export function LifestyleAndNotesSection({
+    id,
+    register,
+    errors,
+}: LifestyleAndNotesSectionProps) {
     return (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900 space-y-5">
-            <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-                <Activity
-                    className="h-4 w-4 text-brand-700 dark:text-brand-400"
-                    aria-hidden="true"
-                />
-                <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
-                    Hábitos de vida e observações clínicas gerais
-                </h3>
-            </div>
-
+        <ClinicalProfileSection
+            id={id}
+            icon={<Activity className="h-4 w-4" />}
+            title="Hábitos de vida e observações gerais"
+            description="Tabagismo, etilismo, atividade física e resumo permanente do acompanhamento."
+        >
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <Select
                     label="Tabagismo"
@@ -67,7 +68,7 @@ export function LifestyleAndNotesSection({ register, errors }: LifestyleAndNotes
                 </Select>
             </div>
 
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/30">
                 <div className="mb-1.5 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                     <FileText className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Resumo permanente do acompanhamento</span>
@@ -81,6 +82,6 @@ export function LifestyleAndNotesSection({ register, errors }: LifestyleAndNotes
                     {...register('generalClinicalNotes')}
                 />
             </div>
-        </section>
+        </ClinicalProfileSection>
     );
 }

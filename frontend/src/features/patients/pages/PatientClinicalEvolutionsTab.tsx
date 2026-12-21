@@ -212,97 +212,120 @@ export function PatientClinicalEvolutionsTab() {
     );
     return (
         <div className="space-y-5">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-                        Evoluções clínicas (SOAP)
-                    </h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                        Histórico de consultas, evoluções, diagnósticos CID-10 e sinais vitais sob
-                        sigilo clínico.
-                    </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-                    <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        loading={isFetching && !isLoading && !isFetchingNextPage}
-                        onClick={() => void refetch()}
-                        leftIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
-                    >
-                        Atualizar
-                    </Button>
-                    {hasReadAccess && (
+            <header className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+                <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-linear-to-r from-brand-50/90 via-sky-50/50 to-transparent dark:from-brand-500/10 dark:via-sky-500/5"
+                />
+                <div className="relative flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                    <div className="flex min-w-0 items-start gap-3.5">
+                        <span
+                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-sm dark:bg-brand-500"
+                            aria-hidden="true"
+                        >
+                            <ClipboardPlus className="h-5 w-5" />
+                        </span>
+                        <div className="min-w-0">
+                            <h2 className="font-display text-xl font-bold tracking-tight text-slate-950 dark:text-white">
+                                Evoluções clínicas (SOAP)
+                            </h2>
+                            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                                Histórico de consultas, diagnósticos CID-10, sinais vitais e
+                                condutas sob sigilo clínico.
+                            </p>
+                        </div>
+                    </div>
+                    <div className="flex shrink-0 flex-wrap items-center gap-2 lg:justify-end">
                         <Button
                             type="button"
                             variant="secondary"
                             size="sm"
-                            disabled={printingEvolutionId !== null}
-                            onClick={() => setPrintByAuthorModalOpen(true)}
-                            leftIcon={<Printer className="h-3.5 w-3.5" aria-hidden="true" />}
+                            loading={isFetching && !isLoading && !isFetchingNextPage}
+                            onClick={() => void refetch()}
+                            leftIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
+                            className="rounded-xl"
                         >
-                            Imprimir por profissional
+                            Atualizar
                         </Button>
-                    )}
-                    {canManageEvolutionGrants && (
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => setGrantsModalOpen(true)}
-                            leftIcon={<KeyRound className="h-3.5 w-3.5" aria-hidden="true" />}
-                        >
-                            Autorizações de leitura
-                        </Button>
-                    )}
-                    {canCreateEvolution && (
-                        <Button
-                            type="button"
-                            size="sm"
-                            disabled={
-                                preparingEditId !== null ||
-                                (!canCreateEvolutionOutsideAttendance && loadingAttendanceStatus) ||
-                                !canCreateEvolutionNow
-                            }
-                            title={createBlockedTooltip}
-                            onClick={() => setViewMode('create')}
-                            leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-                        >
-                            Nova evolução
-                        </Button>
-                    )}
+                        {hasReadAccess && (
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                disabled={printingEvolutionId !== null}
+                                onClick={() => setPrintByAuthorModalOpen(true)}
+                                leftIcon={<Printer className="h-3.5 w-3.5" aria-hidden="true" />}
+                                className="rounded-xl"
+                            >
+                                Imprimir por profissional
+                            </Button>
+                        )}
+                        {canManageEvolutionGrants && (
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => setGrantsModalOpen(true)}
+                                leftIcon={<KeyRound className="h-3.5 w-3.5" aria-hidden="true" />}
+                                className="rounded-xl"
+                            >
+                                Autorizações de leitura
+                            </Button>
+                        )}
+                        {canCreateEvolution && (
+                            <Button
+                                type="button"
+                                size="sm"
+                                disabled={
+                                    preparingEditId !== null ||
+                                    (!canCreateEvolutionOutsideAttendance &&
+                                        loadingAttendanceStatus) ||
+                                    !canCreateEvolutionNow
+                                }
+                                title={createBlockedTooltip}
+                                onClick={() => setViewMode('create')}
+                                leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+                                className="rounded-xl"
+                            >
+                                Nova evolução
+                            </Button>
+                        )}
+                    </div>
                 </div>
-            </div>
+            </header>
             {blockedOutsideAttendance && (
                 <div
                     role="status"
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/85 px-4 py-3 text-xs text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-200"
+                    className="flex flex-col gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/85 p-4 text-xs text-amber-950 sm:flex-row sm:items-center sm:justify-between dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-200"
                 >
-                    <div className="flex items-start gap-2 min-w-0">
-                        <AlertTriangle
-                            className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400"
+                    <div className="flex items-start gap-3">
+                        <span
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"
                             aria-hidden="true"
-                        />
-                        <p>
+                        >
+                            <AlertTriangle className="h-4 w-4" />
+                        </span>
+                        <p className="pt-0.5 leading-relaxed">
                             Para registrar uma nova evolução clínica, o paciente precisa estar
                             marcado como <strong>Em Atendimento</strong> na sua agenda.
                         </p>
                     </div>
                     <Link
                         to={APP_ROUTES.appointments}
-                        className="font-semibold text-amber-900 underline underline-offset-4 hover:text-amber-950 dark:text-amber-200 dark:hover:text-white whitespace-nowrap shrink-0"
+                        className="inline-flex shrink-0 items-center justify-center self-start rounded-xl border border-amber-300 bg-white/70 px-3 py-2 font-semibold text-amber-900 transition-colors hover:bg-white sm:self-auto dark:border-amber-700 dark:bg-slate-900/50 dark:text-amber-100 dark:hover:bg-slate-900"
                     >
                         Ir para Agenda
                     </Link>
                 </div>
             )}
-            <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
-                <Eye
-                    className="h-4 w-4 shrink-0 mt-0.5 text-brand-700 dark:text-brand-400"
+            <div className="flex items-start gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 text-xs text-slate-600 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+                <span
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300"
                     aria-hidden="true"
-                />
-                <p>
+                >
+                    <Eye className="h-4 w-4" />
+                </span>
+                <p className="pt-0.5 leading-relaxed">
                     <strong className="font-semibold text-slate-900 dark:text-white">
                         Escopo de visualização ({scopeCopy.label}
                         {hasActiveGrants ? ' + concessões ativas' : ''}):
@@ -325,7 +348,7 @@ export function PatientClinicalEvolutionsTab() {
                 isDateRangeInvalid={isDateRangeInvalid}
             />
             {isLoading ? (
-                <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-16 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                <div className="flex items-center justify-center gap-2 rounded-3xl border border-slate-200/80 bg-white py-16 text-sm text-slate-500 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
                     <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
                     <span>Carregando evoluções clínicas...</span>
                 </div>
@@ -464,7 +487,7 @@ export function PatientClinicalEvolutionsTab() {
                             </Button>
                         </div>
                     )}
-                    <div className="flex flex-col items-center justify-between gap-3 sm:flex-row rounded-2xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
+                    <div className="flex flex-col items-center justify-between gap-3 rounded-3xl border border-slate-200/80 bg-white px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:flex-row dark:border-slate-800 dark:bg-slate-900">
                         <p className="text-xs text-slate-600 dark:text-slate-400 tabular-nums">
                             {hasNextPage
                                 ? `Exibindo ${evolutions.length} evoluções. Há mais registros anteriores disponíveis.`
