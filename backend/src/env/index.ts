@@ -2,6 +2,8 @@ import 'dotenv/config';
 import { z } from 'zod';
 
 const emptyToUndefined = <T extends z.ZodTypeAny>(schema: T) => z.preprocess((val) => (val === '' ? undefined : val), schema);
+const emptyOrWhitespaceToUndefined = <T extends z.ZodTypeAny>(schema: T) =>
+    z.preprocess((val) => (typeof val === 'string' && val.trim() === '' ? undefined : val), schema);
 
 const PLACEHOLDER_SECRETS = new Set(['YOUR_JWT_SECRET', 'YOUR_JWT_SECRET_MIN_32_CHARS', 'YOUR_2FA_ENCRYPTION_KEY_MIN_32_CHARS', 'YOUR_MAIL_OUTBOX_ENCRYPTION_KEY_MIN_32_CHARS']);
 const WEAK_DATABASE_PASSWORDS = new Set(['root', 'admin', 'admin123', 'postgres', 'password', '123456', '12345678', 'changeme', 'secret']);
@@ -117,11 +119,11 @@ export const envSchema = z
         MAIL_WORKER_CONCURRENCY: emptyToUndefined(z.coerce.number().int().min(1).max(20).default(5)),
         STORAGE_DRIVER: emptyToUndefined(z.enum(['local', 's3']).default('local')),
         STORAGE_LOCAL_DIR: emptyToUndefined(z.string().trim().min(1).default('./uploads')),
-        S3_BUCKET: emptyToUndefined(z.string().trim().min(1).optional()),
-        S3_REGION: emptyToUndefined(z.string().trim().min(1).optional()),
-        S3_ACCESS_KEY_ID: emptyToUndefined(z.string().trim().min(1).optional()),
-        S3_SECRET_ACCESS_KEY: emptyToUndefined(z.string().trim().min(1).optional()),
-        S3_ENDPOINT: emptyToUndefined(
+        S3_BUCKET: emptyOrWhitespaceToUndefined(z.string().trim().min(1).optional()),
+        S3_REGION: emptyOrWhitespaceToUndefined(z.string().trim().min(1).optional()),
+        S3_ACCESS_KEY_ID: emptyOrWhitespaceToUndefined(z.string().trim().min(1).optional()),
+        S3_SECRET_ACCESS_KEY: emptyOrWhitespaceToUndefined(z.string().trim().min(1).optional()),
+        S3_ENDPOINT: emptyOrWhitespaceToUndefined(
             z
                 .url('S3_ENDPOINT deve ser uma URL válida.')
                 .refine((url) => parseHttpOrigin(url) !== null, {
@@ -129,8 +131,8 @@ export const envSchema = z
                 })
                 .optional(),
         ),
-        S3_FORCE_PATH_STYLE: emptyToUndefined(z.enum(['true', 'false']).default('false')),
-        S3_PRESIGN_EXPIRES_SECONDS: emptyToUndefined(z.coerce.number().int().min(30).max(3600).default(300)),
+        S3_FORCE_PATH_STYLE: emptyOrWhitespaceToUndefined(z.enum(['true', 'false']).default('false')),
+        S3_PRESIGN_EXPIRES_SECONDS: emptyOrWhitespaceToUndefined(z.coerce.number().int().min(30).max(3600).default(300)),
         UPLOAD_PENDING_TTL_MINUTES: emptyToUndefined(z.coerce.number().int().min(1).max(1440).default(30)),
     })
     .superRefine((data, ctx) => {

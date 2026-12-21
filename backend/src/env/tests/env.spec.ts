@@ -471,6 +471,31 @@ describe('[UNIT TEST]: Env Schema (Validação e Hardening de Produção)', () =
         }
     });
 
+    it('deve permitir variáveis S3 vazias (inclusive apenas espaços) em produção com armazenamento local', () => {
+        const result = envSchema.safeParse({
+            ...baseProdEnv,
+            STORAGE_DRIVER: 'local',
+            S3_BUCKET: '',
+            S3_REGION: '   ',
+            S3_ACCESS_KEY_ID: '',
+            S3_SECRET_ACCESS_KEY: '   ',
+            S3_ENDPOINT: '   ',
+            S3_FORCE_PATH_STYLE: '',
+            S3_PRESIGN_EXPIRES_SECONDS: '   ',
+        });
+
+        expect(result.success).toBe(true);
+        if (result.success) {
+            expect(result.data.S3_BUCKET).toBeUndefined();
+            expect(result.data.S3_REGION).toBeUndefined();
+            expect(result.data.S3_ACCESS_KEY_ID).toBeUndefined();
+            expect(result.data.S3_SECRET_ACCESS_KEY).toBeUndefined();
+            expect(result.data.S3_ENDPOINT).toBeUndefined();
+            expect(result.data.S3_FORCE_PATH_STYLE).toBe('false');
+            expect(result.data.S3_PRESIGN_EXPIRES_SECONDS).toBe(300);
+        }
+    });
+
     it('SEGURANÇA: em produção deve exigir HTTPS em S3_ENDPOINT quando configurado', () => {
         const httpProd = envSchema.safeParse({
             ...baseProdEnv,
