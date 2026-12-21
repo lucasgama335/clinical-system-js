@@ -46,12 +46,13 @@ function setProtectedMocks(currentUser: QueryMockInput = {}, consents: QueryMock
         isLoading: consents.isLoading ?? false,
         isError: consents.isError ?? false,
         error: consents.error ?? null,
+        refetch: vi.fn(),
     });
 }
 
 function setPermissionsMocks(overrides: QueryMockInput & { can?: (code: string) => boolean } = {}) {
     mocks.useMyPermissions.mockReturnValue({
-        data: undefined,
+        data: 'data' in overrides ? overrides.data : undefined,
         isLoading: overrides.isLoading ?? false,
         isError: overrides.isError ?? false,
         error: overrides.error ?? null,
@@ -146,11 +147,18 @@ describe('[INTEGRATION TEST]: guardas de rota', () => {
             expect(screen.getByText('tela login')).toBeInTheDocument();
         });
 
-        it('redireciona para indisponibilidade em outros erros do usuário', () => {
+        it('redireciona para indisponibilidade em outros erros do usuário sem dados em cache', () => {
+            useAuthStore.setState({ accessToken: 't', status: 'authenticated' });
+            setProtectedMocks({ data: null, isError: true, error: axiosError(500) });
+            renderGuard(element);
+            expect(screen.getByText('erro 503')).toBeInTheDocument();
+        });
+
+        it('mantém o conteúdo quando a atualização do usuário falha com dados em cache', () => {
             useAuthStore.setState({ accessToken: 't', status: 'authenticated' });
             setProtectedMocks({ isError: true, error: axiosError(500) });
             renderGuard(element);
-            expect(screen.getByText('erro 503')).toBeInTheDocument();
+            expect(screen.getByText('conteudo protegido')).toBeInTheDocument();
         });
 
         it('redireciona para indisponibilidade quando não há usuário', () => {
@@ -181,11 +189,18 @@ describe('[INTEGRATION TEST]: guardas de rota', () => {
             expect(screen.getByText('tela login')).toBeInTheDocument();
         });
 
-        it('redireciona para indisponibilidade em outros erros de consentimentos', () => {
+        it('redireciona para indisponibilidade em outros erros de consentimentos sem dados em cache', () => {
             useAuthStore.setState({ accessToken: 't', status: 'authenticated' });
-            setProtectedMocks({}, { isError: true, error: axiosError(403) });
+            setProtectedMocks({}, { data: null, isError: true, error: axiosError(403) });
             renderGuard(element);
             expect(screen.getByText('erro 503')).toBeInTheDocument();
+        });
+
+        it('mantém o conteúdo quando a atualização de consentimentos falha com dados em cache', () => {
+            useAuthStore.setState({ accessToken: 't', status: 'authenticated' });
+            setProtectedMocks({}, { isError: true, error: axiosError(500) });
+            renderGuard(element);
+            expect(screen.getByText('conteudo protegido')).toBeInTheDocument();
         });
 
         it('redireciona para aceite de termos quando não está em conformidade', () => {
@@ -310,6 +325,21 @@ describe('[INTEGRATION TEST]: guardas de rota', () => {
                 </PermissionRoute>,
             );
             expect(screen.getByText('erro 503')).toBeInTheDocument();
+        });
+
+        it('usa permissões em cache quando uma atualização falha com erro transitório', () => {
+            setPermissionsMocks({
+                data: { isSuperUser: false, permissions: [PERMISSIONS.PATIENTS_SHOW] },
+                isError: true,
+                error: axiosError(500),
+                can: (code) => code === PERMISSIONS.PATIENTS_SHOW,
+            });
+            renderGuard(
+                <PermissionRoute requiredPermissions={[PERMISSIONS.PATIENTS_SHOW]}>
+                    <div>permitido</div>
+                </PermissionRoute>,
+            );
+            expect(screen.getByText('permitido')).toBeInTheDocument();
         });
 
         it('exige todas as permissões no modo padrão', () => {

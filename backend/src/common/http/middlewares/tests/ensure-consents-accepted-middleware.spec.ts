@@ -48,6 +48,7 @@ describe('[UNIT TEST]: Middleware - Ensure Consents Accepted', () => {
 
         await expect(middleware(mockReq as Request, mockRes as Response, nextFunction)).rejects.toMatchObject({
             statusCode: 403,
+            code: 'CONSENTS_COMPLIANCE_REQUIRED',
             message: 'Acesso negado. É necessário aceitar os termos e políticas obrigatórias vigentes para continuar.',
         });
         expect(mockComplianceProvider.isCompliant).not.toHaveBeenCalled();
@@ -60,6 +61,7 @@ describe('[UNIT TEST]: Middleware - Ensure Consents Accepted', () => {
 
         await expect(middleware(mockReq as Request, mockRes as Response, nextFunction)).rejects.toMatchObject({
             statusCode: 403,
+            code: 'CONSENTS_COMPLIANCE_REQUIRED',
             message: 'Acesso negado. É necessário aceitar os termos e políticas obrigatórias vigentes para continuar.',
         });
         expect(nextFunction).not.toHaveBeenCalled();

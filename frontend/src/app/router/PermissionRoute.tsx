@@ -19,7 +19,7 @@ export function PermissionRoute({
     redirectTo = buildRoute('errorPage', { code: '403' }),
     children,
 }: PermissionRouteProps) {
-    const { isLoading, isError, error, can } = useMyPermissions();
+    const { isLoading, isError, error, can, data } = useMyPermissions();
 
     if (isLoading) return <FullScreenSpinner />;
 
@@ -31,7 +31,9 @@ export function PermissionRoute({
         if (status === 401) {
             return <Navigate to={APP_ROUTES.login} replace />;
         }
-        return <Navigate to={buildRoute('errorPage', { code: '503' })} replace />;
+        if (!data) {
+            return <Navigate to={buildRoute('errorPage', { code: '503' })} replace />;
+        }
     }
 
     const hasAccess =

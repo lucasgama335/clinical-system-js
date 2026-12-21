@@ -13,7 +13,7 @@ export interface ConsentPolicyDefinition {
 export const CONSENT_POLICIES: readonly ConsentPolicyDefinition[] = [
     {
         type: 'terms_of_service',
-        version: '1.0.0',
+        version: '1.0.2',
         required: true,
         title: 'Termos de Uso',
         summary: 'Regras de utilização da plataforma, responsabilidades de acesso, confidencialidade e uso adequado das credenciais.',

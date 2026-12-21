@@ -9,6 +9,9 @@ import { CONSENT_POLICIES, ConsentPolicyDefinition } from '../policies/consent-p
 import { IUserConsentsComplianceProvider } from '../providers/consents-compliance-cache.provider';
 import { InMemoryConsentsRepository } from './repositories/in-memory-consents.repository';
 
+const TERMS_OF_SERVICE_VERSION =
+    CONSENT_POLICIES.find((policy) => policy.type === 'terms_of_service')?.version ?? '';
+
 describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
     let consentsRepository: InMemoryConsentsRepository;
     let usersRepository: InMemoryUsersRepository;
@@ -39,11 +42,11 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
         it('deve registrar um novo consentimento com IP, User-Agent, versão vigente, invalidar cache e auditar', async () => {
             const user = await usersRepository.create(makeCreateUser());
 
-            const consent = await consentsService.registerConsent(user.id, { type: 'terms_of_service', version: '1.0.0' }, '192.168.1.10', 'Mozilla/5.0');
+            const consent = await consentsService.registerConsent(user.id, { type: 'terms_of_service', version: TERMS_OF_SERVICE_VERSION }, '192.168.1.10', 'Mozilla/5.0');
 
             expect(consent.userId).toBe(user.id);
             expect(consent.type).toBe('terms_of_service');
-            expect(consent.version).toBe('1.0.0');
+            expect(consent.version).toBe(TERMS_OF_SERVICE_VERSION);
             expect(consent.ipAddress).toBe('192.168.1.10');
             expect(consent.userAgent).toBe('Mozilla/5.0');
             expect(consent.revokedAt).toBeNull();
@@ -54,7 +57,7 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
                 entityType: 'consent',
                 entityId: consent.id,
                 subjectId: user.id,
-                metadata: { type: 'terms_of_service', version: '1.0.0' },
+                metadata: { type: 'terms_of_service', version: TERMS_OF_SERVICE_VERSION },
             });
         });
 
@@ -73,7 +76,7 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
 
             await expect(consentsService.registerConsent(user.id, { type: 'terms_of_service', version: 'v0.9' }, '127.0.0.1', null)).rejects.toMatchObject({
                 statusCode: 400,
-                message: 'A versão informada (v0.9) não corresponde à versão vigente (1.0.0) de "Termos de Uso".',
+                message: `A versão informada (v0.9) não corresponde à versão vigente (${TERMS_OF_SERVICE_VERSION}) de "Termos de Uso".`,
             });
             expect(consentsRepository.items).toHaveLength(0);
         });
@@ -103,7 +106,7 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
             );
             const user = await usersRepository.create(makeCreateUser());
 
-            await expect(serviceWithFailingAudit.registerConsent(user.id, { type: 'terms_of_service', version: '1.0.0' }, '127.0.0.1', 'Chrome')).rejects.toThrow(
+            await expect(serviceWithFailingAudit.registerConsent(user.id, { type: 'terms_of_service', version: TERMS_OF_SERVICE_VERSION }, '127.0.0.1', 'Chrome')).rejects.toThrow(
                 'Audit DB failure',
             );
             expect(complianceProvider.invalidate).not.toHaveBeenCalled();
@@ -134,7 +137,7 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
         });
 
         it('deve retornar 404 se o usuário não existir', async () => {
-            await expect(consentsService.registerConsent('non-existent-id', { type: 'terms_of_service', version: '1.0.0' }, '127.0.0.1', null)).rejects.toMatchObject({
+            await expect(consentsService.registerConsent('non-existent-id', { type: 'terms_of_service', version: TERMS_OF_SERVICE_VERSION }, '127.0.0.1', null)).rejects.toMatchObject({
                 statusCode: 404,
             });
         });
@@ -149,7 +152,7 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
                 user.id,
                 {
                     consents: [
-                        { type: 'terms_of_service', version: '1.0.0' },
+                        { type: 'terms_of_service', version: TERMS_OF_SERVICE_VERSION },
                         { type: 'privacy_policy', version: '1.0.0' },
                         { type: 'data_processing', version: '1.0.0' },
                     ],
@@ -177,7 +180,7 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
 
         it('IDEMPOTÊNCIA: deve auditar apenas novos itens do lote e não auditar nem invalidar cache em reenvio idempotente completo', async () => {
             const user = await usersRepository.create(makeCreateUser());
-            await consentsService.registerConsent(user.id, { type: 'terms_of_service', version: '1.0.0' }, '10.0.0.1', 'Chrome');
+            await consentsService.registerConsent(user.id, { type: 'terms_of_service', version: TERMS_OF_SERVICE_VERSION }, '10.0.0.1', 'Chrome');
 
             expect(auditLogsRepository.items).toHaveLength(1);
             expect(complianceProvider.invalidate).toHaveBeenCalledTimes(1);
@@ -187,7 +190,7 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
                 user.id,
                 {
                     consents: [
-                        { type: 'terms_of_service', version: '1.0.0' },
+                        { type: 'terms_of_service', version: TERMS_OF_SERVICE_VERSION },
                         { type: 'privacy_policy', version: '1.0.0' },
                     ],
                 },
@@ -208,7 +211,7 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
                 user.id,
                 {
                     consents: [
-                        { type: 'terms_of_service', version: '1.0.0' },
+                        { type: 'terms_of_service', version: TERMS_OF_SERVICE_VERSION },
                         { type: 'privacy_policy', version: '1.0.0' },
                     ],
                 },
@@ -237,7 +240,7 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
                 serviceWithFailingAudit.registerConsentsBatch(
                     user.id,
                     {
-                        consents: [{ type: 'terms_of_service', version: '1.0.0' }],
+                        consents: [{ type: 'terms_of_service', version: TERMS_OF_SERVICE_VERSION }],
                     },
                     '10.0.0.1',
                     'Chrome',
@@ -254,7 +257,7 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
                     user.id,
                     {
                         consents: [
-                            { type: 'terms_of_service', version: '1.0.0' },
+                            { type: 'terms_of_service', version: TERMS_OF_SERVICE_VERSION },
                             { type: 'privacy_policy', version: '9.9.9' },
                         ],
                     },
@@ -293,7 +296,7 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
 
         it('deve marcar cache de não conformidade imediatamente ao revogar política obrigatória (via markNonCompliant)', async () => {
             const user = await usersRepository.create(makeCreateUser());
-            await consentsService.registerConsent(user.id, { type: 'terms_of_service', version: '1.0.0' }, '127.0.0.1', 'Chrome');
+            await consentsService.registerConsent(user.id, { type: 'terms_of_service', version: TERMS_OF_SERVICE_VERSION }, '127.0.0.1', 'Chrome');
             complianceProvider.invalidate.mockClear();
             complianceProvider.markNonCompliant.mockClear();
 
@@ -306,7 +309,7 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
 
         it('deve usar invalidate como fallback quando o provider de compliance não implementa markNonCompliant', async () => {
             const user = await usersRepository.create(makeCreateUser());
-            await consentsService.registerConsent(user.id, { type: 'terms_of_service', version: '1.0.0' }, '127.0.0.1', 'Chrome');
+            await consentsService.registerConsent(user.id, { type: 'terms_of_service', version: TERMS_OF_SERVICE_VERSION }, '127.0.0.1', 'Chrome');
             const legacyProvider = {
                 isCompliant: vi.fn().mockResolvedValue(true),
                 invalidate: vi.fn().mockResolvedValue(undefined),
@@ -325,7 +328,7 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
 
         it('AUDITORIA TRANSACIONAL: deve propagar erro e não alterar cache caso auditLogger.record falhe ao revogar política obrigatória', async () => {
             const user = await usersRepository.create(makeCreateUser());
-            await consentsService.registerConsent(user.id, { type: 'terms_of_service', version: '1.0.0' }, '127.0.0.1', 'Chrome');
+            await consentsService.registerConsent(user.id, { type: 'terms_of_service', version: TERMS_OF_SERVICE_VERSION }, '127.0.0.1', 'Chrome');
             complianceProvider.invalidate.mockClear();
             complianceProvider.markNonCompliant.mockClear();
 

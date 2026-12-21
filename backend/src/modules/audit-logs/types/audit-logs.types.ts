@@ -1,7 +1,11 @@
 import { auditLogs, auditLogStatus } from '@/database/schema';
 import type { AuditLogsCursor } from '../utils/audit-logs-cursor';
 
-export type AuditLog = typeof auditLogs.$inferSelect;
+type AuditLogRowBase = typeof auditLogs.$inferSelect;
+export type AuditLog = AuditLogRowBase & {
+    actorName?: string | null;
+    actorEmail?: string | null;
+};
 export type AuditLogStatus = (typeof auditLogStatus.enumValues)[number];
 export type { AuditLogsCursor };
 

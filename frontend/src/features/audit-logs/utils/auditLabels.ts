@@ -1,15 +1,21 @@
 export const AUDIT_ENTITY_OPTIONS = [
+    { value: 'patient', label: 'Paciente' },
+    { value: 'patient_clinical_profile', label: 'Perfil clínico do paciente' },
+    { value: 'patient_clinical_evolution', label: 'Evolução clínica do paciente' },
+    { value: 'patient_document', label: 'Documento do paciente' },
+    { value: 'patient_odontogram', label: 'Odontograma do paciente' },
+    { value: 'patient_anthropometry', label: 'Avaliação corporal do paciente' },
+    { value: 'patient_access_grant', label: 'Permissão de acesso ao paciente' },
+    { value: 'clinical_evolution_grant', label: 'Autorização de leitura clínica' },
+    { value: 'evolution', label: 'Evolução clínica' },
     { value: 'appointment', label: 'Agendamento' },
     { value: 'appointment_grant', label: 'Autorização de agenda' },
-    { value: 'patient', label: 'Paciente' },
-    { value: 'patient_clinical_profile', label: 'Perfil clínico' },
-    { value: 'patient_clinical_evolution', label: 'Evolução clínica' },
-    { value: 'clinical_evolution_grant', label: 'Concessão de leitura clínica' },
     { value: 'clinical_service', label: 'Serviço clínico' },
+    { value: 'service_location', label: 'Local de atendimento' },
     { value: 'payment_method', label: 'Meio de pagamento' },
     { value: 'professional_commission', label: 'Regra de repasse' },
     { value: 'financial_order', label: 'Lançamento financeiro' },
-    { value: 'professional_payout', label: 'Fechamento de repasse' },
+    { value: 'professional_payout', label: 'Lote de repasse' },
     { value: 'user', label: 'Usuário' },
     { value: 'department', label: 'Departamento' },
     { value: 'permission', label: 'Permissão' },
@@ -17,12 +23,17 @@ export const AUDIT_ENTITY_OPTIONS = [
     { value: 'session', label: 'Sessão' },
     { value: 'trusted_device', label: 'Dispositivo confiável' },
     { value: 'route', label: 'Rota / Acesso' },
+    { value: 'tv_display', label: 'Painel de TV' },
+    { value: 'tv_display_device', label: 'TV do painel' },
+    { value: 'queue_ticket', label: 'Senha de atendimento' },
     { value: 'upload', label: 'Upload / Arquivo' },
     { value: 'metrics', label: 'Métricas' },
 ] as const;
+
 const ENTITY_LABEL_MAP: Record<string, string> = Object.fromEntries(
     AUDIT_ENTITY_OPTIONS.map((item) => [item.value, item.label]),
 );
+
 const ACTION_LABEL_MAP: Record<string, string> = {
     'appointment.created': 'Agendamento criado',
     'appointment.viewed': 'Agendamento visualizado',
@@ -35,19 +46,35 @@ const ACTION_LABEL_MAP: Record<string, string> = {
     'patient.viewed': 'Cadastro de paciente visualizado',
     'patient.avatar_updated': 'Foto de paciente atualizada',
     'patient.avatar_removed': 'Foto de paciente removida',
-    'patient.clinical_timeline_viewed': 'Timeline clínica do paciente visualizada',
+    'patient.clinical_timeline_viewed': 'Linha do tempo do paciente visualizada',
     'patient.clinical_profile_viewed': 'Perfil clínico do paciente visualizado',
     'patient.clinical_profile_updated': 'Perfil clínico do paciente atualizado',
-    'patient.clinical_evolutions_listed': 'Evoluções clínicas listadas',
+    'patient.clinical_evolutions_listed': 'Evoluções clínicas do paciente consultadas',
     'patient.clinical_evolution_viewed': 'Evolução clínica visualizada',
     'patient.clinical_evolution_printed': 'Evolução clínica impressa',
     'patient.clinical_evolutions_printed': 'Evoluções clínicas impressas por profissional',
     'patient.clinical_evolution_created': 'Evolução clínica registrada',
     'patient.clinical_evolution_updated': 'Evolução clínica atualizada',
     'patient.clinical_evolution_deleted': 'Evolução clínica excluída',
+    'patient.documents_listed': 'Documentos do paciente consultados',
+    'patient.document_viewed': 'Documento do paciente visualizado',
+    'patient.document_printed': 'Documento do paciente impresso',
+    'patient.document_created': 'Documento do paciente adicionado',
+    'patient.document_updated': 'Documento do paciente atualizado',
+    'patient.document_deleted': 'Documento do paciente excluído',
+    'patient.odontogram_viewed': 'Odontograma do paciente visualizado',
+    'patient.odontogram_created': 'Odontograma do paciente registrado',
+    'patient.odontogram_updated': 'Odontograma do paciente atualizado',
+    'patient.odontogram_deleted': 'Odontograma do paciente excluído',
+    'patient.anthropometry_viewed': 'Avaliação corporal do paciente visualizada',
+    'patient.anthropometry_created': 'Avaliação corporal do paciente registrada',
+    'patient.anthropometry_updated': 'Avaliação corporal do paciente atualizada',
+    'patient.anthropometry_deleted': 'Avaliação corporal do paciente excluída',
+    'patient_access_grant.created': 'Acesso ao paciente liberado',
+    'patient_access_grant.revoked': 'Acesso ao paciente revogado',
     'clinical_evolution_grant.created': 'Autorização de leitura clínica concedida',
     'clinical_evolution_grant.revoked': 'Autorização de leitura clínica revogada',
-    'patient.updated': 'Paciente atualizado',
+    'patient.updated': 'Cadastro de paciente atualizado',
     'patient.deleted': 'Paciente excluído',
     'user.created': 'Usuário criado',
     'user.profile_updated': 'Perfil próprio atualizado',
@@ -59,12 +86,12 @@ const ACTION_LABEL_MAP: Record<string, string> = {
     'user.email_confirmed': 'E-mail confirmado',
     'user.suspended': 'Usuário suspenso',
     'user.reactivated': 'Usuário reativado',
-    'user.sessions_revoked_by_admin': 'Sessões revogadas por administrador',
+    'user.sessions_revoked_by_admin': 'Sessões do usuário encerradas por administrador',
     'auth.password_reset': 'Senha redefinida',
     'auth.password_changed': 'Senha alterada',
-    'auth.sessions_revoked_all': 'Sessões revogadas em massa',
+    'auth.sessions_revoked_all': 'Todas as sessões encerradas',
     'auth.session_revoked': 'Sessão encerrada',
-    'auth.token_reuse_detected': 'Reuso de token detectado',
+    'auth.token_reuse_detected': 'Tentativa de reutilização de sessão detectada',
     'auth.2fa_enabled': '2FA ativado',
     'auth.2fa_disabled': '2FA desativado',
     'auth.2fa_backup_codes_regenerated': 'Códigos de recuperação regenerados',
@@ -77,21 +104,26 @@ const ACTION_LABEL_MAP: Record<string, string> = {
     'permission.created': 'Permissão criada',
     'permission.updated': 'Permissão atualizada',
     'permission.deleted': 'Permissão excluída',
-    'user_access.permissions_set': 'Permissões diretas definidas',
-    'user_access.permission_added': 'Permissão direta adicionada',
-    'user_access.permission_removed': 'Permissão direta removida',
-    'user_access.denied_permissions_set': 'Bloqueios de permissão definidos',
-    'user_access.denied_permission_added': 'Permissão bloqueada',
+    'user_access.permissions_set': 'Permissões diretas do usuário definidas',
+    'user_access.permission_added': 'Permissão direta concedida ao usuário',
+    'user_access.permission_removed': 'Permissão direta removida do usuário',
+    'user_access.denied_permissions_set': 'Permissões bloqueadas do usuário definidas',
+    'user_access.denied_permission_added': 'Permissão bloqueada para o usuário',
     'user_access.denied_permission_removed': 'Bloqueio de permissão removido',
     'user_access.departments_set': 'Departamentos do usuário definidos',
-    'user_access.department_added': 'Departamento vinculado ao usuário',
-    'user_access.department_removed': 'Departamento desvinculado do usuário',
+    'user_access.department_added': 'Usuário vinculado ao departamento',
+    'user_access.department_removed': 'Usuário desvinculado do departamento',
     'consent.granted': 'Consentimento registrado',
     'consent.revoked': 'Consentimento revogado',
-    'consent.viewed_by_admin': 'Consentimentos consultados por admin',
+    'consent.viewed_by_admin': 'Consentimentos consultados por administrador',
     'service.created': 'Serviço clínico criado',
     'service.updated': 'Serviço clínico atualizado',
     'service.deleted': 'Serviço clínico excluído',
+    'service_location.created': 'Local de atendimento criado',
+    'service_location.updated': 'Local de atendimento atualizado',
+    'service_location.deleted': 'Local de atendimento excluído',
+    'service_location.user_linked': 'Profissional vinculado ao local de atendimento',
+    'service_location.user_unlinked': 'Profissional desvinculado do local de atendimento',
     'payment_method.created': 'Meio de pagamento criado',
     'payment_method.updated': 'Meio de pagamento atualizado',
     'payment_method.deleted': 'Meio de pagamento excluído',
@@ -103,6 +135,15 @@ const ACTION_LABEL_MAP: Record<string, string> = {
     'financial_payment.removed': 'Pagamento removido',
     'professional_payout.created': 'Lote de repasse fechado',
     'professional_payout.reopened': 'Lote de repasse estornado',
+    'tv_display.created': 'Painel de TV criado',
+    'tv_display.updated': 'Painel de TV atualizado',
+    'tv_display.deleted': 'Painel de TV excluído',
+    'tv_display.device_paired': 'TV conectada ao painel',
+    'tv_display.device_revoked': 'TV desconectada do painel',
+    'queue_ticket.created': 'Senha de atendimento emitida',
+    'queue_ticket.called': 'Senha de atendimento chamada',
+    'queue_ticket.recalled': 'Senha de atendimento rechamada',
+    'queue_ticket.status_changed': 'Situação da senha de atendimento alterada',
     'upload.completed': 'Upload de arquivo concluído',
     'upload.discarded': 'Upload de arquivo descartado',
     'metrics.viewed': 'Painel de métricas consultado',
@@ -110,12 +151,98 @@ const ACTION_LABEL_MAP: Record<string, string> = {
     'metrics.exported': 'Relatório de métricas exportado',
     'access.denied': 'Tentativa de acesso negada',
 };
+
+interface AuditActionAreaDefinition {
+    key: string;
+    label: string;
+}
+
+const ACTION_AREA_DEFINITIONS: readonly AuditActionAreaDefinition[] = [
+    { key: 'patients', label: 'Pacientes e prontuário' },
+    { key: 'appointments', label: 'Agenda' },
+    { key: 'access', label: 'Usuários e permissões' },
+    { key: 'financial', label: 'Financeiro e repasses' },
+    { key: 'services', label: 'Serviços, filas e painéis' },
+    { key: 'privacy', label: 'Privacidade e consentimentos' },
+    { key: 'metrics', label: 'Métricas' },
+    { key: 'uploads', label: 'Arquivos' },
+    { key: 'security', label: 'Segurança' },
+    { key: 'other', label: 'Outros' },
+];
+
+function getAuditActionAreaKey(action: string): string {
+    if (
+        action.startsWith('patient') ||
+        action.startsWith('clinical_evolution_grant')
+    ) {
+        return 'patients';
+    }
+    if (action.startsWith('appointment')) return 'appointments';
+    if (
+        action.startsWith('user') ||
+        action.startsWith('auth.') ||
+        action.startsWith('permission') ||
+        action.startsWith('department')
+    ) {
+        return 'access';
+    }
+    if (
+        action.startsWith('financial') ||
+        action.startsWith('payment_method') ||
+        action.startsWith('professional_commission') ||
+        action.startsWith('professional_payout')
+    ) {
+        return 'financial';
+    }
+    if (
+        action.startsWith('service') ||
+        action.startsWith('queue_ticket') ||
+        action.startsWith('tv_display')
+    ) {
+        return 'services';
+    }
+    if (action.startsWith('consent')) return 'privacy';
+    if (action.startsWith('metrics')) return 'metrics';
+    if (action.startsWith('upload')) return 'uploads';
+    if (action.startsWith('access')) return 'security';
+    return 'other';
+}
+
+export function getAuditActionAreaLabel(action: string): string {
+    const areaKey = getAuditActionAreaKey(action);
+    return (
+        ACTION_AREA_DEFINITIONS.find((area) => area.key === areaKey)?.label ??
+        ACTION_AREA_DEFINITIONS[ACTION_AREA_DEFINITIONS.length - 1].label
+    );
+}
+
+export const AUDIT_ACTION_GROUPED_OPTIONS = ACTION_AREA_DEFINITIONS.map((area) => ({
+    label: area.label,
+    options: Object.entries(ACTION_LABEL_MAP)
+        .filter(([action]) => getAuditActionAreaKey(action) === area.key)
+        .map(([value, label]) => ({ value, label }))
+        .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR')),
+})).filter((group) => group.options.length > 0);
+
+export interface AuditActorInfo {
+    actorId: string | null;
+    actorName?: string | null;
+    actorEmail?: string | null;
+}
+
+export function getAuditActorLabel(actor: AuditActorInfo): string {
+    if (!actor.actorId) return 'Sistema';
+    return actor.actorName || actor.actorEmail || 'Usuário do sistema';
+}
+
 export function getAuditEntityLabel(entityType: string): string {
     return ENTITY_LABEL_MAP[entityType] ?? entityType;
 }
+
 export function getAuditActionLabel(action: string): string {
     return ACTION_LABEL_MAP[action] ?? action;
 }
+
 export function shortenUuid(value: string | null): string {
     if (!value) return '—';
     return value.length > 13 ? `${value.slice(0, 8)}…${value.slice(-4)}` : value;

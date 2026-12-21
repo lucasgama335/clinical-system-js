@@ -1,6 +1,6 @@
 import { escapeLikePattern } from '@/common/utils/escape-like';
 import { DatabaseType, TransactionClient } from '@/database';
-import { auditLogs } from '@/database/schema';
+import { auditLogs, users } from '@/database/schema';
 import { deleteInBatches } from '@/database/utils/delete-in-batches';
 import { and, desc, eq, gte, like, lt, lte, sql } from 'drizzle-orm';
 import { AuditLog, AuditLogsCursor, AuditLogsFilters, AuditLogsFindManyResponse, CreateAuditLogInput } from '../types/audit-logs.types';
@@ -89,18 +89,27 @@ export class DrizzleAuditLogsRepository implements IAuditLogsRepository {
                 requestId: auditLogs.requestId,
                 createdAt: auditLogs.createdAt,
                 createdAtRaw: sql<string>`${auditLogs.createdAt}::text`,
+                actorFirstName: users.firstName,
+                actorLastName: users.lastName,
+                actorEmail: users.email,
             })
             .from(auditLogs)
+            .leftJoin(users, eq(auditLogs.actorId, users.id))
             .where(whereClause)
             .orderBy(desc(auditLogs.createdAt), desc(auditLogs.id))
             .limit(limit + 1);
 
         const hasMore = rows.length > limit;
         const sliced = hasMore ? rows.slice(0, limit) : rows;
-        const logs: AuditLogRow[] = sliced.map(({ createdAtRaw, ...log }) => ({
-            ...log,
-            ...(createdAtRaw ? { createdAtRaw } : {}),
-        }));
+        const logs: AuditLogRow[] = sliced.map(
+            ({ createdAtRaw, actorFirstName, actorLastName, actorEmail, ...log }) => ({
+                ...log,
+                actorName:
+                    [actorFirstName, actorLastName].filter(Boolean).join(' ').trim() || null,
+                actorEmail: actorEmail ?? null,
+                ...(createdAtRaw ? { createdAtRaw } : {}),
+            }),
+        );
 
         return { logs, hasMore };
     }

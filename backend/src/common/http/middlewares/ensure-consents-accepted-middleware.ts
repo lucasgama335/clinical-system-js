@@ -10,10 +10,17 @@ export function ensureConsentsAcceptedMiddleware(consentsComplianceProvider: IUs
             throw new AppError('Token JWT não informado ou inválido.', 401);
         }
 
+        const buildComplianceError = () =>
+            new AppError(
+                'Acesso negado. É necessário aceitar os termos e políticas obrigatórias vigentes para continuar.',
+                403,
+                'CONSENTS_COMPLIANCE_REQUIRED',
+            );
+
         // Reaproveita o estado já carregado pelo MGET do ensureAuthenticatedMiddleware no mesmo ciclo
         if (typeof req.user.isConsentsCompliant === 'boolean') {
             if (!req.user.isConsentsCompliant) {
-                throw new AppError('Acesso negado. É necessário aceitar os termos e políticas obrigatórias vigentes para continuar.', 403);
+                throw buildComplianceError();
             }
 
             return next();
@@ -21,7 +28,7 @@ export function ensureConsentsAcceptedMiddleware(consentsComplianceProvider: IUs
 
         const compliant = await consentsComplianceProvider.isCompliant(userId);
         if (!compliant) {
-            throw new AppError('Acesso negado. É necessário aceitar os termos e políticas obrigatórias vigentes para continuar.', 403);
+            throw buildComplianceError();
         }
 
         return next();

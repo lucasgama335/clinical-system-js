@@ -19,6 +19,9 @@ const PUBLIC_401_ROUTES = [
 
 const defaultHeaders = { 'X-Requested-With': 'XMLHttpRequest' } as const;
 
+const CONSENTS_COMPLIANCE_REQUIRED_CODE = 'CONSENTS_COMPLIANCE_REQUIRED';
+export const CONSENTS_COMPLIANCE_REQUIRED_EVENT = 'vertice:consents-compliance-required';
+
 export const apiClient = axios.create({
     baseURL,
     timeout: 10000,
@@ -147,6 +150,16 @@ apiClient.interceptors.response.use(
     (response) => response,
     async (error: AxiosError) => {
         const original = error.config as RetriableConfig | undefined;
+
+        if (
+            error.response?.status === 403 &&
+            getApiErrorCode(error) === CONSENTS_COMPLIANCE_REQUIRED_CODE
+        ) {
+            if (typeof window !== 'undefined') {
+                window.dispatchEvent(new Event(CONSENTS_COMPLIANCE_REQUIRED_EVENT));
+            }
+            return Promise.reject(error);
+        }
 
         if (
             error.response?.status !== 401 ||

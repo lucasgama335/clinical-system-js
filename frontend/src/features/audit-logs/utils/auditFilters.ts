@@ -40,6 +40,14 @@ function getValidUuidOrUndefined(value: string): string | undefined {
     return trimmed && UUID_REGEX.test(trimmed) ? trimmed : undefined;
 }
 
+export function countActiveTechnicalFilters(filters: AuditLogsFilterState): number {
+    return [
+        getValidUuidOrUndefined(filters.actorId),
+        getValidUuidOrUndefined(filters.subjectId),
+        getValidUuidOrUndefined(filters.entityId),
+    ].filter(Boolean).length;
+}
+
 export function countActiveAdvancedFilters(filters: AuditLogsFilterState): number {
     const dateRangeInvalid = hasInvalidDateRange(filters.startDate, filters.endDate);
 

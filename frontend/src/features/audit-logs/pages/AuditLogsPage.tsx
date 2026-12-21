@@ -4,7 +4,6 @@ import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { PERMISSIONS } from '@/shared/constants/permissions';
-import { useDebounce } from '@/shared/hooks/useDebounce';
 import { cn } from '@/shared/utils/cn';
 import { formatDateTime } from '@/shared/utils/date';
 import {
@@ -18,7 +17,6 @@ import {
     ScrollText,
     ShieldAlert,
     User,
-    Wifi,
     XCircle,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -34,7 +32,12 @@ import {
     INITIAL_AUDIT_FILTERS,
     type AuditLogsFilterState,
 } from '../utils/auditFilters';
-import { getAuditActionLabel, getAuditEntityLabel, shortenUuid } from '../utils/auditLabels';
+import {
+    getAuditActionAreaLabel,
+    getAuditActionLabel,
+    getAuditActorLabel,
+    getAuditEntityLabel,
+} from '../utils/auditLabels';
 
 const PAGE_LIMIT = 20;
 
@@ -47,12 +50,11 @@ export function AuditLogsPage() {
         (can(PERMISSIONS.USERS_UPDATE) || can(PERMISSIONS.USER_ACCESS_SHOW));
 
     const [filters, setFilters] = useState<AuditLogsFilterState>(INITIAL_AUDIT_FILTERS);
-    const debouncedAction = useDebounce(filters.action.trim(), 300);
     const [selectedLog, setSelectedLog] = useState<ApiAuditLog | null>(null);
 
     const queryParams = useMemo(
-        () => buildAuditLogsQueryParams(filters, debouncedAction, PAGE_LIMIT),
-        [filters, debouncedAction],
+        () => buildAuditLogsQueryParams(filters, filters.action, PAGE_LIMIT),
+        [filters],
     );
 
     const {
@@ -81,7 +83,7 @@ export function AuditLogsPage() {
         return merged;
     }, [data?.pages]);
 
-    const hasAnyFilter = hasActiveAuditFilters(filters, debouncedAction);
+    const hasAnyFilter = hasActiveAuditFilters(filters, filters.action);
 
     const handleFilterChange = <K extends keyof AuditLogsFilterState>(
         key: K,
@@ -140,8 +142,9 @@ export function AuditLogsPage() {
                                 Auditoria
                             </h1>
                             <p className="mt-1 max-w-3xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                                Trilha imutável de ações críticas, alterações de acesso e eventos de
-                                conformidade LGPD (sem dados pessoais sensíveis em texto claro).
+                                Acompanhe com clareza o que aconteceu no sistema: quem realizou cada
+                                ação, quando ocorreu e se foi concluída com sucesso. Os códigos
+                                técnicos completos ficam disponíveis em “Detalhes”.
                             </p>
                         </div>
                     </div>
@@ -173,7 +176,7 @@ export function AuditLogsPage() {
             {loadingList ? (
                 <div className="flex items-center justify-center gap-2 rounded-3xl border border-slate-200/80 bg-white py-16 text-sm text-slate-500 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
                     <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-                    <span>Carregando trilha de auditoria...</span>
+                    <span>Carregando registros de auditoria...</span>
                 </div>
             ) : isError ? (
                 <EmptyState
@@ -197,7 +200,7 @@ export function AuditLogsPage() {
                     description={
                         hasAnyFilter
                             ? 'Ajuste ou limpe os filtros para visualizar outros eventos da trilha.'
-                            : 'Ações críticas realizadas no sistema aparecerão automaticamente aqui.'
+                            : 'As ações importantes realizadas no sistema aparecerão automaticamente aqui.'
                     }
                     action={
                         hasAnyFilter ? (
@@ -215,11 +218,16 @@ export function AuditLogsPage() {
                             const occurredAt = formatDateTime(log.createdAt, {
                                 withSeconds: true,
                             });
+                            const actionLabel = getAuditActionLabel(log.action);
+                            const actorLabel = getAuditActorLabel(log);
+                            const entityLabel = getAuditEntityLabel(log.entityType);
+                            const areaLabel = getAuditActionAreaLabel(log.action);
+
                             return (
                                 <article
                                     key={log.id}
                                     className={cn(
-                                        'rounded-3xl border bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors sm:p-5 dark:bg-slate-900',
+                                        'rounded-2xl border bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors sm:p-5 dark:bg-slate-900',
                                         isSuccess
                                             ? 'border-slate-200/80 hover:border-slate-300/90 dark:border-slate-800 dark:hover:border-slate-700'
                                             : 'border-red-200/80 hover:border-red-300 dark:border-red-900/60 dark:hover:border-red-800',
@@ -242,27 +250,27 @@ export function AuditLogsPage() {
                                             )}
                                         </span>
 
-                                        <div className="min-w-0 flex-1 space-y-3">
+                                        <div className="min-w-0 flex-1 space-y-2.5">
                                             <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                                                <div className="min-w-0 space-y-1">
+                                                <div className="min-w-0 space-y-1.5">
                                                     <div className="flex flex-wrap items-center gap-2">
                                                         <h2 className="font-display text-sm font-semibold text-slate-950 dark:text-white sm:text-[15px]">
-                                                            {getAuditActionLabel(log.action)}
+                                                            {actionLabel}
                                                         </h2>
                                                         <AuditStatusText
                                                             status={log.status}
                                                             variant="badge"
                                                         />
                                                     </div>
-                                                    <code className="inline-block rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-600 break-all dark:bg-slate-800 dark:text-slate-300">
-                                                        {log.action}
-                                                    </code>
+                                                    <p className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                                                        {areaLabel}
+                                                    </p>
                                                 </div>
 
                                                 <div className="flex shrink-0 flex-wrap items-center gap-2 self-start sm:justify-end">
                                                     <time
                                                         dateTime={log.createdAt}
-                                                        className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold tabular-nums text-slate-500 whitespace-nowrap dark:text-slate-400"
+                                                        className="inline-flex items-center gap-1.5 text-[11px] font-medium tabular-nums text-slate-500 whitespace-nowrap dark:text-slate-400"
                                                     >
                                                         <Clock
                                                             className="h-3.5 w-3.5 shrink-0"
@@ -273,7 +281,7 @@ export function AuditLogsPage() {
                                                     <button
                                                         type="button"
                                                         onClick={() => setSelectedLog(log)}
-                                                        aria-label={`Ver detalhes do evento ${log.action}`}
+                                                        aria-label={`Ver detalhes do evento: ${actionLabel}`}
                                                         className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
                                                     >
                                                         <Eye
@@ -285,61 +293,30 @@ export function AuditLogsPage() {
                                                 </div>
                                             </div>
 
-                                            <dl className="grid grid-cols-1 gap-2.5 rounded-2xl border border-slate-100 bg-slate-50/60 px-3.5 py-3 text-xs sm:grid-cols-3 dark:border-slate-800 dark:bg-slate-950/30">
-                                                <div className="flex min-w-0 items-start gap-2">
-                                                    <Building2
-                                                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400"
-                                                        aria-hidden="true"
-                                                    />
-                                                    <div className="min-w-0">
-                                                        <dt className="text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400 dark:text-slate-500">
-                                                            Entidade
-                                                        </dt>
-                                                        <dd
-                                                            className="mt-0.5 truncate font-medium text-slate-800 dark:text-slate-200"
-                                                            title={log.entityId ?? undefined}
-                                                        >
-                                                            {getAuditEntityLabel(log.entityType)}
-                                                        </dd>
-                                                        <dd className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
-                                                            {shortenUuid(log.entityId)}
-                                                        </dd>
-                                                    </div>
-                                                </div>
-
-                                                <div className="flex min-w-0 items-start gap-2">
+                                            <dl className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-500 dark:text-slate-400">
+                                                <div className="flex min-w-0 items-center gap-1.5">
                                                     <User
-                                                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400"
+                                                        className="h-3.5 w-3.5 shrink-0 text-slate-400"
                                                         aria-hidden="true"
                                                     />
-                                                    <div className="min-w-0">
-                                                        <dt className="text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400 dark:text-slate-500">
-                                                            Ator
-                                                        </dt>
-                                                        <dd
-                                                            className="mt-0.5 truncate font-mono text-[11px] text-slate-700 dark:text-slate-300"
-                                                            title={log.actorId ?? 'Sistema'}
-                                                        >
-                                                            {log.actorId
-                                                                ? shortenUuid(log.actorId)
-                                                                : 'Sistema'}
-                                                        </dd>
-                                                    </div>
+                                                    <dt className="text-slate-400 dark:text-slate-500">
+                                                        Responsável:
+                                                    </dt>
+                                                    <dd className="truncate font-medium text-slate-700 dark:text-slate-300">
+                                                        {actorLabel}
+                                                    </dd>
                                                 </div>
-
-                                                <div className="flex min-w-0 items-start gap-2">
-                                                    <Wifi
-                                                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400"
+                                                <div className="flex min-w-0 items-center gap-1.5">
+                                                    <Building2
+                                                        className="h-3.5 w-3.5 shrink-0 text-slate-400"
                                                         aria-hidden="true"
                                                     />
-                                                    <div className="min-w-0">
-                                                        <dt className="text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400 dark:text-slate-500">
-                                                            Endereço IP
-                                                        </dt>
-                                                        <dd className="mt-0.5 font-mono text-[11px] text-slate-700 dark:text-slate-300">
-                                                            {log.ipAddress || '—'}
-                                                        </dd>
-                                                    </div>
+                                                    <dt className="text-slate-400 dark:text-slate-500">
+                                                        Registro afetado:
+                                                    </dt>
+                                                    <dd className="truncate font-medium text-slate-700 dark:text-slate-300">
+                                                        {entityLabel}
+                                                    </dd>
                                                 </div>
                                             </dl>
                                         </div>
@@ -349,12 +326,11 @@ export function AuditLogsPage() {
                         })}
                     </div>
 
-                    {/* Paginação por Cursor */}
-                    <div className="flex flex-col items-center justify-between gap-3 rounded-3xl border border-slate-200/80 bg-white px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:flex-row dark:border-slate-800 dark:bg-slate-900">
-                        <p className="text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+                    <div className="flex flex-col items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:flex-row dark:border-slate-800 dark:bg-slate-900">
+                        <p className="text-xs text-slate-600 tabular-nums dark:text-slate-400">
                             {hasNextPage
-                                ? `Exibindo ${logs.length} registros. Há mais eventos anteriores disponíveis.`
-                                : `Exibindo todos os ${logs.length} ${logs.length === 1 ? 'registro encontrado' : 'registros encontrados'}.`}
+                                ? `Exibindo ${logs.length} eventos. Há mais eventos anteriores disponíveis.`
+                                : `Exibindo todos os ${logs.length} ${logs.length === 1 ? 'evento encontrado' : 'eventos encontrados'}.`}
                         </p>
 
                         {hasNextPage && (

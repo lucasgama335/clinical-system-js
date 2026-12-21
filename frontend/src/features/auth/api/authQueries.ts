@@ -36,7 +36,9 @@ export function useCurrentUser() {
         },
         enabled: status === 'authenticated',
         staleTime: 60 * 1000,
+        refetchOnMount: 'always',
         refetchOnWindowFocus: 'always',
+        refetchOnReconnect: 'always',
         retry: false,
     });
 }

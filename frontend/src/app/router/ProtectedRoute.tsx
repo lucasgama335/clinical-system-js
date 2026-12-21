@@ -1,10 +1,13 @@
 import { APP_ROUTES, buildRoute } from '@/app/router/routeMeta';
 import { useCurrentUser } from '@/features/auth/api/authQueries';
 import { useMyConsents } from '@/features/consents/api/consentsQueries';
-import { getApiErrorStatus } from '@/shared/api/httpClient';
+import {
+    CONSENTS_COMPLIANCE_REQUIRED_EVENT,
+    getApiErrorStatus,
+} from '@/shared/api/httpClient';
 import { FullScreenSpinner } from '@/shared/components/feedback/FullScreenSpinner';
 import { useAuthStore } from '@/shared/stores/authStore';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
 
 export function ProtectedRoute({ children }: { children: ReactNode }) {
@@ -16,29 +19,47 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
         isLoading: isLoadingConsents,
         isError: isConsentsError,
         error: consentsError,
+        refetch: refetchConsents,
     } = useMyConsents(Boolean(currentUser?.isEmailConfirmed));
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+
+        const handleConsentsComplianceRequired = () => {
+            void refetchConsents();
+        };
+
+        window.addEventListener(
+            CONSENTS_COMPLIANCE_REQUIRED_EVENT,
+            handleConsentsComplianceRequired,
+        );
+        return () => {
+            window.removeEventListener(
+                CONSENTS_COMPLIANCE_REQUIRED_EVENT,
+                handleConsentsComplianceRequired,
+            );
+        };
+    }, [refetchConsents]);
 
     if (status === 'loading') return <FullScreenSpinner />;
     if (status === 'unauthenticated') {
         return <Navigate to={APP_ROUTES.login} replace state={{ from: location }} />;
     }
     if (isLoading) return <FullScreenSpinner />;
-    if (isError || !currentUser) {
-        const httpStatus = getApiErrorStatus(error);
-        if (httpStatus === 401) {
-            return <Navigate to={APP_ROUTES.login} replace state={{ from: location }} />;
-        }
+    if (isError && getApiErrorStatus(error) === 401) {
+        return <Navigate to={APP_ROUTES.login} replace state={{ from: location }} />;
+    }
+    if (!currentUser) {
         return <Navigate to={buildRoute('errorPage', { code: '503' })} replace />;
     }
     if (!currentUser.isEmailConfirmed) {
         return <Navigate to={APP_ROUTES.confirmEmail} replace />;
     }
     if (isLoadingConsents) return <FullScreenSpinner />;
-    if (isConsentsError || !myConsents) {
-        const httpStatus = getApiErrorStatus(consentsError);
-        if (httpStatus === 401) {
-            return <Navigate to={APP_ROUTES.login} replace state={{ from: location }} />;
-        }
+    if (isConsentsError && getApiErrorStatus(consentsError) === 401) {
+        return <Navigate to={APP_ROUTES.login} replace state={{ from: location }} />;
+    }
+    if (!myConsents) {
         return <Navigate to={buildRoute('errorPage', { code: '503' })} replace />;
     }
     if (!myConsents.isCompliant) {

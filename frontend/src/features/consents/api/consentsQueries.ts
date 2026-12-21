@@ -29,6 +29,9 @@ export function useMyConsents(enabled = true) {
         enabled:
             authStatus === 'authenticated' && currentUser?.isEmailConfirmed === true && enabled,
         staleTime: 60 * 1000,
+        refetchOnMount: 'always',
+        refetchOnWindowFocus: 'always',
+        refetchOnReconnect: 'always',
     });
 }
 

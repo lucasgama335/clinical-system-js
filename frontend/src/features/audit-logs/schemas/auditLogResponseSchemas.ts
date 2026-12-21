@@ -4,6 +4,16 @@ import { z } from 'zod';
 export const apiAuditLogSchema = z.object({
     id: z.string(),
     actorId: z.string().nullable(),
+    actorName: z
+        .string()
+        .nullable()
+        .optional()
+        .transform((value) => value ?? null),
+    actorEmail: z
+        .string()
+        .nullable()
+        .optional()
+        .transform((value) => value ?? null),
     action: z.string(),
     status: z.enum(['success', 'failure']),
     entityType: z.string(),

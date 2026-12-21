@@ -5,6 +5,8 @@ export type AuditLogStatus = 'success' | 'failure';
 export interface ApiAuditLog {
     id: string;
     actorId: string | null;
+    actorName: string | null;
+    actorEmail: string | null;
     action: string;
     status: AuditLogStatus;
     entityType: string;
