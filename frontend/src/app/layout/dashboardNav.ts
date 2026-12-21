@@ -4,6 +4,7 @@ import { PERMISSIONS, type PermissionCode } from '@/shared/constants/permissions
 import {
     Building2,
     CalendarDays,
+    ChartNoAxesCombined,
     HeartPulse,
     LayoutDashboard,
     MonitorPlay,
@@ -102,6 +103,16 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
                     PERMISSIONS.QUEUE_SHOW,
                     PERMISSIONS.QUEUE_MANAGE,
                     PERMISSIONS.TV_DISPLAYS_MANAGE,
+                ],
+            },
+            {
+                to: APP_ROUTES.metrics,
+                label: 'Métricas',
+                icon: ChartNoAxesCombined,
+                end: false,
+                permissionsAny: [
+                    PERMISSIONS.METRICS_SHOW,
+                    PERMISSIONS.METRICS_PATIENTS_INACTIVE,
                 ],
             },
         ],
@@ -357,6 +368,10 @@ const BREADCRUMB_RULES: readonly BreadcrumbRule[] = [
     {
         match: (p) => isInsideRoute(APP_ROUTES.auditLogs, p),
         segments: [{ label: 'Auditoria' }],
+    },
+    {
+        match: (p) => isInsideRoute(APP_ROUTES.metrics, p),
+        segments: [{ label: 'Métricas' }],
     },
     {
         match: (p) => isInsideRoute(APP_ROUTES.patients, p),

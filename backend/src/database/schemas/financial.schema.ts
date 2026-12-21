@@ -221,6 +221,9 @@ export const financialOrders = pgTable(
         index('financial_orders_status_occurred_at_idx').on(table.status, table.occurredAt),
         index('financial_orders_patient_id_idx').on(table.patientId, table.occurredAt),
         index('financial_orders_patient_name_trgm_idx').using('gin', table.patientName.op('gin_trgm_ops')),
+        index('financial_orders_active_occurred_status_idx')
+            .on(table.occurredAt, table.status, table.id)
+            .where(sql`${table.status} <> 'cancelled'`),
     ],
 );
 
@@ -260,6 +263,9 @@ export const professionalPayouts = pgTable(
         check('prof_payouts_prof_non_neg_chk', sql`${table.professionalTotalCents} >= 0`),
         index('prof_payouts_prof_created_idx').on(table.professionalId, table.createdAt),
         index('prof_payouts_status_created_idx').on(table.status, table.createdAt),
+        index('prof_payouts_paid_at_prof_idx')
+            .on(table.paidAt, table.professionalId)
+            .where(sql`${table.status} = 'paid'`),
     ],
 );
 
@@ -275,6 +281,8 @@ export const financialOrderItems = pgTable(
         category: clinicalServiceCategory('category').notNull(),
         professionalId: uuid('professional_id').references(() => users.id, { onDelete: 'set null' }),
         professionalName: varchar('professional_name', { length: 200 }).notNull(),
+        departmentId: uuid('department_id').references(() => departments.id, { onDelete: 'set null' }),
+        departmentName: varchar('department_name', { length: 100 }),
         quantity: integer('quantity').default(1).notNull(),
         unitPriceCents: integer('unit_price_cents').notNull(),
         allocatedDiscountCents: integer('allocated_discount_cents').default(0).notNull(),
@@ -302,6 +310,8 @@ export const financialOrderItems = pgTable(
         check('fin_order_items_prof_amt_non_neg_chk', sql`${table.professionalAmountCents} >= 0`),
         index('financial_order_items_order_id_idx').on(table.orderId),
         index('financial_order_items_prof_payout_idx').on(table.professionalId, table.payoutId),
+        index('financial_order_items_dept_order_idx').on(table.departmentId, table.orderId),
+        index('financial_order_items_prof_order_idx').on(table.professionalId, table.orderId),
     ],
 );
 

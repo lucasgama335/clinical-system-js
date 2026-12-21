@@ -9,6 +9,14 @@ import { IPatientsRepository } from '@/modules/patients/registration/patients.re
 import { resolveActorDisplayName } from '@/modules/patients/shared/actor-display-name';
 import { hasGlobalPatientAccess, IPatientAccessLinkRepository, PatientAccessPolicy } from '@/modules/patients/shared/patient-access-policy';
 import { IPatientViewDedupeCache, shouldAuditPatientView } from '@/modules/patients/shared/view-dedupe';
+import {
+    IPatientActivityTracker,
+    noopPatientActivityTracker,
+} from '@/modules/patients/shared/patient-activity-tracker';
+import {
+    IMetricsVersionInvalidator,
+    noopMetricsVersionInvalidator,
+} from '@/modules/metrics/utils/metrics-cache';
 import { IPatientTimelineRecorder, noopPatientTimelineRecorder } from '@/modules/patients/timeline/patient-timeline.service';
 import { PATIENT_TIMELINE_ACTIONS } from '@/modules/patients/timeline/patient-timeline.types';
 import { buildUploadContentUrl } from '@/modules/uploads/utils/uploads.helpers';
@@ -252,6 +260,8 @@ export class AppointmentsService {
         private readonly viewDedupeCache?: IPatientViewDedupeCache,
         private readonly patientAccessPolicy?: PatientAccessPolicy,
         private readonly queueSync?: IAppointmentQueueSync,
+        private readonly patientActivityTracker: IPatientActivityTracker = noopPatientActivityTracker,
+        private readonly metricsVersionInvalidator: IMetricsVersionInvalidator = noopMetricsVersionInvalidator,
     ) {}
 
     private resolvePolicy(actorId: string, operation: string, entityId?: string | null) {
@@ -722,8 +732,29 @@ export class AppointmentsService {
                 },
                 tx,
             );
+            if (
+                inserted.patientId &&
+                ['waiting_room', 'in_progress', 'completed'].includes(inserted.status)
+            ) {
+                await this.patientActivityTracker.touchActivity(
+                    {
+                        patientId: inserted.patientId,
+                        activityType: 'appointment',
+                        occurredAt:
+                            inserted.completedAt ??
+                            inserted.inProgressAt ??
+                            inserted.waitingRoomAt ??
+                            inserted.startsAt,
+                        departmentId: inserted.departmentId,
+                        professionalId: inserted.professionalId,
+                        completedAt: inserted.completedAt,
+                    },
+                    tx,
+                );
+            }
             return inserted;
         });
+        this.metricsVersionInvalidator.invalidateAppointments();
         const avatars = await this.resolveViewAvatars(created, actorId, actorPermissions, {
             professionalAvatarUploadId: professional.avatarUploadId ?? null,
             patientAvatarUploadId: patientSnapshot.avatarUploadId,
@@ -912,12 +943,19 @@ export class AppointmentsService {
                 },
                 tx,
             );
+            if (updated.patientId) {
+                await this.patientActivityTracker.recalculate(updated.patientId, tx);
+            }
+            if (existing.patientId && existing.patientId !== updated.patientId) {
+                await this.patientActivityTracker.recalculate(existing.patientId, tx);
+            }
             return {
                 record: updated,
                 prefetchedProfessionalAvatarUploadId,
                 prefetchedPatientAvatarUploadId,
             };
         });
+        this.metricsVersionInvalidator.invalidateAppointments();
         const avatars = await this.resolveViewAvatars(outcome.record, actorId, actorPermissions, {
             professionalAvatarUploadId: outcome.prefetchedProfessionalAvatarUploadId,
             patientAvatarUploadId: outcome.prefetchedPatientAvatarUploadId,
@@ -1031,8 +1069,12 @@ export class AppointmentsService {
                       tx,
                   )
                 : null;
+            if (updated.patientId) {
+                await this.patientActivityTracker.recalculate(updated.patientId, tx);
+            }
             return { record: updated, queueTicket };
         });
+        this.metricsVersionInvalidator.invalidateAppointments();
         const avatars = await this.resolveViewAvatars(outcome.record, actorId, actorPermissions);
         const view = toViewFromRecord(outcome.record, avatars);
         return this.queueSync ? { ...view, queueTicket: outcome.queueTicket ?? null } : view;
@@ -1090,6 +1132,10 @@ export class AppointmentsService {
                 },
                 tx,
             );
+            if (existing.patientId) {
+                await this.patientActivityTracker.recalculate(existing.patientId, tx);
+            }
         });
+        this.metricsVersionInvalidator.invalidateAppointments();
     }
 }

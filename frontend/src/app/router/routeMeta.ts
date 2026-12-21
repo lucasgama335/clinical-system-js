@@ -20,6 +20,7 @@ export const APP_ROUTES = {
     financial: `${APP_ROUTE_ROOT}/financeiro`,
     financialPayouts: `${APP_ROUTE_ROOT}/financeiro/repasses`,
     financialSettings: `${APP_ROUTE_ROOT}/financeiro/configuracoes`,
+    metrics: `${APP_ROUTE_ROOT}/metricas`,
 
     patients: `${APP_ROUTE_ROOT}/pacientes`,
     patientsNew: `${APP_ROUTE_ROOT}/pacientes/novo`,

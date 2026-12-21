@@ -6,7 +6,15 @@ export type PatientGenderIdentity = (typeof patientGenderIdentity.enumValues)[nu
 export type PatientMaritalStatus = (typeof patientMaritalStatus.enumValues)[number];
 export type PatientCoverageType = (typeof patientCoverageType.enumValues)[number];
 
-export type Patient = typeof patients.$inferSelect;
+type PatientRow = typeof patients.$inferSelect;
+type PatientActivityColumn =
+    | 'lastActivityAt'
+    | 'lastActivityType'
+    | 'lastCompletedAppointmentAt'
+    | 'lastDepartmentId'
+    | 'lastProfessionalId';
+export type Patient = Omit<PatientRow, PatientActivityColumn> &
+    Partial<Pick<PatientRow, PatientActivityColumn>>;
 export type PatientWithAvatarUrl = Patient & {
     avatarUrl: string | null;
 };

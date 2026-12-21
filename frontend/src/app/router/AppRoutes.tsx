@@ -66,6 +66,9 @@ const UserFormPage = lazy(() =>
 const AuditLogsPage = lazy(() =>
     import('@/features/audit-logs/pages/AuditLogsPage').then((m) => ({ default: m.AuditLogsPage })),
 );
+const MetricsPage = lazy(() =>
+    import('@/features/metrics/pages/MetricsPage').then((m) => ({ default: m.MetricsPage })),
+);
 const PatientsPage = lazy(() =>
     import('@/features/patients/pages/PatientsPage').then((m) => ({ default: m.PatientsPage })),
 );
@@ -208,6 +211,20 @@ const appRouter = createBrowserRouter([
                                 ]}
                             >
                                 <QueuePanelPage />
+                            </PermissionRoute>
+                        ),
+                    },
+                    {
+                        path: APP_ROUTES.metrics,
+                        element: (
+                            <PermissionRoute
+                                mode="any"
+                                requiredPermissions={[
+                                    PERMISSIONS.METRICS_SHOW,
+                                    PERMISSIONS.METRICS_PATIENTS_INACTIVE,
+                                ]}
+                            >
+                                <MetricsPage />
                             </PermissionRoute>
                         ),
                     },

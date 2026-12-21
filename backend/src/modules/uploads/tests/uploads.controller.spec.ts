@@ -373,11 +373,12 @@ describe('[UNIT TEST]: Módulo de Uploads - Controller', () => {
         it('deve relançar erro de stream quando cabeçalhos ainda não foram enviados', async () => {
             const req = makePlainRequest();
             const res = makeStreamingResponse(false);
-            const source = Readable.from(
-                (async function* () {
-                    throw new Error('source failed');
-                })(),
-            );
+            const failingIterable: AsyncIterable<never> = {
+                [Symbol.asyncIterator]: () => ({
+                    next: () => Promise.reject(new Error('source failed')),
+                }),
+            };
+            const source = Readable.from(failingIterable);
             mockUploadsService.getUploadContent.mockResolvedValue({
                 stream: source,
                 mimeType: 'image/png',

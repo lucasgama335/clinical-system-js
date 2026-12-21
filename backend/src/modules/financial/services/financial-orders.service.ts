@@ -4,8 +4,17 @@ import { assertActorId } from '@/common/utils/assert-actor-id';
 import type { IAppointmentsRepository } from '@/modules/appointments/repositories/appointments.repository';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
+import type { IDepartmentsRepository } from '@/modules/departments/repositories/departments.repository';
 import type { IPatientsRepository } from '@/modules/patients/registration/patients.repository';
+import {
+    IPatientActivityTracker,
+    noopPatientActivityTracker,
+} from '@/modules/patients/shared/patient-activity-tracker';
 import { IPatientTimelineRecorder, noopPatientTimelineRecorder } from '@/modules/patients/timeline/patient-timeline.service';
+import {
+    IMetricsVersionInvalidator,
+    noopMetricsVersionInvalidator,
+} from '@/modules/metrics/utils/metrics-cache';
 import { PATIENT_TIMELINE_ACTIONS } from '@/modules/patients/timeline/patient-timeline.types';
 import type { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
 import type { IUsersRepository } from '@/modules/users/repositories/users.repository';
@@ -71,7 +80,21 @@ export class FinancialOrdersService {
         private readonly userPermissionsProvider: IUserPermissionsProvider,
         private readonly auditLogger: IAuditLogger = noopAuditLogger,
         private readonly patientTimelineRecorder: IPatientTimelineRecorder = noopPatientTimelineRecorder,
+        private readonly departmentsRepository?: Pick<IDepartmentsRepository, 'findById'>,
+        private readonly patientActivityTracker: IPatientActivityTracker = noopPatientActivityTracker,
+        private readonly metricsVersionInvalidator: IMetricsVersionInvalidator = noopMetricsVersionInvalidator,
     ) {}
+
+    private async resolveDepartmentSnapshot(
+        departmentId: string | null | undefined,
+    ): Promise<{ id: string | null; name: string | null }> {
+        if (!departmentId) return { id: null, name: null };
+        const department = await this.departmentsRepository?.findById(departmentId);
+        if (!department) {
+            throw new AppError('Departamento informado não foi encontrado.', 400);
+        }
+        return { id: department.id, name: department.name };
+    }
 
     async getCheckoutContext(actorId: string): Promise<{ professionals: CheckoutProfessionalOption[] }> {
         assertActorId(actorId);
@@ -194,6 +217,7 @@ export class FinancialOrdersService {
     private async resolveItems(
         inputs: readonly FinancialOrderItemInput[],
         pricingMode: FinancialPricingMode,
+        defaultDepartment: { id: string | null; name: string | null } = { id: null, name: null },
     ): Promise<CalculatorItemInput[]> {
         const commissions = await this.professionalCommissionsRepository.findAll();
         const commissionMap = new Map(commissions.map((c) => [c.professional.id, c]));
@@ -204,6 +228,7 @@ export class FinancialOrdersService {
             let category = item.category;
             let unitPriceCents = item.unitPriceCents;
             let defaultMaterialCostTotal = 0;
+            let catalogDepartment: { id: string; name: string } | null = null;
 
             if (item.serviceId) {
                 const catalogService = await this.clinicalServicesRepository.findById(item.serviceId);
@@ -223,6 +248,12 @@ export class FinancialOrdersService {
                             : catalogService.cashPriceCents;
                 }
                 defaultMaterialCostTotal = catalogService.defaultMaterialCostCents * item.quantity;
+                if (catalogService.departmentId && catalogService.departmentName) {
+                    catalogDepartment = {
+                        id: catalogService.departmentId,
+                        name: catalogService.departmentName,
+                    };
+                }
             }
 
             if (!serviceName || !category || unitPriceCents === undefined) {
@@ -250,6 +281,10 @@ export class FinancialOrdersService {
                 category,
                 professionalId: item.professionalId,
                 professionalName,
+                departmentId: defaultDepartment.id ?? catalogDepartment?.id ?? null,
+                departmentName: defaultDepartment.id
+                    ? defaultDepartment.name
+                    : (catalogDepartment?.name ?? null),
                 quantity: item.quantity,
                 unitPriceCents,
                 materialCostCents: item.materialCostCents ?? defaultMaterialCostTotal,
@@ -272,6 +307,10 @@ export class FinancialOrdersService {
         let patientName = input.patientName?.trim() || '';
         const appointmentId: string | null = input.appointmentId ?? null;
         let billingType: FinancialBillingType = input.billingType ?? 'private';
+        let defaultDepartment: { id: string | null; name: string | null } = {
+            id: null,
+            name: null,
+        };
 
         if (appointmentId) {
             const appointment = await this.appointmentsRepository.findById(appointmentId, false);
@@ -290,6 +329,12 @@ export class FinancialOrdersService {
             patientId = patientId ?? appointment.patientId;
             if (!patientName) {
                 patientName = appointment.patientName;
+            }
+            if (appointment.departmentId) {
+                defaultDepartment = {
+                    id: appointment.departmentId,
+                    name: appointment.departmentName,
+                };
             }
         }
 
@@ -310,9 +355,14 @@ export class FinancialOrdersService {
             throw new AppError('Informe o paciente ou o nome para o lançamento financeiro.', 400);
         }
 
+        const explicitDepartment = await this.resolveDepartmentSnapshot(input.departmentId);
+        if (!defaultDepartment.id && explicitDepartment.id) {
+            defaultDepartment = explicitDepartment;
+        }
+
         const { resolved: resolvedPayments, methodPricingModes } = await this.resolvePayments(input.payments);
         const pricingMode = input.pricingMode ?? resolveAutoPricingMode(methodPricingModes);
-        const resolvedItems = await this.resolveItems(input.items, pricingMode);
+        const resolvedItems = await this.resolveItems(input.items, pricingMode, defaultDepartment);
 
         const calculated = calculateFinancialOrder({
             items: resolvedItems,
@@ -323,7 +373,7 @@ export class FinancialOrdersService {
 
         const occurredAt = input.occurredAt ?? new Date();
 
-        return this.financialOrdersRepository.transaction(async (tx) => {
+        const createdOrder = await this.financialOrdersRepository.transaction(async (tx) => {
             const created = await this.financialOrdersRepository.create(
                 {
                     patientId,
@@ -399,8 +449,21 @@ export class FinancialOrdersService {
                 );
             }
 
+            if (created.patientId) {
+                await this.patientActivityTracker.touchActivity(
+                    {
+                        patientId: created.patientId,
+                        activityType: 'financial_order',
+                        occurredAt: created.occurredAt,
+                    },
+                    tx,
+                );
+            }
+
             return created;
         });
+        this.metricsVersionInvalidator.invalidateFinancial();
+        return createdOrder;
     }
 
     async recordPayments(
@@ -460,6 +523,8 @@ export class FinancialOrdersService {
                 category: item.category,
                 professionalId: item.professionalId,
                 professionalName: item.professionalName,
+                departmentId: item.departmentId ?? null,
+                departmentName: item.departmentName ?? null,
                 quantity: item.quantity,
                 unitPriceCents: nextUnitPriceCents,
                 materialCostCents: item.materialCostCents,
@@ -475,7 +540,7 @@ export class FinancialOrdersService {
             discountCents: existing.discountCents,
         });
 
-        return this.financialOrdersRepository.transaction(async (tx) => {
+        const updatedOrder = await this.financialOrdersRepository.transaction(async (tx) => {
             const updated = await this.financialOrdersRepository.replaceOrderGraph(
                 orderId,
                 {
@@ -533,8 +598,14 @@ export class FinancialOrdersService {
                 );
             }
 
+            if (updated.patientId) {
+                await this.patientActivityTracker.recalculate(updated.patientId, tx);
+            }
+
             return updated;
         });
+        this.metricsVersionInvalidator.invalidateFinancial();
+        return updatedOrder;
     }
 
     async update(orderId: string, input: UpdateFinancialOrderInput, actorId: string): Promise<FinancialOrderView> {
@@ -585,9 +656,36 @@ export class FinancialOrdersService {
                 ? resolveAutoPricingMode(methodPricingModes)
                 : existing.pricingMode);
 
+        let defaultDepartment: { id: string | null; name: string | null } = {
+            id: null,
+            name: null,
+        };
+        if (input.departmentId !== undefined) {
+            defaultDepartment = await this.resolveDepartmentSnapshot(input.departmentId);
+        } else if (existing.appointmentId) {
+            const appointment = await this.appointmentsRepository.findById(existing.appointmentId, false);
+            if (appointment?.departmentId) {
+                defaultDepartment = {
+                    id: appointment.departmentId,
+                    name: appointment.departmentName,
+                };
+            }
+        }
+        if (input.departmentId === undefined && !defaultDepartment.id && existing.items.length > 0) {
+            const first = existing.items[0];
+            const allSame = existing.items.every(
+                (item) =>
+                    item.departmentId === first.departmentId &&
+                    item.departmentName === first.departmentName,
+            );
+            if (allSame && first.departmentId) {
+                defaultDepartment = { id: first.departmentId, name: first.departmentName };
+            }
+        }
+
         let resolvedItems: CalculatorItemInput[];
         if (input.items !== undefined) {
-            resolvedItems = await this.resolveItems(input.items, nextPricingMode);
+            resolvedItems = await this.resolveItems(input.items, nextPricingMode, defaultDepartment);
         } else {
             resolvedItems = [];
             for (const item of existing.items) {
@@ -605,6 +703,8 @@ export class FinancialOrdersService {
                     category: item.category,
                     professionalId: item.professionalId,
                     professionalName: item.professionalName,
+                    departmentId: item.departmentId ?? null,
+                    departmentName: item.departmentName ?? null,
                     quantity: item.quantity,
                     unitPriceCents,
                     materialCostCents: item.materialCostCents,
@@ -629,7 +729,7 @@ export class FinancialOrdersService {
             (k) => k !== 'expectedUpdatedAt' && input[k as keyof UpdateFinancialOrderInput] !== undefined,
         );
 
-        return this.financialOrdersRepository.transaction(async (tx) => {
+        const updatedOrder = await this.financialOrdersRepository.transaction(async (tx) => {
             const updated = await this.financialOrdersRepository.replaceOrderGraph(
                 orderId,
                 {
@@ -682,8 +782,14 @@ export class FinancialOrdersService {
                 );
             }
 
+            if (updated.patientId) {
+                await this.patientActivityTracker.recalculate(updated.patientId, tx);
+            }
+
             return updated;
         });
+        this.metricsVersionInvalidator.invalidateFinancial();
+        return updatedOrder;
     }
 
     async delete(orderId: string, actorId: string): Promise<void> {
@@ -738,6 +844,11 @@ export class FinancialOrdersService {
                     tx,
                 );
             }
+
+            if (existing.patientId) {
+                await this.patientActivityTracker.recalculate(existing.patientId, tx);
+            }
         });
+        this.metricsVersionInvalidator.invalidateFinancial();
     }
 }

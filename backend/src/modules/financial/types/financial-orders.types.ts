@@ -54,6 +54,8 @@ export interface FinancialOrderItemView {
     category: ClinicalServiceCategory;
     professionalId: string | null;
     professionalName: string;
+    departmentId: string | null;
+    departmentName: string | null;
     quantity: number;
     unitPriceCents: number;
     allocatedDiscountCents: number;
@@ -155,6 +157,7 @@ export interface CreateFinancialOrderInput {
     discountCents?: number;
     occurredAt?: Date;
     notes?: string | null;
+    departmentId?: string | null;
     settleZeroOrder?: boolean;
     items: FinancialOrderItemInput[];
     payments: FinancialOrderPaymentInput[];
@@ -172,6 +175,7 @@ export interface UpdateFinancialOrderInput {
     discountCents?: number;
     occurredAt?: Date;
     notes?: string | null;
+    departmentId?: string | null;
     items?: FinancialOrderItemInput[];
     payments?: FinancialOrderPaymentInput[];
     expectedUpdatedAt?: string;

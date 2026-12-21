@@ -140,6 +140,7 @@ export const createFinancialOrderSchema = z.object({
         .default(0),
     occurredAt: strictIsoDateSchema.optional(),
     notes: optionalTrimmedString(500),
+    departmentId: z.uuid('O ID do departamento não é um UUID válido.').nullable().optional(),
     settleZeroOrder: z.boolean().optional().default(true),
     items: z
         .array(orderItemInputSchema)
@@ -169,6 +170,7 @@ export const updateFinancialOrderSchema = z
             .optional(),
         occurredAt: strictIsoDateSchema.optional(),
         notes: optionalTrimmedString(500),
+        departmentId: z.uuid('O ID do departamento não é um UUID válido.').nullable().optional(),
         items: z
             .array(orderItemInputSchema)
             .min(1, 'A comanda deve possuir ao menos um item.')
@@ -184,6 +186,7 @@ export const updateFinancialOrderSchema = z
             data.discountCents !== undefined ||
             data.occurredAt !== undefined ||
             data.notes !== undefined ||
+            data.departmentId !== undefined ||
             data.items !== undefined ||
             data.payments !== undefined,
         { message: 'Informe ao menos um campo para atualização.' },

@@ -17,6 +17,10 @@ import { ClinicalEvolutionGrantView } from '../grants/patient-clinical-evolution
 import { IPatientsRepository } from '../registration/patients.repository';
 import { resolveActorDisplayName } from '../shared/actor-display-name';
 import { PatientAccessPolicy } from '../shared/patient-access-policy';
+import {
+    IPatientActivityTracker,
+    noopPatientActivityTracker,
+} from '../shared/patient-activity-tracker';
 import { IPatientViewDedupeCache, shouldAuditPatientView } from '../shared/view-dedupe';
 import { IPatientTimelineRecorder, noopPatientTimelineRecorder } from '../timeline/patient-timeline.service';
 import { PATIENT_TIMELINE_ACTIONS } from '../timeline/patient-timeline.types';
@@ -84,6 +88,7 @@ export class PatientClinicalEvolutionsService {
         grantsService?: PatientClinicalEvolutionGrantsService,
         private readonly patientAccessPolicy?: PatientAccessPolicy,
         private readonly inProgressAttendanceChecker?: IInProgressAttendanceChecker,
+        private readonly patientActivityTracker: IPatientActivityTracker = noopPatientActivityTracker,
     ) {
         this.grantsHandler =
             grantsService ??
@@ -504,6 +509,16 @@ export class PatientClinicalEvolutionsService {
                 },
                 tx,
             );
+            await this.patientActivityTracker.touchActivity(
+                {
+                    patientId: patient.id,
+                    activityType: 'clinical_evolution',
+                    occurredAt: created.occurredAt,
+                    departmentId: created.departmentId,
+                    professionalId: actorId,
+                },
+                tx,
+            );
             return toEvolutionView(created, actorDisplayName, departmentSnapshot.name, null);
         });
     }
@@ -749,6 +764,7 @@ export class PatientClinicalEvolutionsService {
                 },
                 tx,
             );
+            await this.patientActivityTracker.recalculate(patient.id, tx);
             const resolvedDeptName = nextDepartmentSnapshot !== undefined ? nextDepartmentSnapshot.name : updated.departmentName;
             return {
                 status: 'updated',
@@ -888,6 +904,7 @@ export class PatientClinicalEvolutionsService {
                 },
                 tx,
             );
+            await this.patientActivityTracker.recalculate(patient.id, tx);
             return { status: 'deleted' };
         });
         await this.resolveDeleteOutcome(outcome, actorId, readScope);

@@ -12,6 +12,8 @@ export interface CalculatorItemInput {
     category: ClinicalServiceCategory;
     professionalId: string | null;
     professionalName: string;
+    departmentId?: string | null;
+    departmentName?: string | null;
     quantity: number;
     unitPriceCents: number;
     materialCostCents: number;
@@ -46,6 +48,8 @@ export interface CalculatedOrderItem {
     category: ClinicalServiceCategory;
     professionalId: string | null;
     professionalName: string;
+    departmentId: string | null;
+    departmentName: string | null;
     quantity: number;
     unitPriceCents: number;
     allocatedDiscountCents: number;
@@ -197,6 +201,8 @@ export function calculateFinancialOrder(input: {
             category: item.category,
             professionalId: item.professionalId,
             professionalName: item.professionalName,
+            departmentId: item.departmentId ?? null,
+            departmentName: item.departmentName ?? null,
             quantity: item.quantity,
             unitPriceCents: item.unitPriceCents,
             allocatedDiscountCents,

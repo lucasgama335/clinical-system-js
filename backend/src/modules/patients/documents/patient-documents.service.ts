@@ -11,6 +11,10 @@ import { IUsersRepository } from '@/modules/users/repositories/users.repository'
 import { IPatientsRepository } from '../registration/patients.repository';
 import { resolveActorDisplayName } from '../shared/actor-display-name';
 import { PatientAccessPolicy } from '../shared/patient-access-policy';
+import {
+    IPatientActivityTracker,
+    noopPatientActivityTracker,
+} from '../shared/patient-activity-tracker';
 import { IPatientViewDedupeCache, PATIENT_VIEW_DEDUPE_TTL_SECONDS, shouldAuditPatientView } from '../shared/view-dedupe';
 import { IPatientTimelineRecorder, noopPatientTimelineRecorder } from '../timeline/patient-timeline.service';
 import { PATIENT_TIMELINE_ACTIONS } from '../timeline/patient-timeline.types';
@@ -162,6 +166,7 @@ export class PatientDocumentsService {
         private readonly timelineRecorder: IPatientTimelineRecorder = noopPatientTimelineRecorder,
         private readonly usersRepository?: Pick<IUsersRepository, 'findById'>,
         private readonly patientAccessPolicy?: PatientAccessPolicy,
+        private readonly patientActivityTracker: IPatientActivityTracker = noopPatientActivityTracker,
     ) {}
 
     private async assertMedicalRecordPermissions(actorId: string, patientId: string, requiredPermissions: readonly string[]): Promise<readonly string[]> {
@@ -366,6 +371,16 @@ export class PatientDocumentsService {
                 },
                 tx,
             );
+            await this.patientActivityTracker.touchActivity(
+                {
+                    patientId,
+                    activityType: 'document',
+                    occurredAt: created.issuedAt,
+                    departmentId: created.departmentId,
+                    professionalId: created.professionalId,
+                },
+                tx,
+            );
             return mapRecordToItem(created, department.name);
         });
     }
@@ -446,6 +461,7 @@ export class PatientDocumentsService {
                 },
                 tx,
             );
+            await this.patientActivityTracker.recalculate(patientId, tx);
             return mapRecordToItem(updated, department.name);
         });
     }
@@ -500,6 +516,7 @@ export class PatientDocumentsService {
                 },
                 tx,
             );
+            await this.patientActivityTracker.recalculate(patientId, tx);
         });
     }
 }

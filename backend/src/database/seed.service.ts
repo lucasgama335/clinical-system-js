@@ -77,6 +77,19 @@ export const REQUIRED_PERMISSIONS: readonly RequiredPermissionDefinition[] = [
     { code: 'queue:show', description: 'Visualizar filas, senhas do dia e salas de atendimento' },
     { code: 'queue:manage', description: 'Emitir senhas, alterar prioridade e chamar ou rechamar pacientes para salas ou guichês' },
     { code: 'tv-displays:manage', description: 'Cadastrar salas/guichês, configurar painéis de TV, parear e revogar dispositivos' },
+    {
+        code: 'metrics:show',
+        description: 'Acessar a área de Métricas e visualizar indicadores operacionais de agendamentos, atendimentos e evasão',
+    },
+    {
+        code: 'metrics:financial',
+        description: 'Visualizar métricas e rankings financeiros na área de Métricas',
+    },
+    {
+        code: 'metrics:patients-inactive',
+        description: 'Consultar a listagem nominal de pacientes inativos com dados de contato para reativação',
+    },
+    { code: 'metrics:export', description: 'Exportar relatórios e planilhas CSV da área de Métricas' },
 ] as const;
 export interface RequiredPaymentMethodDefinition {
     name: string;

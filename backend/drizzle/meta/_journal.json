@@ -225,6 +225,13 @@
       "when": 1797807051233,
       "tag": "0031_add_user_service_location_links",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797890000000,
+      "tag": "0032_add_metrics_infrastructure",
+      "breakpoints": true
     }
   ]
 }

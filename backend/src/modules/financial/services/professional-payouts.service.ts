@@ -4,6 +4,10 @@ import { assertActorId } from '@/common/utils/assert-actor-id';
 import { clinicDateBoundaryToDate } from '@/modules/appointments/schemas/appointments.schemas';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
+import {
+    IMetricsVersionInvalidator,
+    noopMetricsVersionInvalidator,
+} from '@/modules/metrics/utils/metrics-cache';
 import type { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
 import type {
     IProfessionalPayoutsRepository,
@@ -57,6 +61,7 @@ export class ProfessionalPayoutsService {
         private readonly professionalPayoutsRepository: IProfessionalPayoutsRepository,
         private readonly userPermissionsProvider: IUserPermissionsProvider,
         private readonly auditLogger: IAuditLogger = noopAuditLogger,
+        private readonly metricsVersionInvalidator: IMetricsVersionInvalidator = noopMetricsVersionInvalidator,
     ) {}
 
     private async resolveScope(actorId: string): Promise<'all' | 'own'> {
@@ -262,6 +267,7 @@ export class ProfessionalPayoutsService {
 
             return created;
         });
+        this.metricsVersionInvalidator.invalidateFinancial();
     }
 
     async reopen(
@@ -308,5 +314,6 @@ export class ProfessionalPayoutsService {
 
             return reopened;
         });
+        this.metricsVersionInvalidator.invalidateFinancial();
     }
 }

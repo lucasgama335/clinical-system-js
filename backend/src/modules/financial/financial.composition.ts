@@ -1,4 +1,4 @@
-import { auditLogsService, userPermissionsProvider } from '@/common/composition-root';
+import { auditLogsService, metricsCacheService, userPermissionsProvider } from '@/common/composition-root';
 import {
     appointmentGrantsRepository,
     appointmentServicesRepository,
@@ -12,7 +12,7 @@ import {
     professionalPayoutsRepository,
     userRepository,
 } from '@/database/repositories';
-import { patientTimelineService } from '@/modules/patients/patients.composition';
+import { patientActivityTracker, patientTimelineService } from '@/modules/patients/patients.composition';
 import { FinancialOrdersController } from './financial-orders.controller';
 import { FinancialSettingsController } from './financial-settings.controller';
 import { ProfessionalPayoutsController } from './professional-payouts.controller';
@@ -64,6 +64,9 @@ export const financialOrdersService = new FinancialOrdersService(
     userPermissionsProvider,
     auditLogsService,
     patientTimelineService,
+    departmentsRepository,
+    patientActivityTracker,
+    metricsCacheService,
 );
 
 export const financialSettingsController = new FinancialSettingsController(
@@ -81,6 +84,7 @@ export const professionalPayoutsService = new ProfessionalPayoutsService(
     professionalPayoutsRepository,
     userPermissionsProvider,
     auditLogsService,
+    metricsCacheService,
 );
 
 export const professionalPayoutsController = new ProfessionalPayoutsController(

@@ -18,6 +18,7 @@ export const AUDIT_ENTITY_OPTIONS = [
     { value: 'trusted_device', label: 'Dispositivo confiável' },
     { value: 'route', label: 'Rota / Acesso' },
     { value: 'upload', label: 'Upload / Arquivo' },
+    { value: 'metrics', label: 'Métricas' },
 ] as const;
 const ENTITY_LABEL_MAP: Record<string, string> = Object.fromEntries(
     AUDIT_ENTITY_OPTIONS.map((item) => [item.value, item.label]),
@@ -104,6 +105,9 @@ const ACTION_LABEL_MAP: Record<string, string> = {
     'professional_payout.reopened': 'Lote de repasse estornado',
     'upload.completed': 'Upload de arquivo concluído',
     'upload.discarded': 'Upload de arquivo descartado',
+    'metrics.viewed': 'Painel de métricas consultado',
+    'metrics.inactive_patients_viewed': 'Pacientes inativos consultados',
+    'metrics.exported': 'Relatório de métricas exportado',
     'access.denied': 'Tentativa de acesso negada',
 };
 export function getAuditEntityLabel(entityType: string): string {

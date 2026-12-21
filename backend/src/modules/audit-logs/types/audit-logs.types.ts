@@ -117,6 +117,9 @@ export const AUDIT_ACTIONS = {
     QUEUE_TICKET_STATUS_CHANGED: 'queue_ticket.status_changed',
     UPLOAD_COMPLETED: 'upload.completed',
     UPLOAD_DISCARDED: 'upload.discarded',
+    METRICS_VIEWED: 'metrics.viewed',
+    METRICS_INACTIVE_PATIENTS_VIEWED: 'metrics.inactive_patients_viewed',
+    METRICS_EXPORTED: 'metrics.exported',
     ACCESS_DENIED: 'access.denied',
 } as const;
 

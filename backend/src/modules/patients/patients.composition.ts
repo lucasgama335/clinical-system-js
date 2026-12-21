@@ -1,5 +1,12 @@
-import { auditLogsService, patientAccessPolicy, uploadsService, userPermissionsProvider } from '@/common/composition-root';
+import {
+    auditLogsService,
+    metricsCacheService,
+    patientAccessPolicy,
+    uploadsService,
+    userPermissionsProvider,
+} from '@/common/composition-root';
 import { redisClient } from '@/common/infra/redis-client.provider';
+import { databaseInstance } from '@/database';
 import {
     appointmentsRepository,
     departmentsRepository,
@@ -15,6 +22,7 @@ import {
     userDepartmentsRepository,
     userRepository,
 } from '@/database/repositories';
+import { PatientActivityTracker } from './shared/patient-activity-tracker';
 import { PatientAnthropometryController } from './anthropometry/patient-anthropometry.controller';
 import { PatientAnthropometryService } from './anthropometry/patient-anthropometry.service';
 import { PatientClinicalEvolutionsController } from './clinical-evolutions/patient-clinical-evolutions.controller';
@@ -33,6 +41,10 @@ import { PatientTimelineController } from './timeline/patient-timeline.controlle
 import { PatientTimelineService } from './timeline/patient-timeline.service';
 
 export { patientAccessPolicy };
+export const patientActivityTracker = new PatientActivityTracker(
+    databaseInstance,
+    metricsCacheService,
+);
 
 export const patientTimelineService = new PatientTimelineService(
     patientTimelineRepository,
@@ -70,6 +82,7 @@ const patientClinicalEvolutionsService = new PatientClinicalEvolutionsService(
     undefined,
     patientAccessPolicy,
     appointmentsRepository,
+    patientActivityTracker,
 );
 const patientAccessGrantsService = new PatientAccessGrantsService(patientAccessGrantsRepository, patientsRepository, userRepository, userPermissionsProvider, auditLogsService);
 const patientDocumentsService = new PatientDocumentsService(
@@ -82,6 +95,7 @@ const patientDocumentsService = new PatientDocumentsService(
     patientTimelineService,
     userRepository,
     patientAccessPolicy,
+    patientActivityTracker,
 );
 const patientOdontogramService = new PatientOdontogramService(
     patientOdontogramRepository,
@@ -92,6 +106,7 @@ const patientOdontogramService = new PatientOdontogramService(
     patientTimelineService,
     userRepository,
     patientAccessPolicy,
+    patientActivityTracker,
 );
 const patientAnthropometryService = new PatientAnthropometryService(
     patientAnthropometryRepository,
@@ -102,6 +117,7 @@ const patientAnthropometryService = new PatientAnthropometryService(
     patientTimelineService,
     userRepository,
     patientAccessPolicy,
+    patientActivityTracker,
 );
 
 export const patientsController = new PatientsController(patientsService);

@@ -52,6 +52,19 @@ export const appointments = pgTable(
         index('appointments_patient_starts_at_idx').on(table.patientId, table.startsAt),
         index('appointments_status_starts_at_idx').on(table.status, table.startsAt),
         index('appointments_patient_name_trgm_idx').using('gin', table.patientName.op('gin_trgm_ops')),
+        index('appointments_starts_at_status_prof_idx').on(
+            table.startsAt,
+            table.status,
+            table.professionalId,
+        ),
+        index('appointments_starts_at_status_dept_idx').on(
+            table.startsAt,
+            table.status,
+            table.departmentId,
+        ),
+        index('appointments_patient_future_active_idx')
+            .on(table.patientId, table.startsAt)
+            .where(sql`${table.status} IN ('scheduled', 'rescheduled', 'confirmed')`),
     ],
 );
 

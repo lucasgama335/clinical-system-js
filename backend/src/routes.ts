@@ -7,6 +7,7 @@ import { auditLogsRoutes } from './modules/audit-logs/audit-logs.routes';
 import { consentsRoutes } from './modules/consents/consents.routes';
 import { departmentsRoutes } from './modules/departments/departments.routes';
 import { financialRoutes } from './modules/financial/financial.routes';
+import { metricsRoutes } from './modules/metrics/metrics.routes';
 import { patientsRoutes } from './modules/patients/patients.routes';
 import { permissionsRoutes } from './modules/permissions/permissions.routes';
 import { queuePanelRoutes } from './modules/queue-panel/queue-panel.routes';
@@ -36,4 +37,5 @@ routes.use(
     queuePanelRoutes,
 );
 routes.use('/financial', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, financialRoutes);
+routes.use('/metrics', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, metricsRoutes);
 routes.use('/uploads', authMiddleware, authenticatedUserApiLimiter.middleware, consentsComplianceMiddleware, uploadsRoutes);

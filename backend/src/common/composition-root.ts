@@ -21,6 +21,7 @@ import {
 } from '@/database/repositories';
 import { env } from '@/env';
 import { AuditLogsService } from '@/modules/audit-logs/audit-logs.service';
+import { MetricsCacheService } from '@/modules/metrics/utils/metrics-cache';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import { OtpAuthTotpProvider } from '@/modules/authentication/providers/totp.provider';
 import { TwoFactorStateProvider } from '@/modules/authentication/providers/two-factor-state.provider';
@@ -65,6 +66,7 @@ export const twoFactorStateProvider = new TwoFactorStateProvider(redisClient);
 export const smtpMailProvider = new MailProvider(mailTransporter());
 export const mailProvider = new OutboxMailProvider(mailOutboxRepository, smtpMailProvider);
 export const auditLogsService = new AuditLogsService(auditLogsRepository);
+export const metricsCacheService = new MetricsCacheService(redisClient);
 
 export const storageProvider = createStorageProvider();
 

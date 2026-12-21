@@ -226,6 +226,17 @@ export const patients = pgTable(
         legalGuardianCpf: varchar('legal_guardian_cpf', { length: 11 }),
         legalGuardianBirthDate: date('legal_guardian_birth_date'),
         legalGuardianPhone: varchar('legal_guardian_phone', { length: 30 }),
+        lastActivityAt: timestamp('last_activity_at', { withTimezone: true }),
+        lastActivityType: varchar('last_activity_type', { length: 40 }),
+        lastCompletedAppointmentAt: timestamp('last_completed_appointment_at', {
+            withTimezone: true,
+        }),
+        lastDepartmentId: uuid('last_department_id').references(() => departments.id, {
+            onDelete: 'set null',
+        }),
+        lastProfessionalId: uuid('last_professional_id').references(() => users.id, {
+            onDelete: 'set null',
+        }),
         createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
         updatedById: uuid('updated_by_id').references(() => users.id, { onDelete: 'set null' }),
         createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -243,6 +254,15 @@ export const patients = pgTable(
         index('patients_coverage_created_id_idx').on(table.coverageType, table.createdAt, table.id),
         index('patients_created_by_id_idx').on(table.createdById),
         index('patients_updated_by_id_idx').on(table.updatedById),
+        index('patients_effective_activity_id_idx').on(
+            sql`COALESCE(${table.lastActivityAt}, ${table.createdAt})`,
+            table.id,
+        ),
+        index('patients_last_dept_activity_idx').on(table.lastDepartmentId, table.lastActivityAt),
+        index('patients_last_prof_activity_idx').on(
+            table.lastProfessionalId,
+            table.lastActivityAt,
+        ),
     ],
 );
 
