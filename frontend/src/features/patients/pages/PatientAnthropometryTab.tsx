@@ -50,9 +50,18 @@ import {
     ShieldAlert,
     Trash2,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { AnthropometryBodySilhouette } from '../components/AnthropometryBodySilhouette';
+import { isWebGLAvailable } from '../components/odontogram/three/webglSupport';
 import { usePatientRecordContext } from './patientRecordContext';
+
+const Anthropometry3DViewport = lazy(() =>
+    import('../components/anthropometry/Anthropometry3DViewport').then((module) => ({
+        default: module.Anthropometry3DViewport,
+    })),
+);
+
+type AnthropometryViewMode = '2d' | '3d';
 
 interface EditorDraft {
     mode: 'create' | 'edit';
@@ -142,6 +151,8 @@ export function PatientAnthropometryTab() {
 
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const [draft, setDraft] = useState<EditorDraft | null>(null);
+    const [viewMode, setViewMode] = useState<AnthropometryViewMode>('2d');
+    const supports3D = useMemo(() => isWebGLAvailable(), []);
     const [isPrinting, setIsPrinting] = useState(false);
     const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
     const [pendingAction, setPendingAction] = useState<
@@ -510,7 +521,7 @@ export function PatientAnthropometryTab() {
                 )}
             </section>
 
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900 space-y-5">
+            <div className="space-y-5">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
@@ -604,13 +615,121 @@ export function PatientAnthropometryTab() {
                     </div>
                 </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-[200px_minmax(0,1fr)] gap-4 items-stretch">
-                    <AnthropometryBodySilhouette
-                        biologicalSex={patient.biologicalSex}
-                        bmi={currentMetrics.bmi}
-                    />
+                <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[280px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)]">
+                    <section
+                        aria-label="Visualização do biotipo"
+                        className="min-w-0 space-y-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-5 dark:border-slate-800 dark:bg-slate-900"
+                    >
+                        <div className="space-y-3">
+                            <div>
+                                <h4 className="font-display text-base font-semibold text-slate-950 dark:text-white">
+                                    Visualização do biotipo
+                                </h4>
+                                <p className="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                                    Alterne entre a silhueta 2D e o modelo 3D interativo.
+                                </p>
+                            </div>
+                            <div
+                                role="group"
+                                aria-label="Modo de visualização do biotipo"
+                                className="inline-flex items-center self-start rounded-xl border border-slate-200 bg-slate-100/80 p-0.5 dark:border-slate-800 dark:bg-slate-950"
+                            >
+                            <button
+                                type="button"
+                                aria-pressed={viewMode === '2d'}
+                                onClick={() => setViewMode('2d')}
+                                className={cn(
+                                    'min-h-8.5 cursor-pointer rounded-lg px-2.5 text-[11px] font-semibold transition-colors',
+                                    viewMode === '2d'
+                                        ? 'bg-white text-slate-950 shadow-xs dark:bg-slate-800 dark:text-white'
+                                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200',
+                                )}
+                            >
+                                Silhueta 2D
+                            </button>
+                            <button
+                                type="button"
+                                aria-pressed={viewMode === '3d'}
+                                disabled={!supports3D}
+                                title={
+                                    supports3D
+                                        ? 'Visualização 3D interativa do biotipo'
+                                        : 'WebGL indisponível neste navegador ou dispositivo'
+                                }
+                                onClick={() => setViewMode('3d')}
+                                className={cn(
+                                    'min-h-8.5 rounded-lg px-2.5 text-[11px] font-semibold transition-colors',
+                                    !supports3D
+                                        ? 'cursor-not-allowed text-slate-400 opacity-60 dark:text-slate-600'
+                                        : 'cursor-pointer',
+                                    viewMode === '3d'
+                                        ? 'bg-white text-slate-950 shadow-xs dark:bg-slate-800 dark:text-white'
+                                        : supports3D
+                                          ? 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                                          : '',
+                                )}
+                            >
+                                Biotipo 3D
+                            </button>
+                            </div>
+                        </div>
 
-                    <div className="min-w-0 space-y-4">
+                        {viewMode === '3d' ? (
+                            supports3D ? (
+                                <Suspense
+                                    fallback={
+                                        <div className="flex h-[400px] flex-col items-center justify-center gap-2 rounded-xl border border-slate-800 bg-slate-950 text-xs text-slate-300">
+                                            <Loader2
+                                                className="h-5 w-5 animate-spin"
+                                                aria-hidden="true"
+                                            />
+                                            <span>Carregando visualização 3D...</span>
+                                        </div>
+                                    }
+                                >
+                                    <Anthropometry3DViewport
+                                        biologicalSex={patient.biologicalSex}
+                                        bmi={currentMetrics.bmi}
+                                        measurements={m}
+                                        onRequest2D={() => setViewMode('2d')}
+                                    />
+                                </Suspense>
+                            ) : (
+                                <div className="flex min-h-60 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 text-center text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-950/40 dark:text-slate-400">
+                                    <span>
+                                        Seu dispositivo não suporta WebGL para exibir o biotipo em
+                                        3D.
+                                    </span>
+                                    <Button
+                                        type="button"
+                                        variant="secondary"
+                                        size="sm"
+                                        onClick={() => setViewMode('2d')}
+                                    >
+                                        Usar silhueta 2D
+                                    </Button>
+                                </div>
+                            )
+                        ) : (
+                            <AnthropometryBodySilhouette
+                                biologicalSex={patient.biologicalSex}
+                                bmi={currentMetrics.bmi}
+                            />
+                        )}
+                    </section>
+
+                    <section
+                        aria-label="Dados iniciais da avaliação"
+                        className="min-w-0 space-y-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-6 dark:border-slate-800 dark:bg-slate-900"
+                    >
+                        <div className="space-y-0.5">
+                            <h4 className="font-display text-sm font-semibold text-slate-950 dark:text-white">
+                                Dados iniciais da avaliação
+                            </h4>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                                Título, data, peso e estatura usados nos cálculos automáticos.
+                            </p>
+                        </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
                     <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/40 space-y-1">
                         <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -808,9 +927,9 @@ export function PatientAnthropometryTab() {
                         }}
                     />
                 </div>
-                    </div>
+                    </section>
                 </div>
-            </section>
+            </div>
 
             <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900 space-y-5">
                 <div>

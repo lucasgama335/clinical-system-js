@@ -45,8 +45,8 @@ export function AuditLogsFilters({
     const isDateRangeInvalid = hasInvalidDateRange(filters.startDate, filters.endDate);
 
     return (
-        <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+        <section className="space-y-3 rounded-3xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
                 <SearchInput
                     surface="subtle"
                     value={filters.action}
@@ -56,12 +56,12 @@ export function AuditLogsFilters({
                     containerClassName="flex-1"
                 />
 
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:flex lg:items-center">
+                <div className="flex flex-wrap items-center gap-2.5">
                     <select
                         value={filters.entityType}
                         onChange={(e) => onFilterChange('entityType', e.target.value)}
                         aria-label="Filtrar por tipo de entidade"
-                        className="min-h-11 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 focus:border-brand-600 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                        className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 focus:border-brand-600 focus:bg-white sm:w-auto sm:min-w-44 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     >
                         <option value="">Todas as entidades</option>
                         {AUDIT_ENTITY_OPTIONS.map((opt) => (
@@ -77,7 +77,7 @@ export function AuditLogsFilters({
                             onFilterChange('status', e.target.value as '' | AuditLogStatus)
                         }
                         aria-label="Filtrar por resultado"
-                        className="min-h-11 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 focus:border-brand-600 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                        className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 focus:border-brand-600 focus:bg-white sm:w-auto sm:min-w-40 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     >
                         <option value="">Todos os status</option>
                         <option value="success">Sucesso</option>
@@ -91,6 +91,7 @@ export function AuditLogsFilters({
                         onClick={() => setShowAdvanced((prev) => !prev)}
                         aria-expanded={showAdvanced}
                         leftIcon={<Filter className="h-4 w-4" aria-hidden="true" />}
+                        className="w-full rounded-xl sm:w-auto"
                     >
                         {activeAdvancedCount > 0 ? `Filtros (${activeAdvancedCount})` : 'Filtros'}
                     </Button>
@@ -102,6 +103,7 @@ export function AuditLogsFilters({
                             size="md"
                             onClick={onClear}
                             leftIcon={<RotateCcw className="h-4 w-4" aria-hidden="true" />}
+                            className="w-full rounded-xl sm:w-auto"
                         >
                             Limpar
                         </Button>
@@ -110,7 +112,7 @@ export function AuditLogsFilters({
             </div>
 
             {showAdvanced && (
-                <div className="grid grid-cols-1 gap-3 pt-3 border-t border-slate-200 dark:border-slate-800 sm:grid-cols-2 lg:grid-cols-5">
+                <div className="grid grid-cols-1 gap-3 border-t border-slate-100 pt-3 dark:border-slate-800 sm:grid-cols-2 lg:grid-cols-5">
                     <div className="space-y-1">
                         <label
                             htmlFor="audit-start-date"
@@ -247,16 +249,14 @@ export function AuditLogsFilters({
             )}
 
             {!isInitialLoading && (
-                <div className="flex items-center justify-between pt-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                    <span className="flex items-center gap-2">
-                        {isRefreshing && (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                        )}
-                        <span>
-                            {loadedCount} {loadedCount === 1 ? 'registro' : 'registros'} carregado
-                            {loadedCount === 1 ? '' : 's'}
-                            {hasNextPage ? ' · mais disponíveis' : ''}
-                        </span>
+                <div className="flex items-center gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500 tabular-nums dark:border-slate-800 dark:text-slate-400">
+                    {isRefreshing && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    )}
+                    <span>
+                        {loadedCount} {loadedCount === 1 ? 'registro' : 'registros'} carregado
+                        {loadedCount === 1 ? '' : 's'}
+                        {hasNextPage ? ' · mais disponíveis' : ''}
                     </span>
                 </div>
             )}

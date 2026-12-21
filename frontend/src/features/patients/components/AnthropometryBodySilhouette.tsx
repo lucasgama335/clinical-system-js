@@ -271,7 +271,7 @@ export function AnthropometryBodySilhouette({
         : `Silhueta corporal (${SEX_LABELS[biologicalSex]}): aguardando peso e estatura para calcular IMC`;
 
     return (
-        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/40 flex flex-col items-center justify-between gap-2.5">
+        <div className="flex flex-col items-center justify-between gap-3">
             <div className="w-full flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     Biotipo (IMC)
