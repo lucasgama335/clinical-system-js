@@ -1,12 +1,13 @@
 import { env } from '@/env';
 import { CookieOptions, Response } from 'express';
+import { shouldUseSecureCookies } from './set-refresh-token-cookie';
 
 export const TRUSTED_DEVICE_COOKIE_NAME = 'trustedDevice';
 
 export function getTrustedDeviceCookieOptions(): CookieOptions {
     return {
         httpOnly: true,
-        secure: env.NODE_ENV === 'production' || env.COOKIE_SAME_SITE === 'none',
+        secure: shouldUseSecureCookies(),
         sameSite: env.COOKIE_SAME_SITE,
         path: env.AUTH_ROUTE_PREFIX,
     };

@@ -1,5 +1,6 @@
 import { getValidatedQuery } from '@/common/http/typed-request';
 import { resolveRequestIp } from '@/common/utils/normalize-ip';
+import { shouldUseSecureCookies } from '@/common/utils/set-refresh-token-cookie';
 import { env } from '@/env';
 import { CookieOptions, Request, Response } from 'express';
 import type { ServiceLocationsService } from './service-locations.service';
@@ -28,7 +29,7 @@ const TV_DEVICE_COOKIE_MAX_AGE_MS = 365 * 24 * 60 * 60 * 1000;
 function getTvDeviceCookieOptions(): CookieOptions {
     return {
         httpOnly: true,
-        secure: env.NODE_ENV === 'production' || env.COOKIE_SAME_SITE === 'none',
+        secure: shouldUseSecureCookies(),
         sameSite: env.COOKIE_SAME_SITE,
         path: '/api/tv-panel',
         maxAge: TV_DEVICE_COOKIE_MAX_AGE_MS,

@@ -1,7 +1,8 @@
 import { env } from '@/env';
 import { Response } from 'express';
 import { describe, expect, it, vi } from 'vitest';
-import { clearRefreshTokenCookie, setRefreshTokenCookie } from '../set-refresh-token-cookie';
+import { clearRefreshTokenCookie, setRefreshTokenCookie, shouldUseSecureCookies } from '../set-refresh-token-cookie';
+import { getTrustedDeviceCookieOptions } from '../set-trusted-device-cookie';
 
 describe('[UNIT TEST]: Util - Set Refresh Token Cookie', () => {
     it('deve injetar o cookie no objeto de Response com todas as bandeiras de segurança', () => {
@@ -16,7 +17,7 @@ describe('[UNIT TEST]: Util - Set Refresh Token Cookie', () => {
 
         expect(mockRes.cookie).toHaveBeenCalledWith('refreshToken', token, {
             httpOnly: true,
-            secure: env.NODE_ENV === 'production' || env.COOKIE_SAME_SITE === 'none',
+            secure: shouldUseSecureCookies(),
             sameSite: env.COOKIE_SAME_SITE,
             expires: expiresAt,
             path: env.AUTH_ROUTE_PREFIX,
@@ -32,12 +33,43 @@ describe('[UNIT TEST]: Util - Set Refresh Token Cookie', () => {
 
         expect(mockRes.cookie).toHaveBeenCalledWith('refreshToken', 'ephemeral-refresh-token', {
             httpOnly: true,
-            secure: env.NODE_ENV === 'production' || env.COOKIE_SAME_SITE === 'none',
+            secure: shouldUseSecureCookies(),
             sameSite: env.COOKIE_SAME_SITE,
             path: env.AUTH_ROUTE_PREFIX,
         });
         const cookieOptions = (mockRes.cookie as ReturnType<typeof vi.fn>).mock.calls[0][2];
         expect(cookieOptions).not.toHaveProperty('expires');
+    });
+
+    it('deve usar secure: false em produção com FRONTEND_URL http e secure: true com https em cookies de sessão e 2FA', () => {
+        const mutableEnv = env as {
+            NODE_ENV: 'development' | 'production' | 'test';
+            FRONTEND_URL: string;
+            COOKIE_SAME_SITE: 'strict' | 'lax' | 'none';
+        };
+        const original = {
+            NODE_ENV: mutableEnv.NODE_ENV,
+            FRONTEND_URL: mutableEnv.FRONTEND_URL,
+            COOKIE_SAME_SITE: mutableEnv.COOKIE_SAME_SITE,
+        };
+
+        try {
+            mutableEnv.NODE_ENV = 'production';
+            mutableEnv.COOKIE_SAME_SITE = 'strict';
+            mutableEnv.FRONTEND_URL = 'http://158.23.60.134';
+
+            expect(shouldUseSecureCookies()).toBe(false);
+            expect(getTrustedDeviceCookieOptions().secure).toBe(false);
+
+            mutableEnv.FRONTEND_URL = 'https://app.vertice.com.br';
+
+            expect(shouldUseSecureCookies()).toBe(true);
+            expect(getTrustedDeviceCookieOptions().secure).toBe(true);
+        } finally {
+            mutableEnv.NODE_ENV = original.NODE_ENV;
+            mutableEnv.FRONTEND_URL = original.FRONTEND_URL;
+            mutableEnv.COOKIE_SAME_SITE = original.COOKIE_SAME_SITE;
+        }
     });
 
     it('deve forçar secure: true quando COOKIE_SAME_SITE for "none" e repassar as mesmas opções no clearRefreshTokenCookie', () => {

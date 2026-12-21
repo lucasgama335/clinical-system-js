@@ -187,12 +187,11 @@ describe('[UNIT TEST]: Env Schema (Validação e Hardening de Produção)', () =
         expect(result.success).toBe(true);
     });
 
-    it('SEGURANÇA: deve bloquear boot em produção com segredos fracos/placeholder, HTTP, rejectUnauthorized=false, sem senha no Redis ou TRUST_PROXY_HOPS < 1', () => {
+    it('SEGURANÇA: deve bloquear boot em produção com segredos fracos/placeholder, rejectUnauthorized=false, sem senha no Redis ou TRUST_PROXY_HOPS < 1', () => {
         const unsafeProd = envSchema.safeParse({
             ...baseProdEnv,
             JWT_SECRET: 'curto-demais-16c',
             TWO_FACTOR_ENCRYPTION_KEY: 'YOUR_2FA_ENCRYPTION_KEY_MIN_32_CHARS',
-            FRONTEND_URL: 'http://app.vertice.com.br',
             DATABASE_SSL_REJECT_UNAUTHORIZED: 'false',
             REDIS_PASSWORD: '',
             TRUST_PROXY_HOPS: '0',
@@ -205,12 +204,23 @@ describe('[UNIT TEST]: Env Schema (Validação e Hardening de Produção)', () =
                 new Set([
                     'JWT_SECRET',
                     'TWO_FACTOR_ENCRYPTION_KEY',
-                    'FRONTEND_URL',
                     'DATABASE_SSL_REJECT_UNAUTHORIZED',
                     'REDIS_PASSWORD',
                     'TRUST_PROXY_HOPS',
                 ]),
             );
+        }
+    });
+
+    it('deve permitir FRONTEND_URL com http:// em produção e normalizar para origin', () => {
+        const result = envSchema.safeParse({
+            ...baseProdEnv,
+            FRONTEND_URL: 'http://158.23.60.134/login?next=/app',
+        });
+
+        expect(result.success).toBe(true);
+        if (result.success) {
+            expect(result.data.FRONTEND_URL).toBe('http://158.23.60.134');
         }
     });
 

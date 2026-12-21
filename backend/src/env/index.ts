@@ -218,13 +218,6 @@ export const envSchema = z
                 message: 'Em produção, TWO_FACTOR_PREVIOUS_ENCRYPTION_KEY não pode ser um valor placeholder.',
             });
         }
-        if (!data.FRONTEND_URL.startsWith('https://')) {
-            ctx.addIssue({
-                code: 'custom',
-                path: ['FRONTEND_URL'],
-                message: 'Em produção, FRONTEND_URL deve usar HTTPS.',
-            });
-        }
         if (data.CORS_EXTRA_ORIGINS.some((origin) => !origin.startsWith('https://'))) {
             ctx.addIssue({
                 code: 'custom',

@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { AppError } from '@/common/exceptions/AppError';
 import { logger } from '@/common/utils/logger';
+import { shouldUseSecureCookies } from '@/common/utils/set-refresh-token-cookie';
 import { TRUSTED_DEVICE_COOKIE_NAME } from '@/common/utils/set-trusted-device-cookie';
 import { env } from '@/env';
 import { Request, Response } from 'express';
@@ -296,7 +297,7 @@ describe('[UNIT TEST]: Módulo de Autenticação - Controller', () => {
             expect(mockAuthService.revokeSessionForLogout).toHaveBeenCalledWith('user-123', 'session-abc');
             expect(mockRes.clearCookie).toHaveBeenCalledWith('refreshToken', {
                 httpOnly: true,
-                secure: env.NODE_ENV === 'production',
+                secure: shouldUseSecureCookies(),
                 sameSite: 'strict',
                 path: env.AUTH_ROUTE_PREFIX,
             });
@@ -314,7 +315,7 @@ describe('[UNIT TEST]: Módulo de Autenticação - Controller', () => {
             expect(mockAuthService.revokeSessionForLogout).toHaveBeenCalledWith('user-123', 'session-only-sid');
             expect(mockRes.clearCookie).toHaveBeenCalledWith('refreshToken', {
                 httpOnly: true,
-                secure: env.NODE_ENV === 'production',
+                secure: shouldUseSecureCookies(),
                 sameSite: 'strict',
                 path: env.AUTH_ROUTE_PREFIX,
             });
@@ -330,7 +331,7 @@ describe('[UNIT TEST]: Módulo de Autenticação - Controller', () => {
             expect(mockAuthService.revokeSessionForLogout).not.toHaveBeenCalled();
             expect(mockRes.clearCookie).toHaveBeenCalledWith('refreshToken', {
                 httpOnly: true,
-                secure: env.NODE_ENV === 'production',
+                secure: shouldUseSecureCookies(),
                 sameSite: 'strict',
                 path: env.AUTH_ROUTE_PREFIX,
             });
@@ -351,7 +352,7 @@ describe('[UNIT TEST]: Módulo de Autenticação - Controller', () => {
             expect(spyLogger).toHaveBeenCalledWith(expect.any(Object), 'Falha ao revogar sessão (sid) durante logout');
             expect(mockRes.clearCookie).toHaveBeenCalledWith('refreshToken', {
                 httpOnly: true,
-                secure: env.NODE_ENV === 'production',
+                secure: shouldUseSecureCookies(),
                 sameSite: 'strict',
                 path: env.AUTH_ROUTE_PREFIX,
             });
@@ -419,13 +420,13 @@ describe('[UNIT TEST]: Módulo de Autenticação - Controller', () => {
 
             expect(mockRes.clearCookie).toHaveBeenCalledWith('refreshToken', {
                 httpOnly: true,
-                secure: env.NODE_ENV === 'production',
+                secure: shouldUseSecureCookies(),
                 sameSite: 'strict',
                 path: env.AUTH_ROUTE_PREFIX,
             });
             expect(mockRes.clearCookie).toHaveBeenCalledWith(TRUSTED_DEVICE_COOKIE_NAME, {
                 httpOnly: true,
-                secure: env.NODE_ENV === 'production',
+                secure: shouldUseSecureCookies(),
                 sameSite: 'strict',
                 path: env.AUTH_ROUTE_PREFIX,
             });
@@ -446,13 +447,13 @@ describe('[UNIT TEST]: Módulo de Autenticação - Controller', () => {
             expect(mockAuthService.revokeSessionsService).toHaveBeenCalledWith('user-888', false, undefined, undefined);
             expect(mockRes.clearCookie).toHaveBeenCalledWith('refreshToken', {
                 httpOnly: true,
-                secure: env.NODE_ENV === 'production',
+                secure: shouldUseSecureCookies(),
                 sameSite: 'strict',
                 path: env.AUTH_ROUTE_PREFIX,
             });
             expect(mockRes.clearCookie).toHaveBeenCalledWith(TRUSTED_DEVICE_COOKIE_NAME, {
                 httpOnly: true,
-                secure: env.NODE_ENV === 'production',
+                secure: shouldUseSecureCookies(),
                 sameSite: 'strict',
                 path: env.AUTH_ROUTE_PREFIX,
             });
