@@ -1,12 +1,6 @@
 import { getValidatedQuery } from '@/common/http/typed-request';
 import { Request, Response } from 'express';
-import type {
-    InactivePatientsExportQuery,
-    InactivePatientsListQuery,
-    InactivePatientsSummaryQuery,
-    MetricsOverviewQuery,
-    MetricsRankingQuery,
-} from './schemas/metrics.schemas';
+import type { InactivePatientsExportQuery, InactivePatientsListQuery, InactivePatientsSummaryQuery, MetricsOverviewQuery, MetricsRankingQuery } from './schemas/metrics.schemas';
 import type { MetricsService } from './services/metrics.service';
 
 export class MetricsController {
@@ -50,10 +44,7 @@ export class MetricsController {
     inactivePatientsExport = async (req: Request, res: Response): Promise<Response> => {
         const query = getValidatedQuery<InactivePatientsExportQuery>(req);
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-        res.setHeader(
-            'Content-Disposition',
-            `attachment; filename="pacientes-inativos-${query.preset}-${new Date().toISOString().slice(0, 10)}.csv"`,
-        );
+        res.setHeader('Content-Disposition', `attachment; filename="pacientes-inativos-${query.preset}-${new Date().toISOString().slice(0, 10)}.csv"`);
         res.setHeader('Cache-Control', 'no-store');
         res.status(200);
         for await (const chunk of this.metricsService.streamInactivePatientsCsv(query, req.user.id)) {

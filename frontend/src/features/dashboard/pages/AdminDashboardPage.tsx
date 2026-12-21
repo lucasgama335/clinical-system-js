@@ -17,6 +17,7 @@ import { DashboardViewSwitcher } from '../components/DashboardViewSwitcher';
 import { DepartmentsOverviewCard } from '../components/DepartmentsOverviewCard';
 import { RecentUsersCard } from '../components/RecentUsersCard';
 import { WelcomeHeroCard } from '../components/welcome-card/WelcomeHeroCard';
+import { WhatsAppConnectionAlert } from '../components/WhatsAppConnectionAlert';
 
 export function AdminDashboardPage() {
     const { data: currentUser } = useCurrentUser();
@@ -129,6 +130,7 @@ export function AdminDashboardPage() {
     return (
         <div className="space-y-6">
             <DashboardViewSwitcher current="administrative" />
+            <WhatsAppConnectionAlert />
             <WelcomeHeroCard
                 userName={firstName}
                 todayCount={todayAppointmentsCount}

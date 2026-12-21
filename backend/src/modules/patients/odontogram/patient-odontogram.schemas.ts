@@ -31,23 +31,43 @@ export const ODONTOGRAM_TOOTH_STATUSES = [
 ] as const satisfies readonly OdontogramToothStatus[];
 
 export const PERMANENT_FDI_TOOTH_CODES = [
-    '18', '17', '16', '15', '14', '13', '12', '11',
-    '21', '22', '23', '24', '25', '26', '27', '28',
-    '48', '47', '46', '45', '44', '43', '42', '41',
-    '31', '32', '33', '34', '35', '36', '37', '38',
+    '18',
+    '17',
+    '16',
+    '15',
+    '14',
+    '13',
+    '12',
+    '11',
+    '21',
+    '22',
+    '23',
+    '24',
+    '25',
+    '26',
+    '27',
+    '28',
+    '48',
+    '47',
+    '46',
+    '45',
+    '44',
+    '43',
+    '42',
+    '41',
+    '31',
+    '32',
+    '33',
+    '34',
+    '35',
+    '36',
+    '37',
+    '38',
 ] as const;
 
-export const DECIDUOUS_FDI_TOOTH_CODES = [
-    '55', '54', '53', '52', '51',
-    '61', '62', '63', '64', '65',
-    '85', '84', '83', '82', '81',
-    '71', '72', '73', '74', '75',
-] as const;
+export const DECIDUOUS_FDI_TOOTH_CODES = ['55', '54', '53', '52', '51', '61', '62', '63', '64', '65', '85', '84', '83', '82', '81', '71', '72', '73', '74', '75'] as const;
 
-export const VALID_FDI_TOOTH_CODES = new Set<string>([
-    ...PERMANENT_FDI_TOOTH_CODES,
-    ...DECIDUOUS_FDI_TOOTH_CODES,
-]);
+export const VALID_FDI_TOOTH_CODES = new Set<string>([...PERMANENT_FDI_TOOTH_CODES, ...DECIDUOUS_FDI_TOOTH_CODES]);
 
 const MIN_RECORDED_AT_MS = Date.UTC(1900, 0, 1);
 const MAX_FUTURE_CLOCK_SKEW_MS = 5 * 60 * 1000;
@@ -72,9 +92,7 @@ const surfacesSchema = z.object({
 });
 
 const toothSchema = z.object({
-    status: z
-        .enum(ODONTOGRAM_TOOTH_STATUSES, { error: 'Condição geral do dente inválida.' })
-        .default('present'),
+    status: z.enum(ODONTOGRAM_TOOTH_STATUSES, { error: 'Condição geral do dente inválida.' }).default('present'),
     surfaces: surfacesSchema.default({
         occlusal: 'healthy',
         vestibular: 'healthy',
@@ -105,13 +123,7 @@ export function isToothClean(tooth: PatientOdontogramToothJson): boolean {
     if (tooth.status !== 'present') return false;
     if (tooth.notes !== null && tooth.notes.trim() !== '') return false;
     const s: PatientOdontogramSurfacesJson = tooth.surfaces;
-    return (
-        s.occlusal === 'healthy' &&
-        s.vestibular === 'healthy' &&
-        s.lingual === 'healthy' &&
-        s.mesial === 'healthy' &&
-        s.distal === 'healthy'
-    );
+    return s.occlusal === 'healthy' && s.vestibular === 'healthy' && s.lingual === 'healthy' && s.mesial === 'healthy' && s.distal === 'healthy';
 }
 
 export function normalizeOdontogramTeethMap(teeth: Record<string, PatientOdontogramToothJson>): PatientOdontogramTeethMapJson {
@@ -136,15 +148,10 @@ export const savePatientOdontogramSchema = z
             .preprocess(emptyStringToNull, z.union([z.string().trim().max(200, 'O título deve ter no máximo 200 caracteres.'), z.null()]).optional())
             .transform((val) => val ?? null),
         recordedAt: optionalRecordedAtSchema,
-        dentitionMode: z
-            .enum(ODONTOGRAM_DENTITION_MODES, { error: 'Tipo de dentição inválido.' })
-            .default('permanent'),
+        dentitionMode: z.enum(ODONTOGRAM_DENTITION_MODES, { error: 'Tipo de dentição inválido.' }).default('permanent'),
         teeth: z.record(z.string(), toothSchema).default({}),
         generalNotes: z
-            .preprocess(
-                emptyStringToNull,
-                z.union([z.string().trim().max(2000, 'As observações gerais devem ter no máximo 2000 caracteres.'), z.null()]).optional(),
-            )
+            .preprocess(emptyStringToNull, z.union([z.string().trim().max(2000, 'As observações gerais devem ter no máximo 2000 caracteres.'), z.null()]).optional())
             .transform((val) => val ?? null),
     })
     .superRefine((data, ctx) => {

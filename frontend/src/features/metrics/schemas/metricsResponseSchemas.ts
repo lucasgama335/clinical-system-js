@@ -183,8 +183,6 @@ export type MetricsOverviewResponse = z.infer<typeof metricsOverviewResponseSche
 export type MetricsRankingResponse = z.infer<typeof metricsRankingResponseSchema>;
 export type MetricsRankingItem = z.infer<typeof metricsRankingItemSchema>;
 export type MetricsRankingTotals = z.infer<typeof metricsRankingTotalsSchema>;
-export type InactivePatientsSummaryResponse = z.infer<
-    typeof inactivePatientsSummaryResponseSchema
->;
+export type InactivePatientsSummaryResponse = z.infer<typeof inactivePatientsSummaryResponseSchema>;
 export type InactivePatientsListResponse = z.infer<typeof inactivePatientsListResponseSchema>;
 export type InactivePatientItem = z.infer<typeof inactivePatientItemSchema>;

@@ -31,8 +31,7 @@ const FIELD_SELECT_CLASS =
 const FIELD_INPUT_CLASS =
     'block min-h-10 w-full rounded-xl border bg-slate-50 px-3 text-xs text-slate-900 focus:bg-white dark:bg-slate-950 dark:text-slate-100';
 
-const FIELD_LABEL_CLASS =
-    'mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400';
+const FIELD_LABEL_CLASS = 'mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400';
 
 export function AuditLogsFilters({
     filters,
@@ -204,7 +203,8 @@ export function AuditLogsFilters({
                             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                         )}
                         <span>
-                            {loadedCount} {loadedCount === 1 ? 'evento carregado' : 'eventos carregados'}
+                            {loadedCount}{' '}
+                            {loadedCount === 1 ? 'evento carregado' : 'eventos carregados'}
                             {hasNextPage ? ' · há mais eventos disponíveis' : ''}
                         </span>
                     </div>
@@ -226,9 +226,7 @@ export function AuditLogsFilters({
                                 id="audit-actor-id"
                                 type="text"
                                 value={filters.actorId}
-                                onChange={(event) =>
-                                    onFilterChange('actorId', event.target.value)
-                                }
+                                onChange={(event) => onFilterChange('actorId', event.target.value)}
                                 placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
                                 aria-invalid={isActorIdInvalid || undefined}
                                 className={uuidInputClass(isActorIdInvalid)}
@@ -276,9 +274,7 @@ export function AuditLogsFilters({
                                 id="audit-entity-id"
                                 type="text"
                                 value={filters.entityId}
-                                onChange={(event) =>
-                                    onFilterChange('entityId', event.target.value)
-                                }
+                                onChange={(event) => onFilterChange('entityId', event.target.value)}
                                 placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
                                 aria-invalid={isEntityIdInvalid || undefined}
                                 className={uuidInputClass(isEntityIdInvalid)}

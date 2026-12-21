@@ -9,6 +9,7 @@ import { IPatientViewDedupeCache, PATIENT_VIEW_DEDUPE_TTL_SECONDS, shouldAuditPa
 import { IPatientTimelineRecorder, noopPatientTimelineRecorder } from '../timeline/patient-timeline.service';
 import { PATIENT_TIMELINE_ACTIONS } from '../timeline/patient-timeline.types';
 import { assertPatientDomainInvariants, buildPatientCreatePersistenceInput, buildUpdatedFieldsSummary, normalizePatientUpdatePayload } from './patient-domain';
+import { getCurrentPatientCommunicationConsentPolicy, type PatientCommunicationConsentPolicy } from './patient-communication-consent.catalog';
 import { IPatientsRepository } from './patients.repository';
 import { CreatePatientDTO, UpdatePatientDTO } from './patients.schemas';
 import { PaginatedPatientsResponse, Patient, PatientListAccessScope, PatientsFilters, PatientWithAvatarUrl, toPatientWithAvatarUrl } from './patients.types';
@@ -33,6 +34,10 @@ export class PatientsService {
         }
 
         return this.uploadsService;
+    }
+
+    getCommunicationConsentPolicy(): PatientCommunicationConsentPolicy {
+        return getCurrentPatientCommunicationConsentPolicy();
     }
 
     async getAccessSummary(actorId: string): Promise<PatientAccessSummary> {
@@ -144,6 +149,35 @@ export class PatientsService {
                 },
                 tx,
             );
+            if (createdPatient.whatsappOptIn) {
+                await this.timelineRecorder.record(
+                    {
+                        patientId: createdPatient.id,
+                        actorId,
+                        category: 'communication',
+                        visibility: 'administrative',
+                        action: PATIENT_TIMELINE_ACTIONS.WHATSAPP_OPT_IN,
+                        title: 'Consentimento para comunicações registrado',
+                        summary: `Aceite registrado na recepção (termo versão ${createdPatient.whatsappConsentVersion ?? '-'}).`,
+                        entityType: 'patient',
+                        entityId: createdPatient.id,
+                        metadata: { consentVersion: createdPatient.whatsappConsentVersion },
+                        occurredAt: createdPatient.createdAt,
+                    },
+                    tx,
+                );
+                await this.auditLogger.record(
+                    {
+                        actorId,
+                        action: AUDIT_ACTIONS.PATIENT_WHATSAPP_OPT_IN,
+                        entityType: 'patient',
+                        entityId: createdPatient.id,
+                        subjectId: createdPatient.id,
+                        metadata: { consentVersion: createdPatient.whatsappConsentVersion, source: createdPatient.whatsappOptInSource },
+                    },
+                    tx,
+                );
+            }
             return createdPatient;
         });
         return toPatientWithAvatarUrl(created);
@@ -165,7 +199,9 @@ export class PatientsService {
             if (expectedUpdatedAt && existing.updatedAt.getTime() !== expectedUpdatedAt.getTime()) {
                 throw new AppError('Este cadastro foi alterado por outro usuário enquanto você editava. Recarregue os dados e tente novamente.', 409);
             }
-            const updatePayload = normalizePatientUpdatePayload(definedEntries, existing);
+            const updatePayload = normalizePatientUpdatePayload(definedEntries, existing, actorId);
+            const whatsappOptInGranted = updatePayload.whatsappOptIn === true;
+            const whatsappOptInRevoked = updatePayload.whatsappOptIn === false;
             const effectiveCoverageType = updatePayload.coverageType ?? existing.coverageType;
             assertPatientDomainInvariants({
                 birthDate: updatePayload.birthDate ?? existing.birthDate,
@@ -215,6 +251,63 @@ export class PatientsService {
                 },
                 tx,
             );
+            if (whatsappOptInGranted) {
+                await this.timelineRecorder.record(
+                    {
+                        patientId: id,
+                        actorId,
+                        category: 'communication',
+                        visibility: 'administrative',
+                        action: PATIENT_TIMELINE_ACTIONS.WHATSAPP_OPT_IN,
+                        title: 'Consentimento para comunicações registrado',
+                        summary: `Aceite registrado na recepção (termo versão ${updated.whatsappConsentVersion ?? '-'}).`,
+                        entityType: 'patient',
+                        entityId: id,
+                        metadata: { consentVersion: updated.whatsappConsentVersion },
+                        occurredAt: updated.updatedAt,
+                    },
+                    tx,
+                );
+                await this.auditLogger.record(
+                    {
+                        actorId,
+                        action: AUDIT_ACTIONS.PATIENT_WHATSAPP_OPT_IN,
+                        entityType: 'patient',
+                        entityId: id,
+                        subjectId: id,
+                        metadata: { consentVersion: updated.whatsappConsentVersion, source: updated.whatsappOptInSource },
+                    },
+                    tx,
+                );
+            } else if (whatsappOptInRevoked) {
+                await this.timelineRecorder.record(
+                    {
+                        patientId: id,
+                        actorId,
+                        category: 'communication',
+                        visibility: 'administrative',
+                        action: PATIENT_TIMELINE_ACTIONS.WHATSAPP_OPT_OUT,
+                        title: 'Consentimento para comunicações revogado',
+                        summary: 'Paciente ou responsável solicitou o cancelamento do recebimento de comunicações.',
+                        entityType: 'patient',
+                        entityId: id,
+                        metadata: { consentVersion: existing.whatsappConsentVersion },
+                        occurredAt: updated.updatedAt,
+                    },
+                    tx,
+                );
+                await this.auditLogger.record(
+                    {
+                        actorId,
+                        action: AUDIT_ACTIONS.PATIENT_WHATSAPP_OPT_OUT,
+                        entityType: 'patient',
+                        entityId: id,
+                        subjectId: id,
+                        metadata: { consentVersion: existing.whatsappConsentVersion, source: 'reception' },
+                    },
+                    tx,
+                );
+            }
             return updated;
         });
         return toPatientWithAvatarUrl(saved);

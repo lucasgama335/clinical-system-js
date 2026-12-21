@@ -195,9 +195,7 @@ function renderAttendanceDeclarationBody(
     const cpfFormatted = formatCpfDisplay(patient.cpf);
     const dateBr = formatDateBr(payload.attendanceDate);
 
-    const reasonText = payload.reason
-        ? ` para <strong>${escapeHtml(payload.reason)}</strong>`
-        : '';
+    const reasonText = payload.reason ? ` para <strong>${escapeHtml(payload.reason)}</strong>` : '';
 
     const obsBlock = payload.observations
         ? `<div class="obs-box">

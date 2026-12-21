@@ -42,6 +42,7 @@ const authState = vi.hoisted(() => ({
 const controllerMocks = vi.hoisted(() => ({
     patients: {
         access: vi.fn((_req, res) => res.status(200).json({ canAccess: true, visibilityScope: 'all', hasActiveGrants: false, hasLinkedPatients: true })),
+        communicationConsentPolicy: vi.fn((_req, res) => res.status(200).json({ policy: { version: '1.0', title: 'Termo', summary: '', content: '', effectiveAt: '2026-12-21' } })),
         list: vi.fn((_req, res) => res.status(200).json({ patients: [], meta: {} })),
         show: vi.fn((_req, res) => res.status(200).json({ patient: { id: 'ok' } })),
         create: vi.fn((_req, res) => res.status(201).json({ patient: { id: 'created' } })),

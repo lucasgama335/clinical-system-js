@@ -7,10 +7,7 @@ import {
     type AsyncSearchComboboxOption,
 } from '@/shared/components/ui/AsyncSearchCombobox';
 import { Button } from '@/shared/components/ui/Button';
-import {
-    useCallQueueTicket,
-    useServiceLocations,
-} from '@/features/queue-panel/api/queuePanelApi';
+import { useCallQueueTicket, useServiceLocations } from '@/features/queue-panel/api/queuePanelApi';
 import { useServiceLocationPreference } from '@/features/queue-panel/hooks/useServiceLocationPreference';
 import {
     QUEUE_PRIORITY_BADGE_CLASSES,
@@ -98,20 +95,15 @@ export function WaitingQueueWidget() {
     const { data } = useWaitingQueue(Boolean(currentUser?.id));
     const updateStatusMutation = useUpdateAppointmentStatus();
     const canManageQueue = canAny([PERMISSIONS.ALL, PERMISSIONS.QUEUE_MANAGE]);
-    const canViewAllSchedules = canAny([
-        PERMISSIONS.ALL,
-        PERMISSIONS.APPOINTMENTS_SHOW_ALL,
-    ]);
+    const canViewAllSchedules = canAny([PERMISSIONS.ALL, PERMISSIONS.APPOINTMENTS_SHOW_ALL]);
     const { data: appointmentAccess } = useAppointmentAccess(
         Boolean(currentUser?.id) && !canViewAllSchedules,
     );
     const canLoadAccessibleProfessionals = Boolean(
         currentUser?.id && !canViewAllSchedules && appointmentAccess?.canAccess,
     );
-    const {
-        data: accessibleProfessionals,
-        isSuccess: hasLoadedAccessibleProfessionals,
-    } = useAppointmentProfessionals(canLoadAccessibleProfessionals);
+    const { data: accessibleProfessionals, isSuccess: hasLoadedAccessibleProfessionals } =
+        useAppointmentProfessionals(canLoadAccessibleProfessionals);
     const canLoadServiceLocations = canAny([
         PERMISSIONS.QUEUE_SHOW,
         PERMISSIONS.QUEUE_MANAGE,
@@ -246,8 +238,7 @@ export function WaitingQueueWidget() {
             addToast({
                 variant: 'error',
                 title: 'Selecione a sala ou guichê atual',
-                description:
-                    'Escolha o local de atendimento antes de chamar a senha no Painel TV.',
+                description: 'Escolha o local de atendimento antes de chamar a senha no Painel TV.',
             });
             return;
         }
@@ -402,7 +393,9 @@ export function WaitingQueueWidget() {
                                             className="min-h-8 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                                         >
                                             {locations.length === 0 && (
-                                                <option value="">Nenhuma sala ativa cadastrada</option>
+                                                <option value="">
+                                                    Nenhuma sala ativa cadastrada
+                                                </option>
                                             )}
                                             {locations.length > 1 && (
                                                 <option value="">Selecione...</option>
@@ -479,8 +472,7 @@ export function WaitingQueueWidget() {
                                                                 className={cn(
                                                                     'inline-flex shrink-0 items-center rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums',
                                                                     QUEUE_PRIORITY_BADGE_CLASSES[
-                                                                        item.queueTicket
-                                                                            .priority
+                                                                        item.queueTicket.priority
                                                                     ],
                                                                 )}
                                                             >
@@ -525,7 +517,9 @@ export function WaitingQueueWidget() {
                                                 <div className="mt-2.5 flex flex-wrap items-center justify-end gap-2">
                                                     {item.patientId && canViewPatients && (
                                                         <Link
-                                                            to={buildRoute('patientRecord', { patientId: item.patientId })}
+                                                            to={buildRoute('patientRecord', {
+                                                                patientId: item.patientId,
+                                                            })}
                                                             onClick={() => setOpen(false)}
                                                             title="Abrir prontuário do paciente"
                                                             className="inline-flex min-h-8.5 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-950 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 transition-colors"

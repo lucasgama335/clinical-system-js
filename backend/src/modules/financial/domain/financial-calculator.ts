@@ -1,10 +1,5 @@
 import { AppError } from '@/common/exceptions/AppError';
-import type {
-    ClinicalServiceCategory,
-    CommissionBase,
-    FinancialOrderStatus,
-    FinancialPricingMode,
-} from '@/database/schemas/financial.schema';
+import type { ClinicalServiceCategory, CommissionBase, FinancialOrderStatus, FinancialPricingMode } from '@/database/schemas/financial.schema';
 
 export interface CalculatorItemInput {
     serviceId: string | null;
@@ -186,13 +181,9 @@ export function calculateFinancialOrder(input: {
         const netAmountCents = grossAmountCents - allocatedFeeCents;
 
         const commissionBaseAmountCents =
-            item.commissionBase === 'net'
-                ? Math.max(0, netAmountCents - item.materialCostCents)
-                : Math.max(0, grossAmountCents - item.materialCostCents);
+            item.commissionBase === 'net' ? Math.max(0, netAmountCents - item.materialCostCents) : Math.max(0, grossAmountCents - item.materialCostCents);
 
-        const professionalAmountCents = Math.round(
-            (commissionBaseAmountCents * item.professionalPercentageBps) / 10000,
-        );
+        const professionalAmountCents = Math.round((commissionBaseAmountCents * item.professionalPercentageBps) / 10000);
         const clinicAmountCents = netAmountCents - item.materialCostCents - professionalAmountCents;
 
         return {

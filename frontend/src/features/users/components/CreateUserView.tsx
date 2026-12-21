@@ -387,16 +387,16 @@ export function CreateUserView({ canViewDepartments }: CreateUserViewProps) {
 
     const hasProfileErrors = Boolean(
         form.formState.errors.firstName ||
-            form.formState.errors.lastName ||
-            form.formState.errors.email ||
-            form.formState.errors.phone ||
-            form.formState.errors.birthDate,
+        form.formState.errors.lastName ||
+        form.formState.errors.email ||
+        form.formState.errors.phone ||
+        form.formState.errors.birthDate,
     );
     const hasProfessionalErrors = Boolean(
         form.formState.errors.professionalCouncilType ||
-            form.formState.errors.professionalCouncilState ||
-            form.formState.errors.professionalCouncilNumber ||
-            form.formState.errors.professionalRqe,
+        form.formState.errors.professionalCouncilState ||
+        form.formState.errors.professionalCouncilNumber ||
+        form.formState.errors.professionalRqe,
     );
     const hasCredentialErrors = Boolean(
         form.formState.errors.password || form.formState.errors.passwordConfirmation,
@@ -717,7 +717,9 @@ export function CreateUserView({ canViewDepartments }: CreateUserViewProps) {
                                     type="button"
                                     variant="ghost"
                                     size="sm"
-                                    leftIcon={<ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />}
+                                    leftIcon={
+                                        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                                    }
                                     onClick={() => setActiveTab(prevTab)}
                                 >
                                     Anterior
@@ -728,7 +730,9 @@ export function CreateUserView({ canViewDepartments }: CreateUserViewProps) {
                                     type="button"
                                     variant="secondary"
                                     size="sm"
-                                    rightIcon={<ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}
+                                    rightIcon={
+                                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                                    }
                                     onClick={() => setActiveTab(nextTab)}
                                 >
                                     Próxima etapa

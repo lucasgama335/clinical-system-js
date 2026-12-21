@@ -244,7 +244,10 @@ export function calculateBodyComposition(
                 density =
                     biologicalSex === 'male'
                         ? 1.10938 - 0.0008267 * sum + 0.0000016 * sum * sum - 0.0002574 * ageYears
-                        : 1.0994921 - 0.0009929 * sum + 0.0000023 * sum * sum - 0.0001392 * ageYears;
+                        : 1.0994921 -
+                          0.0009929 * sum +
+                          0.0000023 * sum * sum -
+                          0.0001392 * ageYears;
             } else {
                 density =
                     biologicalSex === 'male'
@@ -319,20 +322,13 @@ export function computeAssessmentMetrics(
             measurements.circumferences.hipCm,
             patient.biologicalSex,
         ),
-        whtr: calculateWaistHeightRatio(
-            measurements.circumferences.waistCm,
-            measurements.heightCm,
-        ),
+        whtr: calculateWaistHeightRatio(measurements.circumferences.waistCm, measurements.heightCm),
         bmrKcal: calculateBmrMifflin(
             measurements.weightKg,
             measurements.heightCm,
             ageYears,
             patient.biologicalSex,
         ),
-        bodyComposition: calculateBodyComposition(
-            measurements,
-            ageYears,
-            patient.biologicalSex,
-        ),
+        bodyComposition: calculateBodyComposition(measurements, ageYears, patient.biologicalSex),
     };
 }

@@ -9,8 +9,7 @@ import { CONSENT_POLICIES, ConsentPolicyDefinition } from '../policies/consent-p
 import { IUserConsentsComplianceProvider } from '../providers/consents-compliance-cache.provider';
 import { InMemoryConsentsRepository } from './repositories/in-memory-consents.repository';
 
-const TERMS_OF_SERVICE_VERSION =
-    CONSENT_POLICIES.find((policy) => policy.type === 'terms_of_service')?.version ?? '';
+const TERMS_OF_SERVICE_VERSION = CONSENT_POLICIES.find((policy) => policy.type === 'terms_of_service')?.version ?? '';
 
 describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
     let consentsRepository: InMemoryConsentsRepository;
@@ -137,7 +136,9 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
         });
 
         it('deve retornar 404 se o usuário não existir', async () => {
-            await expect(consentsService.registerConsent('non-existent-id', { type: 'terms_of_service', version: TERMS_OF_SERVICE_VERSION }, '127.0.0.1', null)).rejects.toMatchObject({
+            await expect(
+                consentsService.registerConsent('non-existent-id', { type: 'terms_of_service', version: TERMS_OF_SERVICE_VERSION }, '127.0.0.1', null),
+            ).rejects.toMatchObject({
                 statusCode: 404,
             });
         });
@@ -314,12 +315,7 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
                 isCompliant: vi.fn().mockResolvedValue(true),
                 invalidate: vi.fn().mockResolvedValue(undefined),
             };
-            const legacyService = new ConsentsService(
-                consentsRepository,
-                usersRepository,
-                auditLogsService,
-                legacyProvider as unknown as IUserConsentsComplianceProvider,
-            );
+            const legacyService = new ConsentsService(consentsRepository, usersRepository, auditLogsService, legacyProvider as unknown as IUserConsentsComplianceProvider);
 
             await legacyService.revokeMyConsent(user.id, 'terms_of_service');
 

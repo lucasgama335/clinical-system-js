@@ -89,9 +89,7 @@ export class DrizzleQueuePanelRepository implements IQueuePanelRepository {
         return this.db.transaction(fn);
     }
 
-    private async getLinkedUsersByLocationIds(
-        locationIds: string[],
-    ): Promise<Map<string, ServiceLocationLinkedUserSummary[]>> {
+    private async getLinkedUsersByLocationIds(locationIds: string[]): Promise<Map<string, ServiceLocationLinkedUserSummary[]>> {
         const map = new Map<string, ServiceLocationLinkedUserSummary[]>();
         if (locationIds.length === 0) return map;
         const rows = await this.db
@@ -118,10 +116,7 @@ export class DrizzleQueuePanelRepository implements IQueuePanelRepository {
         return map;
     }
 
-    private async buildServiceLocationView(
-        location: ServiceLocationRecord,
-        departmentName: string | null,
-    ): Promise<ServiceLocationView> {
+    private async buildServiceLocationView(location: ServiceLocationRecord, departmentName: string | null): Promise<ServiceLocationView> {
         const linkedMap = await this.getLinkedUsersByLocationIds([location.id]);
         return {
             ...location,
@@ -244,12 +239,7 @@ export class DrizzleQueuePanelRepository implements IQueuePanelRepository {
         if (normalizedSearch) {
             const escaped = normalizedSearch.replace(/[\\%_]/g, '\\$&');
             const pattern = `%${escaped}%`;
-            conditions.push(
-                or(
-                    sql`concat(${users.firstName}, ' ', ${users.lastName}) ilike ${pattern}`,
-                    ilike(users.email, pattern),
-                )!,
-            );
+            conditions.push(or(sql`concat(${users.firstName}, ' ', ${users.lastName}) ilike ${pattern}`, ilike(users.email, pattern))!);
         }
         const rows = await this.db
             .select({
@@ -343,14 +333,10 @@ export class DrizzleQueuePanelRepository implements IQueuePanelRepository {
                 })
                 .returning();
             if (data.departmentIds.length > 0) {
-                await tx
-                    .insert(tvDisplayDepartments)
-                    .values(data.departmentIds.map((departmentId) => ({ tvDisplayId: row.id, departmentId })));
+                await tx.insert(tvDisplayDepartments).values(data.departmentIds.map((departmentId) => ({ tvDisplayId: row.id, departmentId })));
             }
             if (data.locationIds.length > 0) {
-                await tx
-                    .insert(tvDisplayLocations)
-                    .values(data.locationIds.map((locationId) => ({ tvDisplayId: row.id, locationId })));
+                await tx.insert(tvDisplayLocations).values(data.locationIds.map((locationId) => ({ tvDisplayId: row.id, locationId })));
             }
             return row;
         });
@@ -384,17 +370,13 @@ export class DrizzleQueuePanelRepository implements IQueuePanelRepository {
             if (data.departmentIds !== undefined) {
                 await tx.delete(tvDisplayDepartments).where(eq(tvDisplayDepartments.tvDisplayId, id));
                 if (data.departmentIds.length > 0) {
-                    await tx
-                        .insert(tvDisplayDepartments)
-                        .values(data.departmentIds.map((departmentId) => ({ tvDisplayId: id, departmentId })));
+                    await tx.insert(tvDisplayDepartments).values(data.departmentIds.map((departmentId) => ({ tvDisplayId: id, departmentId })));
                 }
             }
             if (data.locationIds !== undefined) {
                 await tx.delete(tvDisplayLocations).where(eq(tvDisplayLocations.tvDisplayId, id));
                 if (data.locationIds.length > 0) {
-                    await tx
-                        .insert(tvDisplayLocations)
-                        .values(data.locationIds.map((locationId) => ({ tvDisplayId: id, locationId })));
+                    await tx.insert(tvDisplayLocations).values(data.locationIds.map((locationId) => ({ tvDisplayId: id, locationId })));
                 }
             }
             return row;
@@ -455,13 +437,7 @@ export class DrizzleQueuePanelRepository implements IQueuePanelRepository {
         const [updated] = await this.db
             .update(tvDisplayDevices)
             .set({ revokedAt })
-            .where(
-                and(
-                    eq(tvDisplayDevices.id, deviceId),
-                    eq(tvDisplayDevices.tvDisplayId, displayId),
-                    isNull(tvDisplayDevices.revokedAt),
-                ),
-            )
+            .where(and(eq(tvDisplayDevices.id, deviceId), eq(tvDisplayDevices.tvDisplayId, displayId), isNull(tvDisplayDevices.revokedAt)))
             .returning();
         return updated ?? null;
     }

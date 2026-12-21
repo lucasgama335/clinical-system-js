@@ -101,13 +101,31 @@ describe('[INTEGRATION TEST]: User Access Routes - Roteamento, RBAC & Validaçã
         expect((await request(server).get(`/api/userAccess/${USER_UUID}`)).status).toBe(200);
         expect(controllerMock.show).toHaveBeenCalledOnce();
 
-        expect((await request(server).post(`/api/userAccess/${USER_UUID}`).send({ permissions: [PERM_UUID] })).status).toBe(403);
+        expect(
+            (
+                await request(server)
+                    .post(`/api/userAccess/${USER_UUID}`)
+                    .send({ permissions: [PERM_UUID] })
+            ).status,
+        ).toBe(403);
         expect((await request(server).post(`/api/userAccess/${USER_UUID}/permissions/${PERM_UUID}`)).status).toBe(403);
         expect((await request(server).delete(`/api/userAccess/${USER_UUID}/permissions/${PERM_UUID}`)).status).toBe(403);
-        expect((await request(server).post(`/api/userAccess/deny/${USER_UUID}`).send({ permissions: [PERM_UUID] })).status).toBe(403);
+        expect(
+            (
+                await request(server)
+                    .post(`/api/userAccess/deny/${USER_UUID}`)
+                    .send({ permissions: [PERM_UUID] })
+            ).status,
+        ).toBe(403);
         expect((await request(server).post(`/api/userAccess/deny/${USER_UUID}/${PERM_UUID}`)).status).toBe(403);
         expect((await request(server).delete(`/api/userAccess/deny/${USER_UUID}/${PERM_UUID}`)).status).toBe(403);
-        expect((await request(server).put(`/api/userAccess/${USER_UUID}/departments`).send({ departments: [DEPT_UUID] })).status).toBe(403);
+        expect(
+            (
+                await request(server)
+                    .put(`/api/userAccess/${USER_UUID}/departments`)
+                    .send({ departments: [DEPT_UUID] })
+            ).status,
+        ).toBe(403);
         expect((await request(server).post(`/api/userAccess/${USER_UUID}/departments/${DEPT_UUID}`)).status).toBe(403);
         expect((await request(server).delete(`/api/userAccess/${USER_UUID}/departments/${DEPT_UUID}`)).status).toBe(403);
     });
@@ -115,7 +133,13 @@ describe('[INTEGRATION TEST]: User Access Routes - Roteamento, RBAC & Validaçã
     it('ROTEAMENTO & RBAC MANAGE: cada sub-rota de permissões, negações e departamentos aciona o handler correto', async () => {
         authState.permissions = ['user-access:manage'];
 
-        expect((await request(server).post(`/api/userAccess/${USER_UUID}`).send({ permissions: [PERM_UUID] })).status).toBe(200);
+        expect(
+            (
+                await request(server)
+                    .post(`/api/userAccess/${USER_UUID}`)
+                    .send({ permissions: [PERM_UUID] })
+            ).status,
+        ).toBe(200);
         expect(controllerMock.create).toHaveBeenCalledOnce();
 
         expect((await request(server).post(`/api/userAccess/${USER_UUID}/permissions/${PERM_UUID}`)).status).toBe(200);
@@ -124,7 +148,13 @@ describe('[INTEGRATION TEST]: User Access Routes - Roteamento, RBAC & Validaçã
         expect((await request(server).delete(`/api/userAccess/${USER_UUID}/permissions/${PERM_UUID}`)).status).toBe(204);
         expect(controllerMock.removePermission).toHaveBeenCalledOnce();
 
-        expect((await request(server).post(`/api/userAccess/deny/${USER_UUID}`).send({ permissions: [PERM_UUID] })).status).toBe(200);
+        expect(
+            (
+                await request(server)
+                    .post(`/api/userAccess/deny/${USER_UUID}`)
+                    .send({ permissions: [PERM_UUID] })
+            ).status,
+        ).toBe(200);
         expect(controllerMock.deny).toHaveBeenCalledOnce();
 
         expect((await request(server).post(`/api/userAccess/deny/${USER_UUID}/${PERM_UUID}`)).status).toBe(200);
@@ -133,7 +163,13 @@ describe('[INTEGRATION TEST]: User Access Routes - Roteamento, RBAC & Validaçã
         expect((await request(server).delete(`/api/userAccess/deny/${USER_UUID}/${PERM_UUID}`)).status).toBe(204);
         expect(controllerMock.removeDeniedPermission).toHaveBeenCalledOnce();
 
-        expect((await request(server).put(`/api/userAccess/${USER_UUID}/departments`).send({ departments: [DEPT_UUID] })).status).toBe(200);
+        expect(
+            (
+                await request(server)
+                    .put(`/api/userAccess/${USER_UUID}/departments`)
+                    .send({ departments: [DEPT_UUID] })
+            ).status,
+        ).toBe(200);
         expect(controllerMock.setDepartments).toHaveBeenCalledOnce();
 
         expect((await request(server).post(`/api/userAccess/${USER_UUID}/departments/${DEPT_UUID}`)).status).toBe(200);
@@ -150,8 +186,26 @@ describe('[INTEGRATION TEST]: User Access Routes - Roteamento, RBAC & Validaçã
         expect((await request(server).post(`/api/userAccess/${USER_UUID}/permissions/nao-uuid`)).status).toBe(400);
         expect((await request(server).delete(`/api/userAccess/deny/${USER_UUID}/nao-uuid`)).status).toBe(400);
         expect((await request(server).post(`/api/userAccess/${USER_UUID}/departments/nao-uuid`)).status).toBe(400);
-        expect((await request(server).post(`/api/userAccess/${USER_UUID}`).send({ permissions: ['nao-uuid'] })).status).toBe(400);
-        expect((await request(server).post(`/api/userAccess/deny/${USER_UUID}`).send({ permissions: ['nao-uuid'] })).status).toBe(400);
-        expect((await request(server).put(`/api/userAccess/${USER_UUID}/departments`).send({ departments: ['nao-uuid'] })).status).toBe(400);
+        expect(
+            (
+                await request(server)
+                    .post(`/api/userAccess/${USER_UUID}`)
+                    .send({ permissions: ['nao-uuid'] })
+            ).status,
+        ).toBe(400);
+        expect(
+            (
+                await request(server)
+                    .post(`/api/userAccess/deny/${USER_UUID}`)
+                    .send({ permissions: ['nao-uuid'] })
+            ).status,
+        ).toBe(400);
+        expect(
+            (
+                await request(server)
+                    .put(`/api/userAccess/${USER_UUID}/departments`)
+                    .send({ departments: ['nao-uuid'] })
+            ).status,
+        ).toBe(400);
     });
 });

@@ -8,12 +8,7 @@ import type { IPatientsRepository } from '@/modules/patients/registration/patien
 import type { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
 import type { IUsersRepository } from '@/modules/users/repositories/users.repository';
 import type { IQueuePanelRepository } from './queue-panel.repository';
-import type {
-    QueueTicketCallDTO,
-    QueueTicketCreateDTO,
-    QueueTicketStatusDTO,
-    QueueTicketsListQuery,
-} from './queue-panel.schemas';
+import type { QueueTicketCallDTO, QueueTicketCreateDTO, QueueTicketStatusDTO, QueueTicketsListQuery } from './queue-panel.schemas';
 import type { QueueTicketRecord, QueueTicketView } from './queue-panel.types';
 import { deriveTicketPrefix, toClinicIsoDate } from './queue-panel.utils';
 import type { TvPanelBroker } from './tv-panel.broker';
@@ -95,7 +90,7 @@ export class QueueTicketsService {
                 if (!patient) {
                     throw new AppError('Paciente informado não encontrado.', 400);
                 }
-                patientNameSnapshot = (patient.socialName?.trim() || patient.fullName.trim()) || patientNameSnapshot;
+                patientNameSnapshot = patient.socialName?.trim() || patient.fullName.trim() || patientNameSnapshot;
             }
             if (professionalId) {
                 const professional = await this.usersRepository.findById(professionalId);
@@ -255,11 +250,7 @@ export class QueueTicketsService {
                 const isLinkedProfessional = ticket.professionalId !== null && ticket.professionalId === actorId;
                 const isUnlinkedManagedByQueue = ticket.professionalId === null && canManage;
                 if (!isLinkedProfessional && !isUnlinkedManagedByQueue) {
-                    throw new AppError(
-                        'Apenas o profissional vinculado ao paciente pode iniciar o atendimento.',
-                        403,
-                        'QUEUE_TICKET_START_OWNER_ONLY',
-                    );
+                    throw new AppError('Apenas o profissional vinculado ao paciente pode iniciar o atendimento.', 403, 'QUEUE_TICKET_START_OWNER_ONLY');
                 }
             }
             if (data.status === ticket.status && (data.priority === undefined || data.priority === ticket.priority)) {
@@ -308,11 +299,7 @@ export class QueueTicketsService {
         return outcome.ticket;
     }
 
-    private async assertCanOperateTicket(
-        ticket: QueueTicketRecord,
-        actorId: string,
-        permissions: readonly string[],
-    ): Promise<boolean> {
+    private async assertCanOperateTicket(ticket: QueueTicketRecord, actorId: string, permissions: readonly string[]): Promise<boolean> {
         const canManage = permissions.includes(PERMISSIONS.ALL) || permissions.includes(PERMISSIONS.QUEUE_MANAGE);
         if (canManage) return true;
         if (!permissions.includes(PERMISSIONS.APPOINTMENTS_UPDATE)) {

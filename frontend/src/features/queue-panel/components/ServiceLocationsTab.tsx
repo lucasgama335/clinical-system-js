@@ -53,7 +53,13 @@ function formFromLocation(location: ApiServiceLocation): LocationFormState {
 
 export function ServiceLocationsTab() {
     const addToast = useAppStore((s) => s.addToast);
-    const { data: locations = [], isLoading, isError, error, refetch } = useServiceLocations(undefined, true);
+    const {
+        data: locations = [],
+        isLoading,
+        isError,
+        error,
+        refetch,
+    } = useServiceLocations(undefined, true);
     const createMutation = useCreateServiceLocation();
     const updateMutation = useUpdateServiceLocation();
     const deleteMutation = useDeleteServiceLocation();
@@ -111,10 +117,18 @@ export function ServiceLocationsTab() {
         try {
             if (editing) {
                 await updateMutation.mutateAsync({ id: editing.id, payload });
-                addToast({ variant: 'success', title: 'Local atualizado', description: `${name} foi salvo.` });
+                addToast({
+                    variant: 'success',
+                    title: 'Local atualizado',
+                    description: `${name} foi salvo.`,
+                });
             } else {
                 await createMutation.mutateAsync(payload);
-                addToast({ variant: 'success', title: 'Local cadastrado', description: `${name} foi adicionado.` });
+                addToast({
+                    variant: 'success',
+                    title: 'Local cadastrado',
+                    description: `${name} foi adicionado.`,
+                });
             }
             setFormOpen(false);
             setEditing(null);
@@ -132,7 +146,11 @@ export function ServiceLocationsTab() {
         const target = deleteTarget;
         try {
             await deleteMutation.mutateAsync(target.id);
-            addToast({ variant: 'success', title: 'Local excluído', description: `${target.name} foi removido.` });
+            addToast({
+                variant: 'success',
+                title: 'Local excluído',
+                description: `${target.name} foi removido.`,
+            });
             setDeleteTarget(null);
         } catch (err) {
             addToast({
@@ -240,7 +258,8 @@ export function ServiceLocationsTab() {
                             Salas, consultórios e guichês ({locations.length})
                         </h2>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                            Locais físicos usados para chamar pacientes na TV. A ordem de exibição é definida pelo campo Ordem.
+                            Locais físicos usados para chamar pacientes na TV. A ordem de exibição é
+                            definida pelo campo Ordem.
                         </p>
                     </div>
                     <Button
@@ -255,7 +274,10 @@ export function ServiceLocationsTab() {
                 {locations.length === 0 ? (
                     <div className="mt-5 flex flex-col items-center gap-2 rounded-xl border border-dashed border-slate-200 px-4 py-10 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
                         <DoorOpen className="h-6 w-6 text-slate-400" aria-hidden="true" />
-                        <p>Nenhuma sala ou guichê cadastrado. Cadastre o primeiro local para começar a chamar senhas.</p>
+                        <p>
+                            Nenhuma sala ou guichê cadastrado. Cadastre o primeiro local para
+                            começar a chamar senhas.
+                        </p>
                     </div>
                 ) : (
                     <ul className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -292,8 +314,13 @@ export function ServiceLocationsTab() {
                                 </div>
                                 <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                                     <span>
-                                        Ordem: <strong className="font-mono">{location.displayOrder}</strong>
-                                        {location.departmentName ? ` · ${location.departmentName}` : ''}
+                                        Ordem:{' '}
+                                        <strong className="font-mono">
+                                            {location.displayOrder}
+                                        </strong>
+                                        {location.departmentName
+                                            ? ` · ${location.departmentName}`
+                                            : ''}
                                     </span>
                                     <div className="flex items-center gap-1">
                                         <button
@@ -362,7 +389,10 @@ export function ServiceLocationsTab() {
                                                             title="Desvincular usuário"
                                                             disabled={isLinkingUser}
                                                             onClick={() =>
-                                                                void handleUnlinkUser(location, user)
+                                                                void handleUnlinkUser(
+                                                                    location,
+                                                                    user,
+                                                                )
                                                             }
                                                             className="inline-flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:cursor-wait disabled:opacity-50 dark:hover:bg-red-950/40 dark:hover:text-red-300"
                                                         >
@@ -454,20 +484,28 @@ export function ServiceLocationsTab() {
                         />
                         <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2.5 dark:border-slate-800">
                             <div>
-                                <p className="text-sm font-medium text-slate-800 dark:text-slate-200">Local ativo</p>
+                                <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                                    Local ativo
+                                </p>
                                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
                                     Inativos não podem ser chamados.
                                 </p>
                             </div>
                             <Switch
                                 checked={form.isActive}
-                                onChange={(checked) => setForm((prev) => ({ ...prev, isActive: checked }))}
+                                onChange={(checked) =>
+                                    setForm((prev) => ({ ...prev, isActive: checked }))
+                                }
                                 ariaLabel="Local ativo"
                             />
                         </div>
                     </div>
                     <div className="flex flex-col-reverse gap-2 border-t border-slate-200 pt-4 sm:flex-row sm:justify-end dark:border-slate-800">
-                        <Button variant="secondary" disabled={isSaving} onClick={() => setFormOpen(false)}>
+                        <Button
+                            variant="secondary"
+                            disabled={isSaving}
+                            onClick={() => setFormOpen(false)}
+                        >
                             Cancelar
                         </Button>
                         <Button loading={isSaving} onClick={() => void handleSave()}>
@@ -521,8 +559,7 @@ export function ServiceLocationsTab() {
                         <ul className="sidebar-scroll max-h-80 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
                             {filteredUserOptions.map((user) => {
                                 const linkedHere =
-                                    linkTarget !== null &&
-                                    user.linkedLocationId === linkTarget.id;
+                                    linkTarget !== null && user.linkedLocationId === linkTarget.id;
                                 const linkedElsewhere =
                                     Boolean(user.linkedLocationId) && !linkedHere;
                                 return (

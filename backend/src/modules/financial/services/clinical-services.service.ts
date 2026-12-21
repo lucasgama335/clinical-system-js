@@ -40,9 +40,7 @@ export class ClinicalServicesService {
         const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
         const canSeeInactive = FULL_CATALOG_PERMISSIONS.some((perm) => actorPermissions.includes(perm));
 
-        const effectiveFilters: ClinicalServicesListFilters = canSeeInactive
-            ? filters
-            : { ...filters, isActive: true };
+        const effectiveFilters: ClinicalServicesListFilters = canSeeInactive ? filters : { ...filters, isActive: true };
 
         const { services, total } = await this.clinicalServicesRepository.findMany(effectiveFilters);
         const totalPages = Math.ceil(total / effectiveFilters.limit) || 1;
@@ -75,13 +73,7 @@ export class ClinicalServicesService {
             throw new AppError('Já existe um serviço cadastrado com esse nome.', 409);
         }
 
-        const departmentIds = dedupeIds(
-            input.departmentIds !== undefined
-                ? input.departmentIds
-                : input.departmentId
-                  ? [input.departmentId]
-                  : [],
-        );
+        const departmentIds = dedupeIds(input.departmentIds !== undefined ? input.departmentIds : input.departmentId ? [input.departmentId] : []);
         const professionalIds = dedupeIds(input.professionalIds ?? []);
 
         if (departmentIds.length > 0) {
@@ -159,16 +151,9 @@ export class ClinicalServicesService {
         }
 
         const resolvedDepartmentIds =
-            input.departmentIds !== undefined
-                ? dedupeIds(input.departmentIds)
-                : input.departmentId !== undefined
-                  ? input.departmentId
-                      ? [input.departmentId]
-                      : []
-                  : undefined;
+            input.departmentIds !== undefined ? dedupeIds(input.departmentIds) : input.departmentId !== undefined ? (input.departmentId ? [input.departmentId] : []) : undefined;
 
-        const resolvedProfessionalIds =
-            input.professionalIds !== undefined ? dedupeIds(input.professionalIds) : undefined;
+        const resolvedProfessionalIds = input.professionalIds !== undefined ? dedupeIds(input.professionalIds) : undefined;
 
         if (resolvedDepartmentIds && resolvedDepartmentIds.length > 0) {
             const deptsOk = await this.clinicalServicesRepository.departmentsExist(resolvedDepartmentIds);
@@ -192,16 +177,10 @@ export class ClinicalServicesService {
             ...(resolvedProfessionalIds !== undefined ? { professionalIds: resolvedProfessionalIds } : {}),
         };
 
-        const changedFields = Object.keys(updateData).filter(
-            (key) => updateData[key as keyof typeof updateData] !== undefined,
-        );
+        const changedFields = Object.keys(updateData).filter((key) => updateData[key as keyof typeof updateData] !== undefined);
 
         return this.clinicalServicesRepository.transaction(async (tx) => {
-            const updated = await this.clinicalServicesRepository.update(
-                id,
-                { ...updateData, updatedById: actorId },
-                tx,
-            );
+            const updated = await this.clinicalServicesRepository.update(id, { ...updateData, updatedById: actorId }, tx);
             if (!updated) {
                 throw new AppError('Serviço clínico não encontrado.', 404);
             }

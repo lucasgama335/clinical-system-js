@@ -5,17 +5,9 @@ import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.s
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import type { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
 import type { IProfessionalCommissionsRepository } from '../repositories/professional-commissions.repository';
-import type {
-    LinkableProfessionalView,
-    ProfessionalCommissionView,
-    UpsertProfessionalCommissionInput,
-} from '../types/financial-settings.types';
+import type { LinkableProfessionalView, ProfessionalCommissionView, UpsertProfessionalCommissionInput } from '../types/financial-settings.types';
 
-const ALL_COMMISSIONS_PERMISSIONS: readonly string[] = [
-    PERMISSIONS.ALL,
-    PERMISSIONS.FINANCIAL_SETTINGS_MANAGE,
-    PERMISSIONS.FINANCIAL_SHOW_ALL,
-];
+const ALL_COMMISSIONS_PERMISSIONS: readonly string[] = [PERMISSIONS.ALL, PERMISSIONS.FINANCIAL_SETTINGS_MANAGE, PERMISSIONS.FINANCIAL_SHOW_ALL];
 
 export class ProfessionalCommissionsService {
     constructor(
@@ -60,11 +52,7 @@ export class ProfessionalCommissionsService {
         }
 
         return this.professionalCommissionsRepository.transaction(async (tx) => {
-            const updated = await this.professionalCommissionsRepository.upsert(
-                professionalId,
-                { ...input, updatedById: actorId },
-                tx,
-            );
+            const updated = await this.professionalCommissionsRepository.upsert(professionalId, { ...input, updatedById: actorId }, tx);
 
             await this.auditLogger.record(
                 {

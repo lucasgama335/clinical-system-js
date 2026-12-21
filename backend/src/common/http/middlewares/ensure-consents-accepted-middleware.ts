@@ -11,11 +11,7 @@ export function ensureConsentsAcceptedMiddleware(consentsComplianceProvider: IUs
         }
 
         const buildComplianceError = () =>
-            new AppError(
-                'Acesso negado. É necessário aceitar os termos e políticas obrigatórias vigentes para continuar.',
-                403,
-                'CONSENTS_COMPLIANCE_REQUIRED',
-            );
+            new AppError('Acesso negado. É necessário aceitar os termos e políticas obrigatórias vigentes para continuar.', 403, 'CONSENTS_COMPLIANCE_REQUIRED');
 
         // Reaproveita o estado já carregado pelo MGET do ensureAuthenticatedMiddleware no mesmo ciclo
         if (typeof req.user.isConsentsCompliant === 'boolean') {

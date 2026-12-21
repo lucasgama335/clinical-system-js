@@ -6,6 +6,12 @@ import { PatientsService } from './patients.service';
 export class PatientsController {
     constructor(private readonly patientsService: PatientsService) {}
 
+    communicationConsentPolicy = async (_req: Request, res: Response): Promise<Response> => {
+        const policy = this.patientsService.getCommunicationConsentPolicy();
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).json({ policy });
+    };
+
     access = async (req: Request, res: Response): Promise<Response> => {
         const access = await this.patientsService.getAccessSummary(req.user.id);
         res.setHeader('Cache-Control', 'no-store');

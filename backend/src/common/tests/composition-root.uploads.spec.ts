@@ -361,25 +361,23 @@ describe('[UNIT TEST]: composition-root - e-mail e autorização de leitura de u
             content.stream.destroy();
         });
 
-        it.each([
-            PERMISSIONS.ALL,
-            PERMISSIONS.USERS_SHOW,
-            PERMISSIONS.APPOINTMENTS_SHOW_ALL,
-            PERMISSIONS.APPOINTMENTS_GRANTS_MANAGE,
-        ])('deve permitir leitura por permissão %s', async (permission) => {
-            mocks.uploadsFindById.mockResolvedValue(makeUploadRecord({ ownerEntityId: OTHER_USER_ID }));
-            mocks.getPermissions.mockResolvedValue([permission]);
+        it.each([PERMISSIONS.ALL, PERMISSIONS.USERS_SHOW, PERMISSIONS.APPOINTMENTS_SHOW_ALL, PERMISSIONS.APPOINTMENTS_GRANTS_MANAGE])(
+            'deve permitir leitura por permissão %s',
+            async (permission) => {
+                mocks.uploadsFindById.mockResolvedValue(makeUploadRecord({ ownerEntityId: OTHER_USER_ID }));
+                mocks.getPermissions.mockResolvedValue([permission]);
 
-            const content = await uploadsService.getUploadContent({
-                uploadId: UPLOAD_ID,
-                actorId: ACTOR_ID,
-                isEmailConfirmed: true,
-            });
+                const content = await uploadsService.getUploadContent({
+                    uploadId: UPLOAD_ID,
+                    actorId: ACTOR_ID,
+                    isEmailConfirmed: true,
+                });
 
-            expect(mocks.getPermissions).toHaveBeenCalledWith(ACTOR_ID);
-            expect(mocks.findActiveMatching).not.toHaveBeenCalled();
-            content.stream.destroy();
-        });
+                expect(mocks.getPermissions).toHaveBeenCalledWith(ACTOR_ID);
+                expect(mocks.findActiveMatching).not.toHaveBeenCalled();
+                content.stream.destroy();
+            },
+        );
 
         it('deve permitir leitura quando existe grant ativo para o profissional dono do avatar', async () => {
             mocks.uploadsFindById.mockResolvedValue(makeUploadRecord({ ownerEntityId: OTHER_USER_ID }));

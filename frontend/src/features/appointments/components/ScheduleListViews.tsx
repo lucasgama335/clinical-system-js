@@ -39,6 +39,7 @@ interface AgendaListViewBaseProps {
     onSelectAppointment: (appointment: ApiAppointment) => void;
     onQuickCreate: (date: string, startTime: string) => void;
     onQuickStatusChange: (appointment: ApiAppointment, status: AppointmentStatus) => void;
+    onWhatsappConfirm: (appointment: ApiAppointment) => void;
 }
 interface DayAgendaListViewProps extends AgendaListViewBaseProps {
     selectedDate: string;
@@ -91,6 +92,7 @@ export function DayAgendaListView({
     onSelectAppointment,
     onQuickCreate,
     onQuickStatusChange,
+    onWhatsappConfirm,
 }: DayAgendaListViewProps) {
     const todayIso = getTodayIsoDate();
     const isToday = selectedDate === todayIso;
@@ -204,6 +206,7 @@ export function DayAgendaListView({
                                         isAnyMutating={mutatingAppointmentId !== null}
                                         onSelect={onSelectAppointment}
                                         onQuickStatusChange={onQuickStatusChange}
+                                        onWhatsappConfirm={onWhatsappConfirm}
                                     />
                                 ))}
                             </div>
@@ -250,6 +253,7 @@ export function DayAgendaListView({
                                 isAnyMutating={mutatingAppointmentId !== null}
                                 onSelect={onSelectAppointment}
                                 onQuickStatusChange={onQuickStatusChange}
+                                onWhatsappConfirm={onWhatsappConfirm}
                             />
                         ))}
                     </div>
@@ -276,6 +280,7 @@ export function WeekAgendaListView({
     onSelectAppointment,
     onQuickCreate,
     onQuickStatusChange,
+    onWhatsappConfirm,
 }: WeekAgendaListViewProps) {
     const weekDays = useMemo(() => getWeekDays(selectedDate), [selectedDate]);
     const [focusedDayIso, setFocusedDayIso] = useState<string | null>(null);
@@ -497,6 +502,7 @@ export function WeekAgendaListView({
                                                 isAnyMutating={mutatingAppointmentId !== null}
                                                 onSelect={onSelectAppointment}
                                                 onQuickStatusChange={onQuickStatusChange}
+                                                onWhatsappConfirm={onWhatsappConfirm}
                                             />
                                         ))}
                                     </div>
@@ -561,6 +567,7 @@ export function MonthAgendaListView({
     onSelectAppointment,
     onQuickCreate,
     onQuickStatusChange,
+    onWhatsappConfirm,
 }: MonthAgendaListViewProps) {
     const monthKey = selectedDate.slice(0, 7);
     const todayIso = getTodayIsoDate();
@@ -826,6 +833,7 @@ export function MonthAgendaListView({
                                             isAnyMutating={mutatingAppointmentId !== null}
                                             onSelect={onSelectAppointment}
                                             onQuickStatusChange={onQuickStatusChange}
+                                            onWhatsappConfirm={onWhatsappConfirm}
                                         />
                                     ))}
                                 </div>

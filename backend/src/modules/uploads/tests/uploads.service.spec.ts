@@ -70,13 +70,7 @@ describe('[UNIT TEST]: Módulo de Uploads - Service', () => {
             record: vi.fn().mockResolvedValue(undefined),
             recordBestEffort: vi.fn().mockResolvedValue(undefined),
         };
-        service = new UploadsService(
-            repository,
-            storage,
-            readAuthorizers as unknown as UploadReadAuthorizerRegistry,
-            DEFAULT_CONFIG,
-            auditLogger as unknown as IAuditLogger,
-        );
+        service = new UploadsService(repository, storage, readAuthorizers as unknown as UploadReadAuthorizerRegistry, DEFAULT_CONFIG, auditLogger as unknown as IAuditLogger);
     });
 
     function createService(
@@ -127,9 +121,7 @@ describe('[UNIT TEST]: Módulo de Uploads - Service', () => {
 
             for (const invalid of invalidConfigs) {
                 const { field, ...configOverride } = invalid;
-                expect(() => createService(configOverride as Partial<typeof DEFAULT_CONFIG>)).toThrow(
-                    `Configuração de uploads inválida: "${field}" deve ser um número positivo.`,
-                );
+                expect(() => createService(configOverride as Partial<typeof DEFAULT_CONFIG>)).toThrow(`Configuração de uploads inválida: "${field}" deve ser um número positivo.`);
             }
         });
     });
@@ -1045,16 +1037,10 @@ describe('[UNIT TEST]: Módulo de Uploads - Service', () => {
             const releaseSpy = vi.spyOn(repository, 'release');
             const tx = {} as never;
 
-            const released = await service.releaseUpload(
-                { uploadId: upload.id, expectedOwnerEntityType: 'user', expectedOwnerEntityId: ACTOR_UUID },
-                tx,
-            );
+            const released = await service.releaseUpload({ uploadId: upload.id, expectedOwnerEntityType: 'user', expectedOwnerEntityId: ACTOR_UUID }, tx);
 
             expect(released).toMatchObject({ id: upload.id });
-            expect(releaseSpy).toHaveBeenCalledWith(
-                { uploadId: upload.id, expectedOwnerEntityType: 'user', expectedOwnerEntityId: ACTOR_UUID },
-                tx,
-            );
+            expect(releaseSpy).toHaveBeenCalledWith({ uploadId: upload.id, expectedOwnerEntityType: 'user', expectedOwnerEntityId: ACTOR_UUID }, tx);
         });
     });
 
@@ -1082,18 +1068,13 @@ describe('[UNIT TEST]: Módulo de Uploads - Service', () => {
 
             expect(deleteSpy).not.toHaveBeenCalled();
             expect(logger.error).toHaveBeenCalled();
-            expect(Sentry.captureMessage).toHaveBeenCalledWith(
-                '[Uploads] Divergência de driver ao remover objeto físico.',
-                expect.objectContaining({ level: 'error' }),
-            );
+            expect(Sentry.captureMessage).toHaveBeenCalledWith('[Uploads] Divergência de driver ao remover objeto físico.', expect.objectContaining({ level: 'error' }));
         });
 
         it('deve registrar log e Sentry quando exclusão física falhar, sem propagar erro', async () => {
             vi.spyOn(storage, 'deleteObject').mockRejectedValueOnce(new Error('disk failure'));
 
-            await expect(
-                service.deleteObjectAfterCommit({ id: UPLOAD_UUID, storageDriver: 'local', storageKey: 'key.png' }),
-            ).resolves.toBeUndefined();
+            await expect(service.deleteObjectAfterCommit({ id: UPLOAD_UUID, storageDriver: 'local', storageKey: 'key.png' })).resolves.toBeUndefined();
 
             expect(logger.error).toHaveBeenCalled();
             expect(Sentry.captureException).toHaveBeenCalled();

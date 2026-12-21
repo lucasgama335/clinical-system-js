@@ -229,15 +229,11 @@ describe('[UNIT TEST]: Módulo de Pacientes - PatientOdontogramService (1:N)', (
     });
 
     it('deve restringir exclusão ao criador ou administrador e bloquear escrita sem medical-records:update', async () => {
-        const created = await service.create(
-            PATIENT_A_ID,
-            createPatientOdontogramSchema.parse({ dentitionMode: 'permanent', teeth: {} }),
-            DENTIST_A_ID,
-        );
+        const created = await service.create(PATIENT_A_ID, createPatientOdontogramSchema.parse({ dentitionMode: 'permanent', teeth: {} }), DENTIST_A_ID);
 
-        await expect(
-            service.create(PATIENT_A_ID, createPatientOdontogramSchema.parse({ dentitionMode: 'deciduous', teeth: {} }), READONLY_ID),
-        ).rejects.toMatchObject({ statusCode: 403 });
+        await expect(service.create(PATIENT_A_ID, createPatientOdontogramSchema.parse({ dentitionMode: 'deciduous', teeth: {} }), READONLY_ID)).rejects.toMatchObject({
+            statusCode: 403,
+        });
 
         await expect(service.delete(PATIENT_A_ID, created.id, DENTIST_B_ID)).rejects.toMatchObject({ statusCode: 403 });
 

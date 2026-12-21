@@ -211,10 +211,7 @@ export function ClinicalEvolutionCard({
                                 className={ICON_ACTION_CLASS}
                             >
                                 {isPreparingEdit ? (
-                                    <Loader2
-                                        className="h-4 w-4 animate-spin"
-                                        aria-hidden="true"
-                                    />
+                                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                                 ) : (
                                     <Pencil className="h-4 w-4" aria-hidden="true" />
                                 )}

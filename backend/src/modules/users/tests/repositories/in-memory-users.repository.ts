@@ -73,6 +73,7 @@ export class InMemoryUsersRepository implements IUsersRepository {
             tokensRevokedAt: null,
             lastLoginAt: null,
             isActive: data.isActive ?? true,
+            defaultDashboard: data.defaultDashboard ?? 'professional',
             createdAt: new Date(),
             updatedAt: new Date(),
             ...userData,

@@ -26,12 +26,7 @@ export type CalendarViewMode = 'day' | 'week' | 'month';
 
 export type AppointmentQueuePriority = 'normal' | 'priority' | 'urgent';
 export type AppointmentQueueTicketStatus =
-    | 'waiting'
-    | 'called'
-    | 'in_service'
-    | 'completed'
-    | 'no_show'
-    | 'cancelled';
+    'waiting' | 'called' | 'in_service' | 'completed' | 'no_show' | 'cancelled';
 
 export interface AppointmentQueueTicketSummary {
     id: string;

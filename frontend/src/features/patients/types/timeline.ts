@@ -1,11 +1,7 @@
 import type { CursorPaginationMeta } from '@/shared/types/pagination';
 
 export type PatientTimelineCategory =
-    | 'registration'
-    | 'appointment'
-    | 'clinical'
-    | 'document'
-    | 'financial';
+    'registration' | 'appointment' | 'clinical' | 'document' | 'financial' | 'communication';
 export type PatientTimelineVisibility = 'administrative' | 'clinical';
 
 export interface ApiPatientTimelineActor {

@@ -5,11 +5,7 @@ import { validateParamsMiddleware } from '@/common/http/middlewares/validate-par
 import { validateQueryMiddleware } from '@/common/http/middlewares/validate-query-middleware';
 import { idParamSchema } from '@/common/schemas/common.schemas';
 import { Router } from 'express';
-import {
-    queuePanelController,
-    serviceLocationsController,
-    tvDisplaysController,
-} from './queue-panel.composition';
+import { queuePanelController, serviceLocationsController, tvDisplaysController } from './queue-panel.composition';
 import { queuePanelLimiters } from './queue-panel.limiters';
 import {
     queueTicketCallSchema,
@@ -30,11 +26,7 @@ import {
 
 export const queuePanelRoutes = Router();
 
-queuePanelRoutes.get(
-    '/service-locations/my-link',
-    queuePanelLimiters.readUser.middleware,
-    serviceLocationsController.myLink,
-);
+queuePanelRoutes.get('/service-locations/my-link', queuePanelLimiters.readUser.middleware, serviceLocationsController.myLink);
 queuePanelRoutes.get(
     '/service-locations/user-options',
     authorize([PERMISSIONS.TV_DISPLAYS_MANAGE]),
@@ -52,13 +44,7 @@ queuePanelRoutes.put(
 );
 queuePanelRoutes.get(
     '/service-locations',
-    authorizeAny([
-        PERMISSIONS.QUEUE_SHOW,
-        PERMISSIONS.QUEUE_MANAGE,
-        PERMISSIONS.APPOINTMENTS_SHOW,
-        PERMISSIONS.APPOINTMENTS_UPDATE,
-        PERMISSIONS.TV_DISPLAYS_MANAGE,
-    ]),
+    authorizeAny([PERMISSIONS.QUEUE_SHOW, PERMISSIONS.QUEUE_MANAGE, PERMISSIONS.APPOINTMENTS_SHOW, PERMISSIONS.APPOINTMENTS_UPDATE, PERMISSIONS.TV_DISPLAYS_MANAGE]),
     queuePanelLimiters.readUser.middleware,
     validateQueryMiddleware(serviceLocationsListQuerySchema),
     serviceLocationsController.list,
@@ -86,12 +72,7 @@ queuePanelRoutes.delete(
     serviceLocationsController.delete,
 );
 
-queuePanelRoutes.get(
-    '/tv-displays',
-    authorize([PERMISSIONS.TV_DISPLAYS_MANAGE]),
-    queuePanelLimiters.readUser.middleware,
-    tvDisplaysController.list,
-);
+queuePanelRoutes.get('/tv-displays', authorize([PERMISSIONS.TV_DISPLAYS_MANAGE]), queuePanelLimiters.readUser.middleware, tvDisplaysController.list);
 queuePanelRoutes.post(
     '/tv-displays',
     authorize([PERMISSIONS.TV_DISPLAYS_MANAGE]),

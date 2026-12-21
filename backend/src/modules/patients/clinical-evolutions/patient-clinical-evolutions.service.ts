@@ -17,10 +17,7 @@ import { ClinicalEvolutionGrantView } from '../grants/patient-clinical-evolution
 import { IPatientsRepository } from '../registration/patients.repository';
 import { resolveActorDisplayName } from '../shared/actor-display-name';
 import { PatientAccessPolicy } from '../shared/patient-access-policy';
-import {
-    IPatientActivityTracker,
-    noopPatientActivityTracker,
-} from '../shared/patient-activity-tracker';
+import { IPatientActivityTracker, noopPatientActivityTracker } from '../shared/patient-activity-tracker';
 import { IPatientViewDedupeCache, shouldAuditPatientView } from '../shared/view-dedupe';
 import { IPatientTimelineRecorder, noopPatientTimelineRecorder } from '../timeline/patient-timeline.service';
 import { PATIENT_TIMELINE_ACTIONS } from '../timeline/patient-timeline.types';

@@ -3,11 +3,7 @@ import {
     tvPairingStatusSchema,
     tvPanelSnapshotSchema,
 } from '../schemas/queuePanelSchemas';
-import type {
-    TvPairingRequestResult,
-    TvPairingStatusResult,
-    TvPanelSnapshot,
-} from '../types';
+import type { TvPairingRequestResult, TvPairingStatusResult, TvPanelSnapshot } from '../types';
 
 const tvApiBase = import.meta.env.API_URL || '/api';
 
@@ -81,5 +77,8 @@ export function buildTvPanelStreamUrl(): string {
 }
 
 export function isTvDeviceUnauthorizedError(error: unknown): boolean {
-    return error instanceof TvPanelApiError && (error.status === 401 || error.code === 'TV_DEVICE_UNAUTHORIZED');
+    return (
+        error instanceof TvPanelApiError &&
+        (error.status === 401 || error.code === 'TV_DEVICE_UNAUTHORIZED')
+    );
 }

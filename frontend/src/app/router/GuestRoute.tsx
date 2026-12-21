@@ -14,8 +14,7 @@ export function GuestRoute() {
         // Garante redirecionamento seguro apenas para rotas internas da área autenticada
         const redirectTo =
             fromPathname &&
-            (fromPathname === APP_ROUTES.home ||
-                fromPathname.startsWith(`${APP_ROUTES.home}/`))
+            (fromPathname === APP_ROUTES.home || fromPathname.startsWith(`${APP_ROUTES.home}/`))
                 ? fromPathname
                 : APP_ROUTES.home;
         return <Navigate to={redirectTo} replace />;

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, date, index, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
+import { boolean, date, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
 import { departments } from './access.schema';
 import { users } from './auth.schema';
 import { uploads } from './uploads.schema';
@@ -16,7 +16,7 @@ export const patientGenderIdentity = pgEnum('patient_gender_identity', [
 ]);
 export const patientMaritalStatus = pgEnum('patient_marital_status', ['single', 'married', 'common_law_marriage', 'divorced', 'widowed', 'separated', 'not_informed']);
 export const patientCoverageType = pgEnum('patient_coverage_type', ['particular', 'convenio']);
-export const patientTimelineCategory = pgEnum('patient_timeline_category', ['registration', 'appointment', 'clinical', 'document', 'financial']);
+export const patientTimelineCategory = pgEnum('patient_timeline_category', ['registration', 'appointment', 'clinical', 'document', 'financial', 'communication']);
 export const patientTimelineVisibility = pgEnum('patient_timeline_visibility', ['administrative', 'clinical']);
 export const patientBloodType = pgEnum('patient_blood_type', ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'unknown']);
 export const patientSmokingStatus = pgEnum('patient_smoking_status', ['never', 'former', 'current', 'not_informed']);
@@ -226,6 +226,23 @@ export const patients = pgTable(
         legalGuardianCpf: varchar('legal_guardian_cpf', { length: 11 }),
         legalGuardianBirthDate: date('legal_guardian_birth_date'),
         legalGuardianPhone: varchar('legal_guardian_phone', { length: 30 }),
+        // Comunicações por WhatsApp (opt-in/opt-out com registro digital de consentimento)
+        whatsappOptIn: boolean('whatsapp_opt_in').default(false).notNull(),
+        whatsappOptInAt: timestamp('whatsapp_opt_in_at', { withTimezone: true }),
+        whatsappOptInById: uuid('whatsapp_opt_in_by_id').references(() => users.id, { onDelete: 'set null' }),
+        whatsappOptInSource: varchar('whatsapp_opt_in_source', { length: 30 }),
+        whatsappConsentVersion: varchar('whatsapp_consent_version', { length: 20 }),
+        whatsappOptOutAt: timestamp('whatsapp_opt_out_at', { withTimezone: true }),
+        // Cache da validação getNumberId do WhatsApp (invalidado quando o telefone muda)
+        whatsappWid: varchar('whatsapp_wid', { length: 64 }),
+        whatsappWidCheckedAt: timestamp('whatsapp_wid_checked_at', { withTimezone: true }),
+        whatsappInvalidNumberAt: timestamp('whatsapp_invalid_number_at', { withTimezone: true }),
+        // Controle de fadiga (recall x recommendation)
+        whatsappLastRecallAt: timestamp('whatsapp_last_recall_at', { withTimezone: true }),
+        whatsappLastRecommendationAt: timestamp('whatsapp_last_recommendation_at', { withTimezone: true }),
+        // Controle da automação de avaliação pós-consulta: no máximo 1 pedido a cada 90 dias por paciente
+        whatsappLastReviewRequestAt: timestamp('whatsapp_last_review_request_at', { withTimezone: true }),
+        whatsappConsecutiveIgnoredRecalls: integer('whatsapp_consecutive_ignored_recalls').default(0).notNull(),
         lastActivityAt: timestamp('last_activity_at', { withTimezone: true }),
         lastActivityType: varchar('last_activity_type', { length: 40 }),
         lastCompletedAppointmentAt: timestamp('last_completed_appointment_at', {
@@ -254,15 +271,12 @@ export const patients = pgTable(
         index('patients_coverage_created_id_idx').on(table.coverageType, table.createdAt, table.id),
         index('patients_created_by_id_idx').on(table.createdById),
         index('patients_updated_by_id_idx').on(table.updatedById),
-        index('patients_effective_activity_id_idx').on(
-            sql`COALESCE(${table.lastActivityAt}, ${table.createdAt})`,
-            table.id,
-        ),
+        index('patients_effective_activity_id_idx').on(sql`COALESCE(${table.lastActivityAt}, ${table.createdAt})`, table.id),
         index('patients_last_dept_activity_idx').on(table.lastDepartmentId, table.lastActivityAt),
-        index('patients_last_prof_activity_idx').on(
-            table.lastProfessionalId,
-            table.lastActivityAt,
-        ),
+        index('patients_last_prof_activity_idx').on(table.lastProfessionalId, table.lastActivityAt),
+        index('patients_whatsapp_recall_eligible_idx')
+            .on(table.lastCompletedAppointmentAt)
+            .where(sql`${table.whatsappOptIn} = true AND ${table.whatsappOptOutAt} IS NULL AND ${table.whatsappInvalidNumberAt} IS NULL`),
     ],
 );
 

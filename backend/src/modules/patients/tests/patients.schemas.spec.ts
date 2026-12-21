@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { calculateAgeFromIsoDate, createPatientSchema, getTodayClinicIsoDate, isMinorFromIsoDate, patientsListQuerySchema, setPatientAvatarSchema, updatePatientSchema } from '../registration/patients.schemas';
+import {
+    calculateAgeFromIsoDate,
+    createPatientSchema,
+    getTodayClinicIsoDate,
+    isMinorFromIsoDate,
+    patientsListQuerySchema,
+    setPatientAvatarSchema,
+    updatePatientSchema,
+} from '../registration/patients.schemas';
 import { VALID_CPF_1, VALID_CPF_2, VALID_CPF_3 } from './factories/patients.factory';
 
 describe('[UNIT TEST]: Módulo de Pacientes - Schemas', () => {
@@ -289,14 +297,7 @@ describe('[UNIT TEST]: Módulo de Pacientes - Schemas', () => {
         it('deve aceitar somente objeto estrito com uploadId em formato UUID', () => {
             expect(setPatientAvatarSchema.safeParse({ uploadId: '550e8400-e29b-41d4-a716-446655440000' }).success).toBe(true);
 
-            for (const payload of [
-                {},
-                { uploadId: '' },
-                { uploadId: 'nao-e-uuid' },
-                { uploadId: 123 },
-                { uploadId: '550e8400-e29b-41d4-a716-446655440000', extra: true },
-                null,
-            ]) {
+            for (const payload of [{}, { uploadId: '' }, { uploadId: 'nao-e-uuid' }, { uploadId: 123 }, { uploadId: '550e8400-e29b-41d4-a716-446655440000', extra: true }, null]) {
                 expect(setPatientAvatarSchema.safeParse(payload).success, JSON.stringify(payload)).toBe(false);
             }
         });

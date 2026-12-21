@@ -222,7 +222,8 @@ export function PaymentMethodsSection() {
                                                 key={fee.installments}
                                                 className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] font-mono tabular-nums dark:border-slate-800 dark:bg-slate-900"
                                             >
-                                                {fee.installments}x: {formatBpsToPercent(fee.feeBps)}
+                                                {fee.installments}x:{' '}
+                                                {formatBpsToPercent(fee.feeBps)}
                                             </span>
                                         ))}
                                     </div>

@@ -1,40 +1,17 @@
 import { parseIsoCalendarDate } from '@/modules/patients/registration/patients.schemas';
 import z from 'zod';
 
-export const SERVICE_LOCATION_KINDS = [
-    'office',
-    'counter',
-    'exam_room',
-    'triage',
-    'procedure_room',
-] as const;
+export const SERVICE_LOCATION_KINDS = ['office', 'counter', 'exam_room', 'triage', 'procedure_room'] as const;
 
-export const TV_PATIENT_DISPLAY_MODES = [
-    'ticket_only',
-    'initials',
-    'first_name_initial',
-    'full_name',
-] as const;
+export const TV_PATIENT_DISPLAY_MODES = ['ticket_only', 'initials', 'first_name_initial', 'full_name'] as const;
 
 export const TV_THEMES = ['light', 'dark'] as const;
 
 export const QUEUE_TICKET_PRIORITIES = ['normal', 'priority', 'urgent'] as const;
 
-export const QUEUE_TICKET_STATUSES = [
-    'waiting',
-    'called',
-    'in_service',
-    'completed',
-    'no_show',
-    'cancelled',
-] as const;
+export const QUEUE_TICKET_STATUSES = ['waiting', 'called', 'in_service', 'completed', 'no_show', 'cancelled'] as const;
 
-export const QUEUE_TICKET_PATCHABLE_STATUSES = [
-    'in_service',
-    'completed',
-    'no_show',
-    'cancelled',
-] as const;
+export const QUEUE_TICKET_PATCHABLE_STATUSES = ['in_service', 'completed', 'no_show', 'cancelled'] as const;
 
 const emptyStringToNull = (value: unknown): unknown => {
     if (typeof value === 'string' && value.trim() === '') {
@@ -44,13 +21,9 @@ const emptyStringToNull = (value: unknown): unknown => {
 };
 
 const optionalNullableTrimmedString = (maxLength: number, message: string) =>
-    z.preprocess(
-        emptyStringToNull,
-        z.union([z.string().trim().max(maxLength, message), z.null()]).optional(),
-    );
+    z.preprocess(emptyStringToNull, z.union([z.string().trim().max(maxLength, message), z.null()]).optional());
 
-const optionalNullableUuid = (message: string) =>
-    z.preprocess(emptyStringToNull, z.union([z.uuid(message), z.null()]).optional());
+const optionalNullableUuid = (message: string) => z.preprocess(emptyStringToNull, z.union([z.uuid(message), z.null()]).optional());
 
 export const serviceLocationsListQuerySchema = z.object({
     onlyActive: z

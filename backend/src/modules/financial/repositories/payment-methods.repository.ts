@@ -1,21 +1,7 @@
 import { DatabaseType, TransactionClient } from '@/database';
-import {
-    departments,
-    paymentMethodDepartments,
-    paymentMethodFees,
-    paymentMethodProfessionals,
-    paymentMethods,
-    userDepartments,
-    users,
-} from '@/database/schema';
+import { departments, paymentMethodDepartments, paymentMethodFees, paymentMethodProfessionals, paymentMethods, userDepartments, users } from '@/database/schema';
 import { and, asc, eq, exists, inArray, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
-import type {
-    FinancialPricingMode,
-    PaymentMethodFeeItem,
-    PaymentMethodView,
-    PaymentMethodsListFilters,
-    ScopedLinkItem,
-} from '../types/financial-settings.types';
+import type { FinancialPricingMode, PaymentMethodFeeItem, PaymentMethodView, PaymentMethodsListFilters, ScopedLinkItem } from '../types/financial-settings.types';
 
 export interface PersistPaymentMethodData {
     name: string;
@@ -44,10 +30,7 @@ export interface IPaymentMethodsRepository {
 export class DrizzlePaymentMethodsRepository implements IPaymentMethodsRepository {
     constructor(private readonly db: DatabaseType) {}
 
-    private async attachRelations(
-        methods: (typeof paymentMethods.$inferSelect)[],
-        db: DatabaseType | TransactionClient = this.db,
-    ): Promise<PaymentMethodView[]> {
+    private async attachRelations(methods: (typeof paymentMethods.$inferSelect)[], db: DatabaseType | TransactionClient = this.db): Promise<PaymentMethodView[]> {
         if (methods.length === 0) return [];
 
         const methodIds = methods.map((m) => m.id);
@@ -131,16 +114,10 @@ export class DrizzlePaymentMethodsRepository implements IPaymentMethodsRepositor
         if (filters.forProfessionalId || filters.forDepartmentId) {
             const unlinkedClause = and(
                 notExists(
-                    this.db
-                        .select({ id: paymentMethodDepartments.id })
-                        .from(paymentMethodDepartments)
-                        .where(eq(paymentMethodDepartments.paymentMethodId, paymentMethods.id)),
+                    this.db.select({ id: paymentMethodDepartments.id }).from(paymentMethodDepartments).where(eq(paymentMethodDepartments.paymentMethodId, paymentMethods.id)),
                 ),
                 notExists(
-                    this.db
-                        .select({ id: paymentMethodProfessionals.id })
-                        .from(paymentMethodProfessionals)
-                        .where(eq(paymentMethodProfessionals.paymentMethodId, paymentMethods.id)),
+                    this.db.select({ id: paymentMethodProfessionals.id }).from(paymentMethodProfessionals).where(eq(paymentMethodProfessionals.paymentMethodId, paymentMethods.id)),
                 ),
             );
 
@@ -155,10 +132,7 @@ export class DrizzlePaymentMethodsRepository implements IPaymentMethodsRepositor
                             .select({ id: paymentMethodProfessionals.id })
                             .from(paymentMethodProfessionals)
                             .where(
-                                and(
-                                    eq(paymentMethodProfessionals.paymentMethodId, paymentMethods.id),
-                                    eq(paymentMethodProfessionals.professionalId, filters.forProfessionalId),
-                                ),
+                                and(eq(paymentMethodProfessionals.paymentMethodId, paymentMethods.id), eq(paymentMethodProfessionals.professionalId, filters.forProfessionalId)),
                             ),
                     ),
                 );
@@ -167,16 +141,8 @@ export class DrizzlePaymentMethodsRepository implements IPaymentMethodsRepositor
                         this.db
                             .select({ id: paymentMethodDepartments.id })
                             .from(paymentMethodDepartments)
-                            .innerJoin(
-                                userDepartments,
-                                eq(paymentMethodDepartments.departmentId, userDepartments.departmentId),
-                            )
-                            .where(
-                                and(
-                                    eq(paymentMethodDepartments.paymentMethodId, paymentMethods.id),
-                                    eq(userDepartments.userId, filters.forProfessionalId),
-                                ),
-                            ),
+                            .innerJoin(userDepartments, eq(paymentMethodDepartments.departmentId, userDepartments.departmentId))
+                            .where(and(eq(paymentMethodDepartments.paymentMethodId, paymentMethods.id), eq(userDepartments.userId, filters.forProfessionalId))),
                     ),
                 );
             }
@@ -186,12 +152,7 @@ export class DrizzlePaymentMethodsRepository implements IPaymentMethodsRepositor
                         this.db
                             .select({ id: paymentMethodDepartments.id })
                             .from(paymentMethodDepartments)
-                            .where(
-                                and(
-                                    eq(paymentMethodDepartments.paymentMethodId, paymentMethods.id),
-                                    eq(paymentMethodDepartments.departmentId, filters.forDepartmentId),
-                                ),
-                            ),
+                            .where(and(eq(paymentMethodDepartments.paymentMethodId, paymentMethods.id), eq(paymentMethodDepartments.departmentId, filters.forDepartmentId))),
                     ),
                 );
             }
@@ -204,11 +165,7 @@ export class DrizzlePaymentMethodsRepository implements IPaymentMethodsRepositor
 
         const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-        const rows = await this.db
-            .select()
-            .from(paymentMethods)
-            .where(whereClause)
-            .orderBy(asc(paymentMethods.name), asc(paymentMethods.id));
+        const rows = await this.db.select().from(paymentMethods).where(whereClause).orderBy(asc(paymentMethods.name), asc(paymentMethods.id));
 
         return this.attachRelations(rows);
     }
@@ -223,31 +180,21 @@ export class DrizzlePaymentMethodsRepository implements IPaymentMethodsRepositor
     async findByName(name: string, excludeId?: string): Promise<{ id: string; name: string } | null> {
         const nameMatch = sql`lower(${paymentMethods.name}) = lower(${name})`;
         const whereClause = excludeId ? and(nameMatch, ne(paymentMethods.id, excludeId)) : nameMatch;
-        const [row] = await this.db
-            .select({ id: paymentMethods.id, name: paymentMethods.name })
-            .from(paymentMethods)
-            .where(whereClause)
-            .limit(1);
+        const [row] = await this.db.select({ id: paymentMethods.id, name: paymentMethods.name }).from(paymentMethods).where(whereClause).limit(1);
         return row ?? null;
     }
 
     async departmentsExist(departmentIds: string[]): Promise<boolean> {
         if (departmentIds.length === 0) return true;
         const uniqueIds = [...new Set(departmentIds)];
-        const found = await this.db
-            .select({ id: departments.id })
-            .from(departments)
-            .where(inArray(departments.id, uniqueIds));
+        const found = await this.db.select({ id: departments.id }).from(departments).where(inArray(departments.id, uniqueIds));
         return found.length === uniqueIds.length;
     }
 
     async professionalsExist(professionalIds: string[]): Promise<boolean> {
         if (professionalIds.length === 0) return true;
         const uniqueIds = [...new Set(professionalIds)];
-        const found = await this.db
-            .select({ id: users.id })
-            .from(users)
-            .where(inArray(users.id, uniqueIds));
+        const found = await this.db.select({ id: users.id }).from(users).where(inArray(users.id, uniqueIds));
         return found.length === uniqueIds.length;
     }
 

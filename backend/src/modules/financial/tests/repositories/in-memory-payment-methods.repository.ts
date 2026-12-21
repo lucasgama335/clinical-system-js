@@ -1,11 +1,7 @@
 import { TransactionClient } from '@/database';
 import crypto from 'node:crypto';
 import type { IPaymentMethodsRepository, PersistPaymentMethodData } from '../../repositories/payment-methods.repository';
-import type {
-    PaymentMethodView,
-    PaymentMethodsListFilters,
-    ScopedLinkItem,
-} from '../../types/financial-settings.types';
+import type { PaymentMethodView, PaymentMethodsListFilters, ScopedLinkItem } from '../../types/financial-settings.types';
 
 export class InMemoryPaymentMethodsRepository implements IPaymentMethodsRepository {
     public items = new Map<string, PaymentMethodView>();
@@ -19,9 +15,7 @@ export class InMemoryPaymentMethodsRepository implements IPaymentMethodsReposito
             rows = rows.filter((item) => item.isActive === filters.isActive);
         }
         if (filters.forProfessionalId || filters.forDepartmentId) {
-            const profDeptIds = filters.forProfessionalId
-                ? (this.userDepartments.get(filters.forProfessionalId) ?? [])
-                : [];
+            const profDeptIds = filters.forProfessionalId ? (this.userDepartments.get(filters.forProfessionalId) ?? []) : [];
             const targetDeptIds = new Set<string>(profDeptIds);
             if (filters.forDepartmentId) {
                 targetDeptIds.add(filters.forDepartmentId);
@@ -31,10 +25,7 @@ export class InMemoryPaymentMethodsRepository implements IPaymentMethodsReposito
                 if (item.departments.length === 0 && item.professionals.length === 0) {
                     return true;
                 }
-                if (
-                    filters.forProfessionalId &&
-                    item.professionals.some((p) => p.id === filters.forProfessionalId)
-                ) {
+                if (filters.forProfessionalId && item.professionals.some((p) => p.id === filters.forProfessionalId)) {
                     return true;
                 }
                 return item.departments.some((d) => targetDeptIds.has(d.id));
@@ -77,12 +68,8 @@ export class InMemoryPaymentMethodsRepository implements IPaymentMethodsReposito
         const deptIds = data.departmentIds ?? [];
         const profIds = data.professionalIds ?? [];
 
-        const linkedDepartments: ScopedLinkItem[] = deptIds
-            .map((id) => ({ id, name: this.departments.get(id) ?? '' }))
-            .filter((d) => d.name !== '');
-        const linkedProfessionals: ScopedLinkItem[] = profIds
-            .map((id) => ({ id, name: this.professionals.get(id) ?? '' }))
-            .filter((p) => p.name !== '');
+        const linkedDepartments: ScopedLinkItem[] = deptIds.map((id) => ({ id, name: this.departments.get(id) ?? '' })).filter((d) => d.name !== '');
+        const linkedProfessionals: ScopedLinkItem[] = profIds.map((id) => ({ id, name: this.professionals.get(id) ?? '' })).filter((p) => p.name !== '');
 
         const created: PaymentMethodView = {
             id: crypto.randomUUID(),
@@ -115,16 +102,12 @@ export class InMemoryPaymentMethodsRepository implements IPaymentMethodsReposito
 
         const nextDepartments: ScopedLinkItem[] =
             data.departmentIds !== undefined
-                ? data.departmentIds
-                      .map((deptId) => ({ id: deptId, name: this.departments.get(deptId) ?? '' }))
-                      .filter((d) => d.name !== '')
+                ? data.departmentIds.map((deptId) => ({ id: deptId, name: this.departments.get(deptId) ?? '' })).filter((d) => d.name !== '')
                 : existing.departments;
 
         const nextProfessionals: ScopedLinkItem[] =
             data.professionalIds !== undefined
-                ? data.professionalIds
-                      .map((profId) => ({ id: profId, name: this.professionals.get(profId) ?? '' }))
-                      .filter((p) => p.name !== '')
+                ? data.professionalIds.map((profId) => ({ id: profId, name: this.professionals.get(profId) ?? '' })).filter((p) => p.name !== '')
                 : existing.professionals;
 
         const updated: PaymentMethodView = {

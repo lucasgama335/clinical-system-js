@@ -54,6 +54,8 @@ const controllerMock = vi.hoisted(() => ({
     create: vi.fn((_req, res) => res.status(201).json({ appointment: { id: APPOINTMENT_UUID } })),
     update: vi.fn((_req, res) => res.status(200).json({ appointment: { id: APPOINTMENT_UUID } })),
     updateStatus: vi.fn((_req, res) => res.status(200).json({ appointment: { id: APPOINTMENT_UUID } })),
+    whatsappConfirmationPreview: vi.fn((_req, res) => res.status(200).json({ preview: {} })),
+    whatsappConfirmationSend: vi.fn((_req, res) => res.status(201).json({ message: { id: 'message-id' } })),
     delete: vi.fn((_req, res) => res.status(204).send()),
 }));
 
@@ -169,15 +171,11 @@ describe('[INTEGRATION TEST]: Appointments Routes - Ordenação, RBAC e Validaç
         authState.permissions = ['appointments:show'];
 
         expect((await request(server).get('/api/appointments/grants')).status).toBe(403);
-        expect(
-            (await request(server).post('/api/appointments/grants').send({ granteeUserId: GRANTEE_UUID, targetProfessionalId: PROFESSIONAL_UUID })).status,
-        ).toBe(403);
+        expect((await request(server).post('/api/appointments/grants').send({ granteeUserId: GRANTEE_UUID, targetProfessionalId: PROFESSIONAL_UUID })).status).toBe(403);
         expect((await request(server).delete(`/api/appointments/grants/${GRANT_UUID}`)).status).toBe(403);
 
         authState.permissions = ['appointments:grants-manage'];
-        expect(
-            (await request(server).post('/api/appointments/grants').send({ granteeUserId: GRANTEE_UUID, targetProfessionalId: PROFESSIONAL_UUID })).status,
-        ).toBe(201);
+        expect((await request(server).post('/api/appointments/grants').send({ granteeUserId: GRANTEE_UUID, targetProfessionalId: PROFESSIONAL_UUID })).status).toBe(201);
         expect((await request(server).delete(`/api/appointments/grants/${GRANT_UUID}`)).status).toBe(204);
     });
 
@@ -189,12 +187,6 @@ describe('[INTEGRATION TEST]: Appointments Routes - Ordenação, RBAC e Validaç
         expect((await request(server).delete('/api/appointments/grants/nao-uuid')).status).toBe(400);
         expect((await request(server).post('/api/appointments').send({ professionalId: PROFESSIONAL_UUID })).status).toBe(400);
         expect((await request(server).patch(`/api/appointments/${APPOINTMENT_UUID}/status`).send({ status: 'invalido' })).status).toBe(400);
-        expect(
-            (
-                await request(server)
-                    .patch(`/api/appointments/${APPOINTMENT_UUID}`)
-                    .send({ expectedUpdatedAt: '2026-12-16T10:00:00.000Z' })
-            ).status,
-        ).toBe(400);
+        expect((await request(server).patch(`/api/appointments/${APPOINTMENT_UUID}`).send({ expectedUpdatedAt: '2026-12-16T10:00:00.000Z' })).status).toBe(400);
     });
 });

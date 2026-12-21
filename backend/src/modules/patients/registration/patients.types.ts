@@ -7,14 +7,24 @@ export type PatientMaritalStatus = (typeof patientMaritalStatus.enumValues)[numb
 export type PatientCoverageType = (typeof patientCoverageType.enumValues)[number];
 
 type PatientRow = typeof patients.$inferSelect;
-type PatientActivityColumn =
-    | 'lastActivityAt'
-    | 'lastActivityType'
-    | 'lastCompletedAppointmentAt'
-    | 'lastDepartmentId'
-    | 'lastProfessionalId';
-export type Patient = Omit<PatientRow, PatientActivityColumn> &
-    Partial<Pick<PatientRow, PatientActivityColumn>>;
+type PatientActivityColumn = 'lastActivityAt' | 'lastActivityType' | 'lastCompletedAppointmentAt' | 'lastDepartmentId' | 'lastProfessionalId';
+// Colunas de WhatsApp opcionais no tipo (mesmo padrão das colunas de atividade): o banco sempre as retorna,
+// mas fixtures e testes antigos não precisam preenchê-las.
+type PatientWhatsappColumn =
+    | 'whatsappOptIn'
+    | 'whatsappOptInAt'
+    | 'whatsappOptInById'
+    | 'whatsappOptInSource'
+    | 'whatsappConsentVersion'
+    | 'whatsappOptOutAt'
+    | 'whatsappWid'
+    | 'whatsappWidCheckedAt'
+    | 'whatsappInvalidNumberAt'
+    | 'whatsappLastRecallAt'
+    | 'whatsappLastRecommendationAt'
+    | 'whatsappLastReviewRequestAt'
+    | 'whatsappConsecutiveIgnoredRecalls';
+export type Patient = Omit<PatientRow, PatientActivityColumn | PatientWhatsappColumn> & Partial<Pick<PatientRow, PatientActivityColumn | PatientWhatsappColumn>>;
 export type PatientWithAvatarUrl = Patient & {
     avatarUrl: string | null;
 };

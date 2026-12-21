@@ -43,9 +43,7 @@ describe('[UNIT TEST]: Módulo de Pacientes - PatientAccessPolicy & PatientAcces
         ]);
         directLinks = new Map<string, Set<string>>([[DOCTOR_ID, new Set([PATIENT_ID])]]);
 
-        patientsById = new Map([
-            [PATIENT_ID, { id: PATIENT_ID, fullName: 'Maria Silva', socialName: null } as Patient],
-        ]);
+        patientsById = new Map([[PATIENT_ID, { id: PATIENT_ID, fullName: 'Maria Silva', socialName: null } as Patient]]);
         usersById = new Map([
             [ADMIN_ID, { id: ADMIN_ID, firstName: 'Helena', lastName: 'Admin', isActive: true }],
             [DOCTOR_ID, { id: DOCTOR_ID, firstName: 'Ana', lastName: 'Médica', isActive: true }],
@@ -157,17 +155,17 @@ describe('[UNIT TEST]: Módulo de Pacientes - PatientAccessPolicy & PatientAcces
         });
 
         it('deve exigir patients:grants-manage, validar usuário inativo/inexistente, evitar duplicidade ativa e auditar criação/revogação', async () => {
-            await expect(
-                grantsService.createGrant({ granteeUserId: NO_ACCESS_ID, patientId: PATIENT_ID, expiresAt: null, reason: null }, DOCTOR_ID),
-            ).rejects.toMatchObject({ statusCode: 403 });
+            await expect(grantsService.createGrant({ granteeUserId: NO_ACCESS_ID, patientId: PATIENT_ID, expiresAt: null, reason: null }, DOCTOR_ID)).rejects.toMatchObject({
+                statusCode: 403,
+            });
 
-            await expect(
-                grantsService.createGrant({ granteeUserId: INACTIVE_ID, patientId: PATIENT_ID, expiresAt: null, reason: null }, ADMIN_ID),
-            ).rejects.toMatchObject({ statusCode: 400 });
+            await expect(grantsService.createGrant({ granteeUserId: INACTIVE_ID, patientId: PATIENT_ID, expiresAt: null, reason: null }, ADMIN_ID)).rejects.toMatchObject({
+                statusCode: 400,
+            });
 
-            await expect(
-                grantsService.createGrant({ granteeUserId: NO_ACCESS_ID, patientId: randomUUID(), expiresAt: null, reason: null }, ADMIN_ID),
-            ).rejects.toMatchObject({ statusCode: 404 });
+            await expect(grantsService.createGrant({ granteeUserId: NO_ACCESS_ID, patientId: randomUUID(), expiresAt: null, reason: null }, ADMIN_ID)).rejects.toMatchObject({
+                statusCode: 404,
+            });
 
             const baseTime = new Date('2026-12-16T12:00:00.000Z');
             vi.useFakeTimers();
@@ -180,9 +178,9 @@ describe('[UNIT TEST]: Módulo de Pacientes - PatientAccessPolicy & PatientAcces
             expect(auditRepo.items.some((a) => a.action === AUDIT_ACTIONS.PATIENT_ACCESS_GRANT_CREATED && a.entityId === grant.id)).toBe(true);
 
             // Ativo -> 409
-            await expect(
-                grantsService.createGrant({ granteeUserId: NO_ACCESS_ID, patientId: PATIENT_ID, expiresAt: null, reason: null }, ADMIN_ID),
-            ).rejects.toMatchObject({ statusCode: 409 });
+            await expect(grantsService.createGrant({ granteeUserId: NO_ACCESS_ID, patientId: PATIENT_ID, expiresAt: null, reason: null }, ADMIN_ID)).rejects.toMatchObject({
+                statusCode: 409,
+            });
 
             // Expirado -> substitui
             vi.setSystemTime(new Date(baseTime.getTime() + 7200_000));

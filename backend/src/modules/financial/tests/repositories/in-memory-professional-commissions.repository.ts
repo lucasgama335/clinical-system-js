@@ -49,10 +49,7 @@ export class InMemoryProfessionalCommissionsRepository implements IProfessionalC
         return serviceIds.every((id) => this.services.has(id));
     }
 
-    async upsert(
-        professionalId: string,
-        data: UpsertProfessionalCommissionInput & { updatedById: string },
-    ): Promise<ProfessionalCommissionView> {
+    async upsert(professionalId: string, data: UpsertProfessionalCommissionInput & { updatedById: string }): Promise<ProfessionalCommissionView> {
         const existingRule = this.rules.get(professionalId);
         this.rules.set(professionalId, {
             id: existingRule?.id ?? crypto.randomUUID(),

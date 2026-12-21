@@ -92,7 +92,12 @@ describe('[UNIT TEST]: createResilientSecurityCacheWriter', () => {
 
     it('deve reconciliar a escrita em background e remover a pendência quando o Redis voltar', async () => {
         const writer = buildWriter();
-        const fn = vi.fn().mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(undefined);
+        const fn = vi
+            .fn()
+            .mockRejectedValueOnce(new Error('offline'))
+            .mockRejectedValueOnce(new Error('offline'))
+            .mockRejectedValueOnce(new Error('offline'))
+            .mockResolvedValueOnce(undefined);
 
         const pending = writer('mark-user-inactive', { targetId: 'user-1' }, fn, { queueKey: 'user-active:user-1' });
         await vi.advanceTimersByTimeAsync(30);

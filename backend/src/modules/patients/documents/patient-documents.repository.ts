@@ -41,9 +41,7 @@ function mapRowToItem(row: {
     const { document } = row;
     const professionalName = formatPersonName(row.profFirstName, row.profLastName, document.professionalName);
     const departmentName = row.liveDepartmentName?.trim() || document.departmentName?.trim() || null;
-    const editorName = document.updatedByName
-        ? formatPersonName(row.editorFirstName, row.editorLastName, document.updatedByName)
-        : null;
+    const editorName = document.updatedByName ? formatPersonName(row.editorFirstName, row.editorLastName, document.updatedByName) : null;
 
     return {
         id: document.id,

@@ -33,6 +33,14 @@ function apiJsonBodyParser(req: Request, res: Response, next: NextFunction): voi
     jsonBodyParser(req, res, next);
 }
 
+// Tokens de confirmação de consulta viajam na URL pública; nunca devem aparecer no log de acesso
+function redactSensitiveRequestUrl(url: unknown): unknown {
+    if (typeof url !== 'string') {
+        return url;
+    }
+    return url.replace(/(\/api\/public\/appointments\/confirm\/)[^/?#]+/i, '$1[redacted]');
+}
+
 function noStoreCacheMiddleware(_req: Request, res: Response, next: NextFunction): void {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Pragma', 'no-cache');
@@ -50,7 +58,7 @@ app.use(
             req: (req) => ({
                 id: req.id,
                 method: req.method,
-                url: typeof req.url === 'string' ? req.url.split('?')[0] : req.url,
+                url: redactSensitiveRequestUrl(typeof req.url === 'string' ? req.url.split('?')[0] : req.url),
                 remoteAddress:
                     getRequestContext()?.ipAddress ?? normalizeIpAddress((req as Request).ip) ?? normalizeIpAddress(req.socket?.remoteAddress) ?? req.socket?.remoteAddress,
             }),

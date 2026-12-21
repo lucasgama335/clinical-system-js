@@ -1,51 +1,19 @@
 import { sql } from 'drizzle-orm';
-import {
-    boolean,
-    date,
-    index,
-    inet,
-    integer,
-    pgEnum,
-    pgTable,
-    primaryKey,
-    text,
-    timestamp,
-    uniqueIndex,
-    uuid,
-    varchar,
-} from 'drizzle-orm/pg-core';
+import { boolean, date, index, inet, integer, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
 import { departments } from './access.schema';
 import { appointments } from './appointments.schema';
 import { users } from './auth.schema';
 import { patients } from './patients.schema';
 
-export const serviceLocationKind = pgEnum('service_location_kind', [
-    'office',
-    'counter',
-    'exam_room',
-    'triage',
-    'procedure_room',
-]);
+export const serviceLocationKind = pgEnum('service_location_kind', ['office', 'counter', 'exam_room', 'triage', 'procedure_room']);
 
-export const tvPatientDisplayMode = pgEnum('tv_patient_display_mode', [
-    'ticket_only',
-    'initials',
-    'first_name_initial',
-    'full_name',
-]);
+export const tvPatientDisplayMode = pgEnum('tv_patient_display_mode', ['ticket_only', 'initials', 'first_name_initial', 'full_name']);
 
 export const tvTheme = pgEnum('tv_theme', ['light', 'dark']);
 
 export const queueTicketPriority = pgEnum('queue_ticket_priority', ['normal', 'priority', 'urgent']);
 
-export const queueTicketStatus = pgEnum('queue_ticket_status', [
-    'waiting',
-    'called',
-    'in_service',
-    'completed',
-    'no_show',
-    'cancelled',
-]);
+export const queueTicketStatus = pgEnum('queue_ticket_status', ['waiting', 'called', 'in_service', 'completed', 'no_show', 'cancelled']);
 
 export const serviceLocations = pgTable(
     'service_locations',
@@ -105,10 +73,7 @@ export const tvDisplays = pgTable(
         createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
         updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
     },
-    (table) => [
-        uniqueIndex('tv_displays_name_lower_uidx').on(sql`lower(${table.name})`),
-        index('tv_displays_active_idx').on(table.isActive, table.name),
-    ],
+    (table) => [uniqueIndex('tv_displays_name_lower_uidx').on(sql`lower(${table.name})`), index('tv_displays_active_idx').on(table.isActive, table.name)],
 );
 
 export const tvDisplayDepartments = pgTable(
@@ -137,10 +102,7 @@ export const tvDisplayLocations = pgTable(
             .notNull()
             .references(() => serviceLocations.id, { onDelete: 'cascade' }),
     },
-    (table) => [
-        primaryKey({ name: 'tv_display_locations_pk', columns: [table.tvDisplayId, table.locationId] }),
-        index('tv_display_locations_location_idx').on(table.locationId),
-    ],
+    (table) => [primaryKey({ name: 'tv_display_locations_pk', columns: [table.tvDisplayId, table.locationId] }), index('tv_display_locations_location_idx').on(table.locationId)],
 );
 
 export const tvDisplayDevices = pgTable(
@@ -159,10 +121,7 @@ export const tvDisplayDevices = pgTable(
         pairedById: uuid('paired_by_id').references(() => users.id, { onDelete: 'set null' }),
         createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     },
-    (table) => [
-        index('tv_display_devices_display_idx').on(table.tvDisplayId),
-        index('tv_display_devices_revoked_idx').on(table.revokedAt),
-    ],
+    (table) => [index('tv_display_devices_display_idx').on(table.tvDisplayId), index('tv_display_devices_revoked_idx').on(table.revokedAt)],
 );
 
 export const queueDailyCounters = pgTable(
@@ -233,8 +192,5 @@ export const queueCallEvents = pgTable(
         callNumber: integer('call_number').notNull(),
         calledAt: timestamp('called_at', { withTimezone: true }).defaultNow().notNull(),
     },
-    (table) => [
-        index('queue_call_events_ticket_idx').on(table.ticketId),
-        index('queue_call_events_day_called_idx').on(table.clinicDate, table.calledAt),
-    ],
+    (table) => [index('queue_call_events_ticket_idx').on(table.ticketId), index('queue_call_events_day_called_idx').on(table.clinicDate, table.calledAt)],
 );

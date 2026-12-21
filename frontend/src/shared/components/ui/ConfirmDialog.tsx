@@ -48,12 +48,7 @@ export function ConfirmDialog({
                         Boolean(children) && 'pt-2 border-t border-slate-200 dark:border-slate-800',
                     )}
                 >
-                    <Button
-                        type="button"
-                        variant="secondary"
-                        disabled={loading}
-                        onClick={onClose}
-                    >
+                    <Button type="button" variant="secondary" disabled={loading} onClick={onClose}>
                         {cancelLabel}
                     </Button>
                     <Button

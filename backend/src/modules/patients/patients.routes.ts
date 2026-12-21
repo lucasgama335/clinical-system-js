@@ -38,6 +38,7 @@ const EVOLUTION_DELETE_PERMISSIONS = [PERMISSIONS.CLINICAL_EVOLUTIONS_DELETE, PE
 export const patientsRoutes = Router();
 
 patientsRoutes.get('/access', patientsLimiters.readListUser.middleware, patientsController.access);
+patientsRoutes.get('/communication-consent-policy', patientsLimiters.readDetailUser.middleware, patientsController.communicationConsentPolicy);
 patientsRoutes.get(
     '/access-grants',
     authorize([PERMISSIONS.PATIENTS_GRANTS_MANAGE]),

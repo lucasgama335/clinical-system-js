@@ -171,10 +171,7 @@ const ACTION_AREA_DEFINITIONS: readonly AuditActionAreaDefinition[] = [
 ];
 
 function getAuditActionAreaKey(action: string): string {
-    if (
-        action.startsWith('patient') ||
-        action.startsWith('clinical_evolution_grant')
-    ) {
+    if (action.startsWith('patient') || action.startsWith('clinical_evolution_grant')) {
         return 'patients';
     }
     if (action.startsWith('appointment')) return 'appointments';

@@ -530,20 +530,14 @@ export async function runMockSeed(db: DatabaseType, options: { createdById?: str
         .returning({ id: users.id });
 
     const mockUserEmails = MOCK_USERS.map((item) => item.email);
-    const allMockUsers = await db
-        .select({ id: users.id, email: users.email })
-        .from(users)
-        .where(inArray(users.email, mockUserEmails));
+    const allMockUsers = await db.select({ id: users.id, email: users.email }).from(users).where(inArray(users.email, mockUserEmails));
 
     const userIdByEmail = new Map(allMockUsers.map((row) => [row.email, row.id]));
 
     const requiredDepartmentNames = Array.from(new Set(MOCK_USERS.flatMap((item) => item.departments)));
     const existingDepartments =
         requiredDepartmentNames.length > 0
-            ? await db
-                  .select({ id: departments.id, name: departments.name })
-                  .from(departments)
-                  .where(inArray(departments.name, requiredDepartmentNames))
+            ? await db.select({ id: departments.id, name: departments.name }).from(departments).where(inArray(departments.name, requiredDepartmentNames))
             : [];
 
     const departmentIdByName = new Map(existingDepartments.map((row) => [row.name.toLowerCase(), row.id]));
@@ -568,19 +562,10 @@ export async function runMockSeed(db: DatabaseType, options: { createdById?: str
     }
 
     const insertedDepartmentLinks =
-        departmentLinks.length > 0
-            ? await db
-                  .insert(userDepartments)
-                  .values(departmentLinks)
-                  .onConflictDoNothing()
-                  .returning({ id: userDepartments.id })
-            : [];
+        departmentLinks.length > 0 ? await db.insert(userDepartments).values(departmentLinks).onConflictDoNothing().returning({ id: userDepartments.id }) : [];
 
     const allMockCpfs = MOCK_PATIENTS.map((patient) => patient.cpf);
-    const existingPatients = await db
-        .select({ cpf: patients.cpf })
-        .from(patients)
-        .where(inArray(patients.cpf, allMockCpfs));
+    const existingPatients = await db.select({ cpf: patients.cpf }).from(patients).where(inArray(patients.cpf, allMockCpfs));
 
     const existingCpfSet = new Set(existingPatients.map((row) => row.cpf));
     const patientsToInsert = MOCK_PATIENTS.filter((patient) => !existingCpfSet.has(patient.cpf));

@@ -23,19 +23,12 @@ export class DrizzleDashboardRepository implements IDashboardRepository {
                 birthDate: users.birthDate,
             })
             .from(users)
-            .where(
-                and(
-                    eq(users.isActive, true),
-                    sql`TO_CHAR(${users.birthDate}, 'MM-DD') = ${monthDay}`,
-                ),
-            )
+            .where(and(eq(users.isActive, true), sql`TO_CHAR(${users.birthDate}, 'MM-DD') = ${monthDay}`))
             .orderBy(asc(users.firstName), asc(users.lastName));
     }
 
     async findPatientsWithBirthday(monthDay: string, accessScope: PatientListAccessScope): Promise<DashboardBirthdayPatientRow[]> {
-        const conditions: SQL[] = [
-            sql`TO_CHAR(${patients.birthDate}, 'MM-DD') = ${monthDay}`,
-        ];
+        const conditions: SQL[] = [sql`TO_CHAR(${patients.birthDate}, 'MM-DD') = ${monthDay}`];
         if (accessScope.scope === 'scoped') {
             conditions.push(buildScopedPatientAccessCondition(this.db, accessScope.actorId));
         }

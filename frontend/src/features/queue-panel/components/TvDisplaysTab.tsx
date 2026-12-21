@@ -110,13 +110,7 @@ export function TvDisplaysTab({ initialPairCode }: { initialPairCode?: string | 
     const { can } = useMyPermissions();
     const canListDepartments = can(PERMISSIONS.DEPARTMENTS_SHOW);
 
-    const {
-        data: displays = [],
-        isLoading,
-        isError,
-        error,
-        refetch,
-    } = useTvDisplays(true);
+    const { data: displays = [], isLoading, isError, error, refetch } = useTvDisplays(true);
     const { data: locations = [] } = useServiceLocations(false, true);
     const { data: departments = [] } = useDepartmentOptions('', canListDepartments);
 
@@ -140,8 +134,7 @@ export function TvDisplaysTab({ initialPairCode }: { initialPairCode?: string | 
         initialPairCode ?? null,
     );
 
-    const autoPairOpen =
-        pairState === null && pendingAutoPairCode !== null && displays.length > 0;
+    const autoPairOpen = pairState === null && pendingAutoPairCode !== null && displays.length > 0;
     const pairOpen = pairState !== null || autoPairOpen;
     const pairDisplayId = pairState?.displayId ?? displays[0]?.id ?? '';
     const pairCode = pairState?.code ?? pendingAutoPairCode ?? '';
@@ -150,14 +143,20 @@ export function TvDisplaysTab({ initialPairCode }: { initialPairCode?: string | 
     const [devicesDisplay, setDevicesDisplay] = useState<ApiTvDisplay | null>(null);
     const [revokeTarget, setRevokeTarget] = useState<ApiTvDisplayDevice | null>(null);
 
-    const { data: devices = [], isLoading: isLoadingDevices, isError: isDevicesError, error: devicesError } =
-        useTvDisplayDevices(devicesDisplay?.id ?? null, Boolean(devicesDisplay));
+    const {
+        data: devices = [],
+        isLoading: isLoadingDevices,
+        isError: isDevicesError,
+        error: devicesError,
+    } = useTvDisplayDevices(devicesDisplay?.id ?? null, Boolean(devicesDisplay));
 
     const closePairModal = () => {
         setPairState(null);
         setPendingAutoPairCode(null);
     };
-    const updatePairField = (patch: Partial<{ displayId: string; code: string; label: string }>) => {
+    const updatePairField = (
+        patch: Partial<{ displayId: string; code: string; label: string }>,
+    ) => {
         setPairState((prev) => ({
             displayId: prev?.displayId ?? pairDisplayId,
             code: prev?.code ?? pairCode,
@@ -215,10 +214,18 @@ export function TvDisplaysTab({ initialPairCode }: { initialPairCode?: string | 
         try {
             if (editing) {
                 await updateMutation.mutateAsync({ id: editing.id, payload });
-                addToast({ variant: 'success', title: 'Painel atualizado', description: `${name} foi salvo.` });
+                addToast({
+                    variant: 'success',
+                    title: 'Painel atualizado',
+                    description: `${name} foi salvo.`,
+                });
             } else {
                 await createMutation.mutateAsync(payload);
-                addToast({ variant: 'success', title: 'Painel cadastrado', description: `${name} foi criado.` });
+                addToast({
+                    variant: 'success',
+                    title: 'Painel cadastrado',
+                    description: `${name} foi criado.`,
+                });
             }
             setFormOpen(false);
             setEditing(null);
@@ -253,7 +260,11 @@ export function TvDisplaysTab({ initialPairCode }: { initialPairCode?: string | 
 
     const handlePair = async () => {
         if (!pairDisplayId) {
-            addToast({ variant: 'error', title: 'Selecione um painel', description: 'Escolha o painel que a TV exibirá.' });
+            addToast({
+                variant: 'error',
+                title: 'Selecione um painel',
+                description: 'Escolha o painel que a TV exibirá.',
+            });
             return;
         }
         const digits = pairCode.replace(/\D/g, '');
@@ -336,8 +347,11 @@ export function TvDisplaysTab({ initialPairCode }: { initialPairCode?: string | 
                             Painéis de TV ({displays.length})
                         </h2>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                            Configurações de privacidade (LGPD), áudio, tema e filtros de cada TV. Para abrir uma TV, acesse{' '}
-                            <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[11px] dark:bg-slate-800">/painel</code>{' '}
+                            Configurações de privacidade (LGPD), áudio, tema e filtros de cada TV.
+                            Para abrir uma TV, acesse{' '}
+                            <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[11px] dark:bg-slate-800">
+                                /painel
+                            </code>{' '}
                             no dispositivo e aprove o código exibido.
                         </p>
                     </div>
@@ -421,7 +435,11 @@ export function TvDisplaysTab({ initialPairCode }: { initialPairCode?: string | 
                                     <div>
                                         <dt className="text-slate-400">Privacidade</dt>
                                         <dd className="font-medium">
-                                            {TV_PATIENT_DISPLAY_MODE_LABELS[display.patientDisplayMode]}
+                                            {
+                                                TV_PATIENT_DISPLAY_MODE_LABELS[
+                                                    display.patientDisplayMode
+                                                ]
+                                            }
                                         </dd>
                                     </div>
                                     <div>
@@ -439,12 +457,15 @@ export function TvDisplaysTab({ initialPairCode }: { initialPairCode?: string | 
                                     </div>
                                     <div>
                                         <dt className="text-slate-400">Dispositivos ativos</dt>
-                                        <dd className="font-medium">{display.activeDevicesCount}</dd>
+                                        <dd className="font-medium">
+                                            {display.activeDevicesCount}
+                                        </dd>
                                     </div>
                                     <div className="col-span-2">
                                         <dt className="text-slate-400">Filtros</dt>
                                         <dd className="font-medium">
-                                            {display.departmentIds.length === 0 && display.locationIds.length === 0
+                                            {display.departmentIds.length === 0 &&
+                                            display.locationIds.length === 0
                                                 ? 'Todos os departamentos e locais'
                                                 : `${display.departmentIds.length} departamento(s) · ${display.locationIds.length} local(is)`}
                                         </dd>
@@ -454,7 +475,9 @@ export function TvDisplaysTab({ initialPairCode }: { initialPairCode?: string | 
                                     <Button
                                         size="sm"
                                         variant="secondary"
-                                        leftIcon={<Link2 className="h-3.5 w-3.5" aria-hidden="true" />}
+                                        leftIcon={
+                                            <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                        }
                                         onClick={() => openPair(display.id)}
                                     >
                                         Parear TV
@@ -462,7 +485,9 @@ export function TvDisplaysTab({ initialPairCode }: { initialPairCode?: string | 
                                     <Button
                                         size="sm"
                                         variant="secondary"
-                                        leftIcon={<Cpu className="h-3.5 w-3.5" aria-hidden="true" />}
+                                        leftIcon={
+                                            <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
+                                        }
                                         onClick={() => setDevicesDisplay(display)}
                                     >
                                         Dispositivos ({display.activeDevicesCount})
@@ -493,7 +518,9 @@ export function TvDisplaysTab({ initialPairCode }: { initialPairCode?: string | 
                             placeholder="Ex.: TV Recepção Térreo"
                             maxLength={100}
                             value={form.name}
-                            onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
+                            onChange={(event) =>
+                                setForm((prev) => ({ ...prev, name: event.target.value }))
+                            }
                         />
                         <Input
                             id="tv-display-description"
@@ -520,18 +547,23 @@ export function TvDisplaysTab({ initialPairCode }: { initialPairCode?: string | 
                                 }))
                             }
                         >
-                            {Object.entries(TV_PATIENT_DISPLAY_MODE_LABELS).map(([value, label]) => (
-                                <option key={value} value={value}>
-                                    {label}
-                                </option>
-                            ))}
+                            {Object.entries(TV_PATIENT_DISPLAY_MODE_LABELS).map(
+                                ([value, label]) => (
+                                    <option key={value} value={value}>
+                                        {label}
+                                    </option>
+                                ),
+                            )}
                         </Select>
                         <Select
                             id="tv-display-theme"
                             label="Tema visual"
                             value={form.theme}
                             onChange={(event) =>
-                                setForm((prev) => ({ ...prev, theme: event.target.value as TvTheme }))
+                                setForm((prev) => ({
+                                    ...prev,
+                                    theme: event.target.value as TvTheme,
+                                }))
                             }
                         >
                             <option value="dark">Escuro</option>
@@ -582,14 +614,18 @@ export function TvDisplaysTab({ initialPairCode }: { initialPairCode?: string | 
                             title="Leitura por voz (TTS pt-BR)"
                             description="Anuncia a senha e o local por voz após a campainha."
                             checked={form.ttsEnabled}
-                            onChange={(checked) => setForm((prev) => ({ ...prev, ttsEnabled: checked }))}
+                            onChange={(checked) =>
+                                setForm((prev) => ({ ...prev, ttsEnabled: checked }))
+                            }
                             ariaLabel="Leitura por voz"
                         />
                         <ToggleRow
                             title="Painel ativo"
                             description="Painéis inativos não exibem chamadas na TV."
                             checked={form.isActive}
-                            onChange={(checked) => setForm((prev) => ({ ...prev, isActive: checked }))}
+                            onChange={(checked) =>
+                                setForm((prev) => ({ ...prev, isActive: checked }))
+                            }
                             ariaLabel="Painel ativo"
                         />
                     </div>
@@ -604,10 +640,13 @@ export function TvDisplaysTab({ initialPairCode }: { initialPairCode?: string | 
                             </p>
                             {!canListDepartments ? (
                                 <p className="mt-2 text-[11px] text-amber-700 dark:text-amber-300">
-                                    Sem permissão para listar departamentos; filtro permanece sem restrição.
+                                    Sem permissão para listar departamentos; filtro permanece sem
+                                    restrição.
                                 </p>
                             ) : (departments ?? []).length === 0 ? (
-                                <p className="mt-2 text-[11px] text-slate-400">Nenhum departamento disponível.</p>
+                                <p className="mt-2 text-[11px] text-slate-400">
+                                    Nenhum departamento disponível.
+                                </p>
                             ) : (
                                 <div className="mt-2 grid max-h-40 grid-cols-1 gap-1.5 overflow-y-auto sidebar-scroll sm:grid-cols-2">
                                     {(departments ?? []).map((department) => (
@@ -675,7 +714,11 @@ export function TvDisplaysTab({ initialPairCode }: { initialPairCode?: string | 
                     </div>
 
                     <div className="flex flex-col-reverse gap-2 border-t border-slate-200 pt-4 sm:flex-row sm:justify-end dark:border-slate-800">
-                        <Button variant="secondary" disabled={isSaving} onClick={() => setFormOpen(false)}>
+                        <Button
+                            variant="secondary"
+                            disabled={isSaving}
+                            onClick={() => setFormOpen(false)}
+                        >
                             Cancelar
                         </Button>
                         <Button loading={isSaving} onClick={() => void handleSaveDisplay()}>
@@ -703,7 +746,9 @@ export function TvDisplaysTab({ initialPairCode }: { initialPairCode?: string | 
                         value={pairDisplayId}
                         onChange={(event) => updatePairField({ displayId: event.target.value })}
                     >
-                        {displays.length === 0 && <option value="">Nenhum painel cadastrado</option>}
+                        {displays.length === 0 && (
+                            <option value="">Nenhum painel cadastrado</option>
+                        )}
                         {displays.map((display) => (
                             <option key={display.id} value={display.id}>
                                 {display.name}
@@ -768,7 +813,8 @@ export function TvDisplaysTab({ initialPairCode }: { initialPairCode?: string | 
                     </p>
                 ) : devices.length === 0 ? (
                     <p className="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                        Nenhuma TV pareada a este painel ainda. Use “Parear TV” para aprovar o código exibido na tela.
+                        Nenhuma TV pareada a este painel ainda. Use “Parear TV” para aprovar o
+                        código exibido na tela.
                     </p>
                 ) : (
                     <ul className="space-y-2.5">
@@ -801,8 +847,8 @@ export function TvDisplaysTab({ initialPairCode }: { initialPairCode?: string | 
                                             </span>
                                         </div>
                                         <p>
-                                            Pareado por {device.pairedByName ?? 'usuário removido'} em{' '}
-                                            {formatClinicDateTime(device.createdAt)}
+                                            Pareado por {device.pairedByName ?? 'usuário removido'}{' '}
+                                            em {formatClinicDateTime(device.createdAt)}
                                         </p>
                                         <p>
                                             Último acesso:{' '}
@@ -822,7 +868,12 @@ export function TvDisplaysTab({ initialPairCode }: { initialPairCode?: string | 
                                             size="sm"
                                             variant="ghost"
                                             className="text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/40"
-                                            leftIcon={<Unlink className="h-3.5 w-3.5" aria-hidden="true" />}
+                                            leftIcon={
+                                                <Unlink
+                                                    className="h-3.5 w-3.5"
+                                                    aria-hidden="true"
+                                                />
+                                            }
                                             onClick={() => setRevokeTarget(device)}
                                         >
                                             Revogar

@@ -9,9 +9,6 @@ export function RootEntry() {
     if (status === 'loading') return <FullScreenSpinner />;
 
     return (
-        <Navigate
-            to={status === 'authenticated' ? APP_ROUTES.home : APP_ROUTES.login}
-            replace
-        />
+        <Navigate to={status === 'authenticated' ? APP_ROUTES.home : APP_ROUTES.login} replace />
     );
 }

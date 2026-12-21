@@ -2,6 +2,8 @@ import { sql } from 'drizzle-orm';
 import { boolean, date, index, inet, pgEnum, pgTable, text, timestamp, uuid, varchar, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { uploads } from './uploads.schema';
 
+export const userDefaultDashboard = pgEnum('user_default_dashboard', ['professional', 'administrative']);
+
 // Tabela de Usuários
 export const users = pgTable(
     'users',
@@ -29,6 +31,8 @@ export const users = pgTable(
         isEmailConfirmed: boolean('is_email_confirmed').default(false).notNull(),
         isSuperUser: boolean('is_super_user').default(false).notNull(),
         isActive: boolean('is_active').default(true).notNull(),
+        // Dashboard escolhida pelo usuário para abrir o sistema (quando aplicável)
+        defaultDashboard: userDefaultDashboard('default_dashboard').default('professional').notNull(),
         totpSecret: varchar('totp_secret', { length: 255 }), // Nulo se 2FA desativado
         isTwoFactorEnabled: boolean('is_two_factor_enabled').default(false).notNull(),
         tokensRevokedAt: timestamp('tokens_revoked_at', { withTimezone: true }),

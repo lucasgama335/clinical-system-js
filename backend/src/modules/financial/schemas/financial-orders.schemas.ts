@@ -1,24 +1,22 @@
 import { createPaginationSchema } from '@/common/schemas/common.schemas';
 import { capitalizeWords } from '@/common/utils/capitalize-words';
-import {
-    clinicalServiceCategory,
-    financialBillingType,
-    financialOrderStatus,
-    financialPricingMode,
-} from '@/database/schemas/financial.schema';
+import { clinicalServiceCategory, financialBillingType, financialOrderStatus, financialPricingMode } from '@/database/schemas/financial.schema';
 import { createQueryDateSchema } from '@/modules/patients/registration/patients.schemas';
 import { z } from 'zod';
 
 const optionalTrimmedString = (maxLength: number) =>
-    z.preprocess((val) => {
-        if (val === undefined) return undefined;
-        if (val === null) return null;
-        if (typeof val === 'string') {
-            const trimmed = val.trim();
-            return trimmed === '' ? null : trimmed;
-        }
-        return val;
-    }, z.string().max(maxLength, `O campo deve ter no máximo ${maxLength} caracteres.`).nullable().optional());
+    z.preprocess(
+        (val) => {
+            if (val === undefined) return undefined;
+            if (val === null) return null;
+            if (typeof val === 'string') {
+                const trimmed = val.trim();
+                return trimmed === '' ? null : trimmed;
+            }
+            return val;
+        },
+        z.string().max(maxLength, `O campo deve ter no máximo ${maxLength} caracteres.`).nullable().optional(),
+    );
 
 const strictIsoDateSchema = z.union([
     z.date(),
@@ -63,12 +61,7 @@ const orderItemInputSchema = z
         serviceName: z
             .string()
             .transform((val) => capitalizeWords(val))
-            .pipe(
-                z
-                    .string()
-                    .min(2, 'O nome do item deve ter no mínimo 2 caracteres.')
-                    .max(180, 'O nome do item deve ter no máximo 180 caracteres.'),
-            )
+            .pipe(z.string().min(2, 'O nome do item deve ter no mínimo 2 caracteres.').max(180, 'O nome do item deve ter no máximo 180 caracteres.'))
             .optional(),
         category: z.enum(clinicalServiceCategory.enumValues, { message: 'Categoria inválida.' }).optional(),
         professionalId: z.uuid('Selecione um profissional executor válido.'),
@@ -142,18 +135,12 @@ export const createFinancialOrderSchema = z.object({
     notes: optionalTrimmedString(500),
     departmentId: z.uuid('O ID do departamento não é um UUID válido.').nullable().optional(),
     settleZeroOrder: z.boolean().optional().default(true),
-    items: z
-        .array(orderItemInputSchema)
-        .min(1, 'Informe ao menos um item na comanda.')
-        .max(50, 'Máximo de 50 itens por comanda.'),
+    items: z.array(orderItemInputSchema).min(1, 'Informe ao menos um item na comanda.').max(50, 'Máximo de 50 itens por comanda.'),
     payments: z.array(orderPaymentInputSchema).max(20, 'Máximo de 20 pagamentos por comanda.').default([]),
 });
 
 export const addFinancialOrderPaymentsSchema = z.object({
-    payments: z
-        .array(orderPaymentInputSchema)
-        .min(1, 'Informe ao menos um pagamento.')
-        .max(20, 'Máximo de 20 pagamentos.'),
+    payments: z.array(orderPaymentInputSchema).min(1, 'Informe ao menos um pagamento.').max(20, 'Máximo de 20 pagamentos.'),
     pricingMode: z.enum(financialPricingMode.enumValues, { message: 'Tabela de preço inválida.' }).optional(),
     expectedUpdatedAt: z.iso.datetime({ message: 'expectedUpdatedAt deve ser uma data ISO válida.' }).optional(),
 });
@@ -171,11 +158,7 @@ export const updateFinancialOrderSchema = z
         occurredAt: strictIsoDateSchema.optional(),
         notes: optionalTrimmedString(500),
         departmentId: z.uuid('O ID do departamento não é um UUID válido.').nullable().optional(),
-        items: z
-            .array(orderItemInputSchema)
-            .min(1, 'A comanda deve possuir ao menos um item.')
-            .max(50, 'Máximo de 50 itens por comanda.')
-            .optional(),
+        items: z.array(orderItemInputSchema).min(1, 'A comanda deve possuir ao menos um item.').max(50, 'Máximo de 50 itens por comanda.').optional(),
         payments: z.array(orderPaymentInputSchema).max(20, 'Máximo de 20 pagamentos por comanda.').optional(),
         expectedUpdatedAt: z.iso.datetime({ message: 'expectedUpdatedAt deve ser uma data ISO válida.' }).optional(),
     })

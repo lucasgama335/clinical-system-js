@@ -15,11 +15,7 @@ interface LifestyleAndNotesSectionProps {
     errors: FieldErrors<ClinicalProfileFormValues>;
 }
 
-export function LifestyleAndNotesSection({
-    id,
-    register,
-    errors,
-}: LifestyleAndNotesSectionProps) {
+export function LifestyleAndNotesSection({ id, register, errors }: LifestyleAndNotesSectionProps) {
     return (
         <ClinicalProfileSection
             id={id}

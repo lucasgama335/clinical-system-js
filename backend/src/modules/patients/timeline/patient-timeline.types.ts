@@ -31,6 +31,9 @@ export const PATIENT_TIMELINE_ACTIONS = {
     FINANCIAL_ORDER_PAID: 'financial_order.paid',
     FINANCIAL_ORDER_UPDATED: 'financial_order.updated',
     FINANCIAL_ORDER_DELETED: 'financial_order.deleted',
+    WHATSAPP_OPT_IN: 'whatsapp.opt_in',
+    WHATSAPP_OPT_OUT: 'whatsapp.opt_out',
+    WHATSAPP_MESSAGE_SENT: 'whatsapp.message_sent',
 } as const;
 
 export type PatientTimelineAction = (typeof PATIENT_TIMELINE_ACTIONS)[keyof typeof PATIENT_TIMELINE_ACTIONS] | (string & {});

@@ -91,7 +91,8 @@ export interface ApiTvDisplayDevice {
 }
 
 export type QueueTicketPriority = 'normal' | 'priority' | 'urgent';
-export type QueueTicketStatus = 'waiting' | 'called' | 'in_service' | 'completed' | 'no_show' | 'cancelled';
+export type QueueTicketStatus =
+    'waiting' | 'called' | 'in_service' | 'completed' | 'no_show' | 'cancelled';
 
 export interface ApiQueueTicket {
     id: string;

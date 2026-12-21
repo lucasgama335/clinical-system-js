@@ -36,14 +36,10 @@ export function QueueTicketsTab() {
     const { canAny } = useMyPermissions();
     const canManage = canAny([PERMISSIONS.ALL, PERMISSIONS.QUEUE_MANAGE]);
 
-    const {
-        data,
-        isLoading,
-        isError,
-        error,
-        refetch,
-        isFetching,
-    } = useQueueTickets(undefined, true);
+    const { data, isLoading, isError, error, refetch, isFetching } = useQueueTickets(
+        undefined,
+        true,
+    );
     const { data: locations = [] } = useServiceLocations(true);
     const { selectedLocationId, selectLocation } = useServiceLocationPreference(
         currentUser?.id,
@@ -118,7 +114,9 @@ export function QueueTicketsTab() {
             const isRecall = updated.callCount > 1;
             addToast({
                 variant: 'success',
-                title: isRecall ? `Senha ${updated.ticketCode} rechamada` : `Senha ${updated.ticketCode} chamada`,
+                title: isRecall
+                    ? `Senha ${updated.ticketCode} rechamada`
+                    : `Senha ${updated.ticketCode} chamada`,
                 description: `${updated.locationNameSnapshot ?? 'Local'} · exibida no painel de TV.`,
             });
         } catch (err) {
@@ -206,8 +204,8 @@ export function QueueTicketsTab() {
                                 Fila do dia · {formatClinicDate(data?.clinicDate ?? new Date())}
                             </h2>
                             <p className="text-xs text-slate-500 dark:text-slate-400">
-                                {activeTickets.length} ativa(s) · {historyTickets.length} no histórico ·
-                                atualização automática a cada 10s
+                                {activeTickets.length} ativa(s) · {historyTickets.length} no
+                                histórico · atualização automática a cada 10s
                             </p>
                         </div>
                         <Button
@@ -235,7 +233,9 @@ export function QueueTicketsTab() {
                             disabled={locations.length === 0}
                             className="min-h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                         >
-                            {locations.length === 0 && <option value="">Nenhum local ativo cadastrado</option>}
+                            {locations.length === 0 && (
+                                <option value="">Nenhum local ativo cadastrado</option>
+                            )}
                             {locations.length > 1 && <option value="">Selecione...</option>}
                             {locations.map((location) => (
                                 <option key={location.id} value={location.id}>
@@ -529,9 +529,7 @@ function TicketRow({
                             variant="primary"
                             loading={busyAction === `call:${ticket.id}`}
                             disabled={busyAction !== null && !isBusy}
-                            leftIcon={
-                                <Megaphone className="h-3.5 w-3.5" aria-hidden="true" />
-                            }
+                            leftIcon={<Megaphone className="h-3.5 w-3.5" aria-hidden="true" />}
                             onClick={onCall}
                         >
                             {ticket.callCount > 0 ? 'Rechamar' : 'Chamar na TV'}

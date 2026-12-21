@@ -285,7 +285,10 @@ export function AnthropometryBodySilhouette({
                 viewBox="0 0 120 216"
                 role="img"
                 aria-label={ariaLabel}
-                className={cn('h-44 w-auto select-none transition-colors duration-300', styles.figure)}
+                className={cn(
+                    'h-44 w-auto select-none transition-colors duration-300',
+                    styles.figure,
+                )}
             >
                 <ellipse
                     cx="60"

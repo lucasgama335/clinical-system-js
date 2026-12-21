@@ -65,6 +65,11 @@ export interface ApiPatient extends ApiPatientListItem {
     legalGuardianCpf: string | null;
     legalGuardianBirthDate: string | null;
     legalGuardianPhone: string | null;
+    whatsappOptIn?: boolean;
+    whatsappOptInAt?: string | null;
+    whatsappOptInSource?: string | null;
+    whatsappConsentVersion?: string | null;
+    whatsappOptOutAt?: string | null;
     createdById: string | null;
     updatedById: string | null;
 }

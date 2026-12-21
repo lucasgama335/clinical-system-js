@@ -1,3 +1,4 @@
+import { PERMISSIONS } from '@/common/constants/permissions';
 import { AppError } from '@/common/exceptions/AppError';
 import { IAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
@@ -58,6 +59,12 @@ export class UserSelfService {
         const user = await this.deps.userRepository.findById(userId);
         if (!user) {
             throw new AppError('Usuário não encontrado.', 404);
+        }
+        if (data.defaultDashboard === 'administrative' && !user.isSuperUser) {
+            const permissions = await this.deps.userPermissionsProvider.getPermissions(userId);
+            if (!permissions.includes(PERMISSIONS.DASHBOARD_ADMIN)) {
+                throw new AppError('Você não tem permissão para usar a dashboard administrativa como dashboard inicial.', 403, 'DASHBOARD_ADMIN_REQUIRED');
+            }
         }
         const changedFields = Object.entries(data)
             .filter(([key, value]) => value !== undefined && user[key as keyof typeof user] !== value)

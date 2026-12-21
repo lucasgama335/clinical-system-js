@@ -10,10 +10,7 @@ export class InMemoryAppointmentServicesRepository implements IAppointmentServic
         return this.byAppointment.get(appointmentId) ?? [];
     }
 
-    async replaceForAppointment(
-        appointmentId: string,
-        items: PersistAppointmentServiceItem[],
-    ): Promise<AppointmentServiceView[]> {
+    async replaceForAppointment(appointmentId: string, items: PersistAppointmentServiceItem[]): Promise<AppointmentServiceView[]> {
         const now = new Date();
         const saved: AppointmentServiceView[] = items.map((item) => ({
             id: crypto.randomUUID(),

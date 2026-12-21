@@ -89,8 +89,7 @@ export function formatPhoneDisplay(phone: string): string {
 export function buildWhatsAppUrl(phone: string, patientName?: string): string | null {
     const digits = normalizeDigits(phone);
     if (digits.length < 10) return null;
-    const withCountryCode =
-        digits.startsWith('55') && digits.length >= 12 ? digits : `55${digits}`;
+    const withCountryCode = digits.startsWith('55') && digits.length >= 12 ? digits : `55${digits}`;
     const firstName = patientName?.trim().split(/\s+/)[0] ?? '';
     const greeting = firstName ? `Olá, ${firstName}!` : 'Olá!';
     const message = `${greeting} Sentimos sua falta na clínica. Podemos ajudar a agendar seu retorno?`;

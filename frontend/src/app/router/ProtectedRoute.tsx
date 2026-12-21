@@ -1,10 +1,7 @@
 import { APP_ROUTES, buildRoute } from '@/app/router/routeMeta';
 import { useCurrentUser } from '@/features/auth/api/authQueries';
 import { useMyConsents } from '@/features/consents/api/consentsQueries';
-import {
-    CONSENTS_COMPLIANCE_REQUIRED_EVENT,
-    getApiErrorStatus,
-} from '@/shared/api/httpClient';
+import { CONSENTS_COMPLIANCE_REQUIRED_EVENT, getApiErrorStatus } from '@/shared/api/httpClient';
 import { FullScreenSpinner } from '@/shared/components/feedback/FullScreenSpinner';
 import { useAuthStore } from '@/shared/stores/authStore';
 import { useEffect, type ReactNode } from 'react';

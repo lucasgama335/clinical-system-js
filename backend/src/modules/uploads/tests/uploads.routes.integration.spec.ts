@@ -176,14 +176,12 @@ describe('[INTEGRATION TEST]: Uploads Routes - Gates, Validação Zod, Streaming
     });
 
     it('INIT: deve validar body com Zod (strict), normalizar campos e chamar controller com usuário autenticado', async () => {
-        const response = await request(server)
-            .post('/api/uploads/init')
-            .send({
-                purpose: 'user_avatar',
-                originalFilename: '  minha foto.png  ',
-                mimeType: '  IMAGE/PNG  ',
-                sizeBytes: 1024,
-            });
+        const response = await request(server).post('/api/uploads/init').send({
+            purpose: 'user_avatar',
+            originalFilename: '  minha foto.png  ',
+            mimeType: '  IMAGE/PNG  ',
+            sizeBytes: 1024,
+        });
 
         expect(response.status).toBe(201);
         expect(controllerMock.initUpload).toHaveBeenCalledOnce();
@@ -286,10 +284,7 @@ describe('[INTEGRATION TEST]: Uploads Routes - Gates, Validação Zod, Streaming
 
             const s3Server = s3App.listen(0);
             try {
-                const response = await request(s3Server)
-                    .put(`/api/uploads/${UPLOAD_UUID}/content`)
-                    .set('Content-Type', 'image/png')
-                    .send(Buffer.from('abc'));
+                const response = await request(s3Server).put(`/api/uploads/${UPLOAD_UUID}/content`).set('Content-Type', 'image/png').send(Buffer.from('abc'));
 
                 expect(response.status).toBe(404);
             } finally {

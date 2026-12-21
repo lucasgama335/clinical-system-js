@@ -200,11 +200,7 @@ export function InactivePatientsTab({ canViewList, canExport }: InactivePatients
     );
 
     const [daysDraft, setDaysDraft] = useState(
-        preset === 'custom'
-            ? urlInactiveSince
-                ? ''
-                : String(urlInactiveDays ?? 90)
-            : '',
+        preset === 'custom' ? (urlInactiveSince ? '' : String(urlInactiveDays ?? 90)) : '',
     );
     const [sinceDraft, setSinceDraft] = useState(urlInactiveSince ?? '');
     const [searchInput, setSearchInput] = useState(urlSearch);
@@ -271,9 +267,7 @@ export function InactivePatientsTab({ canViewList, canExport }: InactivePatients
         canViewList,
     });
     const refreshToken =
-        refreshRequest && refreshRequest.signature === refreshSignature
-            ? refreshRequest.nonce
-            : 0;
+        refreshRequest && refreshRequest.signature === refreshSignature ? refreshRequest.nonce : 0;
 
     const summaryQuery = useInactivePatientsSummary(baseParams, true, refreshToken);
     const listQuery = useInactivePatientsList(listParams, canViewList, refreshToken);
@@ -626,9 +620,7 @@ export function InactivePatientsTab({ canViewList, canExport }: InactivePatients
                                             : 'text-slate-950 dark:text-white',
                                     )}
                                 >
-                                    {option.id === 'custom' && !active
-                                        ? '—'
-                                        : summaryCount(count)}
+                                    {option.id === 'custom' && !active ? '—' : summaryCount(count)}
                                 </span>
                                 <span className="block text-[11px] leading-snug text-slate-500 dark:text-slate-400">
                                     {option.description}
@@ -967,7 +959,9 @@ export function InactivePatientsTab({ canViewList, canExport }: InactivePatients
                                                                     </p>
                                                                     {item.lastProfessionalName && (
                                                                         <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                                                                            {item.lastProfessionalName}
+                                                                            {
+                                                                                item.lastProfessionalName
+                                                                            }
                                                                         </p>
                                                                     )}
                                                                 </>
@@ -1073,10 +1067,7 @@ export function InactivePatientsTab({ canViewList, canExport }: InactivePatients
                                             )
                                         }
                                         leftIcon={
-                                            <ChevronLeft
-                                                className="h-4 w-4"
-                                                aria-hidden="true"
-                                            />
+                                            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                                         }
                                     >
                                         Anterior
@@ -1100,10 +1091,7 @@ export function InactivePatientsTab({ canViewList, canExport }: InactivePatients
                                             )
                                         }
                                         rightIcon={
-                                            <ChevronRight
-                                                className="h-4 w-4"
-                                                aria-hidden="true"
-                                            />
+                                            <ChevronRight className="h-4 w-4" aria-hidden="true" />
                                         }
                                     >
                                         Próxima
@@ -1159,9 +1147,7 @@ export function InactivePatientsTab({ canViewList, canExport }: InactivePatients
                         >
                             <option value="">Todos os departamentos</option>
                             {departmentMissing && (
-                                <option value={lastDepartmentId}>
-                                    Departamento selecionado
-                                </option>
+                                <option value={lastDepartmentId}>Departamento selecionado</option>
                             )}
                             {departments.map((department) => (
                                 <option key={department.id} value={department.id}>
@@ -1177,9 +1163,7 @@ export function InactivePatientsTab({ canViewList, canExport }: InactivePatients
                         >
                             <option value="">Todos os profissionais</option>
                             {professionalMissing && (
-                                <option value={lastProfessionalId}>
-                                    Profissional selecionado
-                                </option>
+                                <option value={lastProfessionalId}>Profissional selecionado</option>
                             )}
                             {professionals.map((professional) => (
                                 <option key={professional.id} value={professional.id}>
@@ -1193,17 +1177,11 @@ export function InactivePatientsTab({ canViewList, canExport }: InactivePatients
                                 label="Ordenação"
                                 value={sortBy}
                                 onChange={(event) =>
-                                    handleSortByChange(
-                                        event.target.value as InactivePatientsSortBy,
-                                    )
+                                    handleSortByChange(event.target.value as InactivePatientsSortBy)
                                 }
                             >
-                                <option value="lastActivityAsc">
-                                    Mais tempo sem atividade
-                                </option>
-                                <option value="lastActivityDesc">
-                                    Atividade mais recente
-                                </option>
+                                <option value="lastActivityAsc">Mais tempo sem atividade</option>
+                                <option value="lastActivityDesc">Atividade mais recente</option>
                                 <option value="nameAsc">Nome (A–Z)</option>
                             </Select>
                         </div>

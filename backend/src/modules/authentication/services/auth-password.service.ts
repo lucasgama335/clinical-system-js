@@ -40,13 +40,7 @@ export class AuthPasswordService {
             return;
         }
 
-        const resetPasswordToken = this.deps.tokenProvider.generatePasswordResetToken(
-            user.id,
-            user.passwordHash,
-            user.lastLoginAt,
-            user.email,
-            user.tokensRevokedAt,
-        );
+        const resetPasswordToken = this.deps.tokenProvider.generatePasswordResetToken(user.id, user.passwordHash, user.lastLoginAt, user.email, user.tokensRevokedAt);
         const resetUrl = `${env.FRONTEND_URL}/recuperar-senha?token=${resetPasswordToken}`;
 
         if (env.NODE_ENV === 'development') {
@@ -80,13 +74,7 @@ export class AuthPasswordService {
         }
 
         try {
-            this.deps.tokenProvider.verifyPasswordResetToken(
-                resetPasswordToken,
-                user.passwordHash,
-                user.lastLoginAt,
-                user.email,
-                user.tokensRevokedAt,
-            );
+            this.deps.tokenProvider.verifyPasswordResetToken(resetPasswordToken, user.passwordHash, user.lastLoginAt, user.email, user.tokensRevokedAt);
         } catch {
             throw new AppError('Token inválido e/ou expirado. Faça uma nova solicitação de token.', 401);
         }
@@ -146,9 +134,7 @@ export class AuthPasswordService {
         // Grava revogação ativa e invalida caches no Redis somente após o COMMIT da transação SQL
         await Promise.all([
             persistGlobalRevocationInCache(this.deps.userSessionRevocationProvider, userId, revokedAt),
-            !wasEmailConfirmed && this.deps.userEmailConfirmationProvider
-                ? this.deps.userEmailConfirmationProvider.invalidate(userId)
-                : Promise.resolve(),
+            !wasEmailConfirmed && this.deps.userEmailConfirmationProvider ? this.deps.userEmailConfirmationProvider.invalidate(userId) : Promise.resolve(),
         ]);
     }
 
@@ -194,11 +180,7 @@ export class AuthPasswordService {
 
             if (validSession) {
                 await this.deps.refreshTokenRepository.revokeAllTokensByUser(userId, validSession.hashedToken, tx);
-                await this.deps.trustedDevicesRepository.revokeAllByUser(
-                    userId,
-                    currentTrustedDeviceToken ? hashToken(currentTrustedDeviceToken) : undefined,
-                    tx,
-                );
+                await this.deps.trustedDevicesRepository.revokeAllByUser(userId, currentTrustedDeviceToken ? hashToken(currentTrustedDeviceToken) : undefined, tx);
             } else {
                 await this.deps.refreshTokenRepository.revokeAllTokensByUser(userId, undefined, tx);
                 await this.deps.trustedDevicesRepository.revokeAllByUser(userId, undefined, tx);

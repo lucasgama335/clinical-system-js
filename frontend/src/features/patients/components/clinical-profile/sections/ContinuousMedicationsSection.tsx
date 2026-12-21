@@ -69,9 +69,7 @@ export function ContinuousMedicationsSection({
                                         placeholder="Ex.: Losartana potássica"
                                         maxLength={150}
                                         requiredMark
-                                        error={
-                                            errors.continuousMedications?.[index]?.name?.message
-                                        }
+                                        error={errors.continuousMedications?.[index]?.name?.message}
                                         {...register(`continuousMedications.${index}.name`)}
                                     />
                                 </div>

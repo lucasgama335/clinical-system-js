@@ -280,9 +280,7 @@ export class Odontogram3DScene {
         this.applyTeethData();
         this.updateLabelStyles();
 
-        const isolatedEntry = this.isolatedCode
-            ? this.entries.get(this.isolatedCode)
-            : undefined;
+        const isolatedEntry = this.isolatedCode ? this.entries.get(this.isolatedCode) : undefined;
         if (isolatedEntry) {
             this.focusIsolatedTooth(isolatedEntry, isFirstBuild);
         } else if (this.isolatedCode) {
@@ -542,8 +540,7 @@ export class Odontogram3DScene {
     private applyIsolationVisibility(): void {
         const isolationActive = this.isolatedCode !== null;
         for (const entry of this.entries.values()) {
-            entry.group.visible =
-                !isolationActive || entry.placement.code === this.isolatedCode;
+            entry.group.visible = !isolationActive || entry.placement.code === this.isolatedCode;
         }
         if (
             isolationActive &&
@@ -565,8 +562,7 @@ export class Odontogram3DScene {
         const aspect = Math.max(this.camera.aspect, 0.2);
         const halfVertical = Math.tan(vFov / 2);
         const halfHorizontal = halfVertical * aspect;
-        const distance =
-            (safeRadius / Math.min(halfVertical, halfHorizontal)) * 1.35;
+        const distance = (safeRadius / Math.min(halfVertical, halfHorizontal)) * 1.35;
         const direction = new THREE.Vector3(0, 0.28, 1)
             .normalize()
             .applyAxisAngle(new THREE.Vector3(0, 1, 0), entry.placement.rotationY);

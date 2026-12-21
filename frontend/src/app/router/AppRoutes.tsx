@@ -31,6 +31,16 @@ const AcceptConsentsPage = lazy(() =>
         default: m.AcceptConsentsPage,
     })),
 );
+const AppointmentConfirmationPage = lazy(() =>
+    import('@/features/appointments/pages/AppointmentConfirmationPage').then((m) => ({
+        default: m.AppointmentConfirmationPage,
+    })),
+);
+const DashboardEntryPage = lazy(() =>
+    import('@/features/dashboard/pages/DashboardEntryPage').then((m) => ({
+        default: m.DashboardEntryPage,
+    })),
+);
 const ProfessionalDashboardPage = lazy(() =>
     import('@/features/dashboard/pages/ProfessionalDashboardPage').then((m) => ({
         default: m.ProfessionalDashboardPage,
@@ -154,6 +164,31 @@ const TvPanelPage = lazy(() =>
         default: m.TvPanelPage,
     })),
 );
+const WhatsAppConnectionPage = lazy(() =>
+    import('@/features/whatsapp/pages/WhatsAppConnectionPage').then((m) => ({
+        default: m.WhatsAppConnectionPage,
+    })),
+);
+const WhatsAppAutomationsPage = lazy(() =>
+    import('@/features/whatsapp/pages/WhatsAppAutomationsPage').then((m) => ({
+        default: m.WhatsAppAutomationsPage,
+    })),
+);
+const WhatsAppTemplatesPage = lazy(() =>
+    import('@/features/whatsapp/pages/WhatsAppTemplatesPage').then((m) => ({
+        default: m.WhatsAppTemplatesPage,
+    })),
+);
+const WhatsAppCampaignsPage = lazy(() =>
+    import('@/features/whatsapp/pages/WhatsAppCampaignsPage').then((m) => ({
+        default: m.WhatsAppCampaignsPage,
+    })),
+);
+const WhatsAppMessagesPage = lazy(() =>
+    import('@/features/whatsapp/pages/WhatsAppMessagesPage').then((m) => ({
+        default: m.WhatsAppMessagesPage,
+    })),
+);
 function RouteErrorBoundary({ children }: { children: ReactNode }) {
     const location = useLocation();
     return (
@@ -193,6 +228,7 @@ const appRouter = createBrowserRouter([
             { path: APP_ROUTES.forgotPassword, element: <ForgotPasswordPage /> },
             { path: APP_ROUTES.confirmEmail, element: <ConfirmEmailPage /> },
             { path: APP_ROUTES.acceptConsents, element: <AcceptConsentsPage /> },
+            { path: APP_ROUTES.confirmAppointment, element: <AppointmentConfirmationPage /> },
             {
                 path: APP_ROUTES.home,
                 element: (
@@ -201,7 +237,11 @@ const appRouter = createBrowserRouter([
                     </ProtectedRoute>
                 ),
                 children: [
-                    { index: true, element: <ProfessionalDashboardPage /> },
+                    { index: true, element: <DashboardEntryPage /> },
+                    {
+                        path: APP_ROUTES.dashboardProfessional,
+                        element: <ProfessionalDashboardPage />,
+                    },
                     {
                         path: APP_ROUTES.dashboardAdmin,
                         element: (
@@ -229,6 +269,64 @@ const appRouter = createBrowserRouter([
                                 ]}
                             >
                                 <QueuePanelPage />
+                            </PermissionRoute>
+                        ),
+                    },
+                    {
+                        path: APP_ROUTES.whatsapp,
+                        element: (
+                            <PermissionRoute
+                                mode="any"
+                                requiredPermissions={[
+                                    PERMISSIONS.WHATSAPP_SESSION_MANAGE,
+                                    PERMISSIONS.WHATSAPP_TEMPLATES_MANAGE,
+                                    PERMISSIONS.WHATSAPP_RULES_MANAGE,
+                                    PERMISSIONS.WHATSAPP_CAMPAIGNS_MANAGE,
+                                    PERMISSIONS.WHATSAPP_MESSAGES_SHOW,
+                                    PERMISSIONS.WHATSAPP_MESSAGES_SEND,
+                                ]}
+                            >
+                                <WhatsAppConnectionPage />
+                            </PermissionRoute>
+                        ),
+                    },
+                    {
+                        path: APP_ROUTES.whatsappAutomations,
+                        element: (
+                            <PermissionRoute
+                                requiredPermissions={[PERMISSIONS.WHATSAPP_RULES_MANAGE]}
+                            >
+                                <WhatsAppAutomationsPage />
+                            </PermissionRoute>
+                        ),
+                    },
+                    {
+                        path: APP_ROUTES.whatsappTemplates,
+                        element: (
+                            <PermissionRoute
+                                requiredPermissions={[PERMISSIONS.WHATSAPP_TEMPLATES_MANAGE]}
+                            >
+                                <WhatsAppTemplatesPage />
+                            </PermissionRoute>
+                        ),
+                    },
+                    {
+                        path: APP_ROUTES.whatsappCampaigns,
+                        element: (
+                            <PermissionRoute
+                                requiredPermissions={[PERMISSIONS.WHATSAPP_CAMPAIGNS_MANAGE]}
+                            >
+                                <WhatsAppCampaignsPage />
+                            </PermissionRoute>
+                        ),
+                    },
+                    {
+                        path: APP_ROUTES.whatsappMessages,
+                        element: (
+                            <PermissionRoute
+                                requiredPermissions={[PERMISSIONS.WHATSAPP_MESSAGES_SHOW]}
+                            >
+                                <WhatsAppMessagesPage />
                             </PermissionRoute>
                         ),
                     },

@@ -192,10 +192,7 @@ export class PatientClinicalEvolutionGrantsService {
         });
     }
 
-    async listGrants(
-        filters: Omit<ListClinicalEvolutionGrantsQuery, 'limit'> & { limit?: number },
-        actorId: string,
-    ): Promise<ClinicalEvolutionGrantView[]> {
+    async listGrants(filters: Omit<ListClinicalEvolutionGrantsQuery, 'limit'> & { limit?: number }, actorId: string): Promise<ClinicalEvolutionGrantView[]> {
         await this.assertCanManageGrants(actorId);
         const grantsRepository = this.requireGrantsRepository();
         return grantsRepository.listGrants({

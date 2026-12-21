@@ -2,12 +2,7 @@ import { DatabaseType, TransactionClient } from '@/database';
 import { patientAccessGrants, patients, users } from '@/database/schema';
 import { and, desc, eq, gt, isNotNull, isNull, lte, or, SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import {
-    CreatePatientAccessGrantPersistenceInput,
-    ListPatientAccessGrantsFilter,
-    PatientAccessGrantRecord,
-    PatientAccessGrantView,
-} from './patient-access-grants.types';
+import { CreatePatientAccessGrantPersistenceInput, ListPatientAccessGrantsFilter, PatientAccessGrantRecord, PatientAccessGrantView } from './patient-access-grants.types';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

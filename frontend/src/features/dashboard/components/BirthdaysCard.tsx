@@ -89,8 +89,7 @@ function BirthdayColumn({
 }
 
 export function BirthdaysCard() {
-    const { data, isLoading, isError, error, refetch, isFetching } =
-        useDashboardBirthdays();
+    const { data, isLoading, isError, error, refetch, isFetching } = useDashboardBirthdays();
     const [isEmptyExpanded, setIsEmptyExpanded] = useState(false);
 
     const total = (data?.professionals.length ?? 0) + (data?.patients.length ?? 0);
@@ -155,54 +154,54 @@ export function BirthdaysCard() {
             {!isCollapsed && (
                 <div id="birthdays-card-content" className="pt-4">
                     {isLoading ? (
-                    <div className="flex items-center justify-center gap-2 py-8 text-xs text-slate-500 dark:text-slate-400">
-                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                        <span>Carregando aniversariantes...</span>
-                    </div>
-                ) : isError ? (
-                    <div className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50/60 p-4 text-xs dark:border-red-900/60 dark:bg-red-950/30 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex items-start gap-2">
-                            <ShieldAlert
-                                className="mt-0.5 h-4 w-4 shrink-0 text-red-700 dark:text-red-400"
-                                aria-hidden="true"
-                            />
-                            <div className="space-y-1">
-                                <p className="font-semibold text-red-700 dark:text-red-400">
-                                    Não foi possível carregar os aniversariantes
-                                </p>
-                                <p className="text-slate-600 dark:text-slate-400">
-                                    {getApiErrorMessage(error)}
-                                </p>
-                            </div>
+                        <div className="flex items-center justify-center gap-2 py-8 text-xs text-slate-500 dark:text-slate-400">
+                            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                            <span>Carregando aniversariantes...</span>
                         </div>
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            loading={isFetching}
-                            onClick={() => void refetch()}
-                            leftIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
-                            className="self-start sm:self-center shrink-0"
-                        >
-                            Tentar novamente
-                        </Button>
-                    </div>
-                ) : data && total === 0 ? (
-                    <div className="flex flex-col items-center justify-center gap-2 py-8 text-center">
-                        <span
-                            className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500"
-                            aria-hidden="true"
-                        >
-                            <Cake className="h-5 w-5" />
-                        </span>
-                        <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
-                            Nenhum aniversariante hoje
-                        </p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
-                            Quando houver profissionais ou pacientes fazendo aniversário, eles
-                            aparecerão aqui.
-                        </p>
-                    </div>
+                    ) : isError ? (
+                        <div className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50/60 p-4 text-xs dark:border-red-900/60 dark:bg-red-950/30 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="flex items-start gap-2">
+                                <ShieldAlert
+                                    className="mt-0.5 h-4 w-4 shrink-0 text-red-700 dark:text-red-400"
+                                    aria-hidden="true"
+                                />
+                                <div className="space-y-1">
+                                    <p className="font-semibold text-red-700 dark:text-red-400">
+                                        Não foi possível carregar os aniversariantes
+                                    </p>
+                                    <p className="text-slate-600 dark:text-slate-400">
+                                        {getApiErrorMessage(error)}
+                                    </p>
+                                </div>
+                            </div>
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                loading={isFetching}
+                                onClick={() => void refetch()}
+                                leftIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
+                                className="self-start sm:self-center shrink-0"
+                            >
+                                Tentar novamente
+                            </Button>
+                        </div>
+                    ) : data && total === 0 ? (
+                        <div className="flex flex-col items-center justify-center gap-2 py-8 text-center">
+                            <span
+                                className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500"
+                                aria-hidden="true"
+                            >
+                                <Cake className="h-5 w-5" />
+                            </span>
+                            <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                                Nenhum aniversariante hoje
+                            </p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                                Quando houver profissionais ou pacientes fazendo aniversário, eles
+                                aparecerão aqui.
+                            </p>
+                        </div>
                     ) : (
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <BirthdayColumn

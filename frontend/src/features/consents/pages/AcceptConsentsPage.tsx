@@ -75,7 +75,8 @@ export function AcceptConsentsPage() {
         const activeByType = indexActiveConsentsByType(overview.active);
         const requiredPending = overview.pendingRequired;
         const optionalPending = overview.policies.filter(
-            (policy) => !policy.required && activeByType.get(policy.type)?.version !== policy.version,
+            (policy) =>
+                !policy.required && activeByType.get(policy.type)?.version !== policy.version,
         );
 
         return { requiredPending, optionalPending };
@@ -99,7 +100,9 @@ export function AcceptConsentsPage() {
 
     const requiredPending = policiesToDisplay.requiredPending;
     const optionalPending = policiesToDisplay.optionalPending;
-    const requiredChecked = requiredPending.filter((policy) => Boolean(checkedMap[policy.type])).length;
+    const requiredChecked = requiredPending.filter((policy) =>
+        Boolean(checkedMap[policy.type]),
+    ).length;
     const requiredTotal = requiredPending.length;
     const remainingRequired = Math.max(0, requiredTotal - requiredChecked);
     const allRequiredChecked = requiredTotal > 0 && requiredChecked === requiredTotal;
@@ -227,9 +230,9 @@ export function AcceptConsentsPage() {
                         </h1>
                         <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
                             {firstName ? `Olá, ${firstName}. ` : ''}
-                            Falta pouco para liberar seu acesso ao sistema. Revise os termos
-                            abaixo, marque os itens obrigatórios e, se quiser, escolha suas
-                            preferências opcionais.
+                            Falta pouco para liberar seu acesso ao sistema. Revise os termos abaixo,
+                            marque os itens obrigatórios e, se quiser, escolha suas preferências
+                            opcionais.
                         </p>
                     </div>
 
@@ -426,7 +429,9 @@ export function AcceptConsentsPage() {
                                                         <div className="mt-2 pl-8">
                                                             <button
                                                                 type="button"
-                                                                onClick={() => setReadingPolicy(policy)}
+                                                                onClick={() =>
+                                                                    setReadingPolicy(policy)
+                                                                }
                                                                 className="inline-flex min-h-7 cursor-pointer items-center gap-1.5 text-xs font-medium text-brand-700 hover:underline dark:text-brand-400"
                                                             >
                                                                 <FileText
@@ -461,7 +466,9 @@ export function AcceptConsentsPage() {
 
                                             <div className="mt-4 space-y-3">
                                                 {optionalPending.map((policy) => {
-                                                    const checked = Boolean(checkedMap[policy.type]);
+                                                    const checked = Boolean(
+                                                        checkedMap[policy.type],
+                                                    );
                                                     return (
                                                         <div
                                                             key={policy.type}

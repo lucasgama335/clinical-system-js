@@ -174,23 +174,13 @@ describe('[UNIT TEST]: S3StorageProvider', () => {
             expect(getSignedUrlMock.mock.calls[1]?.[2]).toEqual({ expiresIn: 604800 });
         });
 
-        it.each([
-            '',
-            ' key',
-            'key ',
-            'chave\0nula',
-            '/absoluta',
-            'pasta\\arquivo',
-            'a//b',
-            'a/./b',
-            'a/../b',
-            'a/',
-            '.',
-            '..',
-        ])('deve rejeitar chave inválida (%j)', async (key) => {
-            await expect(provider.createUploadTarget({ ...baseParams, key })).rejects.toThrow('Chave de armazenamento inválida.');
-            expect(getSignedUrlMock).not.toHaveBeenCalled();
-        });
+        it.each(['', ' key', 'key ', 'chave\0nula', '/absoluta', 'pasta\\arquivo', 'a//b', 'a/./b', 'a/../b', 'a/', '.', '..'])(
+            'deve rejeitar chave inválida (%j)',
+            async (key) => {
+                await expect(provider.createUploadTarget({ ...baseParams, key })).rejects.toThrow('Chave de armazenamento inválida.');
+                expect(getSignedUrlMock).not.toHaveBeenCalled();
+            },
+        );
 
         it.each(['', '   '])('deve rejeitar MIME type vazio (%j)', async (mimeType) => {
             await expect(provider.createUploadTarget({ ...baseParams, mimeType })).rejects.toThrow('Configuração S3 inválida: "mimeType" não pode estar vazio.');
@@ -205,9 +195,7 @@ describe('[UNIT TEST]: S3StorageProvider', () => {
         });
 
         it('deve rejeitar expiração acima do limite SigV4', async () => {
-            await expect(provider.createUploadTarget({ ...baseParams, expiresInSeconds: 604801 })).rejects.toThrow(
-                'Tempo de expiração do upload inválido para assinatura S3.',
-            );
+            await expect(provider.createUploadTarget({ ...baseParams, expiresInSeconds: 604801 })).rejects.toThrow('Tempo de expiração do upload inválido para assinatura S3.');
         });
 
         it('deve propagar erro de assinatura', async () => {
@@ -275,14 +263,13 @@ describe('[UNIT TEST]: S3StorageProvider', () => {
             await expect(provider.headObject('key.png')).rejects.toThrow('Resposta inválida do S3: ContentLength ausente.');
         });
 
-        it.each([
-            s3Error('NotFound'),
-            s3Error('NoSuchKey'),
-            s3Error('AnyError', { $metadata: { httpStatusCode: 404 } }),
-        ])('deve retornar null para objeto inexistente ($name)', async (error) => {
-            s3.send.mockRejectedValueOnce(error);
-            expect(await provider.headObject('key.png')).toBeNull();
-        });
+        it.each([s3Error('NotFound'), s3Error('NoSuchKey'), s3Error('AnyError', { $metadata: { httpStatusCode: 404 } })])(
+            'deve retornar null para objeto inexistente ($name)',
+            async (error) => {
+                s3.send.mockRejectedValueOnce(error);
+                expect(await provider.headObject('key.png')).toBeNull();
+            },
+        );
 
         it.each([
             s3Error('NoSuchBucket', { $metadata: { httpStatusCode: 404 } }),
@@ -321,13 +308,10 @@ describe('[UNIT TEST]: S3StorageProvider', () => {
             expect(object?.stream).toBeInstanceOf(Readable);
         });
 
-        it.each([{ Body: new Uint8Array([1, 2]) }, { Body: undefined }, { Body: 'texto' }, {}])(
-            'deve rejeitar Body que não seja Readable',
-            async (response) => {
-                s3.send.mockResolvedValueOnce(response);
-                await expect(provider.getObjectStream('key.png')).rejects.toThrow('Resposta inválida do S3: corpo do objeto não é um stream legível.');
-            },
-        );
+        it.each([{ Body: new Uint8Array([1, 2]) }, { Body: undefined }, { Body: 'texto' }, {}])('deve rejeitar Body que não seja Readable', async (response) => {
+            s3.send.mockResolvedValueOnce(response);
+            await expect(provider.getObjectStream('key.png')).rejects.toThrow('Resposta inválida do S3: corpo do objeto não é um stream legível.');
+        });
 
         it('deve retornar null para NotFound/NoSuchKey/404 e propagar demais erros', async () => {
             s3.send
@@ -358,9 +342,7 @@ describe('[UNIT TEST]: S3StorageProvider', () => {
         });
 
         it('deve ignorar NotFound/404 e propagar outros erros', async () => {
-            s3.send
-                .mockRejectedValueOnce(s3Error('NotFound'))
-                .mockRejectedValueOnce(s3Error('Whatever', { $metadata: { httpStatusCode: 404 } }));
+            s3.send.mockRejectedValueOnce(s3Error('NotFound')).mockRejectedValueOnce(s3Error('Whatever', { $metadata: { httpStatusCode: 404 } }));
 
             await expect(provider.deleteObject('key.png')).resolves.toBeUndefined();
             await expect(provider.deleteObject('key.png')).resolves.toBeUndefined();

@@ -4,14 +4,7 @@ import { Button } from '@/shared/components/ui/Button';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { PERMISSIONS } from '@/shared/constants/permissions';
 import { cn } from '@/shared/utils/cn';
-import {
-    Building2,
-    ChartNoAxesCombined,
-    Loader2,
-    ShieldAlert,
-    UserX,
-    Users,
-} from 'lucide-react';
+import { Building2, ChartNoAxesCombined, Loader2, ShieldAlert, UserX, Users } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { DepartmentsMetricsTab } from '../components/DepartmentsMetricsTab';
@@ -27,10 +20,7 @@ import type {
     MetricsRankingSortBy,
     MetricsTab,
 } from '../types';
-import {
-    PERIOD_PRESET_OPTIONS,
-    resolvePeriodRange,
-} from '../utils/metricsPeriodPresets';
+import { PERIOD_PRESET_OPTIONS, resolvePeriodRange } from '../utils/metricsPeriodPresets';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VALID_PERIOD_PRESETS: readonly MetricsPeriodPreset[] = PERIOD_PRESET_OPTIONS.map(
@@ -111,10 +101,7 @@ export function MetricsPage() {
     let activeTab: MetricsTab;
     if (requestedTab === 'inactive') {
         activeTab = 'inactive';
-    } else if (
-        canShow &&
-        (requestedTab === 'professionals' || requestedTab === 'departments')
-    ) {
+    } else if (canShow && (requestedTab === 'professionals' || requestedTab === 'departments')) {
         activeTab = requestedTab;
     } else {
         activeTab = canShow ? 'overview' : 'inactive';
@@ -130,10 +117,7 @@ export function MetricsPage() {
         [updateParams],
     );
 
-    const handleTabChange = (
-        tab: MetricsTab,
-        options?: { sortBy?: MetricsRankingSortBy },
-    ) => {
+    const handleTabChange = (tab: MetricsTab, options?: { sortBy?: MetricsRankingSortBy }) => {
         updateParams((next) => {
             next.set('tab', tab);
             if (options?.sortBy) {

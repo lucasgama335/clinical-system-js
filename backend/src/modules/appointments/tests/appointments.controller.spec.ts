@@ -52,10 +52,7 @@ describe('[UNIT TEST]: Módulo de Agendamentos - AppointmentsController', () => 
             listGrants: vi.fn(),
             revokeGrant: vi.fn(),
         };
-        controller = new AppointmentsController(
-            mockAppointmentsService as unknown as AppointmentsService,
-            mockGrantsService as unknown as AppointmentGrantsService,
-        );
+        controller = new AppointmentsController(mockAppointmentsService as unknown as AppointmentsService, mockGrantsService as unknown as AppointmentGrantsService);
         mockRes = {
             setHeader: vi.fn(),
             status: vi.fn().mockReturnThis(),
@@ -153,10 +150,7 @@ describe('[UNIT TEST]: Módulo de Agendamentos - AppointmentsController', () => 
         expect(mockAppointmentsService.update).toHaveBeenCalledWith('apt-1', { notes: 'Obs' }, 'doc-1');
         expect(mockRes.status).toHaveBeenCalledWith(200);
 
-        await controller.updateStatus(
-            { params: { id: 'apt-1' }, body: { status: 'completed' }, user: { id: 'doc-1' } } as unknown as Request,
-            mockRes as unknown as Response,
-        );
+        await controller.updateStatus({ params: { id: 'apt-1' }, body: { status: 'completed' }, user: { id: 'doc-1' } } as unknown as Request, mockRes as unknown as Response);
         expect(mockAppointmentsService.updateStatus).toHaveBeenCalledWith('apt-1', { status: 'completed' }, 'doc-1');
         expect(mockRes.status).toHaveBeenCalledWith(200);
 

@@ -156,9 +156,7 @@ export const patientDocumentFormSchema = z
                 .string()
                 .regex(/^\d{4}-\d{2}-\d{2}$/, 'Informe a data do comparecimento.'),
             arrivalTime: z.string().regex(TIME_HHMM_REGEX, 'Informe o horário de entrada (HH:mm).'),
-            departureTime: z
-                .string()
-                .regex(TIME_HHMM_REGEX, 'Informe o horário de saída (HH:mm).'),
+            departureTime: z.string().regex(TIME_HHMM_REGEX, 'Informe o horário de saída (HH:mm).'),
             reason: z.string().trim().max(200, 'Máximo de 200 caracteres.'),
             observations: z.string().trim().max(1500, 'Máximo de 1500 caracteres.'),
         }),
@@ -176,9 +174,7 @@ export const patientDocumentFormSchema = z
                 .string()
                 .regex(/^\d{4}-\d{2}-\d{2}$/, 'Informe a data do acompanhamento.'),
             arrivalTime: z.string().regex(TIME_HHMM_REGEX, 'Informe o horário de entrada (HH:mm).'),
-            departureTime: z
-                .string()
-                .regex(TIME_HHMM_REGEX, 'Informe o horário de saída (HH:mm).'),
+            departureTime: z.string().regex(TIME_HHMM_REGEX, 'Informe o horário de saída (HH:mm).'),
             observations: z.string().trim().max(1500, 'Máximo de 1500 caracteres.'),
         }),
     ])

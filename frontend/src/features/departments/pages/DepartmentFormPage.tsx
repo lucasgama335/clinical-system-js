@@ -10,6 +10,7 @@ import { getApiErrorMessage, isApiErrorStatus } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { Input, Textarea } from '@/shared/components/ui/FormFields';
+import { Switch } from '@/shared/components/ui/Switch';
 import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useDebounce } from '@/shared/hooks/useDebounce';
 import { useAppStore } from '@/shared/stores/appStore';
@@ -78,8 +79,14 @@ function DepartmentFormContent({
             name: departmentDetail?.name ?? '',
             description: departmentDetail?.description ?? '',
             permissions: (departmentDetail?.permissions ?? []).map((p) => p.id),
+            hideInExternalMessages: departmentDetail?.hideInExternalMessages ?? false,
         }),
-        [departmentDetail?.name, departmentDetail?.description, departmentDetail?.permissions],
+        [
+            departmentDetail?.name,
+            departmentDetail?.description,
+            departmentDetail?.permissions,
+            departmentDetail?.hideInExternalMessages,
+        ],
     );
 
     const form = useForm<DepartmentFormValues>({
@@ -94,6 +101,8 @@ function DepartmentFormContent({
     const watchedName = useWatch({ control: form.control, name: 'name' }) ?? '';
     const watchedDescription = useWatch({ control: form.control, name: 'description' }) ?? '';
     const watchedPermissions = useWatch({ control: form.control, name: 'permissions' });
+    const watchedHideInExternalMessages =
+        useWatch({ control: form.control, name: 'hideInExternalMessages' }) ?? false;
     const selectedPermissionIds = useMemo(() => watchedPermissions ?? [], [watchedPermissions]);
 
     // Combina permissões do detalhe, da busca atual e das buscas anteriores no cache do TanStack Query
@@ -199,6 +208,7 @@ function DepartmentFormContent({
                     payload: {
                         name: values.name,
                         description: normalizedDescription,
+                        hideInExternalMessages: values.hideInExternalMessages,
                         // Sem permissions:show, omitimos o campo para preservar vínculos existentes no servidor
                         ...(canViewPermissions ? { permissions: values.permissions } : {}),
                     },
@@ -212,6 +222,7 @@ function DepartmentFormContent({
                 await createMutation.mutateAsync({
                     name: values.name,
                     description: normalizedDescription,
+                    hideInExternalMessages: values.hideInExternalMessages,
                     ...(canViewPermissions ? { permissions: values.permissions } : {}),
                 });
                 addToast({
@@ -354,13 +365,34 @@ function DepartmentFormContent({
                             {...descriptionField}
                             onBlur={handleCapitalizeOnBlur('description', handleDescriptionBlur)}
                         />
+
+                        <div className="flex items-start justify-between gap-4 rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-800">
+                            <div>
+                                <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                                    Ocultar nome em mensagens externas
+                                </p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">
+                                    Quando ativado, mensagens de WhatsApp para pacientes não exibem
+                                    o nome deste departamento (a variável {'{{departamento}}'} passa
+                                    a mostrar o nome da clínica). Útil para áreas cujo nome pode
+                                    revelar informação sensível, como Psiquiatria.
+                                </p>
+                            </div>
+                            <Switch
+                                checked={watchedHideInExternalMessages}
+                                onChange={(checked) =>
+                                    form.setValue('hideInExternalMessages', checked, {
+                                        shouldDirty: true,
+                                        shouldValidate: true,
+                                    })
+                                }
+                                ariaLabel="Ocultar nome do departamento em mensagens externas"
+                            />
+                        </div>
                     </div>
 
                     {/* Aba 2: Permissões */}
-                    <div
-                        role="tabpanel"
-                        className={cn(activeTab !== 'permissions' && 'hidden')}
-                    >
+                    <div role="tabpanel" className={cn(activeTab !== 'permissions' && 'hidden')}>
                         <DepartmentPermissionsSelector
                             embedded
                             canViewPermissions={canViewPermissions}
@@ -384,7 +416,9 @@ function DepartmentFormContent({
                                     type="button"
                                     variant="secondary"
                                     size="sm"
-                                    rightIcon={<ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}
+                                    rightIcon={
+                                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                                    }
                                     onClick={() => setActiveTab('permissions')}
                                 >
                                     Configurar permissões
@@ -394,7 +428,9 @@ function DepartmentFormContent({
                                     type="button"
                                     variant="ghost"
                                     size="sm"
-                                    leftIcon={<ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />}
+                                    leftIcon={
+                                        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                                    }
                                     onClick={() => setActiveTab('identification')}
                                 >
                                     Voltar para identificação

@@ -91,6 +91,12 @@ export const REQUIRED_PERMISSIONS: readonly RequiredPermissionDefinition[] = [
         description: 'Consultar a listagem nominal de pacientes inativos com dados de contato para reativação',
     },
     { code: 'metrics:export', description: 'Exportar relatórios e planilhas CSV da área de Métricas' },
+    { code: 'whatsapp:session-manage', description: 'Conectar, pausar, retomar e configurar a sessão e os limites do WhatsApp da clínica' },
+    { code: 'whatsapp:templates-manage', description: 'Criar, editar e desativar templates de mensagens do WhatsApp' },
+    { code: 'whatsapp:rules-manage', description: 'Configurar regras automáticas de lembretes e recomendações por WhatsApp' },
+    { code: 'whatsapp:campaigns-manage', description: 'Criar, iniciar, pausar e cancelar campanhas de retorno e recomendações por WhatsApp' },
+    { code: 'whatsapp:messages-show', description: 'Visualizar o histórico, a fila e as métricas de mensagens do WhatsApp' },
+    { code: 'whatsapp:messages-send', description: 'Enviar mensagens de teste pelo WhatsApp da clínica' },
 ] as const;
 export interface RequiredPaymentMethodDefinition {
     name: string;

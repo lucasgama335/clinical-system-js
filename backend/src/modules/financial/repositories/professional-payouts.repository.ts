@@ -3,12 +3,7 @@ import { DatabaseType, TransactionClient } from '@/database';
 import { financialOrderItems, financialOrders, professionalPayouts, users } from '@/database/schema';
 import type { ProfessionalPayoutItemSnapshotJson } from '@/database/schemas/financial.schema';
 import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, type SQL } from 'drizzle-orm';
-import type {
-    PayoutStatementFilters,
-    ProfessionalPayoutDetailView,
-    ProfessionalPayoutView,
-    ProfessionalPayoutsListFilters,
-} from '../types/professional-payouts.types';
+import type { PayoutStatementFilters, ProfessionalPayoutDetailView, ProfessionalPayoutView, ProfessionalPayoutsListFilters } from '../types/professional-payouts.types';
 
 export interface StatementJoinedRow {
     itemId: string;
@@ -60,11 +55,7 @@ export interface IProfessionalPayoutsRepository {
         },
         db: TransactionClient,
     ): Promise<ProfessionalPayoutDetailView>;
-    reopenPayoutBatch(
-        id: string,
-        data: { actorId: string; reason: string },
-        db: TransactionClient,
-    ): Promise<ProfessionalPayoutDetailView | null>;
+    reopenPayoutBatch(id: string, data: { actorId: string; reason: string }, db: TransactionClient): Promise<ProfessionalPayoutDetailView | null>;
     transaction<T>(fn: (tx: TransactionClient) => Promise<T>): Promise<T>;
 }
 
@@ -95,10 +86,7 @@ export class DrizzleProfessionalPayoutsRepository implements IProfessionalPayout
     constructor(private readonly db: DatabaseType) {}
 
     async findStatementRows(filters: PayoutStatementFilters): Promise<StatementJoinedRow[]> {
-        const conditions: SQL[] = [
-            ne(financialOrders.status, 'cancelled'),
-            isNotNull(financialOrderItems.professionalId),
-        ];
+        const conditions: SQL[] = [ne(financialOrders.status, 'cancelled'), isNotNull(financialOrderItems.professionalId)];
 
         if (filters.professionalId) {
             conditions.push(eq(financialOrderItems.professionalId, filters.professionalId));
@@ -184,10 +172,7 @@ export class DrizzleProfessionalPayoutsRepository implements IProfessionalPayout
         };
     }
 
-    async findById(
-        id: string,
-        db: DatabaseType | TransactionClient = this.db,
-    ): Promise<ProfessionalPayoutDetailView | null> {
+    async findById(id: string, db: DatabaseType | TransactionClient = this.db): Promise<ProfessionalPayoutDetailView | null> {
         const [row] = await db
             .select({
                 ...PAYOUT_VIEW_SELECT,
@@ -205,11 +190,7 @@ export class DrizzleProfessionalPayoutsRepository implements IProfessionalPayout
     }
 
     async findProfessionalSummary(professionalId: string): Promise<{ id: string; name: string } | null> {
-        const [row] = await this.db
-            .select({ id: users.id, firstName: users.firstName, lastName: users.lastName })
-            .from(users)
-            .where(eq(users.id, professionalId))
-            .limit(1);
+        const [row] = await this.db.select({ id: users.id, firstName: users.firstName, lastName: users.lastName }).from(users).where(eq(users.id, professionalId)).limit(1);
 
         if (!row) return null;
         return {
@@ -271,14 +252,8 @@ export class DrizzleProfessionalPayoutsRepository implements IProfessionalPayout
             .where(and(...conditions))
             .orderBy(desc(financialOrders.occurredAt), desc(financialOrderItems.id));
 
-        if (
-            eligibleRows.length === 0 ||
-            (uniqueRequestedIds && eligibleRows.length !== uniqueRequestedIds.length)
-        ) {
-            throw new AppError(
-                'Não há itens quitados pendentes de repasse para fechar neste período (ou parte dos itens já foi fechada em outro lote).',
-                409,
-            );
+        if (eligibleRows.length === 0 || (uniqueRequestedIds && eligibleRows.length !== uniqueRequestedIds.length)) {
+            throw new AppError('Não há itens quitados pendentes de repasse para fechar neste período (ou parte dos itens já foi fechada em outro lote).', 409);
         }
 
         const grossTotalCents = eligibleRows.reduce((acc, r) => acc + r.grossAmountCents, 0);
@@ -337,10 +312,7 @@ export class DrizzleProfessionalPayoutsRepository implements IProfessionalPayout
             .returning({ id: financialOrderItems.id });
 
         if (updatedItems.length !== targetIds.length) {
-            throw new AppError(
-                'Conflito de concorrência ao vincular itens ao lote de repasse. Tente novamente.',
-                409,
-            );
+            throw new AppError('Conflito de concorrência ao vincular itens ao lote de repasse. Tente novamente.', 409);
         }
 
         const detail = await this.findById(created.id, db);
@@ -350,11 +322,7 @@ export class DrizzleProfessionalPayoutsRepository implements IProfessionalPayout
         return detail;
     }
 
-    async reopenPayoutBatch(
-        id: string,
-        data: { actorId: string; reason: string },
-        db: TransactionClient,
-    ): Promise<ProfessionalPayoutDetailView | null> {
+    async reopenPayoutBatch(id: string, data: { actorId: string; reason: string }, db: TransactionClient): Promise<ProfessionalPayoutDetailView | null> {
         const [updated] = await db
             .update(professionalPayouts)
             .set({
@@ -370,10 +338,7 @@ export class DrizzleProfessionalPayoutsRepository implements IProfessionalPayout
             return null;
         }
 
-        await db
-            .update(financialOrderItems)
-            .set({ payoutId: null })
-            .where(eq(financialOrderItems.payoutId, id));
+        await db.update(financialOrderItems).set({ payoutId: null }).where(eq(financialOrderItems.payoutId, id));
 
         return this.findById(id, db);
     }

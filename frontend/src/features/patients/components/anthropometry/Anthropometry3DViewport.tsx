@@ -1,16 +1,10 @@
-import type {
-    AnthropometryMeasurements,
-    BiologicalSex,
-} from '@/features/patients/types';
+import type { AnthropometryMeasurements, BiologicalSex } from '@/features/patients/types';
 import { BIOLOGICAL_SEX_LABELS } from '@/features/patients/utils/clinical';
 import type { BmiResult } from '@/features/patients/utils/anthropometry';
 import { cn } from '@/shared/utils/cn';
 import { RotateCcw, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-    Anthropometry3DScene,
-    type Anthropometry3DCameraPreset,
-} from './three/bodyScene';
+import { Anthropometry3DScene, type Anthropometry3DCameraPreset } from './three/bodyScene';
 import { buildAnthropometryBodyProfile } from './three/bodyProfile';
 
 interface Anthropometry3DViewportProps {
@@ -107,7 +101,10 @@ export function Anthropometry3DViewport({
                 </div>
 
                 <div className="relative">
-                    <div ref={containerRef} className="relative h-[360px] w-full sm:h-[400px] xl:h-[420px]" />
+                    <div
+                        ref={containerRef}
+                        className="relative h-[360px] w-full sm:h-[400px] xl:h-[420px]"
+                    />
 
                     <div className="absolute top-2 right-2 z-10 flex flex-wrap justify-end gap-1">
                         {CAMERA_PRESETS.map((preset) => (
@@ -164,7 +161,8 @@ export function Anthropometry3DViewport({
             </div>
 
             <p className="px-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                Arraste para girar · role para aproximar · use os botões para frontal, lateral e costas.
+                Arraste para girar · role para aproximar · use os botões para frontal, lateral e
+                costas.
             </p>
         </div>
     );

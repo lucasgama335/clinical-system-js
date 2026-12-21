@@ -1,9 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import {
-    PatientClinicalProfileRecord,
-    PatientClinicalProfileView,
-    UpsertPatientClinicalProfilePersistenceInput,
-} from './patient-clinical-profile.types';
+import { PatientClinicalProfileRecord, PatientClinicalProfileView, UpsertPatientClinicalProfilePersistenceInput } from './patient-clinical-profile.types';
 
 export const CLINICAL_PROFILE_FIELDS = [
     'bloodType',

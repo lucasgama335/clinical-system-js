@@ -200,15 +200,7 @@ describe('[UNIT TEST]: Env Schema (Validação e Hardening de Produção)', () =
         expect(unsafeProd.success).toBe(false);
         if (!unsafeProd.success) {
             const failedPaths = new Set(unsafeProd.error.issues.map((issue) => issue.path[0]));
-            expect(failedPaths).toEqual(
-                new Set([
-                    'JWT_SECRET',
-                    'TWO_FACTOR_ENCRYPTION_KEY',
-                    'DATABASE_SSL_REJECT_UNAUTHORIZED',
-                    'REDIS_PASSWORD',
-                    'TRUST_PROXY_HOPS',
-                ]),
-            );
+            expect(failedPaths).toEqual(new Set(['JWT_SECRET', 'TWO_FACTOR_ENCRYPTION_KEY', 'DATABASE_SSL_REJECT_UNAUTHORIZED', 'REDIS_PASSWORD', 'TRUST_PROXY_HOPS']));
         }
     });
 

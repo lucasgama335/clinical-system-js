@@ -56,9 +56,7 @@ function ProfessionalStatTile({
 }: ProfessionalStatTileProps) {
     return (
         <div className="flex h-full flex-col gap-2 bg-white p-4 sm:p-5 dark:bg-slate-900">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                {label}
-            </span>
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</span>
             {loading ? (
                 <span
                     className="block h-8 w-20 animate-pulse rounded-md bg-slate-100 dark:bg-slate-800"
@@ -80,7 +78,11 @@ function ProfessionalStatTile({
 
 function ProfessionalDashboardSkeleton() {
     return (
-        <div className="space-y-5" aria-busy="true" aria-label="Carregando dashboard do profissional">
+        <div
+            className="space-y-5"
+            aria-busy="true"
+            aria-label="Carregando dashboard do profissional"
+        >
             <div className="h-28 animate-pulse rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" />
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
                 <div className="h-72 animate-pulse rounded-2xl border border-slate-200 bg-white lg:col-span-8 dark:border-slate-800 dark:bg-slate-900" />
@@ -117,8 +119,7 @@ export function ProfessionalDashboardPage() {
     const weekEndIso = addDaysIso(todayIso, 7);
     const currentUserId = currentUser?.id;
 
-    const scheduleEnabled =
-        !loadingMyPermissions && canViewSchedule && Boolean(currentUserId);
+    const scheduleEnabled = !loadingMyPermissions && canViewSchedule && Boolean(currentUserId);
     const summaryQuery = useAppointmentsSummary(
         {
             startDate: tomorrowIso,
@@ -138,8 +139,7 @@ export function ProfessionalDashboardPage() {
         },
         scheduleEnabled,
     );
-    const financialEnabled =
-        !loadingMyPermissions && canViewFinancial && Boolean(currentUserId);
+    const financialEnabled = !loadingMyPermissions && canViewFinancial && Boolean(currentUserId);
     const payoutStatementQuery = usePayoutStatement(
         {
             ...(currentUserId ? { professionalId: currentUserId } : {}),
@@ -241,24 +241,24 @@ export function ProfessionalDashboardPage() {
     ];
 
     const heroDescription =
-        !loadingMyPermissions && !canViewSchedule && !canViewFinancial
-            ? 'Acesse seu perfil, segurança e preferências da conta.'
-            : !loadingMyPermissions && !canViewSchedule
-              ? 'Acompanhe seus repasses e mantenha seus dados de perfil em dia.'
-              : todayCountForHero > 0
-                ? (
-                      <>
-                          Você tem{' '}
-                          <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-white">
-                              {todayCountForHero}
-                          </span>{' '}
-                          {todayCountForHero === 1
-                              ? 'atendimento previsto para hoje.'
-                              : 'atendimentos previstos para hoje.'}{' '}
-                          Acompanhe sua agenda, próximos atendimentos e repasses por aqui.
-                      </>
-                  )
-                : 'Sua central de trabalho: agenda do dia, próximos atendimentos e repasses em um só lugar.';
+        !loadingMyPermissions && !canViewSchedule && !canViewFinancial ? (
+            'Acesse seu perfil, segurança e preferências da conta.'
+        ) : !loadingMyPermissions && !canViewSchedule ? (
+            'Acompanhe seus repasses e mantenha seus dados de perfil em dia.'
+        ) : todayCountForHero > 0 ? (
+            <>
+                Você tem{' '}
+                <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-white">
+                    {todayCountForHero}
+                </span>{' '}
+                {todayCountForHero === 1
+                    ? 'atendimento previsto para hoje.'
+                    : 'atendimentos previstos para hoje.'}{' '}
+                Acompanhe sua agenda, próximos atendimentos e repasses por aqui.
+            </>
+        ) : (
+            'Sua central de trabalho: agenda do dia, próximos atendimentos e repasses em um só lugar.'
+        );
 
     const heroActions = loadingMyPermissions ? undefined : (
         <>
@@ -342,11 +342,7 @@ export function ProfessionalDashboardPage() {
                                 />
                             </div>
                         )}
-                        <div
-                            className={cn(
-                                canViewSchedule ? 'lg:col-span-4' : 'lg:col-span-12',
-                            )}
-                        >
+                        <div className={cn(canViewSchedule ? 'lg:col-span-4' : 'lg:col-span-12')}>
                             {canViewFinancial ? (
                                 <ProfessionalFinancialCard
                                     totals={payoutStatementQuery.data?.totals}

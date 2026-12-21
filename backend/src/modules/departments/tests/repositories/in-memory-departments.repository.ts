@@ -107,6 +107,7 @@ export class InMemoryDepartmentsRepository implements IDepartmentsRepository {
             id: crypto.randomUUID(),
             name: departmentData.name,
             description: departmentData.description ?? null,
+            hideInExternalMessages: false,
             createdAt: new Date(),
             updatedAt: new Date(),
             createdById: crypto.randomUUID(),

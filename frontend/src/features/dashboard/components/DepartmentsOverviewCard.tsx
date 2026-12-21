@@ -87,7 +87,9 @@ export function DepartmentsOverviewCard({
                                 <div className="min-w-0">
                                     {canDepartmentsUpdate ? (
                                         <Link
-                                            to={buildRoute('departmentEdit', { departmentId: dept.id })}
+                                            to={buildRoute('departmentEdit', {
+                                                departmentId: dept.id,
+                                            })}
                                             className="text-sm font-medium text-slate-900 hover:text-brand-700 dark:text-white dark:hover:text-brand-300 truncate block"
                                         >
                                             {dept.name}

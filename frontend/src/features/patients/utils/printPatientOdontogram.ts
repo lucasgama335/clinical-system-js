@@ -1,11 +1,7 @@
 import { CLINIC_ADDRESS, CLINIC_NAME } from '@/shared/config/appConfig';
 import { formatDateBr, formatDateTime } from '@/shared/utils/date';
 import { formatCpfDisplay, formatPhoneMask } from '@/shared/utils/masks';
-import type {
-    ApiPatient,
-    OdontogramDentitionMode,
-    OdontogramTeethMap,
-} from '../types';
+import type { ApiPatient, OdontogramDentitionMode, OdontogramTeethMap } from '../types';
 import { calculateAge, getPatientDisplayName } from './clinical';
 import {
     summarizeOdontogram,
@@ -67,7 +63,9 @@ export function buildPatientOdontogramPrintHtml({
     const ageLabel = age !== null ? `${age} ${age === 1 ? 'ano' : 'anos'}` : '—';
     const emittedAt = formatDateTime(new Date().toISOString(), { withSeconds: false });
     const dentitionLabel =
-        dentitionMode === 'deciduous' ? 'Dentição Decídua (20 dentes)' : 'Dentição Permanente (32 dentes)';
+        dentitionMode === 'deciduous'
+            ? 'Dentição Decídua (20 dentes)'
+            : 'Dentição Permanente (32 dentes)';
 
     const summary = summarizeOdontogram(teeth);
 

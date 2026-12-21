@@ -28,12 +28,13 @@ export interface PersistFinancialOrderPayload {
 export interface IFinancialOrdersRepository {
     findById(id: string): Promise<FinancialOrderView | null>;
     findActiveByAppointmentId(appointmentId: string): Promise<FinancialOrderView | null>;
-    findManyAndSummarize(
-        filters: FinancialOrdersListFilters,
-        scope: 'all' | 'own',
-    ): Promise<{ orders: FinancialOrderView[]; total: number; summary: FinancialOrdersKpiSummary }>;
+    findManyAndSummarize(filters: FinancialOrdersListFilters, scope: 'all' | 'own'): Promise<{ orders: FinancialOrderView[]; total: number; summary: FinancialOrdersKpiSummary }>;
     create(data: PersistFinancialOrderPayload, db?: TransactionClient): Promise<FinancialOrderView>;
-    replaceOrderGraph(id: string, data: Omit<PersistFinancialOrderPayload, 'patientId' | 'patientName' | 'appointmentId'>, db?: TransactionClient): Promise<FinancialOrderView | null>;
+    replaceOrderGraph(
+        id: string,
+        data: Omit<PersistFinancialOrderPayload, 'patientId' | 'patientName' | 'appointmentId'>,
+        db?: TransactionClient,
+    ): Promise<FinancialOrderView | null>;
     delete(id: string, db?: TransactionClient): Promise<void>;
     transaction<T>(fn: (tx: TransactionClient) => Promise<T>): Promise<T>;
 }
@@ -41,23 +42,12 @@ export interface IFinancialOrdersRepository {
 export class DrizzleFinancialOrdersRepository implements IFinancialOrdersRepository {
     constructor(private readonly db: DatabaseType) {}
 
-    private async hydrateOrder(
-        orderRow: typeof financialOrders.$inferSelect | undefined,
-        db: DatabaseType | TransactionClient = this.db,
-    ): Promise<FinancialOrderView | null> {
+    private async hydrateOrder(orderRow: typeof financialOrders.$inferSelect | undefined, db: DatabaseType | TransactionClient = this.db): Promise<FinancialOrderView | null> {
         if (!orderRow) return null;
 
         const [items, payments] = await Promise.all([
-            db
-                .select()
-                .from(financialOrderItems)
-                .where(eq(financialOrderItems.orderId, orderRow.id))
-                .orderBy(asc(financialOrderItems.serviceName), asc(financialOrderItems.id)),
-            db
-                .select()
-                .from(financialPayments)
-                .where(eq(financialPayments.orderId, orderRow.id))
-                .orderBy(asc(financialPayments.paidAt), asc(financialPayments.createdAt)),
+            db.select().from(financialOrderItems).where(eq(financialOrderItems.orderId, orderRow.id)).orderBy(asc(financialOrderItems.serviceName), asc(financialOrderItems.id)),
+            db.select().from(financialPayments).where(eq(financialPayments.orderId, orderRow.id)).orderBy(asc(financialPayments.paidAt), asc(financialPayments.createdAt)),
         ]);
 
         return {
@@ -72,10 +62,7 @@ export class DrizzleFinancialOrdersRepository implements IFinancialOrdersReposit
         return this.hydrateOrder(orderRow, db);
     }
 
-    async findActiveByAppointmentId(
-        appointmentId: string,
-        db: DatabaseType | TransactionClient = this.db,
-    ): Promise<FinancialOrderView | null> {
+    async findActiveByAppointmentId(appointmentId: string, db: DatabaseType | TransactionClient = this.db): Promise<FinancialOrderView | null> {
         const [orderRow] = await db
             .select()
             .from(financialOrders)
@@ -107,14 +94,10 @@ export class DrizzleFinancialOrdersRepository implements IFinancialOrdersReposit
             conditions.push(lte(financialOrders.occurredAt, filters.endDate));
         }
         if (filters.professionalId) {
-            conditions.push(
-                sql`EXISTS (SELECT 1 FROM ${financialOrderItems} foi WHERE foi.order_id = ${financialOrders.id} AND foi.professional_id = ${filters.professionalId})`,
-            );
+            conditions.push(sql`EXISTS (SELECT 1 FROM ${financialOrderItems} foi WHERE foi.order_id = ${financialOrders.id} AND foi.professional_id = ${filters.professionalId})`);
         }
         if (filters.paymentMethodId) {
-            conditions.push(
-                sql`EXISTS (SELECT 1 FROM ${financialPayments} fp WHERE fp.order_id = ${financialOrders.id} AND fp.payment_method_id = ${filters.paymentMethodId})`,
-            );
+            conditions.push(sql`EXISTS (SELECT 1 FROM ${financialPayments} fp WHERE fp.order_id = ${financialOrders.id} AND fp.payment_method_id = ${filters.paymentMethodId})`);
         }
 
         const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
@@ -207,14 +190,8 @@ export class DrizzleFinancialOrdersRepository implements IFinancialOrdersReposit
             ordersCount: Number(orderAgg?.ordersCount ?? 0),
             paidOrdersCount: Number(orderAgg?.paidOrdersCount ?? 0),
             grossBilledCents: Number(itemAgg?.grossBilledCents ?? 0),
-            receivedPaidCents:
-                scope === 'own'
-                    ? Number(itemAgg?.ownPaidItemsGrossCents ?? 0)
-                    : Number(orderAgg?.receivedPaidCents ?? 0),
-            pendingBalanceCents:
-                scope === 'own'
-                    ? Number(itemAgg?.ownPendingItemsGrossCents ?? 0)
-                    : Number(orderAgg?.pendingBalanceCents ?? 0),
+            receivedPaidCents: scope === 'own' ? Number(itemAgg?.ownPaidItemsGrossCents ?? 0) : Number(orderAgg?.receivedPaidCents ?? 0),
+            pendingBalanceCents: scope === 'own' ? Number(itemAgg?.ownPendingItemsGrossCents ?? 0) : Number(orderAgg?.pendingBalanceCents ?? 0),
             totalFeeCents: Number(itemAgg?.totalFeeCents ?? 0),
             totalMaterialCostCents: Number(itemAgg?.totalMaterialCostCents ?? 0),
             professionalCommissionCents: Number(itemAgg?.professionalCommissionCents ?? 0),
@@ -228,10 +205,7 @@ export class DrizzleFinancialOrdersRepository implements IFinancialOrdersReposit
         };
     }
 
-    async create(
-        data: PersistFinancialOrderPayload,
-        db: TransactionClient = this.db as unknown as TransactionClient,
-    ): Promise<FinancialOrderView> {
+    async create(data: PersistFinancialOrderPayload, db: TransactionClient = this.db as unknown as TransactionClient): Promise<FinancialOrderView> {
         const { calculated } = data;
         const [inserted] = await db
             .insert(financialOrders)

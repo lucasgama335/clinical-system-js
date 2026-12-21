@@ -20,6 +20,7 @@ import {
     GENDER_IDENTITY_LABELS,
     MARITAL_STATUS_LABELS,
 } from '../utils/clinical';
+import { PatientCommunicationConsentCard } from '@/features/whatsapp/components/PatientCommunicationConsentCard';
 import { usePatientRecordContext } from './patientRecordContext';
 
 function DetailRow({
@@ -97,7 +98,9 @@ export function PatientRegistrationTab() {
                         onClick={() =>
                             navigate(buildRoute('patientEdit', { patientId: patient.id }), {
                                 state: {
-                                    returnTo: buildRoute('patientRecordRegistration', { patientId: patient.id }),
+                                    returnTo: buildRoute('patientRecordRegistration', {
+                                        patientId: patient.id,
+                                    }),
                                 },
                             })
                         }
@@ -353,6 +356,8 @@ export function PatientRegistrationTab() {
                     </div>
                 </section>
             </div>
+
+            <PatientCommunicationConsentCard patient={patient} canUpdate={canUpdate} />
 
             <footer className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 font-mono tabular-nums">
                 <span>Cadastrado em {formatDateTime(patient.createdAt)}</span>

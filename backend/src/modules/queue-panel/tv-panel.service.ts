@@ -85,12 +85,9 @@ export class TvPanelService {
         const departmentIds = new Set(display.departmentIds);
         const locationIds = new Set(display.locationIds);
 
-        const matchesDepartment = (ticket: QueueTicketRecord): boolean =>
-            departmentIds.size === 0 || (ticket.departmentId !== null && departmentIds.has(ticket.departmentId));
-        const matchesLocationStrict = (ticket: QueueTicketRecord): boolean =>
-            locationIds.size === 0 || (ticket.locationId !== null && locationIds.has(ticket.locationId));
-        const matchesLocationForWaiting = (ticket: QueueTicketRecord): boolean =>
-            ticket.locationId === null || locationIds.size === 0 || locationIds.has(ticket.locationId);
+        const matchesDepartment = (ticket: QueueTicketRecord): boolean => departmentIds.size === 0 || (ticket.departmentId !== null && departmentIds.has(ticket.departmentId));
+        const matchesLocationStrict = (ticket: QueueTicketRecord): boolean => locationIds.size === 0 || (ticket.locationId !== null && locationIds.has(ticket.locationId));
+        const matchesLocationForWaiting = (ticket: QueueTicketRecord): boolean => ticket.locationId === null || locationIds.size === 0 || locationIds.has(ticket.locationId);
 
         const toCallItem = (ticket: QueueTicketRecord): TvPanelCallItem => ({
             id: ticket.id,

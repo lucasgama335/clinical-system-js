@@ -49,7 +49,10 @@ export class TvAnnouncer {
         return this.armed;
     }
 
-    enqueue(panel: TvPanelNestedConfig, call: { ticketCode: string; locationName: string | null; isRecall: boolean }): void {
+    enqueue(
+        panel: TvPanelNestedConfig,
+        call: { ticketCode: string; locationName: string | null; isRecall: boolean },
+    ): void {
         if (!panel.soundEnabled && !panel.ttsEnabled) return;
         this.queue.push({ panel, spokenText: buildPatientAnnouncement(call) });
         void this.processQueue();

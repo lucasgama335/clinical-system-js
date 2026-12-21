@@ -57,7 +57,10 @@ describe('[UNIT TEST]: Módulo de Pacientes - PatientDocumentsService', () => {
 
         const now = new Date();
         departmentsById = new Map([
-            [DEPT_ID, { id: DEPT_ID, name: 'Clínica Médica', description: null, createdById: null, updatedById: null, createdAt: now, updatedAt: now }],
+            [
+                DEPT_ID,
+                { id: DEPT_ID, name: 'Clínica Médica', description: null, hideInExternalMessages: false, createdById: null, updatedById: null, createdAt: now, updatedAt: now },
+            ],
         ]);
         usersById = new Map([
             [DOCTOR_A_ID, { id: DOCTOR_A_ID, firstName: 'Ana', lastName: 'Cardoso' }],

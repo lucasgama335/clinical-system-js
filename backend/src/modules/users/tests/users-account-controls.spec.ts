@@ -82,6 +82,7 @@ class InMemoryUsersRepo implements IUsersRepository {
             isEmailConfirmed: data.isEmailConfirmed ?? true,
             isSuperUser: data.isSuperUser ?? false,
             isActive: data.isActive ?? true,
+            defaultDashboard: data.defaultDashboard ?? 'professional',
             totpSecret: data.totpSecret ?? null,
             isTwoFactorEnabled: data.isTwoFactorEnabled ?? false,
             tokensRevokedAt: data.tokensRevokedAt ?? null,

@@ -56,5 +56,11 @@ export const PERMISSIONS = {
     USERS_DELETE: 'users:delete',
     USERS_SHOW: 'users:show',
     USERS_UPDATE: 'users:update',
+    WHATSAPP_SESSION_MANAGE: 'whatsapp:session-manage',
+    WHATSAPP_TEMPLATES_MANAGE: 'whatsapp:templates-manage',
+    WHATSAPP_RULES_MANAGE: 'whatsapp:rules-manage',
+    WHATSAPP_CAMPAIGNS_MANAGE: 'whatsapp:campaigns-manage',
+    WHATSAPP_MESSAGES_SHOW: 'whatsapp:messages-show',
+    WHATSAPP_MESSAGES_SEND: 'whatsapp:messages-send',
 } as const;
 export type PermissionCode = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];

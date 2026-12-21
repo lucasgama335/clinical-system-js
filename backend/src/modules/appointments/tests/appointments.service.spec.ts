@@ -122,7 +122,18 @@ describe('[UNIT TEST]: Módulo de Agendamentos - AppointmentsService', () => {
 
         const departmentsRepo = {
             findById: vi.fn(async (id: string) =>
-                id === DEPT_CARDIO_ID ? { id: DEPT_CARDIO_ID, name: 'Cardiologia', description: null, createdById: null, updatedById: null, createdAt: now, updatedAt: now } : null,
+                id === DEPT_CARDIO_ID
+                    ? {
+                          id: DEPT_CARDIO_ID,
+                          name: 'Cardiologia',
+                          description: null,
+                          hideInExternalMessages: false,
+                          createdById: null,
+                          updatedById: null,
+                          createdAt: now,
+                          updatedAt: now,
+                      }
+                    : null,
             ),
         } as unknown as Pick<IDepartmentsRepository, 'findById'>;
 
@@ -235,22 +246,11 @@ describe('[UNIT TEST]: Módulo de Agendamentos - AppointmentsService', () => {
             expect(overlapping.id).not.toBe(first.id);
 
             // Reativação em horário conflitante também é permitida (conflito é apenas avisado via checkConflicts)
-            const cancelledOverlapping = await service.updateStatus(
-                overlapping.id,
-                { status: 'cancelled', allowOverbooking: false },
-                DOCTOR_A_ID,
-            );
-            const reactivatedOverlapping = await service.updateStatus(
-                cancelledOverlapping.id,
-                { status: 'confirmed', allowOverbooking: false },
-                DOCTOR_A_ID,
-            );
+            const cancelledOverlapping = await service.updateStatus(overlapping.id, { status: 'cancelled', allowOverbooking: false }, DOCTOR_A_ID);
+            const reactivatedOverlapping = await service.updateStatus(cancelledOverlapping.id, { status: 'confirmed', allowOverbooking: false }, DOCTOR_A_ID);
             expect(reactivatedOverlapping.status).toBe('confirmed');
 
-            const overbooked = await service.create(
-                makeCreateDto({ patientName: 'Encaixe Urgente', type: 'overbooking', allowOverbooking: true }),
-                DOCTOR_A_ID,
-            );
+            const overbooked = await service.create(makeCreateDto({ patientName: 'Encaixe Urgente', type: 'overbooking', allowOverbooking: true }), DOCTOR_A_ID);
             expect(overbooked.type).toBe('overbooking');
 
             const cancelled = await service.create(
@@ -337,7 +337,9 @@ describe('[UNIT TEST]: Módulo de Agendamentos - AppointmentsService', () => {
                 code: 'APPOINTMENT_STALE_VERSION',
             });
 
-            await expect(service.updateStatus(created.id, { expectedUpdatedAt: created.updatedAt, status: 'confirmed', allowOverbooking: false }, DOCTOR_A_ID)).rejects.toMatchObject({
+            await expect(
+                service.updateStatus(created.id, { expectedUpdatedAt: created.updatedAt, status: 'confirmed', allowOverbooking: false }, DOCTOR_A_ID),
+            ).rejects.toMatchObject({
                 statusCode: 409,
                 code: 'APPOINTMENT_STALE_VERSION',
             });
@@ -345,9 +347,9 @@ describe('[UNIT TEST]: Módulo de Agendamentos - AppointmentsService', () => {
         });
 
         it('deve bloquear vinculação de paciente sem acesso ao prontuário e gravar timeline/auditoria em create/delete', async () => {
-            await expect(
-                service.create(makeCreateDto({ patientId: PATIENT_B_ID, patientName: null, professionalId: DOCTOR_A_ID }), DOCTOR_A_ID),
-            ).rejects.toMatchObject({ statusCode: 403 });
+            await expect(service.create(makeCreateDto({ patientId: PATIENT_B_ID, patientName: null, professionalId: DOCTOR_A_ID }), DOCTOR_A_ID)).rejects.toMatchObject({
+                statusCode: 403,
+            });
 
             const created = await service.create(makeCreateDto({ patientId: PATIENT_A_ID, patientName: null }), DOCTOR_A_ID);
             expect(timelineRecorder.record).toHaveBeenCalledWith(
@@ -382,7 +384,15 @@ describe('[UNIT TEST]: Módulo de Agendamentos - AppointmentsService', () => {
                 code: 'APPOINTMENT_START_OWNER_ONLY',
             });
             await expect(
-                service.create(makeCreateDto({ status: 'in_progress', professionalId: DOCTOR_A_ID, startsAt: new Date('2026-12-16T15:00:00.000Z'), endsAt: new Date('2026-12-16T15:30:00.000Z') }), ADMIN_ID),
+                service.create(
+                    makeCreateDto({
+                        status: 'in_progress',
+                        professionalId: DOCTOR_A_ID,
+                        startsAt: new Date('2026-12-16T15:00:00.000Z'),
+                        endsAt: new Date('2026-12-16T15:30:00.000Z'),
+                    }),
+                    ADMIN_ID,
+                ),
             ).rejects.toMatchObject({
                 statusCode: 403,
                 code: 'APPOINTMENT_START_OWNER_ONLY',
@@ -682,10 +692,7 @@ describe('[UNIT TEST]: Módulo de Agendamentos - AppointmentsService', () => {
             setProfessionalAvatar(DOCTOR_A_ID, DOCTOR_A_AVATAR_UPLOAD_ID);
             setPatientAvatar(PATIENT_A_ID, PATIENT_A_AVATAR_UPLOAD_ID);
 
-            const ownScheduled = await service.create(
-                makeCreateDto({ patientId: PATIENT_A_ID, patientName: null, professionalId: DOCTOR_A_ID }),
-                DOCTOR_A_ID,
-            );
+            const ownScheduled = await service.create(makeCreateDto({ patientId: PATIENT_A_ID, patientName: null, professionalId: DOCTOR_A_ID }), DOCTOR_A_ID);
             expect(ownScheduled.professionalAvatarUrl).toBe(avatarUrl(DOCTOR_A_AVATAR_UPLOAD_ID));
             expect(ownScheduled.patientAvatarUrl).toBe(avatarUrl(PATIENT_A_AVATAR_UPLOAD_ID));
 
@@ -734,10 +741,7 @@ describe('[UNIT TEST]: Módulo de Agendamentos - AppointmentsService', () => {
             setPatientAvatar(PATIENT_A_ID, PATIENT_A_AVATAR_UPLOAD_ID);
             setPatientAvatar(PATIENT_B_ID, PATIENT_B_AVATAR_UPLOAD_ID);
 
-            const created = await service.create(
-                makeCreateDto({ patientId: PATIENT_A_ID, patientName: null, professionalId: DOCTOR_A_ID }),
-                RECEPTION_ID,
-            );
+            const created = await service.create(makeCreateDto({ patientId: PATIENT_A_ID, patientName: null, professionalId: DOCTOR_A_ID }), RECEPTION_ID);
             expect(created.professionalAvatarUrl).toBe(avatarUrl(DOCTOR_A_AVATAR_UPLOAD_ID));
             expect(created.patientAvatarUrl).toBe(avatarUrl(PATIENT_A_AVATAR_UPLOAD_ID));
 
@@ -776,10 +780,7 @@ describe('[UNIT TEST]: Módulo de Agendamentos - AppointmentsService', () => {
             setProfessionalAvatar(DOCTOR_A_ID, DOCTOR_A_AVATAR_UPLOAD_ID);
             setPatientAvatar(PATIENT_A_ID, PATIENT_A_AVATAR_UPLOAD_ID);
 
-            const created = await service.create(
-                makeCreateDto({ patientId: PATIENT_A_ID, patientName: null, professionalId: DOCTOR_A_ID }),
-                DOCTOR_A_ID,
-            );
+            const created = await service.create(makeCreateDto({ patientId: PATIENT_A_ID, patientName: null, professionalId: DOCTOR_A_ID }), DOCTOR_A_ID);
             const cancelled = await service.create(
                 makeCreateDto({
                     patientId: PATIENT_A_ID,
@@ -842,7 +843,13 @@ describe('[UNIT TEST]: Módulo de Agendamentos - AppointmentsService', () => {
             setPatientAvatar(PATIENT_B_ID, PATIENT_B_AVATAR_UPLOAD_ID);
 
             const activeA = await service.create(
-                makeCreateDto({ patientId: PATIENT_A_ID, patientName: null, professionalId: DOCTOR_A_ID, startsAt: new Date('2026-12-16T12:00:00.000Z'), endsAt: new Date('2026-12-16T12:30:00.000Z') }),
+                makeCreateDto({
+                    patientId: PATIENT_A_ID,
+                    patientName: null,
+                    professionalId: DOCTOR_A_ID,
+                    startsAt: new Date('2026-12-16T12:00:00.000Z'),
+                    endsAt: new Date('2026-12-16T12:30:00.000Z'),
+                }),
                 DOCTOR_A_ID,
             );
             const cancelledA = await service.create(
@@ -857,7 +864,13 @@ describe('[UNIT TEST]: Módulo de Agendamentos - AppointmentsService', () => {
                 DOCTOR_A_ID,
             );
             const activeB = await service.create(
-                makeCreateDto({ patientId: PATIENT_B_ID, patientName: null, professionalId: DOCTOR_B_ID, startsAt: new Date('2026-12-16T14:00:00.000Z'), endsAt: new Date('2026-12-16T14:30:00.000Z') }),
+                makeCreateDto({
+                    patientId: PATIENT_B_ID,
+                    patientName: null,
+                    professionalId: DOCTOR_B_ID,
+                    startsAt: new Date('2026-12-16T14:00:00.000Z'),
+                    endsAt: new Date('2026-12-16T14:30:00.000Z'),
+                }),
                 DOCTOR_B_ID,
             );
 
@@ -897,10 +910,7 @@ describe('[UNIT TEST]: Módulo de Agendamentos - AppointmentsService', () => {
             setPatientAvatar(PATIENT_A_ID, PATIENT_A_AVATAR_UPLOAD_ID);
             setPatientAvatar(PATIENT_B_ID, PATIENT_B_AVATAR_UPLOAD_ID);
 
-            const waitingA = await service.create(
-                makeCreateDto({ patientId: PATIENT_A_ID, patientName: null, professionalId: DOCTOR_A_ID, status: 'waiting_room' }),
-                DOCTOR_A_ID,
-            );
+            const waitingA = await service.create(makeCreateDto({ patientId: PATIENT_A_ID, patientName: null, professionalId: DOCTOR_A_ID, status: 'waiting_room' }), DOCTOR_A_ID);
             const waitingB = await service.create(
                 makeCreateDto({
                     patientId: PATIENT_B_ID,

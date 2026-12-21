@@ -54,10 +54,7 @@ export class TwoFactorService {
         }
     }
 
-    private async runWithTotpCounterCompensation<T>(
-        userId: string,
-        operation: (markConsumed: (counter: number) => Promise<void>) => Promise<T>,
-    ): Promise<T> {
+    private async runWithTotpCounterCompensation<T>(userId: string, operation: (markConsumed: (counter: number) => Promise<void>) => Promise<T>): Promise<T> {
         let consumedCounter: number | null = null;
         const markConsumed = async (counter: number): Promise<void> => {
             await this.consumeTotpCounterOrThrow(userId, counter);

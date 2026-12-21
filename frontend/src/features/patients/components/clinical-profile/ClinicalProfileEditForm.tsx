@@ -150,9 +150,7 @@ export function ClinicalProfileEditForm({
                                         )}
                                         aria-hidden="true"
                                     />
-                                    {isDirty
-                                        ? 'Alterações não salvas'
-                                        : 'Sem alterações pendentes'}
+                                    {isDirty ? 'Alterações não salvas' : 'Sem alterações pendentes'}
                                 </span>
                             </div>
                             <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500 dark:text-slate-400">

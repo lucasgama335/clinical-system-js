@@ -528,7 +528,7 @@ export function PatientAnthropometryTab() {
                             <h3 className="font-display text-lg font-semibold text-slate-950 dark:text-white">
                                 {isCreating
                                     ? 'Nova Avaliação Antropométrica'
-                                    : activeRecord?.title ?? 'Avaliação Antropométrica'}
+                                    : (activeRecord?.title ?? 'Avaliação Antropométrica')}
                             </h3>
                             {isDirty && (
                                 <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
@@ -634,43 +634,43 @@ export function PatientAnthropometryTab() {
                                 aria-label="Modo de visualização do biotipo"
                                 className="inline-flex items-center self-start rounded-xl border border-slate-200 bg-slate-100/80 p-0.5 dark:border-slate-800 dark:bg-slate-950"
                             >
-                            <button
-                                type="button"
-                                aria-pressed={viewMode === '2d'}
-                                onClick={() => setViewMode('2d')}
-                                className={cn(
-                                    'min-h-8.5 cursor-pointer rounded-lg px-2.5 text-[11px] font-semibold transition-colors',
-                                    viewMode === '2d'
-                                        ? 'bg-white text-slate-950 shadow-xs dark:bg-slate-800 dark:text-white'
-                                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200',
-                                )}
-                            >
-                                Silhueta 2D
-                            </button>
-                            <button
-                                type="button"
-                                aria-pressed={viewMode === '3d'}
-                                disabled={!supports3D}
-                                title={
-                                    supports3D
-                                        ? 'Visualização 3D interativa do biotipo'
-                                        : 'WebGL indisponível neste navegador ou dispositivo'
-                                }
-                                onClick={() => setViewMode('3d')}
-                                className={cn(
-                                    'min-h-8.5 rounded-lg px-2.5 text-[11px] font-semibold transition-colors',
-                                    !supports3D
-                                        ? 'cursor-not-allowed text-slate-400 opacity-60 dark:text-slate-600'
-                                        : 'cursor-pointer',
-                                    viewMode === '3d'
-                                        ? 'bg-white text-slate-950 shadow-xs dark:bg-slate-800 dark:text-white'
-                                        : supports3D
-                                          ? 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-                                          : '',
-                                )}
-                            >
-                                Biotipo 3D
-                            </button>
+                                <button
+                                    type="button"
+                                    aria-pressed={viewMode === '2d'}
+                                    onClick={() => setViewMode('2d')}
+                                    className={cn(
+                                        'min-h-8.5 cursor-pointer rounded-lg px-2.5 text-[11px] font-semibold transition-colors',
+                                        viewMode === '2d'
+                                            ? 'bg-white text-slate-950 shadow-xs dark:bg-slate-800 dark:text-white'
+                                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200',
+                                    )}
+                                >
+                                    Silhueta 2D
+                                </button>
+                                <button
+                                    type="button"
+                                    aria-pressed={viewMode === '3d'}
+                                    disabled={!supports3D}
+                                    title={
+                                        supports3D
+                                            ? 'Visualização 3D interativa do biotipo'
+                                            : 'WebGL indisponível neste navegador ou dispositivo'
+                                    }
+                                    onClick={() => setViewMode('3d')}
+                                    className={cn(
+                                        'min-h-8.5 rounded-lg px-2.5 text-[11px] font-semibold transition-colors',
+                                        !supports3D
+                                            ? 'cursor-not-allowed text-slate-400 opacity-60 dark:text-slate-600'
+                                            : 'cursor-pointer',
+                                        viewMode === '3d'
+                                            ? 'bg-white text-slate-950 shadow-xs dark:bg-slate-800 dark:text-white'
+                                            : supports3D
+                                              ? 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                                              : '',
+                                    )}
+                                >
+                                    Biotipo 3D
+                                </button>
                             </div>
                         </div>
 
@@ -731,202 +731,213 @@ export function PatientAnthropometryTab() {
                             </p>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/40 space-y-1">
-                        <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                            <span className="inline-flex items-center gap-1.5">
-                                <Scale className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>Peso / IMC</span>
-                            </span>
-                            {weightDelta && (
-                                <span className="font-mono text-[10px] rounded bg-white px-1.5 py-0.5 border border-slate-200 dark:bg-slate-900 dark:border-slate-700">
-                                    {weightDelta}
-                                </span>
-                            )}
-                        </div>
-                        <p className="font-mono text-lg font-bold text-slate-950 dark:text-white">
-                            {currentMetrics.bmi
-                                ? `${currentMetrics.bmi.value.toFixed(1)} kg/m²`
-                                : '—'}
-                        </p>
-                        {currentMetrics.bmi ? (
-                            <div className="space-y-1">
-                                <span
-                                    className={cn(
-                                        'inline-block rounded-md border px-2 py-0.5 text-[10px] font-semibold',
-                                        TONE_BADGE_CLASSES[currentMetrics.bmi.tone],
+                            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/40 space-y-1">
+                                <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                    <span className="inline-flex items-center gap-1.5">
+                                        <Scale className="h-3.5 w-3.5" aria-hidden="true" />
+                                        <span>Peso / IMC</span>
+                                    </span>
+                                    {weightDelta && (
+                                        <span className="font-mono text-[10px] rounded bg-white px-1.5 py-0.5 border border-slate-200 dark:bg-slate-900 dark:border-slate-700">
+                                            {weightDelta}
+                                        </span>
                                     )}
-                                >
-                                    {currentMetrics.bmi.classification}
-                                </span>
-                                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                                    Faixa eutrófica: {currentMetrics.bmi.idealWeightMinKg}–
-                                    {currentMetrics.bmi.idealWeightMaxKg} kg
-                                    {bmiDelta ? ` · Δ IMC ${bmiDelta}` : ''}
+                                </div>
+                                <p className="font-mono text-lg font-bold text-slate-950 dark:text-white">
+                                    {currentMetrics.bmi
+                                        ? `${currentMetrics.bmi.value.toFixed(1)} kg/m²`
+                                        : '—'}
                                 </p>
-                            </div>
-                        ) : (
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                                Informe peso e estatura
-                            </p>
-                        )}
-                    </div>
-
-                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/40 space-y-1">
-                        <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                            <span className="inline-flex items-center gap-1.5">
-                                <Activity className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>% Gordura Corporal</span>
-                            </span>
-                            {fatDelta && (
-                                <span className="font-mono text-[10px] rounded bg-white px-1.5 py-0.5 border border-slate-200 dark:bg-slate-900 dark:border-slate-700">
-                                    {fatDelta}
-                                </span>
-                            )}
-                        </div>
-                        <p className="font-mono text-lg font-bold text-slate-950 dark:text-white">
-                            {currentMetrics.bodyComposition
-                                ? `${currentMetrics.bodyComposition.bodyFatPercent.toFixed(1)}%`
-                                : '—'}
-                        </p>
-                        {currentMetrics.bodyComposition ? (
-                            <div className="space-y-0.5 text-[11px] text-slate-600 dark:text-slate-300">
-                                <p className="font-medium">
-                                    {currentMetrics.bodyComposition.sourceLabel}
-                                </p>
-                                {currentMetrics.bodyComposition.leanMassKg !== null &&
-                                    currentMetrics.bodyComposition.fatMassKg !== null && (
-                                        <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                                            Magra: {currentMetrics.bodyComposition.leanMassKg} kg ·
-                                            Gorda: {currentMetrics.bodyComposition.fatMassKg} kg
+                                {currentMetrics.bmi ? (
+                                    <div className="space-y-1">
+                                        <span
+                                            className={cn(
+                                                'inline-block rounded-md border px-2 py-0.5 text-[10px] font-semibold',
+                                                TONE_BADGE_CLASSES[currentMetrics.bmi.tone],
+                                            )}
+                                        >
+                                            {currentMetrics.bmi.classification}
+                                        </span>
+                                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                            Faixa eutrófica: {currentMetrics.bmi.idealWeightMinKg}–
+                                            {currentMetrics.bmi.idealWeightMaxKg} kg
+                                            {bmiDelta ? ` · Δ IMC ${bmiDelta}` : ''}
                                         </p>
+                                    </div>
+                                ) : (
+                                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                        Informe peso e estatura
+                                    </p>
+                                )}
+                            </div>
+
+                            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/40 space-y-1">
+                                <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                    <span className="inline-flex items-center gap-1.5">
+                                        <Activity className="h-3.5 w-3.5" aria-hidden="true" />
+                                        <span>% Gordura Corporal</span>
+                                    </span>
+                                    {fatDelta && (
+                                        <span className="font-mono text-[10px] rounded bg-white px-1.5 py-0.5 border border-slate-200 dark:bg-slate-900 dark:border-slate-700">
+                                            {fatDelta}
+                                        </span>
                                     )}
-                            </div>
-                        ) : (
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                                Preencha Pollock 3/7 ou bioimpedância
-                            </p>
-                        )}
-                    </div>
-
-                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/40 space-y-1">
-                        <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                            <span className="inline-flex items-center gap-1.5">
-                                <Ruler className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>RCQ / RCE (Cintura)</span>
-                            </span>
-                            {waistDelta && (
-                                <span className="font-mono text-[10px] rounded bg-white px-1.5 py-0.5 border border-slate-200 dark:bg-slate-900 dark:border-slate-700">
-                                    {waistDelta}
-                                </span>
-                            )}
-                        </div>
-                        <p className="font-mono text-lg font-bold text-slate-950 dark:text-white">
-                            {currentMetrics.whr ? currentMetrics.whr.value.toFixed(2) : '—'}
-                            <span className="mx-1.5 text-slate-300 dark:text-slate-700">/</span>
-                            {currentMetrics.whtr ? currentMetrics.whtr.value.toFixed(2) : '—'}
-                        </p>
-                        {currentMetrics.whr || currentMetrics.whtr ? (
-                            <div className="flex flex-wrap gap-1">
-                                {currentMetrics.whr && (
-                                    <span
-                                        className={cn(
-                                            'rounded-md border px-1.5 py-0.5 text-[10px] font-semibold',
-                                            TONE_BADGE_CLASSES[currentMetrics.whr.tone],
-                                        )}
-                                    >
-                                        RCQ: {currentMetrics.whr.classification}
-                                    </span>
-                                )}
-                                {currentMetrics.whtr && (
-                                    <span
-                                        className={cn(
-                                            'rounded-md border px-1.5 py-0.5 text-[10px] font-semibold',
-                                            TONE_BADGE_CLASSES[currentMetrics.whtr.tone],
-                                        )}
-                                    >
-                                        RCE: {currentMetrics.whtr.classification}
-                                    </span>
+                                </div>
+                                <p className="font-mono text-lg font-bold text-slate-950 dark:text-white">
+                                    {currentMetrics.bodyComposition
+                                        ? `${currentMetrics.bodyComposition.bodyFatPercent.toFixed(1)}%`
+                                        : '—'}
+                                </p>
+                                {currentMetrics.bodyComposition ? (
+                                    <div className="space-y-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+                                        <p className="font-medium">
+                                            {currentMetrics.bodyComposition.sourceLabel}
+                                        </p>
+                                        {currentMetrics.bodyComposition.leanMassKg !== null &&
+                                            currentMetrics.bodyComposition.fatMassKg !== null && (
+                                                <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                                                    Magra:{' '}
+                                                    {currentMetrics.bodyComposition.leanMassKg} kg ·
+                                                    Gorda:{' '}
+                                                    {currentMetrics.bodyComposition.fatMassKg} kg
+                                                </p>
+                                            )}
+                                    </div>
+                                ) : (
+                                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                        Preencha Pollock 3/7 ou bioimpedância
+                                    </p>
                                 )}
                             </div>
-                        ) : (
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                                Informe cintura, quadril e estatura
-                            </p>
-                        )}
-                    </div>
 
-                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/40 space-y-1">
-                        <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                            <Flame className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>TMB (Mifflin-St Jeor)</span>
+                            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/40 space-y-1">
+                                <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                    <span className="inline-flex items-center gap-1.5">
+                                        <Ruler className="h-3.5 w-3.5" aria-hidden="true" />
+                                        <span>RCQ / RCE (Cintura)</span>
+                                    </span>
+                                    {waistDelta && (
+                                        <span className="font-mono text-[10px] rounded bg-white px-1.5 py-0.5 border border-slate-200 dark:bg-slate-900 dark:border-slate-700">
+                                            {waistDelta}
+                                        </span>
+                                    )}
+                                </div>
+                                <p className="font-mono text-lg font-bold text-slate-950 dark:text-white">
+                                    {currentMetrics.whr ? currentMetrics.whr.value.toFixed(2) : '—'}
+                                    <span className="mx-1.5 text-slate-300 dark:text-slate-700">
+                                        /
+                                    </span>
+                                    {currentMetrics.whtr
+                                        ? currentMetrics.whtr.value.toFixed(2)
+                                        : '—'}
+                                </p>
+                                {currentMetrics.whr || currentMetrics.whtr ? (
+                                    <div className="flex flex-wrap gap-1">
+                                        {currentMetrics.whr && (
+                                            <span
+                                                className={cn(
+                                                    'rounded-md border px-1.5 py-0.5 text-[10px] font-semibold',
+                                                    TONE_BADGE_CLASSES[currentMetrics.whr.tone],
+                                                )}
+                                            >
+                                                RCQ: {currentMetrics.whr.classification}
+                                            </span>
+                                        )}
+                                        {currentMetrics.whtr && (
+                                            <span
+                                                className={cn(
+                                                    'rounded-md border px-1.5 py-0.5 text-[10px] font-semibold',
+                                                    TONE_BADGE_CLASSES[currentMetrics.whtr.tone],
+                                                )}
+                                            >
+                                                RCE: {currentMetrics.whtr.classification}
+                                            </span>
+                                        )}
+                                    </div>
+                                ) : (
+                                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                        Informe cintura, quadril e estatura
+                                    </p>
+                                )}
+                            </div>
+
+                            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/40 space-y-1">
+                                <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                    <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+                                    <span>TMB (Mifflin-St Jeor)</span>
+                                </div>
+                                <p className="font-mono text-lg font-bold text-slate-950 dark:text-white">
+                                    {currentMetrics.bmrKcal
+                                        ? `${currentMetrics.bmrKcal} kcal/dia`
+                                        : '—'}
+                                </p>
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                    Taxa metabólica basal estimada em repouso
+                                </p>
+                            </div>
                         </div>
-                        <p className="font-mono text-lg font-bold text-slate-950 dark:text-white">
-                            {currentMetrics.bmrKcal ? `${currentMetrics.bmrKcal} kcal/dia` : '—'}
-                        </p>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                            Taxa metabólica basal estimada em repouso
-                        </p>
-                    </div>
-                </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 pt-1">
-                    <Input
-                        id="anthro-title"
-                        label="Título da avaliação"
-                        disabled={!canUpdateClinical}
-                        placeholder="Padrão: Avaliação Antropométrica"
-                        value={effectiveDraft.title}
-                        onChange={(e) =>
-                            updateDraft((curr) => ({ ...curr, title: e.target.value }))
-                        }
-                    />
-                    <Input
-                        id="anthro-recorded-at"
-                        label="Data e hora da avaliação"
-                        type="datetime-local"
-                        disabled={!canUpdateClinical}
-                        value={effectiveDraft.recordedAtLocal}
-                        onChange={(e) =>
-                            updateDraft((curr) => ({ ...curr, recordedAtLocal: e.target.value }))
-                        }
-                    />
-                    <Input
-                        id="anthro-weight"
-                        label="Peso corporal (kg)"
-                        type="number"
-                        step="0.1"
-                        min={0.5}
-                        max={500}
-                        disabled={!canUpdateClinical}
-                        placeholder="Ex.: 72.5"
-                        value={formatNumberInput(m.weightKg)}
-                        onChange={(e) => {
-                            const val = parseOptionalNumberInput(e.target.value);
-                            updateDraft((curr) => ({
-                                ...curr,
-                                measurements: { ...curr.measurements, weightKg: val },
-                            }));
-                        }}
-                    />
-                    <Input
-                        id="anthro-height"
-                        label="Estatura (cm)"
-                        type="number"
-                        step="0.1"
-                        min={30}
-                        max={260}
-                        disabled={!canUpdateClinical}
-                        placeholder="Ex.: 172"
-                        value={formatNumberInput(m.heightCm)}
-                        onChange={(e) => {
-                            const val = parseOptionalNumberInput(e.target.value);
-                            updateDraft((curr) => ({
-                                ...curr,
-                                measurements: { ...curr.measurements, heightCm: val },
-                            }));
-                        }}
-                    />
-                </div>
+                            <Input
+                                id="anthro-title"
+                                label="Título da avaliação"
+                                disabled={!canUpdateClinical}
+                                placeholder="Padrão: Avaliação Antropométrica"
+                                value={effectiveDraft.title}
+                                onChange={(e) =>
+                                    updateDraft((curr) => ({ ...curr, title: e.target.value }))
+                                }
+                            />
+                            <Input
+                                id="anthro-recorded-at"
+                                label="Data e hora da avaliação"
+                                type="datetime-local"
+                                disabled={!canUpdateClinical}
+                                value={effectiveDraft.recordedAtLocal}
+                                onChange={(e) =>
+                                    updateDraft((curr) => ({
+                                        ...curr,
+                                        recordedAtLocal: e.target.value,
+                                    }))
+                                }
+                            />
+                            <Input
+                                id="anthro-weight"
+                                label="Peso corporal (kg)"
+                                type="number"
+                                step="0.1"
+                                min={0.5}
+                                max={500}
+                                disabled={!canUpdateClinical}
+                                placeholder="Ex.: 72.5"
+                                value={formatNumberInput(m.weightKg)}
+                                onChange={(e) => {
+                                    const val = parseOptionalNumberInput(e.target.value);
+                                    updateDraft((curr) => ({
+                                        ...curr,
+                                        measurements: { ...curr.measurements, weightKg: val },
+                                    }));
+                                }}
+                            />
+                            <Input
+                                id="anthro-height"
+                                label="Estatura (cm)"
+                                type="number"
+                                step="0.1"
+                                min={30}
+                                max={260}
+                                disabled={!canUpdateClinical}
+                                placeholder="Ex.: 172"
+                                value={formatNumberInput(m.heightCm)}
+                                onChange={(e) => {
+                                    const val = parseOptionalNumberInput(e.target.value);
+                                    updateDraft((curr) => ({
+                                        ...curr,
+                                        measurements: { ...curr.measurements, heightCm: val },
+                                    }));
+                                }}
+                            />
+                        </div>
                     </section>
                 </div>
             </div>

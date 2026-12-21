@@ -1,5 +1,11 @@
+import { useCurrentUser } from '@/features/auth/api/authQueries';
+import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
+import type { DefaultDashboard } from '@/features/auth/types';
+import { useUpdateDefaultDashboard } from '@/features/dashboard/api/dashboardQueries';
+import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { Switch } from '@/shared/components/ui/Switch';
+import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useResolvedTheme } from '@/shared/hooks/useResolvedTheme';
 import {
     DEFAULT_SIDEBAR_COLOR_SCHEME,
@@ -8,7 +14,7 @@ import {
 } from '@/shared/stores/appStore';
 import type { SidebarColorScheme, SidebarVariant, ThemeMode } from '@/shared/types/ui';
 import { cn } from '@/shared/utils/cn';
-import { Monitor, Moon, RotateCcw, Sun } from 'lucide-react';
+import { Monitor, Moon, RotateCcw, ShieldCheck, Stethoscope, Sun } from 'lucide-react';
 import { PrimaryColorSection } from './preferences/PrimaryColorSection';
 import { SeasonalPreferencesSection } from './preferences/SeasonalPreferencesSection';
 
@@ -35,6 +41,26 @@ const SIDEBAR_VARIANT_OPTIONS: readonly {
     },
 ];
 
+const DEFAULT_DASHBOARD_OPTIONS: readonly {
+    id: DefaultDashboard;
+    label: string;
+    description: string;
+    icon: typeof Stethoscope;
+}[] = [
+    {
+        id: 'professional',
+        label: 'Dashboard do profissional',
+        description: 'Abre com sua agenda, atendimentos e repasses em resumo.',
+        icon: Stethoscope,
+    },
+    {
+        id: 'administrative',
+        label: 'Dashboard administrativa',
+        description: 'Abre com a visão geral de usuários, departamentos, permissões e segurança.',
+        icon: ShieldCheck,
+    },
+];
+
 const SIDEBAR_COLOR_SCHEME_OPTIONS: readonly {
     id: SidebarColorScheme;
     label: string;
@@ -53,6 +79,11 @@ const SIDEBAR_COLOR_SCHEME_OPTIONS: readonly {
 ];
 
 export function PreferencesTab() {
+    const { can, isLoading: loadingPermissions } = useMyPermissions();
+    const { data: currentUser } = useCurrentUser();
+    const updateDefaultDashboardMutation = useUpdateDefaultDashboard();
+    const canAccessAdministrative = !loadingPermissions && can(PERMISSIONS.DASHBOARD_ADMIN);
+    const defaultDashboard: DefaultDashboard = currentUser?.defaultDashboard ?? 'professional';
     const { isDark } = useResolvedTheme();
     const theme = useAppStore((s) => s.theme);
     const reducedMotion = useAppStore((s) => s.reducedMotion);
@@ -106,6 +137,27 @@ export function PreferencesTab() {
         });
     };
 
+    const handleSelectDefaultDashboard = async (value: DefaultDashboard) => {
+        if (value === defaultDashboard) return;
+        try {
+            await updateDefaultDashboardMutation.mutateAsync(value);
+            addToast({
+                variant: 'success',
+                title: 'Dashboard inicial salva',
+                description:
+                    value === 'administrative'
+                        ? 'Ao entrar no sistema, abriremos a dashboard administrativa.'
+                        : 'Ao entrar no sistema, abriremos a dashboard do profissional.',
+            });
+        } catch (error) {
+            addToast({
+                variant: 'error',
+                title: 'Não foi possível salvar a dashboard inicial',
+                description: getApiErrorMessage(error),
+            });
+        }
+    };
+
     return (
         <section
             role="tabpanel"
@@ -113,6 +165,70 @@ export function PreferencesTab() {
             aria-labelledby="profile-tab-preferences"
             className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900 space-y-6"
         >
+            {canAccessAdministrative && (
+                <div className="border-b border-slate-200 pb-5 dark:border-slate-800">
+                    <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+                        Dashboard inicial
+                    </h3>
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                        Escolha qual dashboard deve abrir quando você entrar no sistema. Ao alternar
+                        pelo seletor no topo das dashboards, essa preferência também é atualizada.
+                    </p>
+                    <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        {DEFAULT_DASHBOARD_OPTIONS.map((option) => {
+                            const Icon = option.icon;
+                            const selected = defaultDashboard === option.id;
+                            return (
+                                <button
+                                    key={option.id}
+                                    type="button"
+                                    aria-pressed={selected}
+                                    disabled={updateDefaultDashboardMutation.isPending}
+                                    onClick={() => void handleSelectDefaultDashboard(option.id)}
+                                    className={cn(
+                                        'flex items-start gap-3.5 rounded-xl border p-3.5 text-left transition-colors cursor-pointer disabled:cursor-wait disabled:opacity-70',
+                                        selected
+                                            ? 'border-brand-700 bg-brand-50/80 dark:border-brand-400 dark:bg-brand-500/20'
+                                            : 'border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800/70',
+                                    )}
+                                >
+                                    <span
+                                        aria-hidden="true"
+                                        className={cn(
+                                            'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-1',
+                                            selected
+                                                ? 'bg-white/70 text-brand-700 ring-brand-200 dark:bg-slate-900/50 dark:text-brand-200 dark:ring-brand-400/40'
+                                                : 'bg-slate-100 text-slate-600 ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700',
+                                        )}
+                                    >
+                                        <Icon className="h-5 w-5" />
+                                    </span>
+                                    <span className="min-w-0 flex-1">
+                                        <span
+                                            className={cn(
+                                                'block text-sm font-semibold',
+                                                selected
+                                                    ? 'text-brand-700 dark:text-brand-200'
+                                                    : 'text-slate-900 dark:text-white',
+                                            )}
+                                        >
+                                            {option.label}
+                                        </span>
+                                        <span className="mt-0.5 block text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                                            {option.description}
+                                        </span>
+                                        {selected && (
+                                            <span className="mt-2 inline-flex items-center rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-semibold text-brand-700 dark:bg-slate-900/50 dark:text-brand-200">
+                                                Padrão atual
+                                            </span>
+                                        )}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
             <div>
                 <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white">
                     Aparência da interface

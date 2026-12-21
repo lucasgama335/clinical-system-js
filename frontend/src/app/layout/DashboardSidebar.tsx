@@ -248,124 +248,127 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                     <div
                         className={cn(
                             'absolute -bottom-16 -left-12 h-44 w-44 rounded-full opacity-70 blur-3xl',
-                            isBrandSidebar
-                                ? 'bg-sky-200/10'
-                                : 'bg-sky-300/15 dark:bg-sky-500/10',
+                            isBrandSidebar ? 'bg-sky-200/10' : 'bg-sky-300/15 dark:bg-sky-500/10',
                         )}
                     />
                 </div>
                 <div className="relative z-10 flex min-h-0 flex-1 flex-col">
-                <div
-                    className={cn(
-                        'flex items-center border-b shrink-0',
-                        isBrandSidebar
-                            ? 'border-brand-fg/15'
-                            : 'border-slate-200/80 dark:border-slate-800',
-                        sidebarCollapsed
-                            ? 'flex-col gap-2 pt-4 pb-3.5 px-2'
-                            : 'h-16 justify-between px-4',
-                    )}
-                >
-                    <Link
-                        to={APP_ROUTES.home}
-                        aria-label={`${APP_NAME} — Página Inicial`}
-                        title={APP_NAME}
-                        className="group flex min-w-0 items-center gap-2.5 whitespace-nowrap"
-                    >
-                        <motion.span
-                            whileHover={{ scale: 1.06, rotate: -3 }}
-                            whileTap={{ scale: 0.96 }}
-                            transition={{ type: 'spring', stiffness: 420, damping: 22 }}
-                            className={cn(
-                                'relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-display text-sm font-bold shadow-sm',
-                                isBrandSidebar
-                                    ? 'bg-brand-fg/15 text-brand-fg ring-1 ring-brand-fg/30'
-                                    : 'bg-linear-to-br from-brand-600 to-brand-800 text-brand-fg',
-                            )}
-                        >
-                            {APP_NAME_INITIAL}
-                            {activeSeasonalTheme && (
-                                <SeasonalLogoAccent
-                                    theme={activeSeasonalTheme}
-                                    tone={logoAccentTone}
-                                    className="absolute -top-2 -left-1 h-5 w-6 -rotate-6"
-                                />
-                            )}
-                        </motion.span>
-                        <AnimatePresence initial={false}>
-                            {!sidebarCollapsed && (
-                                <motion.span
-                                    key="brand-name"
-                                    initial={{ opacity: 0, x: -8 }}
-                                    animate={{ opacity: 1, x: 0 }}
-                                    exit={{ opacity: 0, x: -8 }}
-                                    transition={{ duration: 0.16, ease: 'easeOut' }}
-                                    className={cn(
-                                        'font-display text-lg font-bold tracking-tight whitespace-nowrap',
-                                        isBrandSidebar
-                                            ? 'text-brand-fg'
-                                            : 'text-slate-900 dark:text-white',
-                                    )}
-                                >
-                                    {APP_NAME}
-                                </motion.span>
-                            )}
-                        </AnimatePresence>
-                    </Link>
-                    <button
-                        type="button"
-                        onClick={toggleSidebar}
-                        aria-expanded={!sidebarCollapsed}
-                        aria-label={
-                            sidebarCollapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'
-                        }
-                        title={sidebarCollapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}
+                    <div
                         className={cn(
-                            'flex min-h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl transition-all duration-200 hover:scale-105 active:scale-95',
+                            'flex items-center border-b shrink-0',
                             isBrandSidebar
-                                ? 'text-brand-fg/75 hover:bg-brand-fg/15 hover:text-brand-fg'
-                                : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white',
+                                ? 'border-brand-fg/15'
+                                : 'border-slate-200/80 dark:border-slate-800',
+                            sidebarCollapsed
+                                ? 'flex-col gap-2 pt-4 pb-3.5 px-2'
+                                : 'h-16 justify-between px-4',
                         )}
                     >
-                        <AnimatePresence mode="wait" initial={false}>
+                        <Link
+                            to={APP_ROUTES.home}
+                            aria-label={`${APP_NAME} — Página Inicial`}
+                            title={APP_NAME}
+                            className="group flex min-w-0 items-center gap-2.5 whitespace-nowrap"
+                        >
                             <motion.span
-                                key={sidebarCollapsed ? 'expand' : 'collapse'}
-                                initial={{ opacity: 0, rotate: -45, scale: 0.8 }}
-                                animate={{ opacity: 1, rotate: 0, scale: 1 }}
-                                exit={{ opacity: 0, rotate: 45, scale: 0.8 }}
-                                transition={{ duration: 0.14, ease: 'easeOut' }}
-                                className="inline-flex"
+                                whileHover={{ scale: 1.06, rotate: -3 }}
+                                whileTap={{ scale: 0.96 }}
+                                transition={{ type: 'spring', stiffness: 420, damping: 22 }}
+                                className={cn(
+                                    'relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-display text-sm font-bold shadow-sm',
+                                    isBrandSidebar
+                                        ? 'bg-brand-fg/15 text-brand-fg ring-1 ring-brand-fg/30'
+                                        : 'bg-linear-to-br from-brand-600 to-brand-800 text-brand-fg',
+                                )}
                             >
-                                {sidebarCollapsed ? (
-                                    <PanelLeftOpen className="h-4.5 w-4.5" aria-hidden="true" />
-                                ) : (
-                                    <PanelLeftClose className="h-4.5 w-4.5" aria-hidden="true" />
+                                {APP_NAME_INITIAL}
+                                {activeSeasonalTheme && (
+                                    <SeasonalLogoAccent
+                                        theme={activeSeasonalTheme}
+                                        tone={logoAccentTone}
+                                        className="absolute -top-2 -left-1 h-5 w-6 -rotate-6"
+                                    />
                                 )}
                             </motion.span>
-                        </AnimatePresence>
-                    </button>
-                </div>
-                <div
-                    data-testid="sidebar-scroll-area"
-                    className={cn(
-                        'sidebar-scroll flex flex-1 flex-col overflow-y-auto py-4 transition-[padding] duration-300',
-                        sidebarCollapsed ? 'px-2.5' : 'px-3',
-                    )}
-                >
-                    <SidebarNav
-                        groups={visibleNavGroups}
+                            <AnimatePresence initial={false}>
+                                {!sidebarCollapsed && (
+                                    <motion.span
+                                        key="brand-name"
+                                        initial={{ opacity: 0, x: -8 }}
+                                        animate={{ opacity: 1, x: 0 }}
+                                        exit={{ opacity: 0, x: -8 }}
+                                        transition={{ duration: 0.16, ease: 'easeOut' }}
+                                        className={cn(
+                                            'font-display text-lg font-bold tracking-tight whitespace-nowrap',
+                                            isBrandSidebar
+                                                ? 'text-brand-fg'
+                                                : 'text-slate-900 dark:text-white',
+                                        )}
+                                    >
+                                        {APP_NAME}
+                                    </motion.span>
+                                )}
+                            </AnimatePresence>
+                        </Link>
+                        <button
+                            type="button"
+                            onClick={toggleSidebar}
+                            aria-expanded={!sidebarCollapsed}
+                            aria-label={
+                                sidebarCollapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'
+                            }
+                            title={
+                                sidebarCollapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'
+                            }
+                            className={cn(
+                                'flex min-h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl transition-all duration-200 hover:scale-105 active:scale-95',
+                                isBrandSidebar
+                                    ? 'text-brand-fg/75 hover:bg-brand-fg/15 hover:text-brand-fg'
+                                    : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white',
+                            )}
+                        >
+                            <AnimatePresence mode="wait" initial={false}>
+                                <motion.span
+                                    key={sidebarCollapsed ? 'expand' : 'collapse'}
+                                    initial={{ opacity: 0, rotate: -45, scale: 0.8 }}
+                                    animate={{ opacity: 1, rotate: 0, scale: 1 }}
+                                    exit={{ opacity: 0, rotate: 45, scale: 0.8 }}
+                                    transition={{ duration: 0.14, ease: 'easeOut' }}
+                                    className="inline-flex"
+                                >
+                                    {sidebarCollapsed ? (
+                                        <PanelLeftOpen className="h-4.5 w-4.5" aria-hidden="true" />
+                                    ) : (
+                                        <PanelLeftClose
+                                            className="h-4.5 w-4.5"
+                                            aria-hidden="true"
+                                        />
+                                    )}
+                                </motion.span>
+                            </AnimatePresence>
+                        </button>
+                    </div>
+                    <div
+                        data-testid="sidebar-scroll-area"
+                        className={cn(
+                            'sidebar-scroll flex flex-1 flex-col overflow-y-auto py-4 transition-[padding] duration-300',
+                            sidebarCollapsed ? 'px-2.5' : 'px-3',
+                        )}
+                    >
+                        <SidebarNav
+                            groups={visibleNavGroups}
+                            collapsed={sidebarCollapsed}
+                            isBrand={isBrandSidebar}
+                            idPrefix="desktop-sidebar-dropdown"
+                            openDropdownIds={openDropdownIds}
+                            onToggleDropdown={handleToggleDesktopDropdown}
+                        />
+                    </div>
+                    <SidebarFooter
                         collapsed={sidebarCollapsed}
                         isBrand={isBrandSidebar}
-                        idPrefix="desktop-sidebar-dropdown"
-                        openDropdownIds={openDropdownIds}
-                        onToggleDropdown={handleToggleDesktopDropdown}
+                        activeSeasonalTheme={activeSeasonalTheme}
                     />
-                </div>
-                <SidebarFooter
-                    collapsed={sidebarCollapsed}
-                    isBrand={isBrandSidebar}
-                    activeSeasonalTheme={activeSeasonalTheme}
-                />
                 </div>
             </aside>
             <AnimatePresence>
@@ -412,81 +415,85 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                                 />
                             </div>
                             <div className="relative z-10 flex min-h-0 flex-1 flex-col">
-                            <div
-                                className={cn(
-                                    'flex h-14 items-center justify-between border-b px-4 shrink-0',
-                                    isBrandSidebar
-                                        ? 'border-brand-fg/15'
-                                        : 'border-slate-200/80 dark:border-slate-800',
-                                )}
-                            >
-                                <Link
-                                    to={APP_ROUTES.home}
-                                    onClick={onCloseMobile}
-                                    aria-label={`${APP_NAME} — Página Inicial`}
-                                    className="flex items-center gap-2.5 whitespace-nowrap min-w-0"
-                                >
-                                    <motion.span
-                                        whileHover={{ scale: 1.06, rotate: -3 }}
-                                        whileTap={{ scale: 0.96 }}
-                                        transition={{ type: 'spring', stiffness: 420, damping: 22 }}
-                                        className={cn(
-                                            'relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-display text-sm font-bold shadow-sm',
-                                            isBrandSidebar
-                                                ? 'bg-brand-fg/15 text-brand-fg ring-1 ring-brand-fg/30'
-                                                : 'bg-linear-to-br from-brand-600 to-brand-800 text-brand-fg',
-                                        )}
-                                    >
-                                        {APP_NAME_INITIAL}
-                                        {activeSeasonalTheme && (
-                                            <SeasonalLogoAccent
-                                                theme={activeSeasonalTheme}
-                                                tone={logoAccentTone}
-                                                className="absolute -top-1.5 -left-1 h-4 w-5 -rotate-6"
-                                            />
-                                        )}
-                                    </motion.span>
-                                    <span
-                                        className={cn(
-                                            'font-display text-base font-bold tracking-tight',
-                                            isBrandSidebar
-                                                ? 'text-brand-fg'
-                                                : 'text-slate-900 dark:text-white',
-                                        )}
-                                    >
-                                        {APP_NAME}
-                                    </span>
-                                </Link>
-                                <button
-                                    type="button"
-                                    onClick={onCloseMobile}
-                                    aria-label="Fechar menu lateral"
+                                <div
                                     className={cn(
-                                        'flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-xl transition-all duration-200 hover:scale-105 hover:rotate-3 active:scale-95',
+                                        'flex h-14 items-center justify-between border-b px-4 shrink-0',
                                         isBrandSidebar
-                                            ? 'text-brand-fg/75 hover:bg-brand-fg/15 hover:text-brand-fg'
-                                            : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white',
+                                            ? 'border-brand-fg/15'
+                                            : 'border-slate-200/80 dark:border-slate-800',
                                     )}
                                 >
-                                    <X className="h-5 w-5" aria-hidden="true" />
-                                </button>
-                            </div>
-                            <div className="sidebar-scroll flex flex-1 flex-col overflow-y-auto px-3 py-4">
-                                <SidebarNav
-                                    groups={visibleNavGroups}
+                                    <Link
+                                        to={APP_ROUTES.home}
+                                        onClick={onCloseMobile}
+                                        aria-label={`${APP_NAME} — Página Inicial`}
+                                        className="flex items-center gap-2.5 whitespace-nowrap min-w-0"
+                                    >
+                                        <motion.span
+                                            whileHover={{ scale: 1.06, rotate: -3 }}
+                                            whileTap={{ scale: 0.96 }}
+                                            transition={{
+                                                type: 'spring',
+                                                stiffness: 420,
+                                                damping: 22,
+                                            }}
+                                            className={cn(
+                                                'relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-display text-sm font-bold shadow-sm',
+                                                isBrandSidebar
+                                                    ? 'bg-brand-fg/15 text-brand-fg ring-1 ring-brand-fg/30'
+                                                    : 'bg-linear-to-br from-brand-600 to-brand-800 text-brand-fg',
+                                            )}
+                                        >
+                                            {APP_NAME_INITIAL}
+                                            {activeSeasonalTheme && (
+                                                <SeasonalLogoAccent
+                                                    theme={activeSeasonalTheme}
+                                                    tone={logoAccentTone}
+                                                    className="absolute -top-1.5 -left-1 h-4 w-5 -rotate-6"
+                                                />
+                                            )}
+                                        </motion.span>
+                                        <span
+                                            className={cn(
+                                                'font-display text-base font-bold tracking-tight',
+                                                isBrandSidebar
+                                                    ? 'text-brand-fg'
+                                                    : 'text-slate-900 dark:text-white',
+                                            )}
+                                        >
+                                            {APP_NAME}
+                                        </span>
+                                    </Link>
+                                    <button
+                                        type="button"
+                                        onClick={onCloseMobile}
+                                        aria-label="Fechar menu lateral"
+                                        className={cn(
+                                            'flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-xl transition-all duration-200 hover:scale-105 hover:rotate-3 active:scale-95',
+                                            isBrandSidebar
+                                                ? 'text-brand-fg/75 hover:bg-brand-fg/15 hover:text-brand-fg'
+                                                : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white',
+                                        )}
+                                    >
+                                        <X className="h-5 w-5" aria-hidden="true" />
+                                    </button>
+                                </div>
+                                <div className="sidebar-scroll flex flex-1 flex-col overflow-y-auto px-3 py-4">
+                                    <SidebarNav
+                                        groups={visibleNavGroups}
+                                        collapsed={false}
+                                        isBrand={isBrandSidebar}
+                                        idPrefix="mobile-sidebar-dropdown"
+                                        openDropdownIds={openDropdownIds}
+                                        onToggleDropdown={handleToggleMobileDropdown}
+                                        onNavigate={onCloseMobile}
+                                    />
+                                </div>
+                                <SidebarFooter
                                     collapsed={false}
                                     isBrand={isBrandSidebar}
-                                    idPrefix="mobile-sidebar-dropdown"
-                                    openDropdownIds={openDropdownIds}
-                                    onToggleDropdown={handleToggleMobileDropdown}
-                                    onNavigate={onCloseMobile}
+                                    activeSeasonalTheme={activeSeasonalTheme}
                                 />
-                            </div>
-                            <SidebarFooter
-                                collapsed={false}
-                                isBrand={isBrandSidebar}
-                                activeSeasonalTheme={activeSeasonalTheme}
-                            />
                             </div>
                         </motion.aside>
                     </div>

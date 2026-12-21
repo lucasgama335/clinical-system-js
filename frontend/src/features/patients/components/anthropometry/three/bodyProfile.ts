@@ -145,11 +145,7 @@ export function buildAnthropometryBodyProfile({
     const hipHalf = clamp(circumferenceToRadiusWorld(hipCm, unitPerCm) * 1.08, 0.22, 0.78);
     const neckRadius = clamp(circumferenceToRadiusWorld(neckCm, unitPerCm), 0.075, 0.23);
     const headRadius = anatomySex === 'female' ? 0.222 : anatomySex === 'male' ? 0.235 : 0.228;
-    const upperArmRadius = clamp(
-        circumferenceToRadiusWorld(armCm, unitPerCm) * 0.92,
-        0.052,
-        0.25,
-    );
+    const upperArmRadius = clamp(circumferenceToRadiusWorld(armCm, unitPerCm) * 0.92, 0.052, 0.25);
     const forearmRadius = clamp(
         circumferenceToRadiusWorld(forearmCm, unitPerCm) * 0.88,
         0.045,
@@ -168,8 +164,7 @@ export function buildAnthropometryBodyProfile({
     const waistHipThreshold = anatomySex === 'female' ? 0.82 : anatomySex === 'male' ? 0.9 : 0.86;
     const proportionBelly = clamp((waistHipRatio - waistHipThreshold) / 0.3, 0, 1);
     const bmiBelly = clamp((bmiValue - 22) / 18, 0, 1);
-    const abdomenExtra =
-        abdomenCm > waistCm ? clamp((abdomenCm - waistCm) / 25, 0, 0.35) : 0;
+    const abdomenExtra = abdomenCm > waistCm ? clamp((abdomenCm - waistCm) / 25, 0, 0.35) : 0;
     const bellyAmount = clamp(Math.max(proportionBelly, bmiBelly) + abdomenExtra, 0, 1);
 
     return {

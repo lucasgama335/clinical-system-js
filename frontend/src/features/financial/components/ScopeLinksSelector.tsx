@@ -14,9 +14,7 @@ interface ScopeLinksSelectorProps {
 }
 
 function toggleId(current: readonly string[], id: string): string[] {
-    return current.includes(id)
-        ? current.filter((item) => item !== id)
-        : [...current, id];
+    return current.includes(id) ? current.filter((item) => item !== id) : [...current, id];
 }
 
 export function ScopeLinksSelector({

@@ -4,15 +4,9 @@ import { assertActorId } from '@/common/utils/assert-actor-id';
 import { clinicDateBoundaryToDate } from '@/modules/appointments/schemas/appointments.schemas';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
-import {
-    IMetricsVersionInvalidator,
-    noopMetricsVersionInvalidator,
-} from '@/modules/metrics/utils/metrics-cache';
+import { IMetricsVersionInvalidator, noopMetricsVersionInvalidator } from '@/modules/metrics/utils/metrics-cache';
 import type { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
-import type {
-    IProfessionalPayoutsRepository,
-    StatementJoinedRow,
-} from '../repositories/professional-payouts.repository';
+import type { IProfessionalPayoutsRepository, StatementJoinedRow } from '../repositories/professional-payouts.repository';
 import type {
     CreateProfessionalPayoutInput,
     PayoutStatementFilters,
@@ -25,11 +19,7 @@ import type {
     ReopenProfessionalPayoutInput,
 } from '../types/professional-payouts.types';
 
-const ALL_PAYOUTS_VIEW_PERMISSIONS: readonly string[] = [
-    PERMISSIONS.ALL,
-    PERMISSIONS.FINANCIAL_PAYOUTS_MANAGE,
-    PERMISSIONS.FINANCIAL_SHOW_ALL,
-];
+const ALL_PAYOUTS_VIEW_PERMISSIONS: readonly string[] = [PERMISSIONS.ALL, PERMISSIONS.FINANCIAL_PAYOUTS_MANAGE, PERMISSIONS.FINANCIAL_SHOW_ALL];
 
 function toLineItem(row: StatementJoinedRow, hideClinicMargin: boolean): PayoutStatementLineItem {
     return {
@@ -73,8 +63,7 @@ export class ProfessionalPayoutsService {
 
     async getStatement(filters: PayoutStatementFilters, actorId: string): Promise<PayoutStatementResult> {
         const scope = await this.resolveScope(actorId);
-        const effectiveFilters: PayoutStatementFilters =
-            scope === 'all' ? filters : { ...filters, professionalId: actorId };
+        const effectiveFilters: PayoutStatementFilters = scope === 'all' ? filters : { ...filters, professionalId: actorId };
 
         const rows = await this.professionalPayoutsRepository.findStatementRows(effectiveFilters);
         const hideClinicMargin = scope === 'own';
@@ -153,8 +142,7 @@ export class ProfessionalPayoutsService {
         const totals = professionals.reduce(
             (acc, entry) => ({
                 eligibleProfessionalCents: acc.eligibleProfessionalCents + entry.eligible.professionalTotalCents,
-                awaitingProfessionalCents:
-                    acc.awaitingProfessionalCents + entry.awaitingSettlement.estimatedProfessionalTotalCents,
+                awaitingProfessionalCents: acc.awaitingProfessionalCents + entry.awaitingSettlement.estimatedProfessionalTotalCents,
                 paidOutProfessionalCents: acc.paidOutProfessionalCents + entry.paidOut.professionalTotalCents,
                 eligibleItemsCount: acc.eligibleItemsCount + entry.eligible.itemsCount,
             }),
@@ -175,12 +163,10 @@ export class ProfessionalPayoutsService {
 
     async list(filters: ProfessionalPayoutsListFilters, actorId: string): Promise<ProfessionalPayoutsListResult> {
         const scope = await this.resolveScope(actorId);
-        const effectiveFilters: ProfessionalPayoutsListFilters =
-            scope === 'all' ? filters : { ...filters, professionalId: actorId };
+        const effectiveFilters: ProfessionalPayoutsListFilters = scope === 'all' ? filters : { ...filters, professionalId: actorId };
 
         const { payouts, total } = await this.professionalPayoutsRepository.findMany(effectiveFilters);
-        const sanitizedPayouts =
-            scope === 'own' ? payouts.map((p) => ({ ...p, clinicTotalCents: 0 })) : payouts;
+        const sanitizedPayouts = scope === 'own' ? payouts.map((p) => ({ ...p, clinicTotalCents: 0 })) : payouts;
         const totalPages = Math.ceil(total / effectiveFilters.limit) || 1;
 
         return {
@@ -270,11 +256,7 @@ export class ProfessionalPayoutsService {
         this.metricsVersionInvalidator.invalidateFinancial();
     }
 
-    async reopen(
-        id: string,
-        input: ReopenProfessionalPayoutInput,
-        actorId: string,
-    ): Promise<ProfessionalPayoutDetailView> {
+    async reopen(id: string, input: ReopenProfessionalPayoutInput, actorId: string): Promise<ProfessionalPayoutDetailView> {
         assertActorId(actorId);
 
         const existing = await this.professionalPayoutsRepository.findById(id);
@@ -287,11 +269,7 @@ export class ProfessionalPayoutsService {
         }
 
         return this.professionalPayoutsRepository.transaction(async (tx) => {
-            const reopened = await this.professionalPayoutsRepository.reopenPayoutBatch(
-                id,
-                { actorId, reason: input.reason },
-                tx,
-            );
+            const reopened = await this.professionalPayoutsRepository.reopenPayoutBatch(id, { actorId, reason: input.reason }, tx);
             if (!reopened) {
                 throw new AppError('Este lote de repasse já foi estornado ou não existe.', 409);
             }

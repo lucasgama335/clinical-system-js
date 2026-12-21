@@ -26,21 +26,13 @@ export class InMemoryClinicalServicesRepository implements IClinicalServicesRepo
             rows = rows.filter((item) => item.category === filters.category);
         }
         if (filters.departmentId) {
-            rows = rows.filter(
-                (item) =>
-                    item.departmentId === filters.departmentId ||
-                    item.departments.some((d) => d.id === filters.departmentId),
-            );
+            rows = rows.filter((item) => item.departmentId === filters.departmentId || item.departments.some((d) => d.id === filters.departmentId));
         }
         if (filters.professionalId) {
-            rows = rows.filter((item) =>
-                item.professionals.some((p) => p.id === filters.professionalId),
-            );
+            rows = rows.filter((item) => item.professionals.some((p) => p.id === filters.professionalId));
         }
         if (filters.forProfessionalId || filters.forDepartmentId) {
-            const profDeptIds = filters.forProfessionalId
-                ? (this.userDepartments.get(filters.forProfessionalId) ?? [])
-                : [];
+            const profDeptIds = filters.forProfessionalId ? (this.userDepartments.get(filters.forProfessionalId) ?? []) : [];
             const targetDeptIds = new Set<string>(profDeptIds);
             if (filters.forDepartmentId) {
                 targetDeptIds.add(filters.forDepartmentId);
@@ -50,10 +42,7 @@ export class InMemoryClinicalServicesRepository implements IClinicalServicesRepo
                 if (item.departments.length === 0 && item.professionals.length === 0) {
                     return true;
                 }
-                if (
-                    filters.forProfessionalId &&
-                    item.professionals.some((p) => p.id === filters.forProfessionalId)
-                ) {
+                if (filters.forProfessionalId && item.professionals.some((p) => p.id === filters.forProfessionalId)) {
                     return true;
                 }
                 return item.departments.some((d) => targetDeptIds.has(d.id));
@@ -111,12 +100,8 @@ export class InMemoryClinicalServicesRepository implements IClinicalServicesRepo
         const deptIds = data.departmentIds ?? [];
         const profIds = data.professionalIds ?? [];
 
-        const linkedDepartments: ScopedLinkItem[] = deptIds
-            .map((id) => ({ id, name: this.departments.get(id) ?? '' }))
-            .filter((d) => d.name !== '');
-        const linkedProfessionals: ScopedLinkItem[] = profIds
-            .map((id) => ({ id, name: this.professionals.get(id) ?? '' }))
-            .filter((p) => p.name !== '');
+        const linkedDepartments: ScopedLinkItem[] = deptIds.map((id) => ({ id, name: this.departments.get(id) ?? '' })).filter((d) => d.name !== '');
+        const linkedProfessionals: ScopedLinkItem[] = profIds.map((id) => ({ id, name: this.professionals.get(id) ?? '' })).filter((p) => p.name !== '');
 
         const primaryDept = linkedDepartments[0] ?? null;
 
@@ -154,16 +139,12 @@ export class InMemoryClinicalServicesRepository implements IClinicalServicesRepo
 
         const nextDepartments: ScopedLinkItem[] =
             data.departmentIds !== undefined
-                ? data.departmentIds
-                      .map((deptId) => ({ id: deptId, name: this.departments.get(deptId) ?? '' }))
-                      .filter((d) => d.name !== '')
+                ? data.departmentIds.map((deptId) => ({ id: deptId, name: this.departments.get(deptId) ?? '' })).filter((d) => d.name !== '')
                 : existing.departments;
 
         const nextProfessionals: ScopedLinkItem[] =
             data.professionalIds !== undefined
-                ? data.professionalIds
-                      .map((profId) => ({ id: profId, name: this.professionals.get(profId) ?? '' }))
-                      .filter((p) => p.name !== '')
+                ? data.professionalIds.map((profId) => ({ id: profId, name: this.professionals.get(profId) ?? '' })).filter((p) => p.name !== '')
                 : existing.professionals;
 
         const primaryDept = nextDepartments[0] ?? null;
@@ -176,8 +157,7 @@ export class InMemoryClinicalServicesRepository implements IClinicalServicesRepo
             departmentName: primaryDept?.name ?? null,
             departments: nextDepartments,
             professionals: nextProfessionals,
-            defaultDurationMinutes:
-                data.defaultDurationMinutes !== undefined ? data.defaultDurationMinutes : existing.defaultDurationMinutes,
+            defaultDurationMinutes: data.defaultDurationMinutes !== undefined ? data.defaultDurationMinutes : existing.defaultDurationMinutes,
             cashPriceCents: data.cashPriceCents ?? existing.cashPriceCents,
             installmentPriceCents: data.installmentPriceCents ?? existing.installmentPriceCents,
             defaultMaterialCostCents: data.defaultMaterialCostCents ?? existing.defaultMaterialCostCents,

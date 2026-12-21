@@ -3,23 +3,29 @@ import { capitalizeWords } from '@/common/utils/capitalize-words';
 import { clinicalServiceCategory, commissionBase, financialPricingMode } from '@/database/schemas/financial.schema';
 import { z } from 'zod';
 
-const optionalBooleanQuerySchema = z.preprocess((val) => {
-    if (val === undefined || val === '') return undefined;
-    if (val === true || val === 'true') return true;
-    if (val === false || val === 'false') return false;
-    return val;
-}, z.boolean({ message: 'Valor booleano inválido.' }).optional());
+const optionalBooleanQuerySchema = z.preprocess(
+    (val) => {
+        if (val === undefined || val === '') return undefined;
+        if (val === true || val === 'true') return true;
+        if (val === false || val === 'false') return false;
+        return val;
+    },
+    z.boolean({ message: 'Valor booleano inválido.' }).optional(),
+);
 
 const optionalTrimmedString = (maxLength: number) =>
-    z.preprocess((val) => {
-        if (val === undefined) return undefined;
-        if (val === null) return null;
-        if (typeof val === 'string') {
-            const trimmed = val.trim();
-            return trimmed === '' ? null : trimmed;
-        }
-        return val;
-    }, z.string().max(maxLength, `O campo deve ter no máximo ${maxLength} caracteres.`).nullable().optional());
+    z.preprocess(
+        (val) => {
+            if (val === undefined) return undefined;
+            if (val === null) return null;
+            if (typeof val === 'string') {
+                const trimmed = val.trim();
+                return trimmed === '' ? null : trimmed;
+            }
+            return val;
+        },
+        z.string().max(maxLength, `O campo deve ter no máximo ${maxLength} caracteres.`).nullable().optional(),
+    );
 
 const clinicalServiceNameSchema = z
     .string({ message: 'O nome do serviço é obrigatório.' })
@@ -222,12 +228,7 @@ export const createPaymentMethodSchema = z
 
 export const updatePaymentMethodSchema = z
     .object({
-        name: z
-            .string()
-            .trim()
-            .min(2, 'O nome deve ter no mínimo 2 caracteres.')
-            .max(100, 'O nome deve ter no máximo 100 caracteres.')
-            .optional(),
+        name: z.string().trim().min(2, 'O nome deve ter no mínimo 2 caracteres.').max(100, 'O nome deve ter no máximo 100 caracteres.').optional(),
         pricingMode: z.enum(financialPricingMode.enumValues, { message: 'Tabela de preço inválida.' }).optional(),
         supportsInstallments: z.boolean().optional(),
         maxInstallments: z

@@ -23,7 +23,7 @@ import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { PERMISSIONS } from '@/shared/constants/permissions';
 import { cn } from '@/shared/utils/cn';
 import { formatDateBr } from '@/shared/utils/date';
-import { formatCpfDisplay, formatPhoneMask } from '@/shared/utils/masks';
+import { formatCpfDisplay, formatPhoneMask, normalizeDigits } from '@/shared/utils/masks';
 import { isValidUuid } from '@/shared/validations/primitives';
 import { useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import {
@@ -41,6 +41,7 @@ import {
     IdCard,
     KeyRound,
     Loader2,
+    MessageCircle,
     Phone,
     RefreshCw,
     ShieldAlert,
@@ -90,6 +91,15 @@ interface OpenPatientRecordDropdown {
     left: number;
 }
 
+function buildPatientWhatsAppUrl(phone: string | null | undefined): string | null {
+    const digits = normalizeDigits(phone ?? '');
+    if (!digits) return null;
+    // Números brasileiros podem vir com ou sem o código do país (55).
+    const withCountryCode = digits.startsWith('55') && digits.length >= 12 ? digits : `55${digits}`;
+    if (withCountryCode.length < 12 || withCountryCode.length > 13) return null;
+    return `https://wa.me/${withCountryCode}`;
+}
+
 function getDropdownPosition(triggerEl: HTMLButtonElement | null): {
     top: number;
     left: number;
@@ -98,10 +108,7 @@ function getDropdownPosition(triggerEl: HTMLButtonElement | null): {
     if (!rect) return { top: 0, left: 12 };
     return {
         top: rect.bottom + 6,
-        left: Math.max(
-            12,
-            Math.min(rect.left, window.innerWidth - DROPDOWN_MENU_WIDTH - 12),
-        ),
+        left: Math.max(12, Math.min(rect.left, window.innerWidth - DROPDOWN_MENU_WIDTH - 12)),
     };
 }
 
@@ -291,6 +298,11 @@ export function PatientRecordLayout() {
     const isMinor = isPatientMinor(patient.birthDate, referenceDate);
     const isBirthday = isBirthdayToday(patient.birthDate, referenceDate);
     const requiresGuardian = isMinor || patient.isIncapable;
+    const guardianPhoneForContact = requiresGuardian
+        ? patient.legalGuardianPhone?.trim() || null
+        : null;
+    const whatsappContactPhone = guardianPhoneForContact ?? patient.phone;
+    const whatsappUrl = buildPatientWhatsAppUrl(whatsappContactPhone);
     const isConvenio = patient.coverageType === 'convenio';
     const sortedAllergies = clinicalProfile?.allergies
         ? sortAllergiesBySeverity(clinicalProfile.allergies)
@@ -516,20 +528,64 @@ export function PatientRecordLayout() {
                                     </div>
                                 </div>
                             </div>
-                            {canManagePatientGrants && (
-                                <Button
-                                    type="button"
-                                    variant="secondary"
-                                    size="sm"
-                                    leftIcon={
-                                        <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-                                    }
-                                    onClick={() => setAccessGrantsModalOpen(true)}
-                                    className="self-start shrink-0 whitespace-nowrap rounded-xl"
-                                >
-                                    Autorizações de acesso
-                                </Button>
-                            )}
+                            <div className="flex shrink-0 flex-wrap items-start gap-2 self-start">
+                                {canManagePatientGrants && (
+                                    <Button
+                                        type="button"
+                                        variant="secondary"
+                                        size="sm"
+                                        leftIcon={
+                                            <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                                        }
+                                        onClick={() => setAccessGrantsModalOpen(true)}
+                                        className="whitespace-nowrap rounded-xl"
+                                    >
+                                        Autorizações de acesso
+                                    </Button>
+                                )}
+                                {whatsappUrl ? (
+                                    <a
+                                        href={whatsappUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        title={
+                                            guardianPhoneForContact
+                                                ? 'Abrir conversa com o responsável legal no WhatsApp'
+                                                : 'Abrir conversa no WhatsApp'
+                                        }
+                                        className={buttonVariants({
+                                            variant: 'secondary',
+                                            size: 'sm',
+                                            className:
+                                                'whitespace-nowrap rounded-xl text-emerald-700 hover:border-emerald-200 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:border-emerald-900 dark:hover:bg-emerald-950/30',
+                                        })}
+                                    >
+                                        <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                                        <span>Conversar por WhatsApp</span>
+                                    </a>
+                                ) : (
+                                    <Button
+                                        type="button"
+                                        variant="secondary"
+                                        size="sm"
+                                        disabled
+                                        title={
+                                            requiresGuardian
+                                                ? 'Paciente e responsável sem telefone cadastrado'
+                                                : 'Paciente sem telefone cadastrado'
+                                        }
+                                        leftIcon={
+                                            <MessageCircle
+                                                className="h-3.5 w-3.5"
+                                                aria-hidden="true"
+                                            />
+                                        }
+                                        className="whitespace-nowrap rounded-xl"
+                                    >
+                                        Conversar por WhatsApp
+                                    </Button>
+                                )}
+                            </div>
                         </div>
                         {requiresGuardian && (
                             <div

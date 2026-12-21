@@ -132,6 +132,7 @@ function buildUser(overrides: Partial<User> = {}): User {
         isEmailConfirmed: true,
         isSuperUser: false,
         isActive: true,
+        defaultDashboard: 'professional',
         totpSecret: null,
         isTwoFactorEnabled: false,
         tokensRevokedAt: null,
@@ -461,13 +462,7 @@ describe('[UNIT TEST]: UserSessionsRevocationProvider', () => {
 
             await service.markTokensRevokedInCache('user-1', revokedAt);
 
-            expect(evalMock).toHaveBeenCalledWith(
-                expect.stringContaining("redis.call('GET', KEYS[1])"),
-                1,
-                'tokens-revoked-at:user-1',
-                revokedAt.getTime().toString(),
-                3600,
-            );
+            expect(evalMock).toHaveBeenCalledWith(expect.stringContaining("redis.call('GET', KEYS[1])"), 1, 'tokens-revoked-at:user-1', revokedAt.getTime().toString(), 3600);
             expect(setSpy).not.toHaveBeenCalled();
             expect(logger.error).not.toHaveBeenCalled();
         });

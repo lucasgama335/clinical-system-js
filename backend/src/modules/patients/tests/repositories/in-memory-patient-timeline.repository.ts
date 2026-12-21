@@ -72,14 +72,8 @@ export class InMemoryPatientTimelineRepository implements IPatientTimelineReposi
         if (policy.evolutionScope === 'all') {
             return true;
         }
-        const allowedAuthorIds = new Set<string>([
-            ...(policy.evolutionScope !== 'none' ? [policy.actorId] : []),
-            ...(policy.grantedAuthorIds ?? []),
-        ]);
-        const allowedDepartmentIds = new Set<string>([
-            ...(policy.evolutionScope === 'department' ? policy.departmentIds : []),
-            ...(policy.grantedDepartmentIds ?? []),
-        ]);
+        const allowedAuthorIds = new Set<string>([...(policy.evolutionScope !== 'none' ? [policy.actorId] : []), ...(policy.grantedAuthorIds ?? [])]);
+        const allowedDepartmentIds = new Set<string>([...(policy.evolutionScope === 'department' ? policy.departmentIds : []), ...(policy.grantedDepartmentIds ?? [])]);
         if (allowedAuthorIds.size === 0 && allowedDepartmentIds.size === 0) {
             return false;
         }
@@ -87,18 +81,14 @@ export class InMemoryPatientTimelineRepository implements IPatientTimelineReposi
         const liveEvolution = item.entityId ? this.evolutionsById.get(item.entityId) : undefined;
         if (liveEvolution) {
             return Boolean(
-                (liveEvolution.authorId && allowedAuthorIds.has(liveEvolution.authorId)) ||
-                    (liveEvolution.departmentId && allowedDepartmentIds.has(liveEvolution.departmentId)),
+                (liveEvolution.authorId && allowedAuthorIds.has(liveEvolution.authorId)) || (liveEvolution.departmentId && allowedDepartmentIds.has(liveEvolution.departmentId)),
             );
         }
 
         const metaAuthorId = typeof item.metadata?.authorId === 'string' ? item.metadata.authorId : null;
         const rawMetaDeptId = typeof item.metadata?.departmentId === 'string' ? item.metadata.departmentId : null;
         const resolvedDeptId = this.resolveLastKnownDepartmentId(item.entityId, rawMetaDeptId);
-        return Boolean(
-            (metaAuthorId && allowedAuthorIds.has(metaAuthorId)) ||
-                (resolvedDeptId && allowedDepartmentIds.has(resolvedDeptId)),
-        );
+        return Boolean((metaAuthorId && allowedAuthorIds.has(metaAuthorId)) || (resolvedDeptId && allowedDepartmentIds.has(resolvedDeptId)));
     }
 
     async findManyByPatient(

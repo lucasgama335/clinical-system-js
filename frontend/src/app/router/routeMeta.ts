@@ -11,12 +11,19 @@ export const APP_ROUTES = {
     forgotPassword: '/recuperar-senha',
     confirmEmail: '/confirmar-email',
     acceptConsents: '/aceitar-termos',
+    confirmAppointment: '/confirmar-consulta/:token',
     errorPage: '/erro/:code',
 
     // Dashboard
     dashboardAdmin: `${APP_ROUTE_ROOT}/dashboard-administrativa`,
+    dashboardProfessional: `${APP_ROUTE_ROOT}/dashboard-profissional`,
     appointments: `${APP_ROUTE_ROOT}/agendamentos`,
     queuePanel: `${APP_ROUTE_ROOT}/painel-tv`,
+    whatsapp: `${APP_ROUTE_ROOT}/whatsapp`,
+    whatsappAutomations: `${APP_ROUTE_ROOT}/whatsapp/automacoes`,
+    whatsappTemplates: `${APP_ROUTE_ROOT}/whatsapp/templates`,
+    whatsappCampaigns: `${APP_ROUTE_ROOT}/whatsapp/campanhas`,
+    whatsappMessages: `${APP_ROUTE_ROOT}/whatsapp/mensagens`,
 
     financial: `${APP_ROUTE_ROOT}/financeiro`,
     financialPayouts: `${APP_ROUTE_ROOT}/financeiro/repasses`,
@@ -73,4 +80,5 @@ export const PUBLIC_ROUTE_TITLES: readonly {
     { match: (p) => p === APP_ROUTES.confirmEmail, title: 'Confirmar e-mail' },
     { match: (p) => p === APP_ROUTES.acceptConsents, title: 'Termos e consentimentos' },
     { match: (p) => p === APP_ROUTES.tvPanel, title: 'Painel de Chamadas' },
+    { match: (p) => p.startsWith('/confirmar-consulta/'), title: 'Confirmar consulta' },
 ];

@@ -1,7 +1,7 @@
 import { QUEUE_PRIORITY_BADGE_CLASSES } from '@/features/queue-panel/utils/queuePanelUtils';
 import { Avatar } from '@/shared/components/ui/Avatar';
 import { cn } from '@/shared/utils/cn';
-import { CheckCircle2, ChevronRight, Clock, Loader2, Play } from 'lucide-react';
+import { CheckCircle2, ChevronRight, Clock, Loader2, MessageCircle, Play } from 'lucide-react';
 import type { ApiAppointment, AppointmentStatus } from '../types';
 import {
     APPOINTMENT_STATUS_LABELS,
@@ -12,14 +12,14 @@ import {
 } from '../utils/scheduleUtils';
 import { APPOINTMENT_ROW_TINT_STYLES, APPOINTMENT_STATUS_TEXT_STYLES } from './scheduleStyles';
 
+// Situações "Agendado"/"Remarcado" não têm confirmação manual aqui: a confirmação é feita
+// pelo paciente através do link enviado por WhatsApp (botão "Confirmar por WhatsApp").
 const QUICK_NEXT_ACTION: Partial<
     Record<
         AppointmentStatus,
         { status: AppointmentStatus; label: string; icon: typeof CheckCircle2 }
     >
 > = {
-    scheduled: { status: 'confirmed', label: 'Confirmar', icon: CheckCircle2 },
-    rescheduled: { status: 'confirmed', label: 'Confirmar', icon: CheckCircle2 },
     confirmed: { status: 'waiting_room', label: 'Aguardando', icon: Clock },
     waiting_room: { status: 'in_progress', label: 'Iniciar', icon: Play },
     in_progress: { status: 'completed', label: 'Concluir', icon: CheckCircle2 },
@@ -35,6 +35,7 @@ interface AppointmentRowProps {
     isAnyMutating: boolean;
     onSelect: (appointment: ApiAppointment) => void;
     onQuickStatusChange: (appointment: ApiAppointment, status: AppointmentStatus) => void;
+    onWhatsappConfirm?: (appointment: ApiAppointment) => void;
 }
 
 export function AppointmentRow({
@@ -47,10 +48,13 @@ export function AppointmentRow({
     isAnyMutating,
     onSelect,
     onQuickStatusChange,
+    onWhatsappConfirm,
 }: AppointmentRowProps) {
     const duration = getDurationMinutes(appointment.startTime, appointment.endTime);
     const quickNext = QUICK_NEXT_ACTION[appointment.status];
     const QuickIcon = quickNext?.icon;
+    const isAwaitingWhatsappConfirmation =
+        appointment.status === 'scheduled' || appointment.status === 'rescheduled';
     const isCancelled = appointment.status === 'cancelled';
     const isWaitlist = appointment.status === 'waitlist';
 
@@ -171,6 +175,20 @@ export function AppointmentRow({
             </button>
 
             <div className="flex items-center justify-end gap-2 shrink-0 pt-1 sm:pt-0">
+                {canUpdateItem && isAwaitingWhatsappConfirmation && onWhatsappConfirm && (
+                    <button
+                        type="button"
+                        disabled={isAnyMutating}
+                        onClick={() => onWhatsappConfirm(appointment)}
+                        className="inline-flex min-h-8.5 items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 text-xs font-medium text-emerald-800 hover:border-emerald-400 hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-800 dark:bg-slate-900 dark:text-emerald-200 dark:hover:border-emerald-500/60 dark:hover:bg-emerald-500/15 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                        <MessageCircle
+                            className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400"
+                            aria-hidden="true"
+                        />
+                        <span>Confirmar por WhatsApp</span>
+                    </button>
+                )}
                 {canUpdateItem &&
                     quickNext &&
                     QuickIcon &&

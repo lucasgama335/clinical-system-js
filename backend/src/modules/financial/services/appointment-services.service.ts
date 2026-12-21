@@ -1,11 +1,7 @@
 import { PERMISSIONS } from '@/common/constants/permissions';
 import { AppError } from '@/common/exceptions/AppError';
 import { assertActorId } from '@/common/utils/assert-actor-id';
-import {
-    canManageProfessionalSchedule,
-    canReadAppointment,
-    resolveAppointmentAccessPolicy,
-} from '@/modules/appointments/appointments-access-policy';
+import { canManageProfessionalSchedule, canReadAppointment, resolveAppointmentAccessPolicy } from '@/modules/appointments/appointments-access-policy';
 import type { IAppointmentGrantsRepository } from '@/modules/appointments/repositories/appointment-grants.repository';
 import type { IAppointmentsRepository } from '@/modules/appointments/repositories/appointments.repository';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
@@ -14,25 +10,11 @@ import type { IUsersRepository } from '@/modules/users/repositories/users.reposi
 import type { IAppointmentServicesRepository } from '../repositories/appointment-services.repository';
 import type { IClinicalServicesRepository } from '../repositories/clinical-services.repository';
 import type { IFinancialOrdersRepository } from '../repositories/financial-orders.repository';
-import type {
-    AppointmentFinancialSummaryView,
-    AppointmentServiceView,
-    PersistAppointmentServiceItem,
-    SetAppointmentServiceItemInput,
-} from '../types/financial-orders.types';
+import type { AppointmentFinancialSummaryView, AppointmentServiceView, PersistAppointmentServiceItem, SetAppointmentServiceItemInput } from '../types/financial-orders.types';
 
-const FINANCIAL_READ_SUMMARY_PERMISSIONS: readonly string[] = [
-    PERMISSIONS.ALL,
-    PERMISSIONS.FINANCIAL_SHOW_ALL,
-    PERMISSIONS.FINANCIAL_CREATE,
-    PERMISSIONS.FINANCIAL_UPDATE,
-];
+const FINANCIAL_READ_SUMMARY_PERMISSIONS: readonly string[] = [PERMISSIONS.ALL, PERMISSIONS.FINANCIAL_SHOW_ALL, PERMISSIONS.FINANCIAL_CREATE, PERMISSIONS.FINANCIAL_UPDATE];
 
-const FINANCIAL_WRITE_APPOINTMENT_SERVICES_PERMISSIONS: readonly string[] = [
-    PERMISSIONS.ALL,
-    PERMISSIONS.FINANCIAL_CREATE,
-    PERMISSIONS.FINANCIAL_UPDATE,
-];
+const FINANCIAL_WRITE_APPOINTMENT_SERVICES_PERMISSIONS: readonly string[] = [PERMISSIONS.ALL, PERMISSIONS.FINANCIAL_CREATE, PERMISSIONS.FINANCIAL_UPDATE];
 
 export class AppointmentServicesService {
     constructor(
@@ -87,11 +69,7 @@ export class AppointmentServicesService {
         return { services, order };
     }
 
-    async setAppointmentServices(
-        appointmentId: string,
-        items: SetAppointmentServiceItemInput[],
-        actorId: string,
-    ): Promise<AppointmentServiceView[]> {
+    async setAppointmentServices(appointmentId: string, items: SetAppointmentServiceItemInput[], actorId: string): Promise<AppointmentServiceView[]> {
         assertActorId(actorId);
 
         const appointment = await this.appointmentsRepository.findById(appointmentId, false);
@@ -100,9 +78,7 @@ export class AppointmentServicesService {
         }
 
         const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
-        const hasFinancialWrite = FINANCIAL_WRITE_APPOINTMENT_SERVICES_PERMISSIONS.some((p) =>
-            actorPermissions.includes(p),
-        );
+        const hasFinancialWrite = FINANCIAL_WRITE_APPOINTMENT_SERVICES_PERMISSIONS.some((p) => actorPermissions.includes(p));
 
         if (!hasFinancialWrite) {
             const { policy } = await resolveAppointmentAccessPolicy(
@@ -116,18 +92,8 @@ export class AppointmentServicesService {
                 appointmentId,
             );
 
-            const canManageUpdate = canManageProfessionalSchedule(
-                appointment.professionalId,
-                policy,
-                actorPermissions,
-                PERMISSIONS.APPOINTMENTS_UPDATE,
-            );
-            const canManageCreate = canManageProfessionalSchedule(
-                appointment.professionalId,
-                policy,
-                actorPermissions,
-                PERMISSIONS.APPOINTMENTS_CREATE,
-            );
+            const canManageUpdate = canManageProfessionalSchedule(appointment.professionalId, policy, actorPermissions, PERMISSIONS.APPOINTMENTS_UPDATE);
+            const canManageCreate = canManageProfessionalSchedule(appointment.professionalId, policy, actorPermissions, PERMISSIONS.APPOINTMENTS_CREATE);
             if (!canManageUpdate && !canManageCreate) {
                 throw new AppError('Você não possui permissão para editar os serviços deste agendamento.', 403);
             }
@@ -135,10 +101,7 @@ export class AppointmentServicesService {
 
         const existingOrder = await this.financialOrdersRepository.findActiveByAppointmentId(appointmentId);
         if (existingOrder && existingOrder.status === 'paid') {
-            throw new AppError(
-                'Este agendamento já possui lançamento financeiro quitado. Edite o lançamento financeiro diretamente caso necessário.',
-                409,
-            );
+            throw new AppError('Este agendamento já possui lançamento financeiro quitado. Edite o lançamento financeiro diretamente caso necessário.', 409);
         }
 
         const resolvedItems: PersistAppointmentServiceItem[] = [];
@@ -181,8 +144,6 @@ export class AppointmentServicesService {
             });
         }
 
-        return this.appointmentServicesRepository.transaction((tx) =>
-            this.appointmentServicesRepository.replaceForAppointment(appointmentId, resolvedItems, tx),
-        );
+        return this.appointmentServicesRepository.transaction((tx) => this.appointmentServicesRepository.replaceForAppointment(appointmentId, resolvedItems, tx));
     }
 }

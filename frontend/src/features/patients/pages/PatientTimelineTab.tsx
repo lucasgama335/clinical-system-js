@@ -11,6 +11,7 @@ import {
     FileText,
     Loader2,
     Lock,
+    MessageCircle,
     RefreshCw,
     ShieldAlert,
     Stethoscope,
@@ -66,6 +67,13 @@ const CATEGORY_META: Record<
         markerClass: 'bg-slate-600 text-white dark:bg-slate-500',
         badgeClass:
             'bg-slate-100 text-slate-700 ring-slate-200/70 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700',
+    },
+    communication: {
+        label: 'Comunicações',
+        icon: MessageCircle,
+        markerClass: 'bg-teal-500 text-white dark:bg-teal-600',
+        badgeClass:
+            'bg-teal-50 text-teal-700 ring-teal-200/70 dark:bg-teal-500/15 dark:text-teal-200 dark:ring-teal-500/30',
     },
 };
 
@@ -190,6 +198,7 @@ export function PatientTimelineTab() {
         base.push(
             { id: 'document', label: CATEGORY_META.document.label },
             { id: 'financial', label: CATEGORY_META.financial.label },
+            { id: 'communication', label: CATEGORY_META.communication.label },
         );
         return base;
     }, [canSeeClinicalTimeline]);
@@ -413,7 +422,9 @@ export function PatientTimelineTab() {
                             role="alert"
                             className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-red-200 bg-red-50/80 px-4 py-3 text-xs text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200"
                         >
-                            <span>{getApiErrorMessage(error, 'Erro ao carregar mais atividades.')}</span>
+                            <span>
+                                {getApiErrorMessage(error, 'Erro ao carregar mais atividades.')}
+                            </span>
                             <Button
                                 type="button"
                                 variant="secondary"

@@ -40,6 +40,7 @@ import {
     FileText,
     IdCard,
     Loader2,
+    MessageCircle,
     Pencil,
     Phone,
     Play,
@@ -88,6 +89,7 @@ interface AppointmentDetailDrawerProps {
     suspendDismiss?: boolean;
     onClose: () => void;
     onChangeStatus: (appointment: ApiAppointment, status: AppointmentStatus) => void;
+    onWhatsappConfirm: (appointment: ApiAppointment) => void;
     onEdit: (appointment: ApiAppointment) => void;
     onDelete: (appointment: ApiAppointment) => void;
 }
@@ -104,16 +106,7 @@ const NEXT_WORKFLOW_STEP: Partial<
         }
     >
 > = {
-    scheduled: {
-        nextStatus: 'confirmed',
-        label: 'Confirmar presença',
-        icon: CheckCircle2,
-    },
-    rescheduled: {
-        nextStatus: 'confirmed',
-        label: 'Confirmar presença',
-        icon: CheckCircle2,
-    },
+    // Situações "Agendado"/"Remarcado" usam o botão "Confirmar por WhatsApp" (link de confirmação)
     confirmed: {
         nextStatus: 'waiting_room',
         label: 'Aguardando atendimento',
@@ -148,6 +141,7 @@ export function AppointmentDetailDrawer({
     suspendDismiss = false,
     onClose,
     onChangeStatus,
+    onWhatsappConfirm,
     onEdit,
     onDelete,
 }: AppointmentDetailDrawerProps) {
@@ -327,6 +321,9 @@ export function AppointmentDetailDrawer({
         NextStepIcon &&
         (nextStep.nextStatus !== 'in_progress' || isScheduleOwner),
     );
+    const isAwaitingWhatsappConfirmation =
+        appointment.status === 'scheduled' || appointment.status === 'rescheduled';
+    const showWhatsappConfirmButton = canUpdate && isAwaitingWhatsappConfirmation;
 
     const plannedCashTotalCents = plannedServices.reduce(
         (acc, s) => acc + s.cashPriceCents * s.quantity,
@@ -410,6 +407,23 @@ export function AppointmentDetailDrawer({
                                     </div>
                                 </div>
                                 <div className="flex items-center gap-2 shrink-0">
+                                    {showWhatsappConfirmButton && (
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            className="hidden sm:inline-flex"
+                                            disabled={isDeleting || isUpdatingStatus}
+                                            leftIcon={
+                                                <MessageCircle
+                                                    className="h-4 w-4"
+                                                    aria-hidden="true"
+                                                />
+                                            }
+                                            onClick={() => onWhatsappConfirm(appointment)}
+                                        >
+                                            Confirmar por WhatsApp
+                                        </Button>
+                                    )}
                                     {showNextStepButton && nextStep && NextStepIcon && (
                                         <Button
                                             type="button"
@@ -441,6 +455,20 @@ export function AppointmentDetailDrawer({
                                     </button>
                                 </div>
                             </div>
+                            {showWhatsappConfirmButton && (
+                                <Button
+                                    type="button"
+                                    size="md"
+                                    className="w-full sm:hidden"
+                                    disabled={isDeleting || isUpdatingStatus}
+                                    leftIcon={
+                                        <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                                    }
+                                    onClick={() => onWhatsappConfirm(appointment)}
+                                >
+                                    Confirmar por WhatsApp
+                                </Button>
+                            )}
                             {showNextStepButton && nextStep && NextStepIcon && (
                                 <Button
                                     type="button"
@@ -622,10 +650,7 @@ export function AppointmentDetailDrawer({
                                                                     ],
                                                                 )}
                                                             >
-                                                                {
-                                                                    appointment.queueTicket
-                                                                        .ticketCode
-                                                                }
+                                                                {appointment.queueTicket.ticketCode}
                                                             </span>
                                                             <span className="block text-[11px] font-normal text-slate-500 dark:text-slate-400">
                                                                 {
@@ -715,7 +740,9 @@ export function AppointmentDetailDrawer({
                                                 </h3>
                                                 {appointment.patientId && (
                                                     <Link
-                                                        to={buildRoute('patientRecord', { patientId: appointment.patientId })}
+                                                        to={buildRoute('patientRecord', {
+                                                            patientId: appointment.patientId,
+                                                        })}
                                                         onClick={handleClose}
                                                         className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:text-brand-800 dark:text-brand-300 dark:hover:text-brand-200 whitespace-nowrap"
                                                     >

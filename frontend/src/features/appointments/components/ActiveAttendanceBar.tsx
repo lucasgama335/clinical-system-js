@@ -10,7 +10,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Clock, FileText } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router';
-import { appointmentKeys, useActiveAttendance, useUpdateAppointmentStatus } from '../api/appointmentsApi';
+import {
+    appointmentKeys,
+    useActiveAttendance,
+    useUpdateAppointmentStatus,
+} from '../api/appointmentsApi';
 import { APPOINTMENT_TYPE_LABELS } from '../utils/scheduleUtils';
 
 function formatElapsedDuration(totalSeconds: number): string {
@@ -92,7 +96,9 @@ export function ActiveAttendanceBar() {
                 getApiErrorCode(err) === 'APPOINTMENT_STALE_VERSION'
             ) {
                 setConfirmAppointmentId(null);
-                void queryClient.invalidateQueries({ queryKey: appointmentKeys.activeAttendance() });
+                void queryClient.invalidateQueries({
+                    queryKey: appointmentKeys.activeAttendance(),
+                });
                 void queryClient.invalidateQueries({ queryKey: appointmentKeys.lists() });
                 void queryClient.invalidateQueries({ queryKey: appointmentKeys.summaries() });
             }
@@ -156,7 +162,9 @@ export function ActiveAttendanceBar() {
                                 className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-emerald-300/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:bg-emerald-100/70 hover:text-slate-950 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 dark:border-emerald-700/80 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-emerald-900/60"
                             >
                                 <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                                <span>{isOnPatientRecord ? 'Prontuário aberto' : 'Prontuário'}</span>
+                                <span>
+                                    {isOnPatientRecord ? 'Prontuário aberto' : 'Prontuário'}
+                                </span>
                             </Link>
                         )}
 

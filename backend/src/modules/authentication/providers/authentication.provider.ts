@@ -167,9 +167,10 @@ export class UserSessionsRevocationProvider implements IUserSessionsRevocationPr
                     pipeline.set(entry.key, entry.value, 'EX', entry.ttlSeconds, 'NX');
                 }
                 const results = await pipeline.exec();
-                const hasCommandError = !Array.isArray(results)
-                    || results.length !== entries.length
-                    || results.some((result) => result instanceof Error || (Array.isArray(result) && Boolean(result[0])));
+                const hasCommandError =
+                    !Array.isArray(results) ||
+                    results.length !== entries.length ||
+                    results.some((result) => result instanceof Error || (Array.isArray(result) && Boolean(result[0])));
                 if (!hasCommandError) {
                     return;
                 }
@@ -180,12 +181,7 @@ export class UserSessionsRevocationProvider implements IUserSessionsRevocationPr
         await Promise.allSettled(entries.map((entry) => this.cache.set(entry.key, entry.value, 'EX', entry.ttlSeconds, 'NX')));
     }
 
-    private async writeActiveStatusWithoutEval(
-        userId: string,
-        status: '0' | '1',
-        changedAtMs: number,
-        ttlSeconds: number,
-    ): Promise<void> {
+    private async writeActiveStatusWithoutEval(userId: string, status: '0' | '1', changedAtMs: number, ttlSeconds: number): Promise<void> {
         const activeKey = `user-active:${userId}`;
         const current = await this.cache.get(activeKey);
         if (current !== null && changedAtMs < parseActiveStatusTimestamp(current)) {
@@ -194,12 +190,7 @@ export class UserSessionsRevocationProvider implements IUserSessionsRevocationPr
         await this.cache.set(activeKey, formatActiveStatus(status === '1', changedAtMs), 'EX', ttlSeconds);
     }
 
-    private async writeActiveStatusGuarded(
-        userId: string,
-        status: '0' | '1',
-        changedAtMs: number,
-        ttlSeconds: number,
-    ): Promise<void> {
+    private async writeActiveStatusGuarded(userId: string, status: '0' | '1', changedAtMs: number, ttlSeconds: number): Promise<void> {
         const activeKey = `user-active:${userId}`;
         if (this.cache.eval) {
             try {

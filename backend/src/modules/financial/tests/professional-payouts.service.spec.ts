@@ -95,13 +95,7 @@ describe('[UNIT TEST]: Módulo Financeiro - ProfessionalPayoutsService', () => {
         const permissionsByUser = new Map<string, string[]>([
             [
                 MANAGER_ID,
-                [
-                    PERMISSIONS.FINANCIAL_CREATE,
-                    PERMISSIONS.FINANCIAL_UPDATE,
-                    PERMISSIONS.FINANCIAL_DELETE,
-                    PERMISSIONS.FINANCIAL_SHOW_ALL,
-                    PERMISSIONS.FINANCIAL_PAYOUTS_MANAGE,
-                ],
+                [PERMISSIONS.FINANCIAL_CREATE, PERMISSIONS.FINANCIAL_UPDATE, PERMISSIONS.FINANCIAL_DELETE, PERMISSIONS.FINANCIAL_SHOW_ALL, PERMISSIONS.FINANCIAL_PAYOUTS_MANAGE],
             ],
             [PROF_A_ID, [PERMISSIONS.FINANCIAL_SHOW]],
         ]);
@@ -184,12 +178,9 @@ describe('[UNIT TEST]: Módulo Financeiro - ProfessionalPayoutsService', () => {
         expect(closedPayout.itemsSnapshot).toHaveLength(1);
 
         // Tentar fechar novamente falha com 409
-        await expect(
-            payoutsService.create(
-                { professionalId: PROF_A_ID, periodStart: '2026-12-01', periodEnd: '2026-12-31' },
-                MANAGER_ID,
-            ),
-        ).rejects.toMatchObject({ statusCode: 409 });
+        await expect(payoutsService.create({ professionalId: PROF_A_ID, periodStart: '2026-12-01', periodEnd: '2026-12-31' }, MANAGER_ID)).rejects.toMatchObject({
+            statusCode: 409,
+        });
 
         // Comanda vinculada ao lote fechado bloqueia edição e exclusão
         await expect(ordersService.delete(paidOrder.id, MANAGER_ID)).rejects.toMatchObject({
@@ -197,11 +188,7 @@ describe('[UNIT TEST]: Módulo Financeiro - ProfessionalPayoutsService', () => {
         });
 
         // Estorno reabre itens e permite alteração novamente
-        const reopened = await payoutsService.reopen(
-            closedPayout.id,
-            { reason: 'Ajuste no valor de laboratório' },
-            MANAGER_ID,
-        );
+        const reopened = await payoutsService.reopen(closedPayout.id, { reason: 'Ajuste no valor de laboratório' }, MANAGER_ID);
         expect(reopened.status).toBe('cancelled');
         expect(reopened.cancellationReason).toBe('Ajuste no valor de laboratório');
 

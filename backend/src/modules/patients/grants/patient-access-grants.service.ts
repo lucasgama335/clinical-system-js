@@ -41,10 +41,7 @@ export class PatientAccessGrantsService {
             throw new AppError('A data de expiração deve estar no futuro.', 400);
         }
 
-        const [granteeUser, patient] = await Promise.all([
-            this.usersRepository.findById(data.granteeUserId),
-            this.patientsRepository.findById(data.patientId),
-        ]);
+        const [granteeUser, patient] = await Promise.all([this.usersRepository.findById(data.granteeUserId), this.patientsRepository.findById(data.patientId)]);
 
         if (!granteeUser) {
             throw new AppError('Usuário beneficiário não encontrado.', 404);

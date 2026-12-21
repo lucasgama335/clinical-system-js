@@ -4,12 +4,7 @@ import type { ProfessionalPayoutItemSnapshotJson } from '@/database/schemas/fina
 import crypto from 'node:crypto';
 import type { IProfessionalPayoutsRepository, StatementJoinedRow } from '../../repositories/professional-payouts.repository';
 import type { FinancialOrderItemView } from '../../types/financial-orders.types';
-import type {
-    PayoutStatementFilters,
-    ProfessionalPayoutDetailView,
-    ProfessionalPayoutView,
-    ProfessionalPayoutsListFilters,
-} from '../../types/professional-payouts.types';
+import type { PayoutStatementFilters, ProfessionalPayoutDetailView, ProfessionalPayoutView, ProfessionalPayoutsListFilters } from '../../types/professional-payouts.types';
 import type { InMemoryFinancialOrdersRepository } from './in-memory-financial-orders.repository';
 
 export class InMemoryProfessionalPayoutsRepository implements IProfessionalPayoutsRepository {
@@ -133,10 +128,7 @@ export class InMemoryProfessionalPayoutsRepository implements IProfessionalPayou
 
         for (const order of this.ordersRepo.orders.values()) {
             if (order.status !== 'paid') continue;
-            if (
-                order.occurredAt.getTime() < params.startBoundary.getTime() ||
-                order.occurredAt.getTime() > params.endBoundary.getTime()
-            ) {
+            if (order.occurredAt.getTime() < params.startBoundary.getTime() || order.occurredAt.getTime() > params.endBoundary.getTime()) {
                 continue;
             }
             for (const item of order.items) {
@@ -148,10 +140,7 @@ export class InMemoryProfessionalPayoutsRepository implements IProfessionalPayou
         }
 
         if (matched.length === 0 || (requested && matched.length !== requested.size)) {
-            throw new AppError(
-                'Não há itens quitados pendentes de repasse para fechar neste período (ou parte dos itens já foi fechada em outro lote).',
-                409,
-            );
+            throw new AppError('Não há itens quitados pendentes de repasse para fechar neste período (ou parte dos itens já foi fechada em outro lote).', 409);
         }
 
         const payoutId = crypto.randomUUID();
@@ -211,10 +200,7 @@ export class InMemoryProfessionalPayoutsRepository implements IProfessionalPayou
         return detail;
     }
 
-    async reopenPayoutBatch(
-        id: string,
-        data: { actorId: string; reason: string },
-    ): Promise<ProfessionalPayoutDetailView | null> {
+    async reopenPayoutBatch(id: string, data: { actorId: string; reason: string }): Promise<ProfessionalPayoutDetailView | null> {
         const existing = this.payouts.get(id);
         if (!existing || existing.status !== 'paid') return null;
 

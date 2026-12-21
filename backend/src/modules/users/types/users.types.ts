@@ -4,6 +4,8 @@ import { LoginAttempt, RefreshToken } from '../../authentication/types/authentic
 import { Department } from '../../departments/types/departments.types';
 import { Permission } from '../../permissions/types/permissions.types';
 
+export type DefaultDashboard = 'professional' | 'administrative';
+
 export type UserRelations = {
     departments: Department[];
     permissions: Permission[];
@@ -26,6 +28,7 @@ export interface UpdateOwnProfileDTO {
     professionalCouncilState?: string | null;
     professionalCouncilNumber?: string | null;
     professionalRqe?: string | null;
+    defaultDashboard?: DefaultDashboard;
 }
 
 export interface UpdateUserDTO {
@@ -39,6 +42,7 @@ export interface UpdateUserDTO {
     professionalCouncilNumber?: string | null;
     professionalRqe?: string | null;
     isEmailConfirmed?: boolean;
+    defaultDashboard?: DefaultDashboard;
 }
 
 export interface UsersFilters {

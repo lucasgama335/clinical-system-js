@@ -11,19 +11,10 @@ import { resolveActorDisplayName } from '../shared/actor-display-name';
 import { IPatientViewDedupeCache, PATIENT_VIEW_DEDUPE_TTL_SECONDS, shouldAuditPatientView } from '../shared/view-dedupe';
 import { IPatientTimelineRecorder, noopPatientTimelineRecorder } from '../timeline/patient-timeline.service';
 import { PATIENT_TIMELINE_ACTIONS } from '../timeline/patient-timeline.types';
-import {
-    buildClinicalTimelineSummary,
-    buildEmptyProfileView,
-    computeProfileChangedFields,
-    toProfileView,
-} from './clinical-profile.mapper';
+import { buildClinicalTimelineSummary, buildEmptyProfileView, computeProfileChangedFields, toProfileView } from './clinical-profile.mapper';
 import { IPatientClinicalProfileRepository } from './patient-clinical-profile.repository';
 import { UpsertPatientClinicalProfileDTO } from './patient-clinical-profile.schemas';
-import {
-    PatientClinicalProfileRecord,
-    PatientClinicalProfileView,
-    UpsertPatientClinicalProfilePersistenceInput,
-} from './patient-clinical-profile.types';
+import { PatientClinicalProfileRecord, PatientClinicalProfileView, UpsertPatientClinicalProfilePersistenceInput } from './patient-clinical-profile.types';
 
 export class PatientClinicalProfileService {
     constructor(
@@ -159,7 +150,8 @@ export class PatientClinicalProfileService {
                     return buildEmptyProfileView(patient.id);
                 }
 
-                const preservedActorName = existing.updatedByName?.trim() || (existing.updatedById ? await resolveActorDisplayName(this.usersRepository, existing.updatedById, { tx }) : null);
+                const preservedActorName =
+                    existing.updatedByName?.trim() || (existing.updatedById ? await resolveActorDisplayName(this.usersRepository, existing.updatedById, { tx }) : null);
 
                 return toProfileView(existing, preservedActorName);
             }

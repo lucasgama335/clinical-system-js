@@ -1,0 +1,1 @@
+ALTER TABLE "whatsapp_automation_rules" ADD COLUMN "professional_ids" jsonb;

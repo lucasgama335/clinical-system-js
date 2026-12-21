@@ -1,11 +1,7 @@
 import { TransactionClient } from '@/database';
 import crypto from 'node:crypto';
 import type { IFinancialOrdersRepository, PersistFinancialOrderPayload } from '../../repositories/financial-orders.repository';
-import type {
-    FinancialOrderView,
-    FinancialOrdersKpiSummary,
-    FinancialOrdersListFilters,
-} from '../../types/financial-orders.types';
+import type { FinancialOrderView, FinancialOrdersKpiSummary, FinancialOrdersListFilters } from '../../types/financial-orders.types';
 
 export class InMemoryFinancialOrdersRepository implements IFinancialOrdersRepository {
     public orders = new Map<string, FinancialOrderView>();
@@ -51,9 +47,7 @@ export class InMemoryFinancialOrdersRepository implements IFinancialOrdersReposi
             rows = rows.filter((o) => o.items.some((i) => i.professionalId === filters.professionalId));
         }
         if (filters.paymentMethodId) {
-            rows = rows.filter((o) =>
-                o.payments.some((p) => p.paymentMethodId === filters.paymentMethodId),
-            );
+            rows = rows.filter((o) => o.payments.some((p) => p.paymentMethodId === filters.paymentMethodId));
         }
 
         rows.sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
@@ -70,9 +64,7 @@ export class InMemoryFinancialOrdersRepository implements IFinancialOrdersReposi
         let ownPendingItemsGross = 0;
 
         for (const order of nonCancelled) {
-            const matchingItems = filters.professionalId
-                ? order.items.filter((i) => i.professionalId === filters.professionalId)
-                : order.items;
+            const matchingItems = filters.professionalId ? order.items.filter((i) => i.professionalId === filters.professionalId) : order.items;
             for (const item of matchingItems) {
                 grossBilledCents += item.grossAmountCents;
                 totalFeeCents += item.allocatedFeeCents;
@@ -87,14 +79,8 @@ export class InMemoryFinancialOrdersRepository implements IFinancialOrdersReposi
             }
         }
 
-        const receivedPaidCents =
-            scope === 'own'
-                ? ownPaidItemsGross
-                : nonCancelled.reduce((acc, o) => acc + o.totalPaidCents, 0);
-        const pendingBalanceCents =
-            scope === 'own'
-                ? ownPendingItemsGross
-                : nonCancelled.reduce((acc, o) => acc + (o.grossTotalCents - o.totalPaidCents), 0);
+        const receivedPaidCents = scope === 'own' ? ownPaidItemsGross : nonCancelled.reduce((acc, o) => acc + o.totalPaidCents, 0);
+        const pendingBalanceCents = scope === 'own' ? ownPendingItemsGross : nonCancelled.reduce((acc, o) => acc + (o.grossTotalCents - o.totalPaidCents), 0);
 
         return {
             orders: rows.slice(offset, offset + filters.limit),
@@ -156,10 +142,7 @@ export class InMemoryFinancialOrdersRepository implements IFinancialOrdersReposi
         return order;
     }
 
-    async replaceOrderGraph(
-        id: string,
-        data: Omit<PersistFinancialOrderPayload, 'patientId' | 'patientName' | 'appointmentId'>,
-    ): Promise<FinancialOrderView | null> {
+    async replaceOrderGraph(id: string, data: Omit<PersistFinancialOrderPayload, 'patientId' | 'patientName' | 'appointmentId'>): Promise<FinancialOrderView | null> {
         const existing = this.orders.get(id);
         if (!existing) return null;
 

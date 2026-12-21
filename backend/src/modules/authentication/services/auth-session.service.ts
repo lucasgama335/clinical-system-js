@@ -98,17 +98,11 @@ export class AuthSessionService {
         const ownedSession = await this.deps.userRepository.transaction(async (tx) => {
             await this.deps.userRepository.setTokensRevokedAt(userId, revokedAt, tx);
 
-            const validSession = keepCurrentSession
-                ? await this.deps.sessionIssuer.findValidOwnedSessionForUpdate(userId, currentRefreshToken, tx)
-                : null;
+            const validSession = keepCurrentSession ? await this.deps.sessionIssuer.findValidOwnedSessionForUpdate(userId, currentRefreshToken, tx) : null;
 
             if (validSession) {
                 await this.deps.refreshTokenRepository.revokeAllTokensByUser(userId, validSession.hashedToken, tx);
-                await this.deps.trustedDevicesRepository.revokeAllByUser(
-                    userId,
-                    currentTrustedDeviceToken ? hashToken(currentTrustedDeviceToken) : undefined,
-                    tx,
-                );
+                await this.deps.trustedDevicesRepository.revokeAllByUser(userId, currentTrustedDeviceToken ? hashToken(currentTrustedDeviceToken) : undefined, tx);
             } else {
                 await this.deps.refreshTokenRepository.revokeAllTokensByUser(userId, undefined, tx);
                 await this.deps.trustedDevicesRepository.revokeAllByUser(userId, undefined, tx);

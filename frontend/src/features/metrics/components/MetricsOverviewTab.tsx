@@ -81,7 +81,9 @@ function DeltaBadge({
     return (
         <span
             title={
-                previousValueText ? `Período anterior: ${previousValueText}` : 'Comparado ao período anterior'
+                previousValueText
+                    ? `Período anterior: ${previousValueText}`
+                    : 'Comparado ao período anterior'
             }
             className={cn(
                 'inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums',
@@ -218,12 +220,10 @@ function HighlightsCard({
                     role="group"
                     aria-label="Entidade dos destaques"
                 >
-                    {(
-                        [
-                            { id: 'professionals' as const, label: 'Profissionais' },
-                            { id: 'departments' as const, label: 'Departamentos' },
-                        ]
-                    ).map((option) => {
+                    {[
+                        { id: 'professionals' as const, label: 'Profissionais' },
+                        { id: 'departments' as const, label: 'Departamentos' },
+                    ].map((option) => {
                         const active = topView === option.id;
                         return (
                             <button
@@ -277,7 +277,8 @@ function HighlightsCard({
                     <ol className="space-y-3.5">
                         {items.map((item, index) => {
                             const value = valueAccessor(item);
-                            const widthPct = maxValue > 0 ? Math.max(4, (value / maxValue) * 100) : 0;
+                            const widthPct =
+                                maxValue > 0 ? Math.max(4, (value / maxValue) * 100) : 0;
                             return (
                                 <li key={item.id} className="flex items-start gap-3">
                                     <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[11px] font-semibold text-slate-500 tabular-nums dark:bg-slate-800 dark:text-slate-400">
@@ -358,9 +359,7 @@ export function MetricsOverviewTab({
         canViewFinancial ? '1' : '0',
     ].join('|');
     const refreshToken =
-        refreshRequest && refreshRequest.signature === filterSignature
-            ? refreshRequest.nonce
-            : 0;
+        refreshRequest && refreshRequest.signature === filterSignature ? refreshRequest.nonce : 0;
 
     const overviewParams = useMemo<MetricsOverviewParams>(
         () => ({
@@ -433,7 +432,8 @@ export function MetricsOverviewTab({
     );
 
     const data = overviewQuery.data;
-    const activeTopQuery = topView === 'professionals' ? topProfessionalsQuery : topDepartmentsQuery;
+    const activeTopQuery =
+        topView === 'professionals' ? topProfessionalsQuery : topDepartmentsQuery;
 
     const handleRefresh = () => {
         setRefreshRequest((prev) => ({
@@ -629,8 +629,7 @@ export function MetricsOverviewTab({
                                         Evolução no período
                                     </h2>
                                     <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                                        {granularityLabel} ·{' '}
-                                        {formatDateBr(data.meta.startDate)} a{' '}
+                                        {granularityLabel} · {formatDateBr(data.meta.startDate)} a{' '}
                                         {formatDateBr(data.meta.endDate)}
                                     </p>
                                 </div>
@@ -640,12 +639,10 @@ export function MetricsOverviewTab({
                                         role="group"
                                         aria-label="Métrica do gráfico"
                                     >
-                                        {(
-                                            [
-                                                { id: 'operational' as const, label: 'Operação' },
-                                                { id: 'financial' as const, label: 'Financeiro' },
-                                            ]
-                                        ).map((option) => {
+                                        {[
+                                            { id: 'operational' as const, label: 'Operação' },
+                                            { id: 'financial' as const, label: 'Financeiro' },
+                                        ].map((option) => {
                                             const active = effectiveChartMode === option.id;
                                             return (
                                                 <button
@@ -842,9 +839,7 @@ export function MetricsOverviewTab({
                                         value: formatInteger(data.kpis.noShowCount.value),
                                         previousValueLabel:
                                             data.kpis.noShowCount.previousValue !== null
-                                                ? formatInteger(
-                                                      data.kpis.noShowCount.previousValue,
-                                                  )
+                                                ? formatInteger(data.kpis.noShowCount.previousValue)
                                                 : null,
                                     },
                                     {

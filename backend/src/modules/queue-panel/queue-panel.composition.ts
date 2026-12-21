@@ -1,18 +1,7 @@
 import { auditLogsService, userPermissionsProvider } from '@/common/composition-root';
-import {
-    appointmentsRepository,
-    departmentsRepository,
-    patientsRepository,
-    queuePanelRepository,
-    userRepository,
-} from '@/database/repositories';
+import { appointmentsRepository, departmentsRepository, patientsRepository, queuePanelRepository, userRepository } from '@/database/repositories';
 import { AppointmentQueueSyncService } from './appointment-queue-sync.service';
-import {
-    QueueTicketsController,
-    ServiceLocationsController,
-    TvDisplaysController,
-    TvPanelController,
-} from './queue-panel.controller';
+import { QueueTicketsController, ServiceLocationsController, TvDisplaysController, TvPanelController } from './queue-panel.controller';
 import { ServiceLocationsService } from './service-locations.service';
 import { QueueTicketsService } from './queue-tickets.service';
 import { TvPanelBroker } from './tv-panel.broker';
@@ -23,21 +12,9 @@ import { TvDisplaysService } from './tv-displays.service';
 export const tvPanelBroker = new TvPanelBroker();
 const tvPairingStore = new TvPairingStore();
 
-const serviceLocationsService = new ServiceLocationsService(
-    queuePanelRepository,
-    departmentsRepository,
-    userRepository,
-    tvPanelBroker,
-    auditLogsService,
-);
+const serviceLocationsService = new ServiceLocationsService(queuePanelRepository, departmentsRepository, userRepository, tvPanelBroker, auditLogsService);
 
-const tvDisplaysService = new TvDisplaysService(
-    queuePanelRepository,
-    departmentsRepository,
-    tvPairingStore,
-    tvPanelBroker,
-    auditLogsService,
-);
+const tvDisplaysService = new TvDisplaysService(queuePanelRepository, departmentsRepository, tvPairingStore, tvPanelBroker, auditLogsService);
 
 const queueTicketsService = new QueueTicketsService(
     queuePanelRepository,
@@ -52,11 +29,7 @@ const queueTicketsService = new QueueTicketsService(
 
 const tvPanelService = new TvPanelService(queuePanelRepository, tvPairingStore);
 
-export const appointmentQueueSync = new AppointmentQueueSyncService(
-    queuePanelRepository,
-    tvPanelBroker,
-    auditLogsService,
-);
+export const appointmentQueueSync = new AppointmentQueueSyncService(queuePanelRepository, tvPanelBroker, auditLogsService);
 
 export const serviceLocationsController = new ServiceLocationsController(serviceLocationsService);
 export const tvDisplaysController = new TvDisplaysController(tvDisplaysService);

@@ -2,14 +2,7 @@ import { escapeLikePattern } from '@/common/utils/escape-like';
 import { CLINIC_TIMEZONE } from '@/modules/patients/registration/patients.schemas';
 import { DatabaseType, TransactionClient } from '@/database';
 import { sql, type SQL } from 'drizzle-orm';
-import type {
-    InactivePatientItem,
-    InactivePatientsFilters,
-    MetricsAppointmentAggregate,
-    MetricsFinancialAggregate,
-    MetricsGranularity,
-    MetricsPeriodFilters,
-} from '../types';
+import type { InactivePatientItem, InactivePatientsFilters, MetricsAppointmentAggregate, MetricsFinancialAggregate, MetricsGranularity, MetricsPeriodFilters } from '../types';
 
 function toNumber(value: unknown): number {
     if (typeof value === 'number') return value;
@@ -76,33 +69,16 @@ export interface PayoutPaidStatsRow {
 export interface MetricsRepository {
     getAppointmentSummary(filters: MetricsPeriodFilters): Promise<MetricsAppointmentAggregate>;
     getFinancialSummary(filters: MetricsPeriodFilters): Promise<MetricsFinancialAggregate>;
-    getAppointmentSeries(
-        filters: MetricsPeriodFilters,
-        granularity: MetricsGranularity,
-    ): Promise<{ period: string; appointments: number; completed: number; evasion: number }[]>;
-    getFinancialSeries(
-        filters: MetricsPeriodFilters,
-        granularity: MetricsGranularity,
-    ): Promise<{ period: string; clinicRevenueCents: number; payoutsGeneratedCents: number }[]>;
-    getProfessionalAppointmentStats(
-        filters: MetricsPeriodFilters,
-    ): Promise<AppointmentStatsRow[]>;
+    getAppointmentSeries(filters: MetricsPeriodFilters, granularity: MetricsGranularity): Promise<{ period: string; appointments: number; completed: number; evasion: number }[]>;
+    getFinancialSeries(filters: MetricsPeriodFilters, granularity: MetricsGranularity): Promise<{ period: string; clinicRevenueCents: number; payoutsGeneratedCents: number }[]>;
+    getProfessionalAppointmentStats(filters: MetricsPeriodFilters): Promise<AppointmentStatsRow[]>;
     getProfessionalFinancialStats(filters: MetricsPeriodFilters): Promise<FinancialStatsRow[]>;
-    getProfessionalPaidPayoutStats(
-        filters: MetricsPeriodFilters,
-    ): Promise<PayoutPaidStatsRow[]>;
+    getProfessionalPaidPayoutStats(filters: MetricsPeriodFilters): Promise<PayoutPaidStatsRow[]>;
     getDepartmentAppointmentStats(filters: MetricsPeriodFilters): Promise<AppointmentStatsRow[]>;
     getDepartmentFinancialStats(filters: MetricsPeriodFilters): Promise<FinancialStatsRow[]>;
     getDepartmentPaidPayoutStats(filters: MetricsPeriodFilters): Promise<PayoutPaidStatsRow[]>;
-    countInactivePatients(
-        cutoffDate: Date,
-        filters: Omit<InactivePatientsFilters, 'cutoffDate' | 'sortBy'>,
-    ): Promise<number>;
-    listInactivePatients(
-        filters: InactivePatientsFilters,
-        limit: number,
-        offset: number,
-    ): Promise<InactivePatientItem[]>;
+    countInactivePatients(cutoffDate: Date, filters: Omit<InactivePatientsFilters, 'cutoffDate' | 'sortBy'>): Promise<number>;
+    listInactivePatients(filters: InactivePatientsFilters, limit: number, offset: number): Promise<InactivePatientItem[]>;
 }
 
 export class DrizzleMetricsRepository implements MetricsRepository {
@@ -116,10 +92,7 @@ export class DrizzleMetricsRepository implements MetricsRepository {
         });
     }
 
-    private appointmentWhere(
-        filters: MetricsPeriodFilters,
-        alias = 'a',
-    ): SQL {
+    private appointmentWhere(filters: MetricsPeriodFilters, alias = 'a'): SQL {
         return sql`
             ${sql.raw(alias)}.starts_at >= ${filters.startDate}
             AND ${sql.raw(alias)}.starts_at <= ${filters.endDate}
@@ -130,14 +103,8 @@ export class DrizzleMetricsRepository implements MetricsRepository {
     }
 
     private financialWhere(filters: MetricsPeriodFilters, orderAlias = 'fo', itemAlias = 'foi'): SQL {
-        const statusCondition =
-            filters.financialBasis === 'paid'
-                ? sql`${sql.raw(orderAlias)}.status = 'paid'`
-                : sql`${sql.raw(orderAlias)}.status <> 'cancelled'`;
-        const billingCondition =
-            filters.billingType === 'all'
-                ? sql`TRUE`
-                : sql`${sql.raw(orderAlias)}.billing_type = ${filters.billingType}`;
+        const statusCondition = filters.financialBasis === 'paid' ? sql`${sql.raw(orderAlias)}.status = 'paid'` : sql`${sql.raw(orderAlias)}.status <> 'cancelled'`;
+        const billingCondition = filters.billingType === 'all' ? sql`TRUE` : sql`${sql.raw(orderAlias)}.billing_type = ${filters.billingType}`;
         return sql`
             ${sql.raw(orderAlias)}.occurred_at >= ${filters.startDate}
             AND ${sql.raw(orderAlias)}.occurred_at <= ${filters.endDate}
@@ -149,7 +116,8 @@ export class DrizzleMetricsRepository implements MetricsRepository {
     }
 
     async getAppointmentSummary(filters: MetricsPeriodFilters): Promise<MetricsAppointmentAggregate> {
-        const result = await this.runReadOnly((tx) => tx.execute(sql`
+        const result = await this.runReadOnly((tx) =>
+            tx.execute(sql`
             SELECT
                 COUNT(*)::int AS total_appointments,
                 COUNT(*) FILTER (WHERE a.status = 'completed')::int AS completed_count,
@@ -165,7 +133,8 @@ export class DrizzleMetricsRepository implements MetricsRepository {
                 ) AS avg_wait_seconds
             FROM appointments a
             WHERE ${this.appointmentWhere(filters, 'a')}
-        `));
+        `),
+        );
         const row = extractRows<Record<string, unknown>>(result)[0] ?? {};
         return {
             totalAppointments: toNumber(row.total_appointments),
@@ -178,7 +147,8 @@ export class DrizzleMetricsRepository implements MetricsRepository {
     }
 
     async getFinancialSummary(filters: MetricsPeriodFilters): Promise<MetricsFinancialAggregate> {
-        const revenueResult = await this.runReadOnly((tx) => tx.execute(sql`
+        const revenueResult = await this.runReadOnly((tx) =>
+            tx.execute(sql`
             SELECT
                 COUNT(DISTINCT fo.id)::int AS orders_count,
                 COALESCE(SUM(foi.gross_amount_cents), 0)::bigint AS gross_revenue_cents,
@@ -188,10 +158,12 @@ export class DrizzleMetricsRepository implements MetricsRepository {
             FROM financial_order_items foi
             INNER JOIN financial_orders fo ON fo.id = foi.order_id
             WHERE ${this.financialWhere(filters, 'fo', 'foi')}
-        `));
+        `),
+        );
         const revenue = extractRows<Record<string, unknown>>(revenueResult)[0] ?? {};
 
-        const payoutResult = await this.runReadOnly((tx) => tx.execute(sql`
+        const payoutResult = await this.runReadOnly((tx) =>
+            tx.execute(sql`
             SELECT COALESCE(SUM(foi.professional_amount_cents), 0)::bigint AS payouts_paid_cents
             FROM financial_order_items foi
             INNER JOIN professional_payouts pp ON pp.id = foi.payout_id
@@ -200,7 +172,8 @@ export class DrizzleMetricsRepository implements MetricsRepository {
               AND pp.paid_at <= ${filters.endDate}
               AND (${filters.departmentId ?? null}::uuid IS NULL OR foi.department_id = ${filters.departmentId ?? null}::uuid)
               AND (${filters.professionalId ?? null}::uuid IS NULL OR foi.professional_id = ${filters.professionalId ?? null}::uuid)
-        `));
+        `),
+        );
         const payout = extractRows<Record<string, unknown>>(payoutResult)[0] ?? {};
 
         return {
@@ -218,7 +191,8 @@ export class DrizzleMetricsRepository implements MetricsRepository {
         granularity: MetricsGranularity,
     ): Promise<{ period: string; appointments: number; completed: number; evasion: number }[]> {
         const bucket = bucketExpression(granularity, sql`a.starts_at`);
-        const result = await this.runReadOnly((tx) => tx.execute(sql`
+        const result = await this.runReadOnly((tx) =>
+            tx.execute(sql`
             SELECT
                 ${bucket} AS period,
                 COUNT(*)::int AS appointments,
@@ -228,7 +202,8 @@ export class DrizzleMetricsRepository implements MetricsRepository {
             WHERE ${this.appointmentWhere(filters, 'a')}
             GROUP BY 1
             ORDER BY 1
-        `));
+        `),
+        );
         return extractRows<Record<string, unknown>>(result).map((row) => ({
             period: String(row.period ?? ''),
             appointments: toNumber(row.appointments),
@@ -242,7 +217,8 @@ export class DrizzleMetricsRepository implements MetricsRepository {
         granularity: MetricsGranularity,
     ): Promise<{ period: string; clinicRevenueCents: number; payoutsGeneratedCents: number }[]> {
         const bucket = bucketExpression(granularity, sql`fo.occurred_at`);
-        const result = await this.runReadOnly((tx) => tx.execute(sql`
+        const result = await this.runReadOnly((tx) =>
+            tx.execute(sql`
             SELECT
                 ${bucket} AS period,
                 COALESCE(SUM(foi.clinic_amount_cents), 0)::bigint AS clinic_revenue_cents,
@@ -252,7 +228,8 @@ export class DrizzleMetricsRepository implements MetricsRepository {
             WHERE ${this.financialWhere(filters, 'fo', 'foi')}
             GROUP BY 1
             ORDER BY 1
-        `));
+        `),
+        );
         return extractRows<Record<string, unknown>>(result).map((row) => ({
             period: String(row.period ?? ''),
             clinicRevenueCents: toNumber(row.clinic_revenue_cents),
@@ -261,7 +238,8 @@ export class DrizzleMetricsRepository implements MetricsRepository {
     }
 
     async getProfessionalAppointmentStats(filters: MetricsPeriodFilters): Promise<AppointmentStatsRow[]> {
-        const result = await this.runReadOnly((tx) => tx.execute(sql`
+        const result = await this.runReadOnly((tx) =>
+            tx.execute(sql`
             SELECT
                 a.professional_id::text AS id,
                 COALESCE(NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), ''), MAX(a.professional_name), 'Profissional') AS name,
@@ -282,7 +260,8 @@ export class DrizzleMetricsRepository implements MetricsRepository {
             WHERE ${this.appointmentWhere(filters, 'a')}
               AND a.professional_id IS NOT NULL
             GROUP BY a.professional_id, u.first_name, u.last_name
-        `));
+        `),
+        );
         return extractRows<Record<string, unknown>>(result).map((row) => ({
             id: String(row.id),
             name: String(row.name ?? 'Profissional'),
@@ -296,7 +275,8 @@ export class DrizzleMetricsRepository implements MetricsRepository {
     }
 
     async getProfessionalFinancialStats(filters: MetricsPeriodFilters): Promise<FinancialStatsRow[]> {
-        const result = await this.runReadOnly((tx) => tx.execute(sql`
+        const result = await this.runReadOnly((tx) =>
+            tx.execute(sql`
             SELECT
                 foi.professional_id::text AS id,
                 COALESCE(NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), ''), MAX(foi.professional_name), 'Profissional') AS name,
@@ -313,7 +293,8 @@ export class DrizzleMetricsRepository implements MetricsRepository {
             WHERE ${this.financialWhere(filters, 'fo', 'foi')}
               AND foi.professional_id IS NOT NULL
             GROUP BY foi.professional_id, u.first_name, u.last_name
-        `));
+        `),
+        );
         return extractRows<Record<string, unknown>>(result).map((row) => ({
             id: String(row.id),
             name: String(row.name ?? 'Profissional'),
@@ -328,7 +309,8 @@ export class DrizzleMetricsRepository implements MetricsRepository {
     }
 
     async getProfessionalPaidPayoutStats(filters: MetricsPeriodFilters): Promise<PayoutPaidStatsRow[]> {
-        const result = await this.runReadOnly((tx) => tx.execute(sql`
+        const result = await this.runReadOnly((tx) =>
+            tx.execute(sql`
             SELECT
                 foi.professional_id::text AS id,
                 COALESCE(SUM(foi.professional_amount_cents), 0)::bigint AS payouts_paid_in_period_cents
@@ -340,7 +322,8 @@ export class DrizzleMetricsRepository implements MetricsRepository {
               AND (${filters.departmentId ?? null}::uuid IS NULL OR foi.department_id = ${filters.departmentId ?? null}::uuid)
               AND (${filters.professionalId ?? null}::uuid IS NULL OR foi.professional_id = ${filters.professionalId ?? null}::uuid)
             GROUP BY foi.professional_id
-        `));
+        `),
+        );
         return extractRows<Record<string, unknown>>(result).map((row) => ({
             id: String(row.id),
             payoutsPaidInPeriodCents: toNumber(row.payouts_paid_in_period_cents),
@@ -348,7 +331,8 @@ export class DrizzleMetricsRepository implements MetricsRepository {
     }
 
     async getDepartmentAppointmentStats(filters: MetricsPeriodFilters): Promise<AppointmentStatsRow[]> {
-        const result = await this.runReadOnly((tx) => tx.execute(sql`
+        const result = await this.runReadOnly((tx) =>
+            tx.execute(sql`
             SELECT
                 COALESCE(a.department_id::text, 'unassigned') AS id,
                 COALESCE(MAX(d.name::text), MAX(a.department_name::text), 'Sem departamento') AS name,
@@ -368,7 +352,8 @@ export class DrizzleMetricsRepository implements MetricsRepository {
             LEFT JOIN departments d ON d.id = a.department_id
             WHERE ${this.appointmentWhere(filters, 'a')}
             GROUP BY COALESCE(a.department_id::text, 'unassigned')
-        `));
+        `),
+        );
         return extractRows<Record<string, unknown>>(result).map((row) => ({
             id: String(row.id),
             name: String(row.name ?? 'Sem departamento'),
@@ -382,7 +367,8 @@ export class DrizzleMetricsRepository implements MetricsRepository {
     }
 
     async getDepartmentFinancialStats(filters: MetricsPeriodFilters): Promise<FinancialStatsRow[]> {
-        const result = await this.runReadOnly((tx) => tx.execute(sql`
+        const result = await this.runReadOnly((tx) =>
+            tx.execute(sql`
             SELECT
                 COALESCE(foi.department_id::text, 'unassigned') AS id,
                 COALESCE(MAX(d.name::text), MAX(foi.department_name::text), 'Sem departamento') AS name,
@@ -398,7 +384,8 @@ export class DrizzleMetricsRepository implements MetricsRepository {
             LEFT JOIN departments d ON d.id = foi.department_id
             WHERE ${this.financialWhere(filters, 'fo', 'foi')}
             GROUP BY COALESCE(foi.department_id::text, 'unassigned')
-        `));
+        `),
+        );
         return extractRows<Record<string, unknown>>(result).map((row) => ({
             id: String(row.id),
             name: String(row.name ?? 'Sem departamento'),
@@ -413,7 +400,8 @@ export class DrizzleMetricsRepository implements MetricsRepository {
     }
 
     async getDepartmentPaidPayoutStats(filters: MetricsPeriodFilters): Promise<PayoutPaidStatsRow[]> {
-        const result = await this.runReadOnly((tx) => tx.execute(sql`
+        const result = await this.runReadOnly((tx) =>
+            tx.execute(sql`
             SELECT
                 COALESCE(foi.department_id::text, 'unassigned') AS id,
                 COALESCE(SUM(foi.professional_amount_cents), 0)::bigint AS payouts_paid_in_period_cents
@@ -425,24 +413,20 @@ export class DrizzleMetricsRepository implements MetricsRepository {
               AND (${filters.departmentId ?? null}::uuid IS NULL OR foi.department_id = ${filters.departmentId ?? null}::uuid)
               AND (${filters.professionalId ?? null}::uuid IS NULL OR foi.professional_id = ${filters.professionalId ?? null}::uuid)
             GROUP BY COALESCE(foi.department_id::text, 'unassigned')
-        `));
+        `),
+        );
         return extractRows<Record<string, unknown>>(result).map((row) => ({
             id: String(row.id),
             payoutsPaidInPeriodCents: toNumber(row.payouts_paid_in_period_cents),
         }));
     }
 
-    private buildInactiveWhere(
-        cutoffDate: Date,
-        filters: Omit<InactivePatientsFilters, 'cutoffDate' | 'sortBy'>,
-    ): SQL {
+    private buildInactiveWhere(cutoffDate: Date, filters: Omit<InactivePatientsFilters, 'cutoffDate' | 'sortBy'>): SQL {
         const conditions: SQL[] = [
             sql`COALESCE(p.last_activity_at, p.created_at) <= ${cutoffDate}`,
             sql`(${filters.lastDepartmentId ?? null}::uuid IS NULL OR p.last_department_id = ${filters.lastDepartmentId ?? null}::uuid)`,
             sql`(${filters.lastProfessionalId ?? null}::uuid IS NULL OR p.last_professional_id = ${filters.lastProfessionalId ?? null}::uuid)`,
-            filters.coverageType === 'all'
-                ? sql`TRUE`
-                : sql`p.coverage_type = ${filters.coverageType}`,
+            filters.coverageType === 'all' ? sql`TRUE` : sql`p.coverage_type = ${filters.coverageType}`,
             filters.activityScope === 'previously_attended'
                 ? sql`p.last_completed_appointment_at IS NOT NULL`
                 : filters.activityScope === 'never_attended'
@@ -469,23 +453,18 @@ export class DrizzleMetricsRepository implements MetricsRepository {
         return sql.join(conditions, sql` AND `);
     }
 
-    async countInactivePatients(
-        cutoffDate: Date,
-        filters: Omit<InactivePatientsFilters, 'cutoffDate' | 'sortBy'>,
-    ): Promise<number> {
-        const result = await this.runReadOnly((tx) => tx.execute(sql`
+    async countInactivePatients(cutoffDate: Date, filters: Omit<InactivePatientsFilters, 'cutoffDate' | 'sortBy'>): Promise<number> {
+        const result = await this.runReadOnly((tx) =>
+            tx.execute(sql`
             SELECT COUNT(*)::int AS total
             FROM patients p
             WHERE ${this.buildInactiveWhere(cutoffDate, filters)}
-        `));
+        `),
+        );
         return toNumber(extractRows<Record<string, unknown>>(result)[0]?.total);
     }
 
-    async listInactivePatients(
-        filters: InactivePatientsFilters,
-        limit: number,
-        offset: number,
-    ): Promise<InactivePatientItem[]> {
+    async listInactivePatients(filters: InactivePatientsFilters, limit: number, offset: number): Promise<InactivePatientItem[]> {
         const orderBy =
             filters.sortBy === 'nameAsc'
                 ? sql`lower(p.full_name) ASC, p.id ASC`
@@ -493,7 +472,8 @@ export class DrizzleMetricsRepository implements MetricsRepository {
                   ? sql`COALESCE(p.last_activity_at, p.created_at) DESC, p.id DESC`
                   : sql`COALESCE(p.last_activity_at, p.created_at) ASC, p.id ASC`;
 
-        const result = await this.runReadOnly((tx) => tx.execute(sql`
+        const result = await this.runReadOnly((tx) =>
+            tx.execute(sql`
             SELECT
                 p.id AS patient_id,
                 p.full_name,
@@ -524,7 +504,8 @@ export class DrizzleMetricsRepository implements MetricsRepository {
             WHERE ${this.buildInactiveWhere(filters.cutoffDate, filters)}
             ORDER BY ${orderBy}
             LIMIT ${limit} OFFSET ${offset}
-        `));
+        `),
+        );
 
         return extractRows<Record<string, unknown>>(result).map((row) => ({
             patientId: String(row.patient_id),
@@ -540,9 +521,7 @@ export class DrizzleMetricsRepository implements MetricsRepository {
             lastCompletedAppointmentAt: toIsoString(row.last_completed_appointment_at),
             daysInactive: toNumber(row.days_inactive),
             lastDepartmentName: row.last_department_name ? String(row.last_department_name) : null,
-            lastProfessionalName: row.last_professional_name
-                ? String(row.last_professional_name)
-                : null,
+            lastProfessionalName: row.last_professional_name ? String(row.last_professional_name) : null,
             hasFutureAppointment: Boolean(row.has_future_appointment),
         }));
     }

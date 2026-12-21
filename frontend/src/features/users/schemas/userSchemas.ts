@@ -19,10 +19,7 @@ const professionalCouncilShape = {
         .string()
         .trim()
         .max(30, 'O número de registro deve ter no máximo 30 caracteres.'),
-    professionalRqe: z
-        .string()
-        .trim()
-        .max(30, 'O número de RQE deve ter no máximo 30 caracteres.'),
+    professionalRqe: z.string().trim().max(30, 'O número de RQE deve ter no máximo 30 caracteres.'),
 };
 
 function validateProfessionalCouncilConsistency(

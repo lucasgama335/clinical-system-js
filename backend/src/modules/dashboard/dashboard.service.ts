@@ -22,9 +22,7 @@ export class DashboardService {
         const referenceDate = this.nowProvider();
         const todayIso = getTodayClinicIsoDate(referenceDate);
         const monthDay = todayIso.slice(5);
-        const accessScope: PatientListAccessScope = this.patientAccessPolicy
-            ? await this.patientAccessPolicy.resolveListScope(actorId)
-            : { scope: 'all' };
+        const accessScope: PatientListAccessScope = this.patientAccessPolicy ? await this.patientAccessPolicy.resolveListScope(actorId) : { scope: 'all' };
 
         const [users, patients] = await Promise.all([
             this.dashboardRepository.findActiveUsersWithBirthday(monthDay),
@@ -32,9 +30,7 @@ export class DashboardService {
         ]);
 
         const professionals: DashboardBirthdayPerson[] = users.flatMap((user) => {
-            const turnsAge = user.birthDate
-                ? calculateAgeFromIsoDate(user.birthDate, referenceDate)
-                : null;
+            const turnsAge = user.birthDate ? calculateAgeFromIsoDate(user.birthDate, referenceDate) : null;
             if (turnsAge === null) return [];
             return [
                 {

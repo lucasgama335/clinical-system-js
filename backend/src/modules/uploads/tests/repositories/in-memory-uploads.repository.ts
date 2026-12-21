@@ -68,9 +68,7 @@ export class InMemoryUploadsRepository implements IUploadsRepository {
     }
 
     async markPendingDeleted(params: MarkPendingUploadDeletedParams, _tx?: TransactionClient): Promise<UploadStorageRef | null> {
-        const index = this.items.findIndex(
-            (item) => item.id === params.uploadId && item.uploadedById === params.actorId && item.status === 'pending' && item.deletedAt === null,
-        );
+        const index = this.items.findIndex((item) => item.id === params.uploadId && item.uploadedById === params.actorId && item.status === 'pending' && item.deletedAt === null);
 
         if (index === -1) {
             return null;

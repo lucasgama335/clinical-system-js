@@ -448,7 +448,9 @@ export function PatientsPage() {
                                                     />
                                                     <div className="min-w-0">
                                                         <Link
-                                                            to={buildRoute('patientRecord', { patientId: patient.id })}
+                                                            to={buildRoute('patientRecord', {
+                                                                patientId: patient.id,
+                                                            })}
                                                             className="font-medium text-slate-900 hover:text-brand-700 dark:text-white dark:hover:text-brand-400 truncate block transition-colors"
                                                         >
                                                             {displayName}
@@ -493,7 +495,9 @@ export function PatientsPage() {
                                             <td className="px-4 py-3.5 align-middle">
                                                 <div className="flex items-center justify-end gap-1">
                                                     <Link
-                                                        to={buildRoute('patientRecord', { patientId: patient.id })}
+                                                        to={buildRoute('patientRecord', {
+                                                            patientId: patient.id,
+                                                        })}
                                                         className="inline-flex min-h-9.5 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-brand-700 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-brand-500/15 whitespace-nowrap transition-colors"
                                                     >
                                                         <ClipboardList
@@ -504,7 +508,9 @@ export function PatientsPage() {
                                                     </Link>
                                                     {canUpdate && (
                                                         <Link
-                                                            to={buildRoute('patientEdit', { patientId: patient.id })}
+                                                            to={buildRoute('patientEdit', {
+                                                                patientId: patient.id,
+                                                            })}
                                                             aria-label={`Editar cadastro de ${displayName}`}
                                                             className="flex min-h-9.5 min-w-9.5 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white transition-colors"
                                                         >
@@ -567,7 +573,9 @@ export function PatientsPage() {
                                             />
                                             <div className="min-w-0">
                                                 <Link
-                                                    to={buildRoute('patientRecord', { patientId: patient.id })}
+                                                    to={buildRoute('patientRecord', {
+                                                        patientId: patient.id,
+                                                    })}
                                                     className="font-display text-sm font-semibold text-slate-900 hover:text-brand-700 dark:text-white dark:hover:text-brand-400 truncate block"
                                                 >
                                                     {displayName}
@@ -597,7 +605,9 @@ export function PatientsPage() {
 
                                     <div className="mt-3.5 flex items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
                                         <Link
-                                            to={buildRoute('patientRecord', { patientId: patient.id })}
+                                            to={buildRoute('patientRecord', {
+                                                patientId: patient.id,
+                                            })}
                                             className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-brand-700 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-brand-500/15"
                                         >
                                             <ClipboardList
@@ -610,7 +620,9 @@ export function PatientsPage() {
                                         <div className="flex items-center gap-1">
                                             {canUpdate && (
                                                 <Link
-                                                    to={buildRoute('patientEdit', { patientId: patient.id })}
+                                                    to={buildRoute('patientEdit', {
+                                                        patientId: patient.id,
+                                                    })}
                                                     aria-label={`Editar cadastro de ${displayName}`}
                                                     className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
                                                 >

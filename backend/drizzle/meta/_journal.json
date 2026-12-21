@@ -239,6 +239,55 @@
       "when": 1797890001000,
       "tag": "0033_add_user_birth_date",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797890002000,
+      "tag": "0034_add_whatsapp_infrastructure",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797890003000,
+      "tag": "0035_add_communication_timeline_category",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797890004000,
+      "tag": "0036_add_rule_professional_filter",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797890005000,
+      "tag": "0037_add_whatsapp_automation_triggers",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797890006000,
+      "tag": "0038_add_whatsapp_automation_settings_and_review",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797890007000,
+      "tag": "0039_drop_whatsapp_warmup",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797890008000,
+      "tag": "0040_add_user_default_dashboard",
+      "breakpoints": true
     }
   ]
 }

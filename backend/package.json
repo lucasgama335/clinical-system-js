@@ -5,6 +5,8 @@
     "main": "index.js",
     "scripts": {
         "dev": "tsx watch src/server.ts",
+        "dev:whatsapp": "tsx src/whatsapp-worker.ts",
+        "start:whatsapp": "node dist/src/whatsapp-worker.js",
         "build": "tsc && tsc-alias",
         "start": "node dist/src/server.js",
         "db:generate": "drizzle-kit generate",
@@ -45,6 +47,7 @@
         "rate-limit-redis": "^6.0.2",
         "sharp": "^0.35.6",
         "ua-parser-js": "^2.0.11",
+        "whatsapp-web.js": "1.34.8",
         "zod": "^4.6.7"
     },
     "devDependencies": {

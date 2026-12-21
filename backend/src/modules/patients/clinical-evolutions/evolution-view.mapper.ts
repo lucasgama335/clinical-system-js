@@ -1,9 +1,4 @@
-import {
-    PatientClinicalEvolutionRecord,
-    PatientClinicalEvolutionView,
-    PatientConsultationType,
-    PatientVitalSigns,
-} from './patient-clinical-evolutions.types';
+import { PatientClinicalEvolutionRecord, PatientClinicalEvolutionView, PatientConsultationType, PatientVitalSigns } from './patient-clinical-evolutions.types';
 
 const CONSULTATION_TYPE_LABELS: Record<PatientConsultationType, string> = {
     consultation: 'Consulta',
@@ -51,10 +46,7 @@ export function normalizeVitalSigns(vitalSigns: PatientVitalSigns | null | undef
     return hasAnyValue ? vitalSigns : null;
 }
 
-export function mergeVitalSigns(
-    existing: PatientVitalSigns | null,
-    patch: Partial<PatientVitalSigns> | null | undefined,
-): PatientVitalSigns | null {
+export function mergeVitalSigns(existing: PatientVitalSigns | null, patch: Partial<PatientVitalSigns> | null | undefined): PatientVitalSigns | null {
     if (patch === undefined) {
         return existing;
     }

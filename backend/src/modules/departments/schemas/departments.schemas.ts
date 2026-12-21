@@ -24,10 +24,13 @@ const departmentDescriptionSchema = z
     .optional()
     .nullable();
 
+const hideInExternalMessagesSchema = z.boolean().optional();
+
 export const departmentsCreateSchema = z.object({
     name: departmentNameSchema,
     description: departmentDescriptionSchema,
     permissions: departmentPermissionsArraySchema,
+    hideInExternalMessages: hideInExternalMessagesSchema,
 });
 
 export const departmentsUpdateSchema = z
@@ -35,8 +38,9 @@ export const departmentsUpdateSchema = z
         name: departmentNameSchema.optional(),
         description: departmentDescriptionSchema,
         permissions: departmentPermissionsArraySchema,
+        hideInExternalMessages: hideInExternalMessagesSchema,
     })
-    .refine((data) => data.name !== undefined || data.description !== undefined || data.permissions !== undefined, {
+    .refine((data) => data.name !== undefined || data.description !== undefined || data.permissions !== undefined || data.hideInExternalMessages !== undefined, {
         message: 'Nenhum campo foi enviado para atualização.',
     });
 

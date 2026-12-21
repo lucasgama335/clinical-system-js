@@ -106,14 +106,7 @@ describe('[UNIT TEST]: Módulo Financeiro - FinancialOrdersService', () => {
 
         permissionsByUser = new Map([
             [OPERATOR_ID, [PERMISSIONS.FINANCIAL_CREATE, PERMISSIONS.FINANCIAL_UPDATE, PERMISSIONS.FINANCIAL_DELETE]],
-            [
-                OPERATOR_WITH_DISCOUNT_ID,
-                [
-                    PERMISSIONS.FINANCIAL_CREATE,
-                    PERMISSIONS.FINANCIAL_UPDATE,
-                    PERMISSIONS.FINANCIAL_DISCOUNT,
-                ],
-            ],
+            [OPERATOR_WITH_DISCOUNT_ID, [PERMISSIONS.FINANCIAL_CREATE, PERMISSIONS.FINANCIAL_UPDATE, PERMISSIONS.FINANCIAL_DISCOUNT]],
             [PROF_ID, [PERMISSIONS.FINANCIAL_SHOW]],
         ]);
 
@@ -235,9 +228,7 @@ describe('[UNIT TEST]: Módulo Financeiro - FinancialOrdersService', () => {
 
         // Simula fechamento de repasse no item
         settled.items[0]!.payoutId = '99999999-9999-4999-8999-999999999999';
-        await expect(
-            service.update(settled.id, { notes: 'Tentativa após repasse' }, OPERATOR_ID),
-        ).rejects.toMatchObject({ statusCode: 409 });
+        await expect(service.update(settled.id, { notes: 'Tentativa após repasse' }, OPERATOR_ID)).rejects.toMatchObject({ statusCode: 409 });
         await expect(service.delete(settled.id, OPERATOR_ID)).rejects.toMatchObject({ statusCode: 409 });
 
         // Destrava e exclui
@@ -286,18 +277,12 @@ describe('[UNIT TEST]: Módulo Financeiro - FinancialOrdersService', () => {
         expect(allResult.summary.receivedPaidCents).toBe(20000);
         expect(allResult.summary.pendingBalanceCents).toBe(20000);
 
-        const filteredByMethod = await service.list(
-            { page: 1, limit: 20, paymentMethodId: pixId },
-            OPERATOR_ID,
-        );
+        const filteredByMethod = await service.list({ page: 1, limit: 20, paymentMethodId: pixId }, OPERATOR_ID);
         expect(filteredByMethod.meta.total).toBe(1);
         expect(filteredByMethod.orders[0]?.patientName).toBe('Paciente Avulso 1');
 
         // PROF_ID possui apenas financial:show -> scope 'own' mesmo se passar professionalId de outro profissional
-        const ownResult = await service.list(
-            { page: 1, limit: 20, professionalId: OTHER_PROF_ID },
-            PROF_ID,
-        );
+        const ownResult = await service.list({ page: 1, limit: 20, professionalId: OTHER_PROF_ID }, PROF_ID);
         expect(ownResult.summary.scope).toBe('own');
         expect(ownResult.meta.total).toBe(1);
         expect(ownResult.orders[0]?.items[0]?.professionalId).toBe(PROF_ID);

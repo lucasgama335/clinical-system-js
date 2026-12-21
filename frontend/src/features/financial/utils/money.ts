@@ -80,11 +80,7 @@ export function formatBrlCurrencyMask(raw: string, previousValue?: string): stri
     const digits = raw.replace(/\D/g, '');
     if (digits === '') return '';
 
-    if (
-        previousValue === 'R$ 0,00' &&
-        raw.length < previousValue.length &&
-        /^0+$/.test(digits)
-    ) {
+    if (previousValue === 'R$ 0,00' && raw.length < previousValue.length && /^0+$/.test(digits)) {
         return '';
     }
 

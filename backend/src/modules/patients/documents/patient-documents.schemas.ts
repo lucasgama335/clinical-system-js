@@ -2,12 +2,7 @@ import { isValidCpf, normalizeDigits } from '@/common/utils/cpf';
 import z from 'zod';
 import { parseIsoCalendarDate, parseStrictIsoTimestamp } from '../registration/patients.schemas';
 
-export const PATIENT_DOCUMENT_TYPES = [
-    'medical_certificate',
-    'prescription',
-    'attendance_declaration',
-    'companion_declaration',
-] as const;
+export const PATIENT_DOCUMENT_TYPES = ['medical_certificate', 'prescription', 'attendance_declaration', 'companion_declaration'] as const;
 
 export const MEDICAL_CERTIFICATE_PURPOSES = ['work_leave', 'school_leave', 'physical_activity', 'other'] as const;
 export const PRESCRIPTION_KINDS = ['simple', 'special_control'] as const;
@@ -67,15 +62,25 @@ const optionalNullableCidSchema = z
     .transform((val) => val ?? null);
 
 const optionalNullableDaysOffSchema = z
-    .preprocess((val) => {
-        if (val === undefined || val === null) return null;
-        if (typeof val === 'string') {
-            const trimmed = val.trim();
-            if (trimmed === '') return null;
-            return /^\d+$/.test(trimmed) ? Number(trimmed) : val;
-        }
-        return val;
-    }, z.union([z.null(), z.number({ error: 'Informe um número inteiro de dias.' }).int('Os dias de afastamento devem ser inteiros.').min(1, 'O afastamento mínimo é de 1 dia.').max(365, 'O afastamento máximo é de 365 dias.')]))
+    .preprocess(
+        (val) => {
+            if (val === undefined || val === null) return null;
+            if (typeof val === 'string') {
+                const trimmed = val.trim();
+                if (trimmed === '') return null;
+                return /^\d+$/.test(trimmed) ? Number(trimmed) : val;
+            }
+            return val;
+        },
+        z.union([
+            z.null(),
+            z
+                .number({ error: 'Informe um número inteiro de dias.' })
+                .int('Os dias de afastamento devem ser inteiros.')
+                .min(1, 'O afastamento mínimo é de 1 dia.')
+                .max(365, 'O afastamento máximo é de 365 dias.'),
+        ]),
+    )
     .default(null);
 
 const optionalNullableCpfSchema = z
@@ -97,7 +102,11 @@ const medicalCertificatePayloadFields = {
 };
 
 const prescriptionItemSchema = z.object({
-    medication: z.string({ error: 'Informe o nome do medicamento.' }).trim().min(2, 'O nome do medicamento deve ter pelo menos 2 caracteres.').max(200, 'O nome do medicamento deve ter no máximo 200 caracteres.'),
+    medication: z
+        .string({ error: 'Informe o nome do medicamento.' })
+        .trim()
+        .min(2, 'O nome do medicamento deve ter pelo menos 2 caracteres.')
+        .max(200, 'O nome do medicamento deve ter no máximo 200 caracteres.'),
     dosage: z.string({ error: 'Informe a dosagem/concentração.' }).trim().min(1, 'Informe a dosagem/concentração.').max(120, 'A dosagem deve ter no máximo 120 caracteres.'),
     route: optionalNullableTrimmed(80, 'A via de administração deve ter no máximo 80 caracteres.'),
     frequency: z.string({ error: 'Informe a posologia/frequência.' }).trim().min(1, 'Informe a posologia/frequência.').max(160, 'A posologia deve ter no máximo 160 caracteres.'),
@@ -121,7 +130,11 @@ const attendanceDeclarationPayloadFields = {
 };
 
 const companionDeclarationPayloadFields = {
-    companionName: z.string({ error: 'Informe o nome completo do acompanhante.' }).trim().min(2, 'O nome do acompanhante deve ter pelo menos 2 caracteres.').max(180, 'O nome do acompanhante deve ter no máximo 180 caracteres.'),
+    companionName: z
+        .string({ error: 'Informe o nome completo do acompanhante.' })
+        .trim()
+        .min(2, 'O nome do acompanhante deve ter pelo menos 2 caracteres.')
+        .max(180, 'O nome do acompanhante deve ter no máximo 180 caracteres.'),
     companionCpf: optionalNullableCpfSchema,
     companionRelationship: optionalNullableTrimmed(80, 'O vínculo/parentesco deve ter no máximo 80 caracteres.'),
     attendanceDate: isoDateField('A data do acompanhamento'),

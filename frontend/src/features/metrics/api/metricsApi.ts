@@ -27,7 +27,8 @@ function normalizePeriodParams(params: MetricsPeriodParams): Record<string, Requ
     if (params.endDate) normalized.endDate = params.endDate;
     if (params.departmentId) normalized.departmentId = params.departmentId;
     if (params.professionalId) normalized.professionalId = params.professionalId;
-    if (params.billingType && params.billingType !== 'all') normalized.billingType = params.billingType;
+    if (params.billingType && params.billingType !== 'all')
+        normalized.billingType = params.billingType;
     if (params.financialBasis && params.financialBasis !== 'paid') {
         normalized.financialBasis = params.financialBasis;
     }
@@ -65,7 +66,8 @@ function normalizeInactiveBaseParams(
     if (params.activityScope) normalized.activityScope = params.activityScope;
     if (params.lastDepartmentId) normalized.lastDepartmentId = params.lastDepartmentId;
     if (params.lastProfessionalId) normalized.lastProfessionalId = params.lastProfessionalId;
-    if (params.coverageType && params.coverageType !== 'all') normalized.coverageType = params.coverageType;
+    if (params.coverageType && params.coverageType !== 'all')
+        normalized.coverageType = params.coverageType;
     const search = params.search?.trim();
     if (search) normalized.search = search;
     return normalized;
@@ -202,8 +204,7 @@ export async function downloadInactivePatientsCsv(
     const dispositionHeader = response.headers['content-disposition'];
     const disposition = typeof dispositionHeader === 'string' ? dispositionHeader : undefined;
     const match = disposition ? /filename="?([^";]+)"?/i.exec(disposition) : null;
-    const filename =
-        match?.[1] ?? `pacientes-inativos-${params.preset}-${getTodayIsoDate()}.csv`;
+    const filename = match?.[1] ?? `pacientes-inativos-${params.preset}-${getTodayIsoDate()}.csv`;
     const blob =
         response.data instanceof Blob
             ? response.data

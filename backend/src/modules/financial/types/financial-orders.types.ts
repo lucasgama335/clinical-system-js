@@ -1,10 +1,4 @@
-import type {
-    ClinicalServiceCategory,
-    CommissionBase,
-    FinancialBillingType,
-    FinancialOrderStatus,
-    FinancialPricingMode,
-} from '@/database/schemas/financial.schema';
+import type { ClinicalServiceCategory, CommissionBase, FinancialBillingType, FinancialOrderStatus, FinancialPricingMode } from '@/database/schemas/financial.schema';
 
 export type { FinancialBillingType, FinancialOrderStatus };
 

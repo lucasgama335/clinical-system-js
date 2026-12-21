@@ -13,5 +13,11 @@ export const permissionsRoutes = Router();
 permissionsRoutes.get('/', authorize([PERMISSIONS.PERMISSIONS_SHOW]), validateQueryMiddleware(permissionsListQuerySchema), permissionsController.list);
 permissionsRoutes.get('/:id', authorize([PERMISSIONS.PERMISSIONS_SHOW]), validateParamsMiddleware(idParamSchema), permissionsController.show);
 permissionsRoutes.post('/', authorize([PERMISSIONS.ALL]), validateDataMiddleware(permissionsCreateSchema), permissionsController.create);
-permissionsRoutes.patch('/:id', authorize([PERMISSIONS.ALL]), validateParamsMiddleware(idParamSchema), validateDataMiddleware(permissionsUpdateSchema), permissionsController.update);
+permissionsRoutes.patch(
+    '/:id',
+    authorize([PERMISSIONS.ALL]),
+    validateParamsMiddleware(idParamSchema),
+    validateDataMiddleware(permissionsUpdateSchema),
+    permissionsController.update,
+);
 permissionsRoutes.delete('/:id', authorize([PERMISSIONS.ALL]), validateParamsMiddleware(idParamSchema), permissionsController.delete);

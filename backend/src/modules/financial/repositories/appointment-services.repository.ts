@@ -5,21 +5,14 @@ import type { AppointmentServiceView, PersistAppointmentServiceItem } from '../t
 
 export interface IAppointmentServicesRepository {
     findByAppointmentId(appointmentId: string): Promise<AppointmentServiceView[]>;
-    replaceForAppointment(
-        appointmentId: string,
-        items: PersistAppointmentServiceItem[],
-        db?: TransactionClient,
-    ): Promise<AppointmentServiceView[]>;
+    replaceForAppointment(appointmentId: string, items: PersistAppointmentServiceItem[], db?: TransactionClient): Promise<AppointmentServiceView[]>;
     transaction<T>(fn: (tx: TransactionClient) => Promise<T>): Promise<T>;
 }
 
 export class DrizzleAppointmentServicesRepository implements IAppointmentServicesRepository {
     constructor(private readonly db: DatabaseType) {}
 
-    async findByAppointmentId(
-        appointmentId: string,
-        db: DatabaseType | TransactionClient = this.db,
-    ): Promise<AppointmentServiceView[]> {
+    async findByAppointmentId(appointmentId: string, db: DatabaseType | TransactionClient = this.db): Promise<AppointmentServiceView[]> {
         return db
             .select()
             .from(appointmentServices)

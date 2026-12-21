@@ -52,8 +52,7 @@ export function ErrorPage({ code, referenceId }: ErrorPageProps) {
 
     const homePath = APP_ROUTES.home;
     const showAttemptedPath =
-        code === '404' &&
-        location.pathname !== buildRoute('errorPage', { code: '404' });
+        code === '404' && location.pathname !== buildRoute('errorPage', { code: '404' });
     const showReferenceBox = Boolean(referenceId) && (code === '500' || code === '503');
 
     const handleRetry = () => {

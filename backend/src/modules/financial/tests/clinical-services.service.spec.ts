@@ -90,19 +90,9 @@ describe('[UNIT TEST]: Módulo Financeiro - ClinicalServicesService', () => {
         expect(receptionistList.services[0]?.isActive).toBe(true);
 
         const staleTimestamp = new Date(created.updatedAt.getTime() - 5000).toISOString();
-        await expect(
-            service.update(
-                created.id,
-                { cashPriceCents: 26000, expectedUpdatedAt: staleTimestamp },
-                MANAGER_ID,
-            ),
-        ).rejects.toMatchObject({ statusCode: 409 });
+        await expect(service.update(created.id, { cashPriceCents: 26000, expectedUpdatedAt: staleTimestamp }, MANAGER_ID)).rejects.toMatchObject({ statusCode: 409 });
 
-        const updated = await service.update(
-            created.id,
-            { cashPriceCents: 26000, expectedUpdatedAt: created.updatedAt.toISOString() },
-            MANAGER_ID,
-        );
+        const updated = await service.update(created.id, { cashPriceCents: 26000, expectedUpdatedAt: created.updatedAt.toISOString() }, MANAGER_ID);
         expect(updated.cashPriceCents).toBe(26000);
 
         await service.delete(created.id, MANAGER_ID);
@@ -188,16 +178,10 @@ describe('[UNIT TEST]: Módulo Financeiro - ClinicalServicesService', () => {
         );
         expect(brunoOnlySvc.name).toBe('Sessão De Pilates Clínico');
 
-        const anaScoped = await service.list(
-            { page: 1, limit: 20, forProfessionalId: PROF_ANA_ID },
-            MANAGER_ID,
-        );
+        const anaScoped = await service.list({ page: 1, limit: 20, forProfessionalId: PROF_ANA_ID }, MANAGER_ID);
         expect(anaScoped.services.map((s) => s.id).sort()).toEqual([globalSvc.id, odontoSvc.id].sort());
 
-        const brunoScoped = await service.list(
-            { page: 1, limit: 20, forProfessionalId: PROF_BRUNO_ID },
-            MANAGER_ID,
-        );
+        const brunoScoped = await service.list({ page: 1, limit: 20, forProfessionalId: PROF_BRUNO_ID }, MANAGER_ID);
         expect(brunoScoped.services.map((s) => s.id).sort()).toEqual([globalSvc.id, brunoOnlySvc.id].sort());
     });
 });

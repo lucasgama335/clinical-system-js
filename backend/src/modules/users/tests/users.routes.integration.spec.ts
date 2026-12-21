@@ -243,14 +243,16 @@ describe('[INTEGRATION TEST]: Users Routes - Gates Progressivos, Ordenação, RB
         expect((await request(server).delete(`/api/users/${USER_UUID}`)).status).toBe(403);
         expect(
             (
-                await request(server).post('/api/users/register').send({
-                    firstName: 'ana',
-                    lastName: 'silva',
-                    email: 'ana@clinica.test',
-                    password: 'Forte@Password123',
-                    passwordConfirmation: 'Forte@Password123',
-                    departments: [DEPT_UUID],
-                })
+                await request(server)
+                    .post('/api/users/register')
+                    .send({
+                        firstName: 'ana',
+                        lastName: 'silva',
+                        email: 'ana@clinica.test',
+                        password: 'Forte@Password123',
+                        passwordConfirmation: 'Forte@Password123',
+                        departments: [DEPT_UUID],
+                    })
             ).status,
         ).toBe(403);
 
@@ -268,14 +270,16 @@ describe('[INTEGRATION TEST]: Users Routes - Gates Progressivos, Ordenação, RB
         authState.permissions = ['users:create'];
         expect(
             (
-                await request(server).post('/api/users/register').send({
-                    firstName: 'ana',
-                    lastName: 'silva',
-                    email: 'ana@clinica.test',
-                    password: 'Forte@Password123',
-                    passwordConfirmation: 'Forte@Password123',
-                    departments: [DEPT_UUID],
-                })
+                await request(server)
+                    .post('/api/users/register')
+                    .send({
+                        firstName: 'ana',
+                        lastName: 'silva',
+                        email: 'ana@clinica.test',
+                        password: 'Forte@Password123',
+                        passwordConfirmation: 'Forte@Password123',
+                        departments: [DEPT_UUID],
+                    })
             ).status,
         ).toBe(201);
     });

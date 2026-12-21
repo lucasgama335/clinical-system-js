@@ -1,12 +1,7 @@
 export type OdontogramDentitionMode = 'permanent' | 'deciduous';
 
 export type OdontogramSurfaceCondition =
-    | 'healthy'
-    | 'caries'
-    | 'restoration'
-    | 'restoration_needed'
-    | 'sealant'
-    | 'fracture';
+    'healthy' | 'caries' | 'restoration' | 'restoration_needed' | 'sealant' | 'fracture';
 
 export type OdontogramToothStatus =
     | 'present'
@@ -17,12 +12,7 @@ export type OdontogramToothStatus =
     | 'implant'
     | 'unerupted';
 
-export type OdontogramSurfaceKey =
-    | 'occlusal'
-    | 'vestibular'
-    | 'lingual'
-    | 'mesial'
-    | 'distal';
+export type OdontogramSurfaceKey = 'occlusal' | 'vestibular' | 'lingual' | 'mesial' | 'distal';
 
 export interface OdontogramSurfaces {
     occlusal: OdontogramSurfaceCondition;

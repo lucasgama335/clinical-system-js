@@ -133,9 +133,7 @@ export const patientSchema = z
             .trim()
             .toLowerCase()
             .refine(
-                (val) =>
-                    val === '' ||
-                    (val.length <= 254 && z.email().safeParse(val).success),
+                (val) => val === '' || (val.length <= 254 && z.email().safeParse(val).success),
                 'Informe um endereço de e-mail válido ou deixe em branco.',
             ),
         emergencyContactName: optionalCapitalizedField(

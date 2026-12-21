@@ -20,12 +20,7 @@ export interface UserEmailVerificationServiceDeps {
 export class UserEmailVerificationService {
     constructor(private readonly deps: UserEmailVerificationServiceDeps) {}
 
-    async sendConfirmationEmail(
-        user: { email: string; firstName: string; lastName: string },
-        token: string,
-        logTag: string,
-        tx?: TransactionClient,
-    ): Promise<void> {
+    async sendConfirmationEmail(user: { email: string; firstName: string; lastName: string }, token: string, logTag: string, tx?: TransactionClient): Promise<void> {
         const confirmationUrl = `${env.FRONTEND_URL}/confirmar-email?token=${token}`;
         if (env.NODE_ENV === 'development') {
             console.log(`📧 [${logTag}]: ${confirmationUrl}`);
@@ -38,10 +33,7 @@ export class UserEmailVerificationService {
         }
     }
 
-    async sendEmailChangedSecurityNotice(
-        target: { previousEmail: string; newEmail: string; firstName: string; lastName: string },
-        tx?: TransactionClient,
-    ): Promise<void> {
+    async sendEmailChangedSecurityNotice(target: { previousEmail: string; newEmail: string; firstName: string; lastName: string }, tx?: TransactionClient): Promise<void> {
         const html = buildEmailChangedSecurityNoticeHtml(target);
         if (tx) {
             await this.deps.mailProvider.sendMail(target.previousEmail, 'Alerta de Segurança — E-mail da conta alterado', html, { tx });

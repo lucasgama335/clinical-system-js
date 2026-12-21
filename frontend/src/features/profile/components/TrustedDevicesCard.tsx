@@ -18,13 +18,7 @@ function formatDeviceLabel(device: ApiTrustedDevice): string {
 
 export function TrustedDevicesCard({ enabled }: { enabled: boolean }) {
     const addToast = useAppStore((s) => s.addToast);
-    const {
-        data: devices = [],
-        isLoading,
-        isError,
-        error,
-        refetch,
-    } = useTrustedDevices(enabled);
+    const { data: devices = [], isLoading, isError, error, refetch } = useTrustedDevices(enabled);
 
     const revokeDeviceMutation = useRevokeTrustedDevice();
     const revokeAllMutation = useRevokeAllTrustedDevices();

@@ -41,6 +41,7 @@ import {
     type IssuedCheckInTicket,
 } from '../components/AppointmentCheckInTicketModal';
 import { AppointmentDetailDrawer } from '../components/AppointmentDetailDrawer';
+import { WhatsAppConfirmationModal } from '../components/WhatsAppConfirmationModal';
 import { AppointmentFormDrawer } from '../components/AppointmentFormDrawer';
 import { AppointmentGrantsModal } from '../components/AppointmentGrantsModal';
 import { DailySummaryBanner } from '../components/DailySummaryBanner';
@@ -152,6 +153,8 @@ export function SchedulePage() {
     const [draftDate, setDraftDate] = useState<string>(() => selectedDate);
     const [draftStartTime, setDraftStartTime] = useState<string>('09:00');
     const [inspectedId, setInspectedId] = useState<string | null>(null);
+    const [whatsappConfirmationAppointment, setWhatsappConfirmationAppointment] =
+        useState<ApiAppointment | null>(null);
     const [pendingStartAppointment, setPendingStartAppointment] = useState<ApiAppointment | null>(
         null,
     );
@@ -512,9 +515,7 @@ export function SchedulePage() {
                 payload: {
                     status,
                     expectedUpdatedAt: appointment.updatedAt,
-                    ...(options?.queuePriority
-                        ? { queuePriority: options.queuePriority }
-                        : {}),
+                    ...(options?.queuePriority ? { queuePriority: options.queuePriority } : {}),
                 },
             });
             if (status === 'waiting_room' && updated.queueTicket) {
@@ -555,6 +556,9 @@ export function SchedulePage() {
         } finally {
             setMutatingAppointmentId(null);
         }
+    };
+    const handleOpenWhatsappConfirmation = (appointment: ApiAppointment) => {
+        setWhatsappConfirmationAppointment(appointment);
     };
     const handleChangeStatus = (appointment: ApiAppointment, status: AppointmentStatus) => {
         if (
@@ -1141,6 +1145,7 @@ export function SchedulePage() {
                                     onSelectAppointment={(apt) => setInspectedId(apt.id)}
                                     onQuickCreate={handleOpenCreate}
                                     onQuickStatusChange={handleChangeStatus}
+                                    onWhatsappConfirm={handleOpenWhatsappConfirmation}
                                 />
                             )}
                             {viewMode === 'week' && (
@@ -1164,6 +1169,7 @@ export function SchedulePage() {
                                     onSelectAppointment={(apt) => setInspectedId(apt.id)}
                                     onQuickCreate={handleOpenCreate}
                                     onQuickStatusChange={handleChangeStatus}
+                                    onWhatsappConfirm={handleOpenWhatsappConfirmation}
                                 />
                             )}
                             {viewMode === 'month' && (
@@ -1186,6 +1192,7 @@ export function SchedulePage() {
                                     onSelectAppointment={(apt) => setInspectedId(apt.id)}
                                     onQuickCreate={handleOpenCreate}
                                     onQuickStatusChange={handleChangeStatus}
+                                    onWhatsappConfirm={handleOpenWhatsappConfirmation}
                                 />
                             )}
                         </>
@@ -1263,8 +1270,13 @@ export function SchedulePage() {
                 }
                 onClose={() => setInspectedId(null)}
                 onChangeStatus={handleChangeStatus}
+                onWhatsappConfirm={handleOpenWhatsappConfirmation}
                 onEdit={handleOpenEdit}
                 onDelete={(apt) => void handleDeleteAppointment(apt)}
+            />
+            <WhatsAppConfirmationModal
+                appointment={whatsappConfirmationAppointment}
+                onClose={() => setWhatsappConfirmationAppointment(null)}
             />
             <ConfirmDialog
                 open={Boolean(pendingCheckInAppointment)}

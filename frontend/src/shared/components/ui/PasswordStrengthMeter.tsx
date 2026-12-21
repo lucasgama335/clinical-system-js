@@ -14,10 +14,7 @@ const STRENGTH_BAR_COLORS = [
     'bg-emerald-600',
 ] as const;
 
-export function PasswordStrengthMeter({
-    password,
-    compact = false,
-}: PasswordStrengthMeterProps) {
+export function PasswordStrengthMeter({ password, compact = false }: PasswordStrengthMeterProps) {
     const strength = evaluatePasswordStrength(password);
 
     if (compact) {

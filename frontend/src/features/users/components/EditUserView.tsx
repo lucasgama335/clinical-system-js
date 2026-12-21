@@ -343,10 +343,10 @@ export function EditUserView({
     const { dirtyFields } = form.formState;
     const isProfileDirty = Boolean(
         dirtyFields.firstName ||
-            dirtyFields.lastName ||
-            dirtyFields.email ||
-            dirtyFields.phone ||
-            dirtyFields.birthDate,
+        dirtyFields.lastName ||
+        dirtyFields.email ||
+        dirtyFields.phone ||
+        dirtyFields.birthDate,
     );
     const isProfessionalDirty = Boolean(
         dirtyFields.professionalCouncilType ||

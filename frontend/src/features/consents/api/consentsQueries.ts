@@ -7,11 +7,7 @@ import {
     apiUserConsentSchema,
     userConsentsOverviewSchema,
 } from '../schemas/consentResponseSchemas';
-import type {
-    ConsentType,
-    RegisterConsentPayload,
-    RegisterConsentsBatchPayload,
-} from '../types';
+import type { ConsentType, RegisterConsentPayload, RegisterConsentsBatchPayload } from '../types';
 import { consentKeys } from './consentKeys';
 
 export { consentKeys };

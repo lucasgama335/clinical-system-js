@@ -55,10 +55,7 @@ function AppointmentRow({
                     </p>
                 )}
             </div>
-            <span
-                className="h-8 w-px shrink-0 bg-slate-200 dark:bg-slate-800"
-                aria-hidden="true"
-            />
+            <span className="h-8 w-px shrink-0 bg-slate-200 dark:bg-slate-800" aria-hidden="true" />
             <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-slate-900 dark:text-white">
                     {appointment.patientName}
@@ -139,12 +136,10 @@ export function ProfessionalAgendaCard({
                         role="group"
                         aria-label="Período da agenda"
                     >
-                        {(
-                            [
-                                { id: 'today' as const, label: 'Hoje' },
-                                { id: 'upcoming' as const, label: 'Próximos 7 dias' },
-                            ]
-                        ).map((option) => {
+                        {[
+                            { id: 'today' as const, label: 'Hoje' },
+                            { id: 'upcoming' as const, label: 'Próximos 7 dias' },
+                        ].map((option) => {
                             const active = view === option.id;
                             return (
                                 <button

@@ -24,12 +24,7 @@ export function PersonalDataTab() {
             phone: currentUser?.phone ?? '',
             birthDate: currentUser?.birthDate ?? '',
         }),
-        [
-            currentUser?.firstName,
-            currentUser?.lastName,
-            currentUser?.phone,
-            currentUser?.birthDate,
-        ],
+        [currentUser?.firstName, currentUser?.lastName, currentUser?.phone, currentUser?.birthDate],
     );
 
     const {

@@ -163,12 +163,7 @@ export class AuthenticationService {
         return this.sessionService.revokeSessionForLogout(userId, sessionId);
     }
 
-    revokeSessionsService(
-        userId: string,
-        keepCurrentSession: boolean,
-        currentRefreshToken?: string,
-        currentTrustedDeviceToken?: string,
-    ): Promise<{ accessToken: string | null }> {
+    revokeSessionsService(userId: string, keepCurrentSession: boolean, currentRefreshToken?: string, currentTrustedDeviceToken?: string): Promise<{ accessToken: string | null }> {
         return this.sessionService.revokeSessionsService(userId, keepCurrentSession, currentRefreshToken, currentTrustedDeviceToken);
     }
 

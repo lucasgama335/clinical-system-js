@@ -1,28 +1,11 @@
 export type ApiPatientBloodType =
-    | 'A+'
-    | 'A-'
-    | 'B+'
-    | 'B-'
-    | 'AB+'
-    | 'AB-'
-    | 'O+'
-    | 'O-'
-    | 'unknown';
+    'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-' | 'unknown';
 export type ApiPatientSmokingStatus = 'never' | 'former' | 'current' | 'not_informed';
 export type ApiPatientAlcoholUse = 'none' | 'occasional' | 'regular' | 'heavy' | 'not_informed';
 export type ApiPatientPhysicalActivity =
-    | 'sedentary'
-    | 'light'
-    | 'moderate'
-    | 'active'
-    | 'not_informed';
+    'sedentary' | 'light' | 'moderate' | 'active' | 'not_informed';
 export type ClinicalAllergyCategory =
-    | 'medication'
-    | 'food'
-    | 'environmental'
-    | 'latex'
-    | 'contrast'
-    | 'other';
+    'medication' | 'food' | 'environmental' | 'latex' | 'contrast' | 'other';
 export type ClinicalAllergySeverity = 'mild' | 'moderate' | 'severe';
 export type ClinicalConditionStatus = 'active' | 'controlled' | 'remission';
 

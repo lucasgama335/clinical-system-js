@@ -44,8 +44,7 @@ export function AppointmentCheckInTicketModal({
             addToast({
                 variant: 'error',
                 title: 'Não foi possível imprimir a senha',
-                description:
-                    err instanceof Error ? err.message : 'Falha ao abrir a impressão.',
+                description: err instanceof Error ? err.message : 'Falha ao abrir a impressão.',
             });
         } finally {
             setPrinting(false);
@@ -58,9 +57,7 @@ export function AppointmentCheckInTicketModal({
             onClose={onClose}
             title="Check-in realizado"
             description={
-                issued
-                    ? `${issued.patientName} está aguardando atendimento na fila.`
-                    : undefined
+                issued ? `${issued.patientName} está aguardando atendimento na fila.` : undefined
             }
             size="sm"
         >
@@ -104,9 +101,7 @@ export function AppointmentCheckInTicketModal({
                             type="button"
                             variant="secondary"
                             loading={printing}
-                            leftIcon={
-                                <Printer className="h-4 w-4" aria-hidden="true" />
-                            }
+                            leftIcon={<Printer className="h-4 w-4" aria-hidden="true" />}
                             onClick={() => void handlePrint()}
                         >
                             Imprimir senha

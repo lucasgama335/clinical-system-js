@@ -1,20 +1,11 @@
 export type PatientDocumentRouteSlug =
-    | 'atestados'
-    | 'receitas'
-    | 'comparecimento'
-    | 'acompanhamento';
+    'atestados' | 'receitas' | 'comparecimento' | 'acompanhamento';
 
 export type PatientDocumentType =
-    | 'medical_certificate'
-    | 'prescription'
-    | 'attendance_declaration'
-    | 'companion_declaration';
+    'medical_certificate' | 'prescription' | 'attendance_declaration' | 'companion_declaration';
 
 export type MedicalCertificatePurpose =
-    | 'work_leave'
-    | 'school_leave'
-    | 'physical_activity'
-    | 'other';
+    'work_leave' | 'school_leave' | 'physical_activity' | 'other';
 
 export type PrescriptionKind = 'simple' | 'special_control';
 

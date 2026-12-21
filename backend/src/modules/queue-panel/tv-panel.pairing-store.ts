@@ -82,12 +82,7 @@ export class TvPairingStore {
         try {
             await redisClient.set(`${PAIRING_KEY_PREFIX}${record.pairingId}`, JSON.stringify(record), 'EX', ttlSeconds);
             if (record.status === 'pending') {
-                await redisClient.set(
-                    `${PAIRING_CODE_KEY_PREFIX}${hashToken(record.pairingCode)}`,
-                    record.pairingId,
-                    'EX',
-                    ttlSeconds,
-                );
+                await redisClient.set(`${PAIRING_CODE_KEY_PREFIX}${hashToken(record.pairingCode)}`, record.pairingId, 'EX', ttlSeconds);
             }
             return true;
         } catch {

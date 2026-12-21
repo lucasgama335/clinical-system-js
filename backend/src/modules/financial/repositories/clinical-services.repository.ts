@@ -1,21 +1,8 @@
 import { escapeLikePattern } from '@/common/utils/escape-like';
 import { DatabaseType, TransactionClient } from '@/database';
-import {
-    clinicalServiceDepartments,
-    clinicalServiceProfessionals,
-    clinicalServices,
-    departments,
-    userDepartments,
-    users,
-} from '@/database/schema';
+import { clinicalServiceDepartments, clinicalServiceProfessionals, clinicalServices, departments, userDepartments, users } from '@/database/schema';
 import { and, asc, count, eq, exists, ilike, inArray, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
-import type {
-    ClinicalServiceView,
-    ClinicalServicesListFilters,
-    CreateClinicalServiceInput,
-    ScopedLinkItem,
-    UpdateClinicalServiceInput,
-} from '../types/financial-settings.types';
+import type { ClinicalServiceView, ClinicalServicesListFilters, CreateClinicalServiceInput, ScopedLinkItem, UpdateClinicalServiceInput } from '../types/financial-settings.types';
 
 export interface IClinicalServicesRepository {
     findMany(filters: ClinicalServicesListFilters): Promise<{ services: ClinicalServiceView[]; total: number }>;
@@ -80,10 +67,7 @@ type ClinicalServiceBaseRow = {
 export class DrizzleClinicalServicesRepository implements IClinicalServicesRepository {
     constructor(private readonly db: DatabaseType) {}
 
-    private async hydrateLinks(
-        rows: ClinicalServiceBaseRow[],
-        db: DatabaseType | TransactionClient = this.db,
-    ): Promise<ClinicalServiceView[]> {
+    private async hydrateLinks(rows: ClinicalServiceBaseRow[], db: DatabaseType | TransactionClient = this.db): Promise<ClinicalServiceView[]> {
         if (rows.length === 0) return [];
 
         const serviceIds = rows.map((row) => row.id);
@@ -126,11 +110,7 @@ export class DrizzleClinicalServicesRepository implements IClinicalServicesRepos
         }
 
         return rows.map((row) => {
-            const linkedDepartments = deptMap.get(row.id) ?? (
-                row.departmentId && row.departmentName
-                    ? [{ id: row.departmentId, name: row.departmentName }]
-                    : []
-            );
+            const linkedDepartments = deptMap.get(row.id) ?? (row.departmentId && row.departmentName ? [{ id: row.departmentId, name: row.departmentName }] : []);
             const primaryDept = linkedDepartments[0] ?? null;
 
             return {
@@ -168,12 +148,7 @@ export class DrizzleClinicalServicesRepository implements IClinicalServicesRepos
                     this.db
                         .select({ id: clinicalServiceDepartments.id })
                         .from(clinicalServiceDepartments)
-                        .where(
-                            and(
-                                eq(clinicalServiceDepartments.serviceId, clinicalServices.id),
-                                eq(clinicalServiceDepartments.departmentId, filters.departmentId),
-                            ),
-                        ),
+                        .where(and(eq(clinicalServiceDepartments.serviceId, clinicalServices.id), eq(clinicalServiceDepartments.departmentId, filters.departmentId))),
                 ),
             );
         }
@@ -183,22 +158,14 @@ export class DrizzleClinicalServicesRepository implements IClinicalServicesRepos
                     this.db
                         .select({ id: clinicalServiceProfessionals.id })
                         .from(clinicalServiceProfessionals)
-                        .where(
-                            and(
-                                eq(clinicalServiceProfessionals.serviceId, clinicalServices.id),
-                                eq(clinicalServiceProfessionals.professionalId, filters.professionalId),
-                            ),
-                        ),
+                        .where(and(eq(clinicalServiceProfessionals.serviceId, clinicalServices.id), eq(clinicalServiceProfessionals.professionalId, filters.professionalId))),
                 ),
             );
         }
         if (filters.forProfessionalId || filters.forDepartmentId) {
             const unlinkedClause = and(
                 notExists(
-                    this.db
-                        .select({ id: clinicalServiceDepartments.id })
-                        .from(clinicalServiceDepartments)
-                        .where(eq(clinicalServiceDepartments.serviceId, clinicalServices.id)),
+                    this.db.select({ id: clinicalServiceDepartments.id }).from(clinicalServiceDepartments).where(eq(clinicalServiceDepartments.serviceId, clinicalServices.id)),
                 ),
                 notExists(
                     this.db
@@ -219,10 +186,7 @@ export class DrizzleClinicalServicesRepository implements IClinicalServicesRepos
                             .select({ id: clinicalServiceProfessionals.id })
                             .from(clinicalServiceProfessionals)
                             .where(
-                                and(
-                                    eq(clinicalServiceProfessionals.serviceId, clinicalServices.id),
-                                    eq(clinicalServiceProfessionals.professionalId, filters.forProfessionalId),
-                                ),
+                                and(eq(clinicalServiceProfessionals.serviceId, clinicalServices.id), eq(clinicalServiceProfessionals.professionalId, filters.forProfessionalId)),
                             ),
                     ),
                 );
@@ -231,16 +195,8 @@ export class DrizzleClinicalServicesRepository implements IClinicalServicesRepos
                         this.db
                             .select({ id: clinicalServiceDepartments.id })
                             .from(clinicalServiceDepartments)
-                            .innerJoin(
-                                userDepartments,
-                                eq(clinicalServiceDepartments.departmentId, userDepartments.departmentId),
-                            )
-                            .where(
-                                and(
-                                    eq(clinicalServiceDepartments.serviceId, clinicalServices.id),
-                                    eq(userDepartments.userId, filters.forProfessionalId),
-                                ),
-                            ),
+                            .innerJoin(userDepartments, eq(clinicalServiceDepartments.departmentId, userDepartments.departmentId))
+                            .where(and(eq(clinicalServiceDepartments.serviceId, clinicalServices.id), eq(userDepartments.userId, filters.forProfessionalId))),
                     ),
                 );
             }
@@ -250,12 +206,7 @@ export class DrizzleClinicalServicesRepository implements IClinicalServicesRepos
                         this.db
                             .select({ id: clinicalServiceDepartments.id })
                             .from(clinicalServiceDepartments)
-                            .where(
-                                and(
-                                    eq(clinicalServiceDepartments.serviceId, clinicalServices.id),
-                                    eq(clinicalServiceDepartments.departmentId, filters.forDepartmentId),
-                                ),
-                            ),
+                            .where(and(eq(clinicalServiceDepartments.serviceId, clinicalServices.id), eq(clinicalServiceDepartments.departmentId, filters.forDepartmentId))),
                     ),
                 );
             }
@@ -281,10 +232,7 @@ export class DrizzleClinicalServicesRepository implements IClinicalServicesRepos
                 .orderBy(asc(clinicalServices.name), asc(clinicalServices.id))
                 .limit(filters.limit)
                 .offset(offset),
-            this.db
-                .select({ total: count() })
-                .from(clinicalServices)
-                .where(whereClause),
+            this.db.select({ total: count() }).from(clinicalServices).where(whereClause),
         ]);
 
         return {
@@ -310,21 +258,13 @@ export class DrizzleClinicalServicesRepository implements IClinicalServicesRepos
         const nameMatch = sql`lower(${clinicalServices.name}) = lower(${name})`;
         const whereClause = excludeId ? and(nameMatch, ne(clinicalServices.id, excludeId)) : nameMatch;
 
-        const [row] = await this.db
-            .select({ id: clinicalServices.id, name: clinicalServices.name })
-            .from(clinicalServices)
-            .where(whereClause)
-            .limit(1);
+        const [row] = await this.db.select({ id: clinicalServices.id, name: clinicalServices.name }).from(clinicalServices).where(whereClause).limit(1);
 
         return row ?? null;
     }
 
     async departmentExists(departmentId: string): Promise<boolean> {
-        const [row] = await this.db
-            .select({ id: departments.id })
-            .from(departments)
-            .where(eq(departments.id, departmentId))
-            .limit(1);
+        const [row] = await this.db.select({ id: departments.id }).from(departments).where(eq(departments.id, departmentId)).limit(1);
 
         return Boolean(row);
     }
@@ -332,20 +272,14 @@ export class DrizzleClinicalServicesRepository implements IClinicalServicesRepos
     async departmentsExist(departmentIds: string[]): Promise<boolean> {
         if (departmentIds.length === 0) return true;
         const uniqueIds = [...new Set(departmentIds)];
-        const found = await this.db
-            .select({ id: departments.id })
-            .from(departments)
-            .where(inArray(departments.id, uniqueIds));
+        const found = await this.db.select({ id: departments.id }).from(departments).where(inArray(departments.id, uniqueIds));
         return found.length === uniqueIds.length;
     }
 
     async professionalsExist(professionalIds: string[]): Promise<boolean> {
         if (professionalIds.length === 0) return true;
         const uniqueIds = [...new Set(professionalIds)];
-        const found = await this.db
-            .select({ id: users.id })
-            .from(users)
-            .where(inArray(users.id, uniqueIds));
+        const found = await this.db.select({ id: users.id }).from(users).where(inArray(users.id, uniqueIds));
         return found.length === uniqueIds.length;
     }
 

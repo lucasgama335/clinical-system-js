@@ -9,14 +9,8 @@ import { IPatientsRepository } from '@/modules/patients/registration/patients.re
 import { resolveActorDisplayName } from '@/modules/patients/shared/actor-display-name';
 import { hasGlobalPatientAccess, IPatientAccessLinkRepository, PatientAccessPolicy } from '@/modules/patients/shared/patient-access-policy';
 import { IPatientViewDedupeCache, shouldAuditPatientView } from '@/modules/patients/shared/view-dedupe';
-import {
-    IPatientActivityTracker,
-    noopPatientActivityTracker,
-} from '@/modules/patients/shared/patient-activity-tracker';
-import {
-    IMetricsVersionInvalidator,
-    noopMetricsVersionInvalidator,
-} from '@/modules/metrics/utils/metrics-cache';
+import { IPatientActivityTracker, noopPatientActivityTracker } from '@/modules/patients/shared/patient-activity-tracker';
+import { IMetricsVersionInvalidator, noopMetricsVersionInvalidator } from '@/modules/metrics/utils/metrics-cache';
 import { IPatientTimelineRecorder, noopPatientTimelineRecorder } from '@/modules/patients/timeline/patient-timeline.service';
 import { PATIENT_TIMELINE_ACTIONS } from '@/modules/patients/timeline/patient-timeline.types';
 import { buildUploadContentUrl } from '@/modules/uploads/utils/uploads.helpers';
@@ -364,9 +358,7 @@ export class AppointmentsService {
         };
         const rawItems = await this.appointmentsRepository.findWaitingQueue(policy);
         const canViewAllPatientAvatars = hasGlobalPatientAccess(actorPermissions);
-        const ticketSummaries = this.queueSync
-            ? await this.queueSync.findActiveTicketSummaries(rawItems.map((item) => item.id))
-            : null;
+        const ticketSummaries = this.queueSync ? await this.queueSync.findActiveTicketSummaries(rawItems.map((item) => item.id)) : null;
         const items = rawItems.map((item) => {
             const base = applyPatientAvatarVisibility(item, actorId, canViewAllPatientAvatars);
             return ticketSummaries ? { ...base, queueTicket: ticketSummaries.get(item.id) ?? null } : base;
@@ -464,9 +456,7 @@ export class AppointmentsService {
         const { policy, actorPermissions, hasActiveGrants } = await this.resolvePolicy(actorId, 'list');
         const { appointments: rawList, truncated } = await this.appointmentsRepository.findMany(policy, filters);
         const canViewAllPatientAvatars = hasGlobalPatientAccess(actorPermissions);
-        const ticketSummaries = this.queueSync
-            ? await this.queueSync.findActiveTicketSummaries(rawList.map((item) => item.id))
-            : null;
+        const ticketSummaries = this.queueSync ? await this.queueSync.findActiveTicketSummaries(rawList.map((item) => item.id)) : null;
         const list = rawList.map((item) => {
             const base = applyPatientAvatarVisibility(item, actorId, canViewAllPatientAvatars);
             return ticketSummaries ? { ...base, queueTicket: ticketSummaries.get(item.id) ?? null } : base;
@@ -580,12 +570,8 @@ export class AppointmentsService {
                 },
             });
         }
-        const ticketSummaries = this.queueSync
-            ? await this.queueSync.findActiveTicketSummaries([detail.id])
-            : null;
-        const enrichedDetail: AppointmentDetailView = ticketSummaries
-            ? { ...detail, queueTicket: ticketSummaries.get(detail.id) ?? null }
-            : detail;
+        const ticketSummaries = this.queueSync ? await this.queueSync.findActiveTicketSummaries([detail.id]) : null;
+        const enrichedDetail: AppointmentDetailView = ticketSummaries ? { ...detail, queueTicket: ticketSummaries.get(detail.id) ?? null } : detail;
         const hasAnyPatientAvatar = enrichedDetail.patientAvatarUrl !== null || (enrichedDetail.linkedPatient?.avatarUrl ?? null) !== null;
         if (!hasAnyPatientAvatar) {
             return enrichedDetail;
@@ -594,7 +580,9 @@ export class AppointmentsService {
             enrichedDetail.patientId !== null &&
             (hasGlobalPatients ||
                 (enrichedDetail.professionalId === actorId && enrichedDetail.status !== 'cancelled') ||
-                (typeof this.patientsRepository.hasDirectLinkToPatient === 'function' ? await this.patientsRepository.hasDirectLinkToPatient(actorId, enrichedDetail.patientId) : false));
+                (typeof this.patientsRepository.hasDirectLinkToPatient === 'function'
+                    ? await this.patientsRepository.hasDirectLinkToPatient(actorId, enrichedDetail.patientId)
+                    : false));
         if (canReadPatientAvatar) {
             return enrichedDetail;
         }
@@ -732,19 +720,12 @@ export class AppointmentsService {
                 },
                 tx,
             );
-            if (
-                inserted.patientId &&
-                ['waiting_room', 'in_progress', 'completed'].includes(inserted.status)
-            ) {
+            if (inserted.patientId && ['waiting_room', 'in_progress', 'completed'].includes(inserted.status)) {
                 await this.patientActivityTracker.touchActivity(
                     {
                         patientId: inserted.patientId,
                         activityType: 'appointment',
-                        occurredAt:
-                            inserted.completedAt ??
-                            inserted.inProgressAt ??
-                            inserted.waitingRoomAt ??
-                            inserted.startsAt,
+                        occurredAt: inserted.completedAt ?? inserted.inProgressAt ?? inserted.waitingRoomAt ?? inserted.startsAt,
                         departmentId: inserted.departmentId,
                         professionalId: inserted.professionalId,
                         completedAt: inserted.completedAt,
@@ -1078,6 +1059,96 @@ export class AppointmentsService {
         const avatars = await this.resolveViewAvatars(outcome.record, actorId, actorPermissions);
         const view = toViewFromRecord(outcome.record, avatars);
         return this.queueSync ? { ...view, queueTicket: outcome.queueTicket ?? null } : view;
+    }
+
+    /**
+     * Carrega o agendamento garantindo que o usuário pode gerenciá-lo (mesma política do update de situação).
+     */
+    async getRecordForWhatsappConfirmation(id: string, actorId: string): Promise<AppointmentRecord> {
+        assertActorId(actorId);
+        const { policy, actorPermissions } = await this.resolvePolicy(actorId, 'whatsapp_confirmation', id);
+        const existing = await this.appointmentsRepository.transaction((tx) => this.appointmentsRepository.findByIdForUpdate(id, tx));
+        if (!existing) {
+            throw new AppError('Agendamento não encontrado.', 404);
+        }
+        await this.assertCanManageSchedule(policy, actorPermissions, existing.professionalId, PERMISSIONS.APPOINTMENTS_UPDATE, actorId, 'whatsapp_confirmation', existing.id);
+        return existing;
+    }
+
+    /**
+     * Confirma a consulta a partir do link público enviado ao paciente (sem usuário autenticado).
+     * Revalida o horário esperado dentro da transação (remarcação invalida o link) e aceita apenas
+     * consultas nas situações "Agendado" ou "Remarcado".
+     */
+    async confirmByWhatsappLink(appointmentId: string, expectedStartsAtEpoch?: number): Promise<{ record: AppointmentRecord; alreadyConfirmed: boolean }> {
+        const outcome = await this.appointmentsRepository.transaction(async (tx) => {
+            const existing = await this.appointmentsRepository.findByIdForUpdate(appointmentId, tx);
+            if (!existing) {
+                throw new AppError('Agendamento não encontrado.', 404);
+            }
+            if (expectedStartsAtEpoch !== undefined && Math.floor(existing.startsAt.getTime() / 1000) !== expectedStartsAtEpoch) {
+                throw new AppError('Esta consulta foi remarcada. Solicite um novo link de confirmação à clínica.', 409, 'APPOINTMENT_NOT_CONFIRMABLE');
+            }
+            if (existing.status === 'confirmed') {
+                return { record: existing, alreadyConfirmed: true };
+            }
+            if (existing.status !== 'scheduled' && existing.status !== 'rescheduled') {
+                throw new AppError('Esta consulta não está mais disponível para confirmação.', 409, 'APPOINTMENT_NOT_CONFIRMABLE');
+            }
+            const attendanceTimestamps = resolveAttendanceTimestamps(existing, 'confirmed');
+            const updated = await this.appointmentsRepository.update(
+                existing.id,
+                {
+                    status: 'confirmed',
+                    waitingRoomAt: attendanceTimestamps.waitingRoomAt,
+                    inProgressAt: attendanceTimestamps.inProgressAt,
+                    completedAt: attendanceTimestamps.completedAt,
+                    attendanceDurationSeconds: attendanceTimestamps.attendanceDurationSeconds,
+                    updatedById: null,
+                },
+                tx,
+            );
+            if (!updated) {
+                throw new AppError('Agendamento não encontrado.', 404);
+            }
+            const view = toViewFromRecord(updated);
+            if (updated.patientId) {
+                await this.timelineRecorder.record(
+                    {
+                        patientId: updated.patientId,
+                        actorId: null,
+                        actorName: 'Paciente via link de confirmação',
+                        category: 'appointment',
+                        visibility: 'administrative',
+                        action: PATIENT_TIMELINE_ACTIONS.APPOINTMENT_STATUS_CHANGED,
+                        title: 'Agendamento: Confirmado',
+                        summary: `${TYPE_LABELS[updated.type]} de ${formatDateBr(view.date)} às ${view.startTime} alterado de "${STATUS_LABELS[existing.status]}" para "${STATUS_LABELS[updated.status]}" pelo paciente através do link de confirmação no WhatsApp.`,
+                        entityType: 'appointment',
+                        entityId: updated.id,
+                        metadata: { previousStatus: existing.status, status: updated.status, source: 'whatsapp_confirmation_link' },
+                        occurredAt: updated.updatedAt,
+                    },
+                    tx,
+                );
+            }
+            await this.auditLogger.record(
+                {
+                    actorId: null,
+                    action: AUDIT_ACTIONS.APPOINTMENT_STATUS_CHANGED,
+                    entityType: 'appointment',
+                    entityId: updated.id,
+                    subjectId: updated.patientId,
+                    metadata: { previousStatus: existing.status, status: updated.status, source: 'whatsapp_confirmation_link' },
+                },
+                tx,
+            );
+            if (updated.patientId) {
+                await this.patientActivityTracker.recalculate(updated.patientId, tx);
+            }
+            return { record: updated, alreadyConfirmed: false };
+        });
+        this.metricsVersionInvalidator.invalidateAppointments();
+        return outcome;
     }
 
     async delete(id: string, actorId: string): Promise<void> {

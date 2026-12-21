@@ -8,11 +8,7 @@ import { useAuthStore } from '@/shared/stores/authStore';
 import { AlertCircle, CheckCircle2, Loader2, LogOut, MailCheck, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router';
-import {
-    useConfirmEmail,
-    useCurrentUser,
-    useResendConfirmationEmail,
-} from '../api/authQueries';
+import { useConfirmEmail, useCurrentUser, useResendConfirmationEmail } from '../api/authQueries';
 import { useLogout } from '../hooks/useLogout';
 
 type ConfirmStep = 'verifying' | 'verified' | 'failed' | 'pending';
@@ -190,7 +186,9 @@ export function ConfirmEmailPage() {
                         size="lg"
                         className="w-full"
                         onClick={() =>
-                            navigate(isAuthenticated ? APP_ROUTES.home : APP_ROUTES.login, { replace: true })
+                            navigate(isAuthenticated ? APP_ROUTES.home : APP_ROUTES.login, {
+                                replace: true,
+                            })
                         }
                     >
                         {isAuthenticated ? 'Acessar o painel' : 'Ir para o login'}
@@ -244,7 +242,9 @@ export function ConfirmEmailPage() {
                             size="lg"
                             className="w-full"
                             onClick={() =>
-                                navigate(isAuthenticated ? APP_ROUTES.home : APP_ROUTES.login, { replace: true })
+                                navigate(isAuthenticated ? APP_ROUTES.home : APP_ROUTES.login, {
+                                    replace: true,
+                                })
                             }
                         >
                             {isAuthenticated ? 'Voltar ao painel' : 'Ir para o login'}

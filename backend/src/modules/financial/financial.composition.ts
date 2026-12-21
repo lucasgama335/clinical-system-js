@@ -23,24 +23,11 @@ import { PaymentMethodsService } from './services/payment-methods.service';
 import { ProfessionalCommissionsService } from './services/professional-commissions.service';
 import { ProfessionalPayoutsService } from './services/professional-payouts.service';
 
-export const clinicalServicesService = new ClinicalServicesService(
-    clinicalServicesRepository,
-    departmentsRepository,
-    userPermissionsProvider,
-    auditLogsService,
-);
+export const clinicalServicesService = new ClinicalServicesService(clinicalServicesRepository, departmentsRepository, userPermissionsProvider, auditLogsService);
 
-export const paymentMethodsService = new PaymentMethodsService(
-    paymentMethodsRepository,
-    userPermissionsProvider,
-    auditLogsService,
-);
+export const paymentMethodsService = new PaymentMethodsService(paymentMethodsRepository, userPermissionsProvider, auditLogsService);
 
-export const professionalCommissionsService = new ProfessionalCommissionsService(
-    professionalCommissionsRepository,
-    userPermissionsProvider,
-    auditLogsService,
-);
+export const professionalCommissionsService = new ProfessionalCommissionsService(professionalCommissionsRepository, userPermissionsProvider, auditLogsService);
 
 export const appointmentServicesService = new AppointmentServicesService(
     appointmentServicesRepository,
@@ -69,24 +56,10 @@ export const financialOrdersService = new FinancialOrdersService(
     metricsCacheService,
 );
 
-export const financialSettingsController = new FinancialSettingsController(
-    clinicalServicesService,
-    paymentMethodsService,
-    professionalCommissionsService,
-);
+export const financialSettingsController = new FinancialSettingsController(clinicalServicesService, paymentMethodsService, professionalCommissionsService);
 
-export const financialOrdersController = new FinancialOrdersController(
-    appointmentServicesService,
-    financialOrdersService,
-);
+export const financialOrdersController = new FinancialOrdersController(appointmentServicesService, financialOrdersService);
 
-export const professionalPayoutsService = new ProfessionalPayoutsService(
-    professionalPayoutsRepository,
-    userPermissionsProvider,
-    auditLogsService,
-    metricsCacheService,
-);
+export const professionalPayoutsService = new ProfessionalPayoutsService(professionalPayoutsRepository, userPermissionsProvider, auditLogsService, metricsCacheService);
 
-export const professionalPayoutsController = new ProfessionalPayoutsController(
-    professionalPayoutsService,
-);
+export const professionalPayoutsController = new ProfessionalPayoutsController(professionalPayoutsService);

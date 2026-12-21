@@ -7,6 +7,7 @@ import {
     ChartNoAxesCombined,
     HeartPulse,
     LayoutDashboard,
+    MessageCircle,
     MonitorPlay,
     ScrollText,
     ShieldCheck,
@@ -110,9 +111,20 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
                 label: 'Métricas',
                 icon: ChartNoAxesCombined,
                 end: false,
+                permissionsAny: [PERMISSIONS.METRICS_SHOW, PERMISSIONS.METRICS_PATIENTS_INACTIVE],
+            },
+            {
+                to: APP_ROUTES.whatsapp,
+                label: 'WhatsApp',
+                icon: MessageCircle,
+                end: false,
                 permissionsAny: [
-                    PERMISSIONS.METRICS_SHOW,
-                    PERMISSIONS.METRICS_PATIENTS_INACTIVE,
+                    PERMISSIONS.WHATSAPP_SESSION_MANAGE,
+                    PERMISSIONS.WHATSAPP_TEMPLATES_MANAGE,
+                    PERMISSIONS.WHATSAPP_RULES_MANAGE,
+                    PERMISSIONS.WHATSAPP_CAMPAIGNS_MANAGE,
+                    PERMISSIONS.WHATSAPP_MESSAGES_SHOW,
+                    PERMISSIONS.WHATSAPP_MESSAGES_SEND,
                 ],
             },
         ],
@@ -374,6 +386,26 @@ const BREADCRUMB_RULES: readonly BreadcrumbRule[] = [
         segments: [{ label: 'Métricas' }],
     },
     {
+        match: (p) => isInsideRoute(APP_ROUTES.whatsappAutomations, p),
+        segments: [{ label: 'WhatsApp', to: APP_ROUTES.whatsapp }, { label: 'Automações' }],
+    },
+    {
+        match: (p) => isInsideRoute(APP_ROUTES.whatsappTemplates, p),
+        segments: [{ label: 'WhatsApp', to: APP_ROUTES.whatsapp }, { label: 'Modelos' }],
+    },
+    {
+        match: (p) => isInsideRoute(APP_ROUTES.whatsappCampaigns, p),
+        segments: [{ label: 'WhatsApp', to: APP_ROUTES.whatsapp }, { label: 'Campanhas' }],
+    },
+    {
+        match: (p) => isInsideRoute(APP_ROUTES.whatsappMessages, p),
+        segments: [{ label: 'WhatsApp', to: APP_ROUTES.whatsapp }, { label: 'Histórico' }],
+    },
+    {
+        match: (p) => isInsideRoute(APP_ROUTES.whatsapp, p),
+        segments: [{ label: 'WhatsApp' }],
+    },
+    {
         match: (p) => isInsideRoute(APP_ROUTES.patients, p),
         segments: [{ label: 'Pacientes' }],
     },
@@ -382,7 +414,7 @@ const BREADCRUMB_RULES: readonly BreadcrumbRule[] = [
         segments: [{ label: 'Dashboard administrativa' }],
     },
     {
-        match: (p) => p === APP_ROUTES.home,
+        match: (p) => p === APP_ROUTES.dashboardProfessional || p === APP_ROUTES.home,
         segments: [{ label: 'Dashboard do profissional' }],
     },
 ];

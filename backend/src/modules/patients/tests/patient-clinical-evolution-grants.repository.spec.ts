@@ -1,9 +1,6 @@
 import { DatabaseType, TransactionClient } from '@/database';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-    ClinicalEvolutionGrantKeyCriteria,
-    DrizzlePatientClinicalEvolutionGrantsRepository,
-} from '../grants/patient-clinical-evolution-grants.repository';
+import { ClinicalEvolutionGrantKeyCriteria, DrizzlePatientClinicalEvolutionGrantsRepository } from '../grants/patient-clinical-evolution-grants.repository';
 import { ClinicalEvolutionGrantRecord } from '../grants/patient-clinical-evolution-grants.types';
 
 const GRANT_ID = '11111111-1111-4111-8111-111111111111';

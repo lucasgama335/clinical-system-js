@@ -18,7 +18,11 @@ const THIGH_LENGTH = 0.95;
 const CALF_LENGTH = 0.86;
 
 function createEllipsoidMesh(material: THREE.Material, segments = 24): THREE.Mesh {
-    const geometry = new THREE.SphereGeometry(1, segments, Math.max(12, Math.round(segments * 0.72)));
+    const geometry = new THREE.SphereGeometry(
+        1,
+        segments,
+        Math.max(12, Math.round(segments * 0.72)),
+    );
     return new THREE.Mesh(geometry, material);
 }
 
@@ -242,10 +246,7 @@ export class Anthropometry3DScene {
                 if (frontFactor <= 0) continue;
                 const verticalWeight = Math.exp(-Math.pow((y - 0.38) / 0.26, 2));
                 const bulge =
-                    profile.bellyAmount *
-                    0.34 *
-                    verticalWeight *
-                    Math.pow(frontFactor, 1.35);
+                    profile.bellyAmount * 0.34 * verticalWeight * Math.pow(frontFactor, 1.35);
                 positions.setZ(index, z + bulge);
             }
             positions.needsUpdate = true;
@@ -302,11 +303,7 @@ export class Anthropometry3DScene {
             elbow.scale.setScalar(profile.upperArmRadius * 0.9);
             arm.add(elbow);
 
-            const forearm = createCapsuleMesh(
-                profile.forearmRadius,
-                FOREARM_LENGTH,
-                bodyMaterial,
-            );
+            const forearm = createCapsuleMesh(profile.forearmRadius, FOREARM_LENGTH, bodyMaterial);
             forearm.position.y = -(UPPER_ARM_LENGTH + FOREARM_LENGTH / 2);
             arm.add(forearm);
 
@@ -344,11 +341,7 @@ export class Anthropometry3DScene {
             leg.add(calf);
 
             const foot = createEllipsoidMesh(bodyMaterial, 20);
-            foot.position.set(
-                0,
-                -(THIGH_LENGTH + CALF_LENGTH + 0.125),
-                0.11,
-            );
+            foot.position.set(0, -(THIGH_LENGTH + CALF_LENGTH + 0.125), 0.11);
             foot.scale.set(Math.max(0.085, profile.calfRadius * 0.78), 0.075, 0.22);
             leg.add(foot);
 

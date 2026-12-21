@@ -208,10 +208,7 @@ describe('[UNIT TEST]: Upload Cleanup Job', () => {
             expect(markSpy).toHaveBeenNthCalledWith(2, NOW, 2);
             expect(result.expiredMarked).toBe(3);
             expect(findSpy).toHaveBeenCalledWith(new Date('2026-12-20T11:45:00.000Z'), 2);
-            expect(logger.info).toHaveBeenCalledWith(
-                { expiredMarked: 3, purged: 0, failed: 0, skippedDriverMismatch: 0 },
-                '[UploadCleanup] Ciclo de limpeza concluído.',
-            );
+            expect(logger.info).toHaveBeenCalledWith({ expiredMarked: 3, purged: 0, failed: 0, skippedDriverMismatch: 0 }, '[UploadCleanup] Ciclo de limpeza concluído.');
         });
 
         it('deve limitar quantidade de lotes de expiração a maxBatchesPerRun', async () => {
@@ -258,10 +255,7 @@ describe('[UNIT TEST]: Upload Cleanup Job', () => {
             expect(old1.id).toBeDefined();
             expect(old2.id).toBeDefined();
             expect(old3.id).toBeDefined();
-            expect(logger.info).toHaveBeenCalledWith(
-                { expiredMarked: 0, purged: 3, failed: 0, skippedDriverMismatch: 0 },
-                '[UploadCleanup] Ciclo de limpeza concluído.',
-            );
+            expect(logger.info).toHaveBeenCalledWith({ expiredMarked: 0, purged: 3, failed: 0, skippedDriverMismatch: 0 }, '[UploadCleanup] Ciclo de limpeza concluído.');
             expect(logger.warn).not.toHaveBeenCalled();
         });
 
@@ -536,10 +530,7 @@ describe('[UNIT TEST]: Upload Cleanup Job', () => {
             await handle.waitForCurrentRun();
 
             expect(markSpy).toHaveBeenCalledTimes(1);
-            expect(logger.error).toHaveBeenCalledWith(
-                { err: tickError },
-                '[UploadCleanup] Erro inesperado ao executar job de limpeza de uploads.',
-            );
+            expect(logger.error).toHaveBeenCalledWith({ err: tickError }, '[UploadCleanup] Erro inesperado ao executar job de limpeza de uploads.');
             expect(Sentry.captureException).toHaveBeenCalledWith(tickError, {
                 tags: { component: 'upload-cleanup', step: 'tick' },
             });

@@ -1,4 +1,11 @@
-import type { CreateUploadTargetParams, IStorageProvider, StorageDriver, StorageObjectHead, StorageObjectStream, UploadTarget } from '@/common/infra/providers/storage/storage.provider';
+import type {
+    CreateUploadTargetParams,
+    IStorageProvider,
+    StorageDriver,
+    StorageObjectHead,
+    StorageObjectStream,
+    UploadTarget,
+} from '@/common/infra/providers/storage/storage.provider';
 import { Readable } from 'node:stream';
 
 export class InMemoryStorageProvider implements IStorageProvider {

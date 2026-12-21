@@ -19,8 +19,7 @@ export function StartAttendanceConfirmDialog({
     onClose,
     onConfirm,
 }: StartAttendanceConfirmDialogProps) {
-    const hasSavedDuration =
-        appointment !== null && appointment.attendanceDurationSeconds !== null;
+    const hasSavedDuration = appointment !== null && appointment.attendanceDurationSeconds !== null;
 
     return (
         <ConfirmDialog
@@ -51,8 +50,8 @@ export function StartAttendanceConfirmDialog({
                         <strong className="font-mono tabular-nums">
                             {formatAttendanceDuration(appointment.attendanceDurationSeconds)}
                         </strong>
-                        ). Ao iniciar um novo atendimento, o tempo anterior será zerado e substituído
-                        ao concluir.
+                        ). Ao iniciar um novo atendimento, o tempo anterior será zerado e
+                        substituído ao concluir.
                     </p>
                 </div>
             )}

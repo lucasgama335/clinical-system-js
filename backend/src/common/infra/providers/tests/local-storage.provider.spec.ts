@@ -63,9 +63,7 @@ describe('[UNIT TEST]: LocalStorageProvider', () => {
             await expect(provider.createUploadTarget({ ...base, mimeType: '  ' })).rejects.toThrow('Tipo MIME do upload inválido.');
 
             for (const expiresInSeconds of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
-                await expect(provider.createUploadTarget({ ...base, expiresInSeconds })).rejects.toThrow(
-                    'Tempo de expiração do upload inválido.',
-                );
+                await expect(provider.createUploadTarget({ ...base, expiresInSeconds })).rejects.toThrow('Tempo de expiração do upload inválido.');
             }
 
             await expect(provider.createUploadTarget({ ...base, key: '../escape.png' })).rejects.toThrow('Chave de armazenamento inválida.');
@@ -105,15 +103,12 @@ describe('[UNIT TEST]: LocalStorageProvider', () => {
             await expect(provider.deleteObject(key)).resolves.toBeUndefined();
         });
 
-        it.each(['', '  ', 'a\0b.png', '../fora.png', 'sub/../../fora.png'])(
-            'deve rejeitar chave inválida (%j) em todas as operações',
-            async (invalidKey) => {
-                await expect(provider.putObject(invalidKey, Buffer.from('x'), 'image/png')).rejects.toThrow('Chave de armazenamento inválida.');
-                await expect(provider.headObject(invalidKey)).rejects.toThrow('Chave de armazenamento inválida.');
-                await expect(provider.getObjectStream(invalidKey)).rejects.toThrow('Chave de armazenamento inválida.');
-                await expect(provider.deleteObject(invalidKey)).rejects.toThrow('Chave de armazenamento inválida.');
-            },
-        );
+        it.each(['', '  ', 'a\0b.png', '../fora.png', 'sub/../../fora.png'])('deve rejeitar chave inválida (%j) em todas as operações', async (invalidKey) => {
+            await expect(provider.putObject(invalidKey, Buffer.from('x'), 'image/png')).rejects.toThrow('Chave de armazenamento inválida.');
+            await expect(provider.headObject(invalidKey)).rejects.toThrow('Chave de armazenamento inválida.');
+            await expect(provider.getObjectStream(invalidKey)).rejects.toThrow('Chave de armazenamento inválida.');
+            await expect(provider.deleteObject(invalidKey)).rejects.toThrow('Chave de armazenamento inválida.');
+        });
 
         it('deve rejeitar chave absoluta', async () => {
             const absoluteKey = path.join(baseDir, 'absoluto.png');

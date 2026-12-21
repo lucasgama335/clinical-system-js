@@ -21,6 +21,7 @@ const SAFE_USER_COLUMNS = {
     isEmailConfirmed: users.isEmailConfirmed,
     isSuperUser: users.isSuperUser,
     isActive: users.isActive,
+    defaultDashboard: users.defaultDashboard,
     isTwoFactorEnabled: users.isTwoFactorEnabled,
     tokensRevokedAt: users.tokensRevokedAt,
     createdAt: users.createdAt,

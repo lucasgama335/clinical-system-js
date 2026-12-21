@@ -1,16 +1,7 @@
 import { TransactionClient } from '@/database';
 import { randomUUID } from 'node:crypto';
-import {
-    ActiveAppointmentGrantsByUser,
-    AppointmentGrantKeyCriteria,
-    IAppointmentGrantsRepository,
-} from '../../repositories/appointment-grants.repository';
-import {
-    AppointmentGrantRecord,
-    AppointmentGrantView,
-    CreateAppointmentGrantPersistenceInput,
-    ListAppointmentGrantsFilter,
-} from '../../types/appointments.types';
+import { ActiveAppointmentGrantsByUser, AppointmentGrantKeyCriteria, IAppointmentGrantsRepository } from '../../repositories/appointment-grants.repository';
+import { AppointmentGrantRecord, AppointmentGrantView, CreateAppointmentGrantPersistenceInput, ListAppointmentGrantsFilter } from '../../types/appointments.types';
 
 export class InMemoryAppointmentGrantsRepository implements IAppointmentGrantsRepository {
     public items: AppointmentGrantRecord[] = [];

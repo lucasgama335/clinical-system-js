@@ -374,7 +374,10 @@ export function useUpdateFinancialOrder() {
             orderId: string;
             payload: UpdateFinancialOrderPayload;
         }) => {
-            const { data } = await apiClient.patch<unknown>(`/financial/orders/${orderId}`, payload);
+            const { data } = await apiClient.patch<unknown>(
+                `/financial/orders/${orderId}`,
+                payload,
+            );
             return financialOrderResponseSchema.parse(data).order;
         },
         onSuccess: (updated) => {

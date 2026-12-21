@@ -4,11 +4,7 @@ export interface IPatientViewDedupeCache {
 
 export const PATIENT_VIEW_DEDUPE_TTL_SECONDS = 30;
 
-export async function shouldAuditPatientView(
-    cache: IPatientViewDedupeCache | undefined,
-    dedupeKey: string,
-    ttlSeconds = PATIENT_VIEW_DEDUPE_TTL_SECONDS,
-): Promise<boolean> {
+export async function shouldAuditPatientView(cache: IPatientViewDedupeCache | undefined, dedupeKey: string, ttlSeconds = PATIENT_VIEW_DEDUPE_TTL_SECONDS): Promise<boolean> {
     if (!cache) {
         return true;
     }

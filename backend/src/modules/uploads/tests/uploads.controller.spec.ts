@@ -60,7 +60,12 @@ function makeStreamingResponse(initialHeadersSent = false): FakeStreamingRespons
     return res;
 }
 
-function makeJsonResponse(): Partial<Response> & { setHeader: ReturnType<typeof vi.fn>; status: ReturnType<typeof vi.fn>; json: ReturnType<typeof vi.fn>; send: ReturnType<typeof vi.fn> } {
+function makeJsonResponse(): Partial<Response> & {
+    setHeader: ReturnType<typeof vi.fn>;
+    status: ReturnType<typeof vi.fn>;
+    json: ReturnType<typeof vi.fn>;
+    send: ReturnType<typeof vi.fn>;
+} {
     const res = {
         setHeader: vi.fn(),
         status: vi.fn().mockReturnThis(),
@@ -292,10 +297,7 @@ describe('[UNIT TEST]: Módulo de Uploads - Controller', () => {
             expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 'private, no-store');
             expect(res.setHeader).toHaveBeenCalledWith('Content-Security-Policy', "default-src 'none'; sandbox");
             expect(res.setHeader).toHaveBeenCalledWith('Content-Length', '14');
-            expect(res.setHeader).toHaveBeenCalledWith(
-                'Content-Disposition',
-                "inline; filename=\"minha foto (1)*.png\"; filename*=UTF-8''minha%20foto%20%281%29%2A.png",
-            );
+            expect(res.setHeader).toHaveBeenCalledWith('Content-Disposition', 'inline; filename="minha foto (1)*.png"; filename*=UTF-8\'\'minha%20foto%20%281%29%2A.png');
             expect(res.received.toString()).toBe('conteudo-imagem');
             expect(logger.error).not.toHaveBeenCalled();
         });
@@ -329,7 +331,7 @@ describe('[UNIT TEST]: Módulo de Uploads - Controller', () => {
 
             await controller.getUploadContent(req as Request, res as unknown as Response);
 
-            expect(res.headers['content-disposition']).toBe("attachment; filename=\"arquivo\"; filename*=UTF-8''%20%20%20");
+            expect(res.headers['content-disposition']).toBe('attachment; filename="arquivo"; filename*=UTF-8\'\'%20%20%20');
         });
 
         it('deve omitir Content-Length quando sizeBytes for null e transmitir mesmo assim', async () => {
@@ -409,7 +411,10 @@ describe('[UNIT TEST]: Módulo de Uploads - Controller', () => {
 
             await expect(controller.getUploadContent(req as Request, res as unknown as Response)).resolves.toBeUndefined();
             expect(logger.error).toHaveBeenCalled();
-            expect(Sentry.captureException).toHaveBeenCalledWith(expect.objectContaining({ message: 'stream broken' }), expect.objectContaining({ extra: { uploadId: UPLOAD_UUID } }));
+            expect(Sentry.captureException).toHaveBeenCalledWith(
+                expect.objectContaining({ message: 'stream broken' }),
+                expect.objectContaining({ extra: { uploadId: UPLOAD_UUID } }),
+            );
             expect(res.destroyed).toBe(true);
         });
 

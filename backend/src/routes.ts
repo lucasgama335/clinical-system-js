@@ -1,6 +1,7 @@
 import { authMiddleware, authenticatedUserApiLimiter, consentsComplianceMiddleware, emailConfirmationMiddleware } from '@/common/composition-root';
 import { env } from '@/env';
 import { appointmentsRoutes } from '@/modules/appointments/appointments.routes';
+import { appointmentConfirmationPublicRoutes } from '@/modules/appointments/confirmation/appointment-confirmation.public.routes';
 import { authRoutes } from '@/modules/authentication/authentication.routes';
 import { Router } from 'express';
 import { auditLogsRoutes } from './modules/audit-logs/audit-logs.routes';
@@ -15,10 +16,14 @@ import { queuePanelRoutes } from './modules/queue-panel/queue-panel.routes';
 import { uploadsRoutes } from './modules/uploads/uploads.routes';
 import { userAccessRoutes } from './modules/user-access/user-access.routes';
 import { usersRoutes } from './modules/users/users.routes';
+import { whatsappRoutes } from './modules/whatsapp/whatsapp.routes';
 
 export const routes = Router();
 
 const authRouteSubPath = env.AUTH_ROUTE_PREFIX.slice('/api'.length);
+
+// Rotas públicas: confirmação de consulta pelo link enviado no WhatsApp (sem autenticação)
+routes.use('/public/appointments/confirm', appointmentConfirmationPublicRoutes);
 
 routes.use(authRouteSubPath, authRoutes);
 routes.use('/users', usersRoutes);
@@ -30,14 +35,8 @@ routes.use('/audit-logs', authMiddleware, authenticatedUserApiLimiter.middleware
 routes.use('/patients', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, patientsRoutes);
 routes.use('/appointments', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, appointmentsRoutes);
 routes.use('/dashboard', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, dashboardRoutes);
-routes.use(
-    '/',
-    authMiddleware,
-    authenticatedUserApiLimiter.middleware,
-    emailConfirmationMiddleware,
-    consentsComplianceMiddleware,
-    queuePanelRoutes,
-);
+routes.use('/', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, queuePanelRoutes);
 routes.use('/financial', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, financialRoutes);
 routes.use('/metrics', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, metricsRoutes);
 routes.use('/uploads', authMiddleware, authenticatedUserApiLimiter.middleware, consentsComplianceMiddleware, uploadsRoutes);
+routes.use('/whatsapp', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, whatsappRoutes);

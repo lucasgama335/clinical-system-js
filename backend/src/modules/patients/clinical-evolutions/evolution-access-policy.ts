@@ -28,10 +28,7 @@ export function resolveEvolutionVisibilityScope(permissions: readonly string[]):
     return null;
 }
 
-export function canReadEvolution(
-    evolution: { authorId: string | null; departmentId: string | null },
-    policy: PatientClinicalEvolutionAccessPolicy,
-): boolean {
+export function canReadEvolution(evolution: { authorId: string | null; departmentId: string | null }, policy: PatientClinicalEvolutionAccessPolicy): boolean {
     if (policy.scope === 'all') {
         return true;
     }

@@ -101,15 +101,12 @@ export class DrizzleAuditLogsRepository implements IAuditLogsRepository {
 
         const hasMore = rows.length > limit;
         const sliced = hasMore ? rows.slice(0, limit) : rows;
-        const logs: AuditLogRow[] = sliced.map(
-            ({ createdAtRaw, actorFirstName, actorLastName, actorEmail, ...log }) => ({
-                ...log,
-                actorName:
-                    [actorFirstName, actorLastName].filter(Boolean).join(' ').trim() || null,
-                actorEmail: actorEmail ?? null,
-                ...(createdAtRaw ? { createdAtRaw } : {}),
-            }),
-        );
+        const logs: AuditLogRow[] = sliced.map(({ createdAtRaw, actorFirstName, actorLastName, actorEmail, ...log }) => ({
+            ...log,
+            actorName: [actorFirstName, actorLastName].filter(Boolean).join(' ').trim() || null,
+            actorEmail: actorEmail ?? null,
+            ...(createdAtRaw ? { createdAtRaw } : {}),
+        }));
 
         return { logs, hasMore };
     }

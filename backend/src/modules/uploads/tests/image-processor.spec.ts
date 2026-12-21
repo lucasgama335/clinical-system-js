@@ -77,9 +77,9 @@ describe('[UNIT TEST]: Módulo de Uploads - Image Processor', () => {
         });
 
         it('deve rejeitar formato não suportado com UNSUPPORTED_FORMAT', async () => {
-            await expect(
-                processImage({ buffer: Buffer.from('apenas texto'), declaredMimeType: 'image/png', policy: AVATAR_IMAGE_PROCESSING }),
-            ).rejects.toMatchObject({ code: 'UNSUPPORTED_FORMAT' });
+            await expect(processImage({ buffer: Buffer.from('apenas texto'), declaredMimeType: 'image/png', policy: AVATAR_IMAGE_PROCESSING })).rejects.toMatchObject({
+                code: 'UNSUPPORTED_FORMAT',
+            });
         });
 
         it('deve rejeitar divergência entre conteúdo real e MIME declarado com MIME_MISMATCH', async () => {

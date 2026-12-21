@@ -5,6 +5,7 @@ export interface ApiDepartment {
     id: string;
     name: string;
     description: string | null;
+    hideInExternalMessages?: boolean;
     createdById: string | null;
     updatedById: string | null;
     createdAt: string;
@@ -30,10 +31,12 @@ export interface CreateDepartmentPayload {
     name: string;
     description: string | null;
     permissions?: string[];
+    hideInExternalMessages?: boolean;
 }
 
 export interface UpdateDepartmentPayload {
     name?: string;
     description?: string | null;
     permissions?: string[];
+    hideInExternalMessages?: boolean;
 }

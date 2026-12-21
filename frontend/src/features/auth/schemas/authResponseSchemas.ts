@@ -45,6 +45,7 @@ export const authenticatedUserSchema = z.object({
     isEmailConfirmed: z.boolean(),
     isSuperUser: z.boolean(),
     isActive: z.boolean(),
+    defaultDashboard: z.enum(['professional', 'administrative']).default('professional'),
     isTwoFactorEnabled: z.boolean(),
     tokensRevokedAt: z.string().nullable(),
     createdAt: z.string(),

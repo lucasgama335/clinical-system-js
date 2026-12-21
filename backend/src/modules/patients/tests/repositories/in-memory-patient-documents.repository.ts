@@ -52,11 +52,7 @@ export class InMemoryPatientDocumentsRepository implements IPatientDocumentsRepo
         }
         if (filters.search && filters.search.trim().length > 0) {
             const term = filters.search.trim().toLowerCase();
-            filtered = filtered.filter(
-                (item) =>
-                    item.title.toLowerCase().includes(term) ||
-                    item.professionalName.toLowerCase().includes(term),
-            );
+            filtered = filtered.filter((item) => item.title.toLowerCase().includes(term) || item.professionalName.toLowerCase().includes(term));
         }
         return filtered
             .sort((a, b) => b.issuedAt.getTime() - a.issuedAt.getTime() || b.id.localeCompare(a.id))

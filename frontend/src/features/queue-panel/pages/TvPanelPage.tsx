@@ -11,11 +11,13 @@ import {
 } from '../api/tvPanelPublicApi';
 import { TvDisplayScreen } from '../components/TvDisplayScreen';
 import { TvPairingScreen } from '../components/TvPairingScreen';
-import type {
-    TvPairingRequestResult,
-    TvPanelSnapshot,
-} from '../types';
-import { enterFullscreen, requestScreenWakeLock, releaseScreenWakeLock, TvAnnouncer } from '../utils/tvRuntime';
+import type { TvPairingRequestResult, TvPanelSnapshot } from '../types';
+import {
+    enterFullscreen,
+    requestScreenWakeLock,
+    releaseScreenWakeLock,
+    TvAnnouncer,
+} from '../utils/tvRuntime';
 
 type Phase = 'boot' | 'pairing' | 'paired';
 type ConnectionStatus = 'online' | 'reconnecting' | 'offline';
@@ -106,19 +108,16 @@ export function TvPanelPage() {
         setSnapshot(nextSnapshot);
     }, []);
 
-    const handleUnauthorized = useCallback(
-        (message: string) => {
-            announcerRef.current?.clear();
-            callTrackingInitializedRef.current = false;
-            seenCallKeysRef.current.clear();
-            setSnapshot(null);
-            setConnection('offline');
-            setPairingNotice(message);
-            setPairingState({ status: 'loading', request: null, error: null });
-            setPhase('pairing');
-        },
-        [],
-    );
+    const handleUnauthorized = useCallback((message: string) => {
+        announcerRef.current?.clear();
+        callTrackingInitializedRef.current = false;
+        seenCallKeysRef.current.clear();
+        setSnapshot(null);
+        setConnection('offline');
+        setPairingNotice(message);
+        setPairingState({ status: 'loading', request: null, error: null });
+        setPhase('pairing');
+    }, []);
 
     const syncSnapshot = useCallback(async () => {
         if (syncInFlightRef.current) return;
@@ -232,7 +231,11 @@ export function TvPanelPage() {
                     }
                 }
                 if (result.status === 'expired') {
-                    setPairingState((prev) => ({ ...prev, status: 'expired', request: prev.request }));
+                    setPairingState((prev) => ({
+                        ...prev,
+                        status: 'expired',
+                        request: prev.request,
+                    }));
                     retryTimer = window.setTimeout(() => {
                         void createRequest();
                     }, 1500);
@@ -353,7 +356,9 @@ export function TvPanelPage() {
                 ) : (
                     <>
                         <Loader2 className="h-9 w-9 animate-spin text-sky-400" aria-hidden="true" />
-                        <p className="text-sm text-slate-300">Conectando ao painel de chamadas...</p>
+                        <p className="text-sm text-slate-300">
+                            Conectando ao painel de chamadas...
+                        </p>
                     </>
                 )}
             </div>

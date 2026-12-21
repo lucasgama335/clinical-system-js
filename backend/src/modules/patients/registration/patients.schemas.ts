@@ -333,6 +333,9 @@ const basePatientFields = {
     legalGuardianCpf: optionalNullableCpfField,
     legalGuardianBirthDate: optionalNullableBirthDateField,
     legalGuardianPhone: optionalNullablePhoneField,
+    // Consentimento digital para comunicações (WhatsApp + e-mail de fallback)
+    whatsappOptIn: z.boolean().optional(),
+    whatsappConsentVersion: z.string().trim().min(1, 'Informe a versão do termo de consentimento.').max(20, 'Versão do termo inválida.').optional(),
 };
 
 export const createPatientSchema = z.object(basePatientFields).superRefine((data, ctx) => {
@@ -351,6 +354,13 @@ export const createPatientSchema = z.object(basePatientFields).superRefine((data
                 message: 'O número da carteirinha ou do Cartão SUS é obrigatório para atendimentos por convênio.',
             });
         }
+    }
+    if (data.whatsappOptIn === true && !data.whatsappConsentVersion) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['whatsappConsentVersion'],
+            message: 'Informe a versão do termo de consentimento exibida ao paciente para registrar o aceite de comunicações.',
+        });
     }
     const requiresGuardian = isMinorFromIsoDate(data.birthDate) || data.isIncapable;
     if (requiresGuardian) {
@@ -437,6 +447,8 @@ export const updatePatientSchema = z
         legalGuardianCpf: basePatientFields.legalGuardianCpf,
         legalGuardianBirthDate: basePatientFields.legalGuardianBirthDate,
         legalGuardianPhone: basePatientFields.legalGuardianPhone,
+        whatsappOptIn: basePatientFields.whatsappOptIn,
+        whatsappConsentVersion: basePatientFields.whatsappConsentVersion,
     })
     .refine((data) => Object.entries(data).some(([key, value]) => key !== 'expectedUpdatedAt' && value !== undefined), {
         message: 'Nenhum campo foi enviado para atualização.',

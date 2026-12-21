@@ -77,10 +77,7 @@ export function diffDaysInclusive(startIso: string, endIso: string): number {
     return Math.floor((end - start) / 86_400_000) + 1;
 }
 
-export function validateCustomPeriodRange(
-    startDate: string,
-    endDate: string,
-): string | null {
+export function validateCustomPeriodRange(startDate: string, endDate: string): string | null {
     if (!startDate || !endDate) {
         return 'Informe a data inicial e a data final do período.';
     }
@@ -126,7 +123,10 @@ export function resolvePeriodRange(
     return { startDate: addDaysIso(today, -29), endDate: today, error: null };
 }
 
-export function resolvePreviousPeriodRange(startDate: string, endDate: string): {
+export function resolvePreviousPeriodRange(
+    startDate: string,
+    endDate: string,
+): {
     previousStartDate: string;
     previousEndDate: string;
 } {

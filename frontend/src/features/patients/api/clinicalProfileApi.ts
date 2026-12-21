@@ -10,7 +10,9 @@ export function usePatientClinicalProfile(patientId: string | undefined, enabled
     return useQuery({
         queryKey: patientKeys.clinicalProfile(patientId ?? ''),
         queryFn: async () => {
-            const { data } = await apiClient.get<unknown>(`/patients/${patientId}/clinical-profile`);
+            const { data } = await apiClient.get<unknown>(
+                `/patients/${patientId}/clinical-profile`,
+            );
             return patientClinicalProfileResponseSchema.parse(data).clinicalProfile;
         },
         enabled: status === 'authenticated' && Boolean(patientId) && enabled,

@@ -1,6 +1,20 @@
 import { AppError } from '@/common/exceptions/AppError';
+import { getCurrentPatientCommunicationConsentPolicy, isCurrentPatientCommunicationConsentVersion } from './patient-communication-consent.catalog';
 import { CreatePatientDTO, isMinorFromIsoDate } from './patients.schemas';
 import { CreatePatientPersistenceInput, Patient, UpdatePatientPersistenceInput } from './patients.types';
+
+const PATIENT_WHATSAPP_OPT_IN_SOURCE = 'reception';
+
+function assertValidWhatsappConsentVersion(version: string | undefined): string {
+    const current = getCurrentPatientCommunicationConsentPolicy();
+    if (!version) {
+        throw new AppError('Informe a versão do termo de consentimento exibida ao paciente para registrar o aceite de comunicações.', 400);
+    }
+    if (!isCurrentPatientCommunicationConsentVersion(version)) {
+        throw new AppError(`A versão do termo de consentimento informada (${version}) não é a vigente (${current.version}). Recarregue o termo e tente novamente.`, 400);
+    }
+    return version;
+}
 
 const PATIENT_FIELD_LABELS: Record<string, string> = {
     fullName: 'Nome completo',
@@ -38,6 +52,15 @@ const PATIENT_FIELD_LABELS: Record<string, string> = {
     legalGuardianCpf: 'CPF do responsável',
     legalGuardianBirthDate: 'Nascimento do responsável',
     legalGuardianPhone: 'Telefone do responsável',
+    whatsappOptIn: 'Aceite de comunicações por WhatsApp',
+    whatsappOptInAt: 'Data do aceite de comunicações',
+    whatsappOptInById: 'Usuário que registrou o aceite',
+    whatsappOptInSource: 'Origem do aceite',
+    whatsappConsentVersion: 'Versão do termo de consentimento',
+    whatsappOptOutAt: 'Data da revogação do consentimento',
+    whatsappWid: 'Validação do número no WhatsApp',
+    whatsappWidCheckedAt: 'Data da validação do número no WhatsApp',
+    whatsappInvalidNumberAt: 'Número sem conta no WhatsApp',
 };
 
 export interface PatientDomainInvariantState {
@@ -95,8 +118,15 @@ export function assertPatientDomainInvariants(state: PatientDomainInvariantState
 export function buildPatientCreatePersistenceInput(data: CreatePatientDTO, actorId: string): CreatePatientPersistenceInput {
     const isParticular = data.coverageType === 'particular';
     const genderIdentity = data.genderIdentity ?? null;
+    const whatsappOptIn = data.whatsappOptIn === true;
+    const whatsappConsentVersion = whatsappOptIn ? assertValidWhatsappConsentVersion(data.whatsappConsentVersion) : null;
 
     return {
+        whatsappOptIn,
+        whatsappOptInAt: whatsappOptIn ? new Date() : null,
+        whatsappOptInById: whatsappOptIn ? actorId : null,
+        whatsappOptInSource: whatsappOptIn ? PATIENT_WHATSAPP_OPT_IN_SOURCE : null,
+        whatsappConsentVersion,
         fullName: data.fullName,
         socialName: data.socialName ?? null,
         cpf: data.cpf,
@@ -137,11 +167,37 @@ export function buildPatientCreatePersistenceInput(data: CreatePatientDTO, actor
     };
 }
 
-export function normalizePatientUpdatePayload(
-    definedEntries: Array<[string, unknown]>,
-    existing: Patient,
-): UpdatePatientPersistenceInput {
-    const updatePayload: UpdatePatientPersistenceInput = Object.fromEntries(definedEntries);
+export function normalizePatientUpdatePayload(definedEntries: Array<[string, unknown]>, existing: Patient, actorId?: string): UpdatePatientPersistenceInput {
+    const rawPayload = Object.fromEntries(definedEntries) as Record<string, unknown>;
+    const requestedWhatsappOptIn = rawPayload.whatsappOptIn;
+    const requestedConsentVersion = typeof rawPayload.whatsappConsentVersion === 'string' ? rawPayload.whatsappConsentVersion : undefined;
+    delete rawPayload.whatsappOptIn;
+    delete rawPayload.whatsappConsentVersion;
+
+    const updatePayload = rawPayload as UpdatePatientPersistenceInput;
+
+    // Transições do consentimento de comunicações: só grava quando o estado muda
+    if (requestedWhatsappOptIn === true && !existing.whatsappOptIn) {
+        const version = assertValidWhatsappConsentVersion(requestedConsentVersion);
+        updatePayload.whatsappOptIn = true;
+        updatePayload.whatsappOptInAt = new Date();
+        if (actorId) {
+            updatePayload.whatsappOptInById = actorId;
+        }
+        updatePayload.whatsappOptInSource = PATIENT_WHATSAPP_OPT_IN_SOURCE;
+        updatePayload.whatsappConsentVersion = version;
+        updatePayload.whatsappOptOutAt = null;
+    } else if (requestedWhatsappOptIn === false && existing.whatsappOptIn === true) {
+        updatePayload.whatsappOptIn = false;
+        updatePayload.whatsappOptOutAt = new Date();
+    }
+
+    // Troca de telefone invalida o cache de validação do número no WhatsApp
+    if (updatePayload.phone !== undefined && updatePayload.phone !== existing.phone) {
+        updatePayload.whatsappWid = null;
+        updatePayload.whatsappWidCheckedAt = null;
+        updatePayload.whatsappInvalidNumberAt = null;
+    }
 
     const effectiveCoverageType = updatePayload.coverageType ?? existing.coverageType;
     if (effectiveCoverageType === 'particular') {

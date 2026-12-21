@@ -1,11 +1,7 @@
 import type { TransactionClient } from '@/database';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
-import type {
-    AppointmentQueueSyncInput,
-    AppointmentQueueTicketSummary,
-    IAppointmentQueueSync,
-} from '@/modules/appointments/types/appointments.types';
+import type { AppointmentQueueSyncInput, AppointmentQueueTicketSummary, IAppointmentQueueSync } from '@/modules/appointments/types/appointments.types';
 import type { IQueuePanelRepository } from './queue-panel.repository';
 import type { QueueTicketPriority, QueueTicketRecord, QueueTicketStatus } from './queue-panel.types';
 import { deriveTicketPrefix, toClinicIsoDate } from './queue-panel.utils';
@@ -40,10 +36,7 @@ export class AppointmentQueueSyncService implements IAppointmentQueueSync {
         private readonly auditLogger: IAuditLogger = noopAuditLogger,
     ) {}
 
-    async syncAppointmentStatus(
-        input: AppointmentQueueSyncInput,
-        tx: TransactionClient,
-    ): Promise<AppointmentQueueTicketSummary | null> {
+    async syncAppointmentStatus(input: AppointmentQueueSyncInput, tx: TransactionClient): Promise<AppointmentQueueTicketSummary | null> {
         const { appointment, previousStatus, nextStatus, actorId, queuePriority } = input;
         const now = new Date();
 
@@ -117,9 +110,7 @@ export class AppointmentQueueSyncService implements IAppointmentQueueSync {
                 status: targetStatus,
                 updatedById: actorId,
                 ...(targetStatus === 'in_service' ? { inServiceAt: active.inServiceAt ?? now } : {}),
-                ...(targetStatus === 'completed' || targetStatus === 'no_show' || targetStatus === 'cancelled'
-                    ? { finishedAt: active.finishedAt ?? now }
-                    : {}),
+                ...(targetStatus === 'completed' || targetStatus === 'no_show' || targetStatus === 'cancelled' ? { finishedAt: active.finishedAt ?? now } : {}),
             },
             tx,
         );

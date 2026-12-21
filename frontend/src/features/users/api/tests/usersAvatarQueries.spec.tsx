@@ -33,6 +33,7 @@ const CURRENT_USER = {
     isEmailConfirmed: true,
     isSuperUser: false,
     isActive: true,
+    defaultDashboard: 'professional',
     isTwoFactorEnabled: false,
     tokensRevokedAt: null,
     createdAt: '2024-01-01T00:00:00.000Z',

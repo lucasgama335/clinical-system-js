@@ -952,7 +952,9 @@ export function FinancialCashierPage() {
                                             <td className="py-3.5 px-4">
                                                 {order.patientId && canViewPatients ? (
                                                     <Link
-                                                        to={buildRoute('patientRecord', { patientId: order.patientId })}
+                                                        to={buildRoute('patientRecord', {
+                                                            patientId: order.patientId,
+                                                        })}
                                                         className="font-medium text-brand-700 hover:underline dark:text-brand-300"
                                                     >
                                                         {order.patientName}

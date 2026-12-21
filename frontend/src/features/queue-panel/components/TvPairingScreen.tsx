@@ -29,7 +29,9 @@ export function TvPairingScreen({ status, request, error, notice }: TvPairingScr
                     </h1>
                     <p className="max-w-2xl text-sm leading-relaxed text-slate-300 sm:text-base">
                         Esta tela ainda não está vinculada a um painel. Informe o código abaixo em{' '}
-                        <strong className="font-semibold text-white">Painel TV → Painéis de TV → Parear nova TV</strong>{' '}
+                        <strong className="font-semibold text-white">
+                            Painel TV → Painéis de TV → Parear nova TV
+                        </strong>{' '}
                         ou escaneie o QR Code com um usuário autorizado.
                     </p>
                 </div>
@@ -47,7 +49,10 @@ export function TvPairingScreen({ status, request, error, notice }: TvPairingScr
                     <div className="flex flex-col items-center gap-4 sm:items-start sm:text-left">
                         {status === 'loading' && (
                             <div className="flex min-h-44 flex-col items-center justify-center gap-3 text-slate-300 sm:items-start">
-                                <Loader2 className="h-8 w-8 animate-spin text-sky-400" aria-hidden="true" />
+                                <Loader2
+                                    className="h-8 w-8 animate-spin text-sky-400"
+                                    aria-hidden="true"
+                                />
                                 <p className="text-sm">Gerando código de pareamento...</p>
                             </div>
                         )}
@@ -84,7 +89,10 @@ export function TvPairingScreen({ status, request, error, notice }: TvPairingScr
                                         : 'Válido por 10 minutos. Aguardando aprovação...'}
                                 </p>
                                 <div className="inline-flex items-center gap-2 rounded-full border border-sky-400/20 bg-sky-500/10 px-3 py-1 text-xs text-sky-200">
-                                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                                    <Loader2
+                                        className="h-3.5 w-3.5 animate-spin"
+                                        aria-hidden="true"
+                                    />
                                     <span>Aguardando aprovação do administrador</span>
                                 </div>
                             </>
@@ -92,13 +100,21 @@ export function TvPairingScreen({ status, request, error, notice }: TvPairingScr
 
                         <div className="mt-2 w-full rounded-xl border border-white/10 bg-white/5 p-3 text-left text-xs leading-relaxed text-slate-300">
                             <p className="flex items-center gap-2 font-semibold text-white">
-                                <Smartphone className="h-4 w-4 shrink-0 text-sky-300" aria-hidden="true" />
+                                <Smartphone
+                                    className="h-4 w-4 shrink-0 text-sky-300"
+                                    aria-hidden="true"
+                                />
                                 Como parear
                             </p>
                             <ol className="mt-2 list-decimal space-y-1 pl-5">
                                 <li>Acesse o sistema com um usuário autorizado.</li>
-                                <li>Abra <strong>Painel TV → Painéis de TV</strong>.</li>
-                                <li>Clique em <strong>Parear nova TV</strong>, selecione o painel e digite o código.</li>
+                                <li>
+                                    Abra <strong>Painel TV → Painéis de TV</strong>.
+                                </li>
+                                <li>
+                                    Clique em <strong>Parear nova TV</strong>, selecione o painel e
+                                    digite o código.
+                                </li>
                             </ol>
                         </div>
                     </div>
@@ -106,7 +122,12 @@ export function TvPairingScreen({ status, request, error, notice }: TvPairingScr
                     <div className="flex flex-col items-center gap-2">
                         {pairingUrl ? (
                             <div className="rounded-2xl bg-white p-3 shadow-lg">
-                                <QRCodeSVG value={pairingUrl} size={208} bgColor="#ffffff" fgColor="#0f172a" />
+                                <QRCodeSVG
+                                    value={pairingUrl}
+                                    size={208}
+                                    bgColor="#ffffff"
+                                    fgColor="#0f172a"
+                                />
                             </div>
                         ) : (
                             <div className="flex h-56 w-56 items-center justify-center rounded-2xl border border-dashed border-white/15 text-xs text-slate-400">

@@ -3,15 +3,7 @@ export type MetricsFinancialBasis = 'paid' | 'all_active';
 export type MetricsPayoutBasis = 'accrual' | 'cash';
 export type MetricsGranularity = 'day' | 'week' | 'month';
 
-export type MetricsRankingSortBy =
-    | 'appointments'
-    | 'completed'
-    | 'evasionCount'
-    | 'evasionRate'
-    | 'clinicRevenue'
-    | 'grossRevenue'
-    | 'payoutsGenerated'
-    | 'payoutsPaid';
+export type MetricsRankingSortBy = 'appointments' | 'completed' | 'evasionCount' | 'evasionRate' | 'clinicRevenue' | 'grossRevenue' | 'payoutsGenerated' | 'payoutsPaid';
 
 export type MetricsSortDir = 'desc' | 'asc';
 

@@ -1,8 +1,4 @@
-import {
-    useActiveSessions,
-    useLogoutOtherDevices,
-    useRevokeSession,
-} from '../api/profileQueries';
+import { useActiveSessions, useLogoutOtherDevices, useRevokeSession } from '../api/profileQueries';
 import type { ApiSession } from '../types';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
@@ -23,13 +19,7 @@ function formatSessionLocation(session: ApiSession): string {
 
 export function ActiveSessionsCard({ enabled }: { enabled: boolean }) {
     const addToast = useAppStore((s) => s.addToast);
-    const {
-        data: sessions = [],
-        isLoading,
-        isError,
-        error,
-        refetch,
-    } = useActiveSessions(enabled);
+    const { data: sessions = [], isLoading, isError, error, refetch } = useActiveSessions(enabled);
 
     const revokeSessionMutation = useRevokeSession();
     const logoutOtherDevicesMutation = useLogoutOtherDevices();

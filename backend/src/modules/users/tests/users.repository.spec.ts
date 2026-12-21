@@ -50,6 +50,7 @@ describe('[UNIT TEST]: DrizzleUsersRepository', () => {
                 isEmailConfirmed: true,
                 isSuperUser: false,
                 isActive: true,
+                defaultDashboard: 'professional',
                 totpSecret: null,
                 isTwoFactorEnabled: false,
                 tokensRevokedAt: null,

@@ -18,10 +18,7 @@ interface TwoFactorSecurityCardProps {
     initialEnabled: boolean;
 }
 
-export function TwoFactorSecurityCard({
-    isTabActive,
-    initialEnabled,
-}: TwoFactorSecurityCardProps) {
+export function TwoFactorSecurityCard({ isTabActive, initialEnabled }: TwoFactorSecurityCardProps) {
     const addToast = useAppStore((s) => s.addToast);
     const { data: statusData, isLoading: isLoadingStatus } = useTwoFactorStatus(isTabActive);
     const setupMutation = useSetupTwoFactor();
@@ -184,10 +181,7 @@ export function TwoFactorSecurityCard({
                 onClose={closeModal}
             />
 
-            <DisableTwoFactorModal
-                open={activeModal === 'disable'}
-                onClose={closeModal}
-            />
+            <DisableTwoFactorModal open={activeModal === 'disable'} onClose={closeModal} />
 
             <RegenerateBackupCodesModal
                 open={activeModal === 'regenerate'}

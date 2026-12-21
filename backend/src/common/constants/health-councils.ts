@@ -1,20 +1,4 @@
-export const HEALTH_COUNCIL_CODES = [
-    'CRM',
-    'COREN',
-    'CRO',
-    'CRP',
-    'CRN',
-    'CREFITO',
-    'CRF',
-    'CRFa',
-    'CRBM',
-    'CREF',
-    'CRESS',
-    'CRBio',
-    'CRMV',
-    'CRTR',
-    'CRQ',
-] as const;
+export const HEALTH_COUNCIL_CODES = ['CRM', 'COREN', 'CRO', 'CRP', 'CRN', 'CREFITO', 'CRF', 'CRFa', 'CRBM', 'CREF', 'CRESS', 'CRBio', 'CRMV', 'CRTR', 'CRQ'] as const;
 
 export type HealthCouncilCode = (typeof HEALTH_COUNCIL_CODES)[number];
 

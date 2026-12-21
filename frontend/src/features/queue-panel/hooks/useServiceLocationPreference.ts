@@ -23,12 +23,8 @@ export function useServiceLocationPreference(
         : locations.length === 1
           ? locations[0].id
           : '';
-    const primaryLocationId = hasLocation(linkedLocationId)
-        ? linkedLocationId
-        : fallbackLocationId;
-    const selectedLocationId = hasLocation(manualLocationId)
-        ? manualLocationId
-        : primaryLocationId;
+    const primaryLocationId = hasLocation(linkedLocationId) ? linkedLocationId : fallbackLocationId;
+    const selectedLocationId = hasLocation(manualLocationId) ? manualLocationId : primaryLocationId;
 
     const selectLocation = useCallback(
         (locationId: string | null) => {

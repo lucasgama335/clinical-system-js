@@ -1,10 +1,7 @@
 import { DatabaseType, TransactionClient } from '@/database';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DrizzlePatientClinicalEvolutionsRepository } from '../clinical-evolutions/patient-clinical-evolutions.repository';
-import {
-    CreatePatientClinicalEvolutionPersistenceInput,
-    PatientClinicalEvolutionRecord,
-} from '../clinical-evolutions/patient-clinical-evolutions.types';
+import { CreatePatientClinicalEvolutionPersistenceInput, PatientClinicalEvolutionRecord } from '../clinical-evolutions/patient-clinical-evolutions.types';
 
 const VALID_PATIENT_UUID = '550e8400-e29b-41d4-a716-446655440000';
 const VALID_EVOLUTION_UUID = '660e8400-e29b-41d4-a716-446655440001';
@@ -89,9 +86,7 @@ describe('[UNIT TEST]: DrizzlePatientClinicalEvolutionsRepository', () => {
         it('não deve consultar PostgreSQL com IDs malformados', async () => {
             const fakeTx = { select: vi.fn() } as unknown as TransactionClient;
 
-            expect(
-                await repository.findManyByPatient('nao-uuid', { actorId: VALID_ACTOR_UUID, scope: 'all', departmentIds: [] }, 20),
-            ).toEqual({ evolutions: [], hasMore: false });
+            expect(await repository.findManyByPatient('nao-uuid', { actorId: VALID_ACTOR_UUID, scope: 'all', departmentIds: [] }, 20)).toEqual({ evolutions: [], hasMore: false });
             expect(await repository.findByIdAndPatientId('nao-uuid', VALID_PATIENT_UUID)).toBeNull();
             expect(await repository.findByIdAndPatientId(VALID_EVOLUTION_UUID, 'nao-uuid')).toBeNull();
             expect(await repository.findByIdAndPatientIdForUpdate('nao-uuid', VALID_PATIENT_UUID, fakeTx)).toBeNull();
@@ -133,11 +128,7 @@ describe('[UNIT TEST]: DrizzlePatientClinicalEvolutionsRepository', () => {
         it('deve aplicar scope=none com e sem grants, own, department e all com paginação por cursor', async () => {
             // scope='none' sem grants (sql`false` não referência author_id/department_id)
             const { whereMock: noneWhere } = setupListMock();
-            await repository.findManyByPatient(
-                VALID_PATIENT_UUID,
-                { actorId: VALID_ACTOR_UUID, scope: 'none', departmentIds: [] },
-                10,
-            );
+            await repository.findManyByPatient(VALID_PATIENT_UUID, { actorId: VALID_ACTOR_UUID, scope: 'none', departmentIds: [] }, 10);
             const noneCols = collectReferencedColumns(noneWhere.mock.calls[0]?.[0]);
             expect(noneCols.has('author_id')).toBe(false);
             expect(noneCols.has('department_id')).toBe(false);
@@ -161,11 +152,7 @@ describe('[UNIT TEST]: DrizzlePatientClinicalEvolutionsRepository', () => {
 
             // scope='department' -> inclui author_id e department_id
             const { whereMock: deptWhere } = setupListMock();
-            await repository.findManyByPatient(
-                VALID_PATIENT_UUID,
-                { actorId: VALID_ACTOR_UUID, scope: 'department', departmentIds: [VALID_DEPT_UUID] },
-                10,
-            );
+            await repository.findManyByPatient(VALID_PATIENT_UUID, { actorId: VALID_ACTOR_UUID, scope: 'department', departmentIds: [VALID_DEPT_UUID] }, 10);
             const deptCols = collectReferencedColumns(deptWhere.mock.calls[0]?.[0]);
             expect(deptCols.has('author_id')).toBe(true);
             expect(deptCols.has('department_id')).toBe(true);
@@ -194,17 +181,11 @@ describe('[UNIT TEST]: DrizzlePatientClinicalEvolutionsRepository', () => {
                 },
             ]);
 
-            const paged = await repository.findManyByPatient(
-                VALID_PATIENT_UUID,
-                { actorId: VALID_ACTOR_UUID, scope: 'all', departmentIds: [] },
-                1,
-                undefined,
-                {
-                    occurredAt: new Date('2026-12-16T11:00:00.000Z'),
-                    occurredAtRaw: '2026-12-16 11:00:00.000000+00',
-                    id: VALID_EVOLUTION_UUID,
-                },
-            );
+            const paged = await repository.findManyByPatient(VALID_PATIENT_UUID, { actorId: VALID_ACTOR_UUID, scope: 'all', departmentIds: [] }, 1, undefined, {
+                occurredAt: new Date('2026-12-16T11:00:00.000Z'),
+                occurredAtRaw: '2026-12-16 11:00:00.000000+00',
+                id: VALID_EVOLUTION_UUID,
+            });
 
             expect(allLimit).toHaveBeenCalledWith(2);
             const allCols = collectReferencedColumns(allWhere.mock.calls[0]?.[0]);

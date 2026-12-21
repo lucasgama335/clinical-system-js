@@ -98,7 +98,13 @@ describe('[INTEGRATION TEST]: Departments Routes - RBAC & Validação Zod', () =
         expect((await request(server).delete(`/api/departments/${DEPT_UUID}`)).status).toBe(403);
 
         authState.permissions = ['departments:create'];
-        expect((await request(server).post('/api/departments').send({ name: '  clínica médica  ', permissions: [PERM_UUID] })).status).toBe(201);
+        expect(
+            (
+                await request(server)
+                    .post('/api/departments')
+                    .send({ name: '  clínica médica  ', permissions: [PERM_UUID] })
+            ).status,
+        ).toBe(201);
         expect(controllerMock.create.mock.calls[0]?.[0]?.body).toEqual({
             name: 'Clínica Médica',
             permissions: [PERM_UUID],
@@ -121,7 +127,13 @@ describe('[INTEGRATION TEST]: Departments Routes - RBAC & Validação Zod', () =
         expect((await request(server).patch('/api/departments/nao-uuid').send({ name: 'Ortopedia' })).status).toBe(400);
         expect((await request(server).delete('/api/departments/nao-uuid')).status).toBe(400);
         expect((await request(server).post('/api/departments').send({ name: 'A' })).status).toBe(400);
-        expect((await request(server).post('/api/departments').send({ name: 'Pediatria', permissions: ['nao-uuid'] })).status).toBe(400);
+        expect(
+            (
+                await request(server)
+                    .post('/api/departments')
+                    .send({ name: 'Pediatria', permissions: ['nao-uuid'] })
+            ).status,
+        ).toBe(400);
         expect((await request(server).patch(`/api/departments/${DEPT_UUID}`).send({})).status).toBe(400);
         expect((await request(server).get('/api/departments?limit=0')).status).toBe(400);
     });

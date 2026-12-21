@@ -13,6 +13,8 @@ import {
     appointmentProfessionalsResponseSchema,
     appointmentsListResponseSchema,
     appointmentsSummaryResponseSchema,
+    appointmentWhatsappConfirmationPreviewResponseSchema,
+    appointmentWhatsappConfirmationSendResponseSchema,
     waitingQueueResponseSchema,
 } from '../schemas/appointmentResponseSchemas';
 import type {
@@ -334,6 +336,64 @@ export function useUpdateAppointmentStatus() {
                 });
                 void queryClient.invalidateQueries({
                     queryKey: patientKeys.evolutionAttendanceStatus(updated.patientId),
+                });
+            }
+        },
+    });
+}
+
+export function useAppointmentWhatsappConfirmationPreview(id: string | null, enabled = true) {
+    const status = useAuthStore((s) => s.status);
+    return useQuery({
+        queryKey: [...appointmentKeys.detail(id ?? ''), 'whatsapp-confirmation-preview'] as const,
+        queryFn: async () => {
+            const { data } = await apiClient.post<unknown>(
+                `/appointments/${id}/whatsapp-confirmation/preview`,
+                {},
+            );
+            return appointmentWhatsappConfirmationPreviewResponseSchema.parse(data).preview;
+        },
+        enabled: status === 'authenticated' && Boolean(id) && enabled,
+        staleTime: 0,
+        gcTime: 0,
+        retry: false,
+        refetchOnWindowFocus: false,
+    });
+}
+
+export function useSendAppointmentWhatsappConfirmation() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async ({
+            id,
+        }: {
+            id: string;
+            patientId?: string | null;
+        }): Promise<{
+            id: string;
+            status: string;
+            scheduledFor: string;
+            link: string;
+            expiresAt: string;
+        }> => {
+            const { data } = await apiClient.post<unknown>(
+                `/appointments/${id}/whatsapp-confirmation/send`,
+                {},
+            );
+            return appointmentWhatsappConfirmationSendResponseSchema.parse(data).message;
+        },
+        onSuccess: (_message, variables) => {
+            void queryClient.invalidateQueries({ queryKey: appointmentKeys.lists() });
+            void queryClient.invalidateQueries({
+                queryKey: appointmentKeys.summaries(),
+                refetchType: 'active',
+            });
+            void queryClient.invalidateQueries({ queryKey: appointmentKeys.detail(variables.id) });
+            void queryClient.invalidateQueries({ queryKey: appointmentKeys.activeAttendance() });
+            void queryClient.invalidateQueries({ queryKey: appointmentKeys.waitingQueue() });
+            if (variables.patientId) {
+                void queryClient.invalidateQueries({
+                    queryKey: patientKeys.timelines(variables.patientId),
                 });
             }
         },

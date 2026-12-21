@@ -65,7 +65,9 @@ export function useCreatePatientAccessGrant() {
             void queryClient.invalidateQueries({ queryKey: patientKeys.access() });
             void queryClient.invalidateQueries({ queryKey: patientKeys.accessGrantsAll() });
             void queryClient.invalidateQueries({ queryKey: patientKeys.lists() });
-            void queryClient.invalidateQueries({ queryKey: patientKeys.detail(created.patient.id) });
+            void queryClient.invalidateQueries({
+                queryKey: patientKeys.detail(created.patient.id),
+            });
         },
     });
 }

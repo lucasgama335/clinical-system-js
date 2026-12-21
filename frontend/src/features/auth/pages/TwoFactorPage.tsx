@@ -100,8 +100,7 @@ export function TwoFactorPage() {
 
     const submitVerification = async (
         payload:
-            | { code: string; trustDevice: boolean }
-            | { recoveryCode: string; trustDevice: boolean },
+            { code: string; trustDevice: boolean } | { recoveryCode: string; trustDevice: boolean },
     ) => {
         try {
             const data = await verifyMutation.mutateAsync({

@@ -88,23 +88,11 @@ describe('[UNIT TEST]: Módulo Financeiro - AppointmentServicesService', () => {
                 uid === RECEPTIONIST_ID ? [PERMISSIONS.APPOINTMENTS_SHOW_ALL, PERMISSIONS.APPOINTMENTS_UPDATE] : [PERMISSIONS.APPOINTMENTS_SHOW],
         } as unknown as IUserPermissionsProvider;
 
-        service = new AppointmentServicesService(
-            appointmentServicesRepo,
-            ordersRepo,
-            servicesRepo,
-            mockAppointmentsRepo,
-            mockGrantsRepo,
-            mockUsersRepo,
-            mockPerms,
-        );
+        service = new AppointmentServicesService(appointmentServicesRepo, ordersRepo, servicesRepo, mockAppointmentsRepo, mockGrantsRepo, mockUsersRepo, mockPerms);
     });
 
     it('deve salvar serviços planejados pré-preenchendo custo de material e bloquear se comanda já estiver paga', async () => {
-        const saved = await service.setAppointmentServices(
-            APPOINTMENT_ID,
-            [{ serviceId, quantity: 2 }],
-            RECEPTIONIST_ID,
-        );
+        const saved = await service.setAppointmentServices(APPOINTMENT_ID, [{ serviceId, quantity: 2 }], RECEPTIONIST_ID);
 
         expect(saved).toHaveLength(1);
         expect(saved[0]?.materialCostCents).toBe(5000);
@@ -137,8 +125,6 @@ describe('[UNIT TEST]: Módulo Financeiro - AppointmentServicesService', () => {
             },
         });
 
-        await expect(
-            service.setAppointmentServices(APPOINTMENT_ID, [{ serviceId, quantity: 1 }], RECEPTIONIST_ID),
-        ).rejects.toMatchObject({ statusCode: 409 });
+        await expect(service.setAppointmentServices(APPOINTMENT_ID, [{ serviceId, quantity: 1 }], RECEPTIONIST_ID)).rejects.toMatchObject({ statusCode: 409 });
     });
 });

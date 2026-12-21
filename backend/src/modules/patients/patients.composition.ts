@@ -1,10 +1,4 @@
-import {
-    auditLogsService,
-    metricsCacheService,
-    patientAccessPolicy,
-    uploadsService,
-    userPermissionsProvider,
-} from '@/common/composition-root';
+import { auditLogsService, metricsCacheService, patientAccessPolicy, uploadsService, userPermissionsProvider } from '@/common/composition-root';
 import { redisClient } from '@/common/infra/redis-client.provider';
 import { databaseInstance } from '@/database';
 import {
@@ -41,10 +35,7 @@ import { PatientTimelineController } from './timeline/patient-timeline.controlle
 import { PatientTimelineService } from './timeline/patient-timeline.service';
 
 export { patientAccessPolicy };
-export const patientActivityTracker = new PatientActivityTracker(
-    databaseInstance,
-    metricsCacheService,
-);
+export const patientActivityTracker = new PatientActivityTracker(databaseInstance, metricsCacheService);
 
 export const patientTimelineService = new PatientTimelineService(
     patientTimelineRepository,

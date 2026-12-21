@@ -172,7 +172,10 @@ export function PatientDocumentsTab() {
                                     aria-selected={active}
                                     onClick={() =>
                                         void navigate(
-                                            buildRoute('patientRecordDocuments', { patientId: patient.id, documentSlug: item.slug }),
+                                            buildRoute('patientRecordDocuments', {
+                                                patientId: patient.id,
+                                                documentSlug: item.slug,
+                                            }),
                                         )
                                     }
                                     className={cn(

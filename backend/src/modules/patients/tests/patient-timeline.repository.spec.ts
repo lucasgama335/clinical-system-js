@@ -280,21 +280,14 @@ describe('[UNIT TEST]: DrizzlePatientTimelineRepository', () => {
             const fromMock = vi.fn(() => ({ leftJoin: firstLeftJoinMock }));
             selectMock.mockReturnValueOnce({ from: fromMock });
 
-            await repository.findManyByPatient(
-                VALID_PATIENT_UUID,
-                ['administrative', 'clinical'],
-                20,
-                undefined,
-                undefined,
-                {
-                    canViewGeneralClinical: false,
-                    evolutionScope: 'none',
-                    actorId: VALID_ACTOR_UUID,
-                    departmentIds: [],
-                    grantedAuthorIds: [],
-                    grantedDepartmentIds: [],
-                },
-            );
+            await repository.findManyByPatient(VALID_PATIENT_UUID, ['administrative', 'clinical'], 20, undefined, undefined, {
+                canViewGeneralClinical: false,
+                evolutionScope: 'none',
+                actorId: VALID_ACTOR_UUID,
+                departmentIds: [],
+                grantedAuthorIds: [],
+                grantedDepartmentIds: [],
+            });
 
             // Apenas users LEFT JOIN; nenhum join em patient_clinical_evolutions ou grants
             expect(firstLeftJoinMock).toHaveBeenCalledOnce();
@@ -314,21 +307,14 @@ describe('[UNIT TEST]: DrizzlePatientTimelineRepository', () => {
             const fromMock = vi.fn(() => ({ leftJoin: firstLeftJoinMock }));
             selectMock.mockReturnValueOnce({ from: fromMock });
 
-            await repository.findManyByPatient(
-                VALID_PATIENT_UUID,
-                ['administrative', 'clinical'],
-                20,
-                undefined,
-                undefined,
-                {
-                    canViewGeneralClinical: true,
-                    evolutionScope: 'department',
-                    actorId: VALID_ACTOR_UUID,
-                    departmentIds: ['770e8400-e29b-41d4-a716-446655440001'],
-                    grantedAuthorIds: ['880e8400-e29b-41d4-a716-446655440002'],
-                    grantedDepartmentIds: ['990e8400-e29b-41d4-a716-446655440003'],
-                },
-            );
+            await repository.findManyByPatient(VALID_PATIENT_UUID, ['administrative', 'clinical'], 20, undefined, undefined, {
+                canViewGeneralClinical: true,
+                evolutionScope: 'department',
+                actorId: VALID_ACTOR_UUID,
+                departmentIds: ['770e8400-e29b-41d4-a716-446655440001'],
+                grantedAuthorIds: ['880e8400-e29b-41d4-a716-446655440002'],
+                grantedDepartmentIds: ['990e8400-e29b-41d4-a716-446655440003'],
+            });
 
             expect(firstLeftJoinMock).toHaveBeenCalledOnce();
             expect(secondLeftJoinMock).toHaveBeenCalledOnce();

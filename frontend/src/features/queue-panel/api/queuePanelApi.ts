@@ -25,12 +25,11 @@ export const queuePanelKeys = {
     serviceLocationsAll: () => ['queue-panel', 'service-locations'] as const,
     serviceLocations: (onlyActive?: boolean) =>
         ['queue-panel', 'service-locations', { onlyActive: Boolean(onlyActive) }] as const,
-    myServiceLocationLink: () =>
-        ['queue-panel', 'service-locations', 'my-link'] as const,
-    serviceLocationUserOptions: () =>
-        ['queue-panel', 'service-locations', 'user-options'] as const,
+    myServiceLocationLink: () => ['queue-panel', 'service-locations', 'my-link'] as const,
+    serviceLocationUserOptions: () => ['queue-panel', 'service-locations', 'user-options'] as const,
     tvDisplays: () => ['queue-panel', 'tv-displays'] as const,
-    tvDisplayDevices: (displayId: string) => ['queue-panel', 'tv-displays', displayId, 'devices'] as const,
+    tvDisplayDevices: (displayId: string) =>
+        ['queue-panel', 'tv-displays', displayId, 'devices'] as const,
     queueTicketsAll: () => ['queue-panel', 'queue-tickets'] as const,
     queueTickets: (filters?: {
         status?: QueueTicketStatus;
@@ -71,7 +70,13 @@ export function useCreateServiceLocation() {
 export function useUpdateServiceLocation() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async ({ id, payload }: { id: string; payload: SaveServiceLocationPayload }) => {
+        mutationFn: async ({
+            id,
+            payload,
+        }: {
+            id: string;
+            payload: SaveServiceLocationPayload;
+        }) => {
             const { data } = await apiClient.patch<unknown>(`/service-locations/${id}`, payload);
             return serviceLocationMutationResponseSchema.parse(data).location;
         },

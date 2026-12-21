@@ -1,9 +1,5 @@
 import { useCreatePaymentMethod, useUpdatePaymentMethod } from '../api/financialApi';
-import type {
-    ApiLinkableProfessional,
-    ApiPaymentMethod,
-    FinancialPricingMode,
-} from '../types';
+import type { ApiLinkableProfessional, ApiPaymentMethod, FinancialPricingMode } from '../types';
 import {
     PRICING_MODE_LABELS,
     bpsToPercentInput,
@@ -36,7 +32,7 @@ function buildInitialFeesMap(method: ApiPaymentMethod | null): Record<number, st
     const maxInst = method?.supportsInstallments ? method.maxInstallments : 1;
     for (let i = 1; i <= Math.max(12, maxInst); i++) {
         const found = method?.fees.find((f) => f.installments === i);
-        map[i] = bpsToPercentInput(found ? found.feeBps : method?.defaultFeeBps ?? 0);
+        map[i] = bpsToPercentInput(found ? found.feeBps : (method?.defaultFeeBps ?? 0));
     }
     return map;
 }

@@ -63,8 +63,18 @@ export class DrizzleDepartmentsRepository implements IDepartmentsRepository {
 
     async findMany(page: number, limit: number, withPermissions: true, filters?: DepartmentsFilters): Promise<DepartmentsFindManyResponse<true>>;
     async findMany(page: number, limit: number, withPermissions?: false, filters?: DepartmentsFilters): Promise<DepartmentsFindManyResponse<false>>;
-    async findMany(page: number, limit: number, withPermissions?: boolean, filters?: DepartmentsFilters): Promise<DepartmentsFindManyResponse<true> | DepartmentsFindManyResponse<false>>;
-    async findMany(page: number, limit: number, withPermissions: boolean = false, filters?: DepartmentsFilters): Promise<DepartmentsFindManyResponse<true> | DepartmentsFindManyResponse<false>> {
+    async findMany(
+        page: number,
+        limit: number,
+        withPermissions?: boolean,
+        filters?: DepartmentsFilters,
+    ): Promise<DepartmentsFindManyResponse<true> | DepartmentsFindManyResponse<false>>;
+    async findMany(
+        page: number,
+        limit: number,
+        withPermissions: boolean = false,
+        filters?: DepartmentsFilters,
+    ): Promise<DepartmentsFindManyResponse<true> | DepartmentsFindManyResponse<false>> {
         const offset = (page - 1) * limit;
         const isWithPermissions = Boolean(withPermissions);
         const conditions = [];

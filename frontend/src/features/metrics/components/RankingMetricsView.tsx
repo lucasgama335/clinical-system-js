@@ -355,18 +355,11 @@ export function RankingMetricsView({
 
     const refreshSignature = JSON.stringify(tableParams);
     const refreshToken =
-        refreshRequest && refreshRequest.signature === refreshSignature
-            ? refreshRequest.nonce
-            : 0;
+        refreshRequest && refreshRequest.signature === refreshSignature ? refreshRequest.nonce : 0;
 
     const queryEnabled = enabled && periodValid;
     const tableQuery = useMetricsRanking(kind, tableParams, queryEnabled, refreshToken);
-    const chartQuery = useMetricsRanking(
-        kind,
-        chartParams,
-        queryEnabled && page > 1,
-        refreshToken,
-    );
+    const chartQuery = useMetricsRanking(kind, chartParams, queryEnabled && page > 1, refreshToken);
 
     const data = tableQuery.data;
     const chartData = page === 1 ? data : (chartQuery.data ?? data);
@@ -459,9 +452,9 @@ export function RankingMetricsView({
     };
 
     const effectiveMinAppointments = minAppointments ?? (sortBy === 'evasionRate' ? 5 : 0);
-    const minSelectOptions = (
-        MIN_APPOINTMENTS_OPTIONS as readonly number[]
-    ).includes(effectiveMinAppointments)
+    const minSelectOptions = (MIN_APPOINTMENTS_OPTIONS as readonly number[]).includes(
+        effectiveMinAppointments,
+    )
         ? [...MIN_APPOINTMENTS_OPTIONS]
         : [...MIN_APPOINTMENTS_OPTIONS, effectiveMinAppointments].sort((a, b) => a - b);
 
@@ -602,22 +595,14 @@ export function RankingMetricsView({
                                         onClick={handleSortDirToggle}
                                         leftIcon={
                                             sortDir === 'desc' ? (
-                                                <ArrowDown
-                                                    className="h-4 w-4"
-                                                    aria-hidden="true"
-                                                />
+                                                <ArrowDown className="h-4 w-4" aria-hidden="true" />
                                             ) : (
-                                                <ArrowUp
-                                                    className="h-4 w-4"
-                                                    aria-hidden="true"
-                                                />
+                                                <ArrowUp className="h-4 w-4" aria-hidden="true" />
                                             )
                                         }
                                         title="Alternar direção da ordenação"
                                     >
-                                        {sortDir === 'desc'
-                                            ? 'Maior primeiro'
-                                            : 'Menor primeiro'}
+                                        {sortDir === 'desc' ? 'Maior primeiro' : 'Menor primeiro'}
                                     </Button>
                                 </div>
                             </div>
@@ -989,9 +974,7 @@ export function RankingMetricsView({
                                                         )}
                                                     </td>
                                                     <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">
-                                                        {formatInteger(
-                                                            data.totals.completedCount,
-                                                        )}
+                                                        {formatInteger(data.totals.completedCount)}
                                                     </td>
                                                     <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">
                                                         {formatPercent(totalAttendanceRate)}
@@ -1018,8 +1001,7 @@ export function RankingMetricsView({
                         {data.pagination.totalPages > 1 && (
                             <div className="flex items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 sm:px-5 dark:border-slate-800">
                                 <span className="text-xs text-slate-500 tabular-nums dark:text-slate-400">
-                                    Página {data.pagination.page} de{' '}
-                                    {data.pagination.totalPages}
+                                    Página {data.pagination.page} de {data.pagination.totalPages}
                                 </span>
                                 <div className="flex items-center gap-1.5">
                                     <Button
@@ -1029,15 +1011,10 @@ export function RankingMetricsView({
                                         className="min-h-8 px-2.5 text-xs"
                                         disabled={isFetching || data.pagination.page <= 1}
                                         onClick={() =>
-                                            handlePageChange(
-                                                Math.max(1, data.pagination.page - 1),
-                                            )
+                                            handlePageChange(Math.max(1, data.pagination.page - 1))
                                         }
                                         leftIcon={
-                                            <ChevronLeft
-                                                className="h-4 w-4"
-                                                aria-hidden="true"
-                                            />
+                                            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                                         }
                                     >
                                         Anterior
@@ -1060,10 +1037,7 @@ export function RankingMetricsView({
                                             )
                                         }
                                         rightIcon={
-                                            <ChevronRight
-                                                className="h-4 w-4"
-                                                aria-hidden="true"
-                                            />
+                                            <ChevronRight className="h-4 w-4" aria-hidden="true" />
                                         }
                                     >
                                         Próxima

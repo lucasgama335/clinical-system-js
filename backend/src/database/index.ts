@@ -50,3 +50,39 @@ export const testDatabaseConnection = async (): Promise<void> => {
 export const closeDatabaseConnection = async (): Promise<void> => {
     await pool.end();
 };
+
+export interface AdvisoryLockHandle {
+    release(): Promise<void>;
+}
+
+/**
+ * Adquire um advisory lock de sessão em uma conexão dedicada do pool.
+ * Retorna null se outra instância já detém o lock. O lock é liberado ao chamar `release()` ou ao fechar a conexão.
+ */
+export const acquireAdvisoryLock = async (lockName: string): Promise<AdvisoryLockHandle | null> => {
+    const client = await pool.connect();
+    try {
+        const result = await client.query<{ locked: boolean }>('SELECT pg_try_advisory_lock(hashtext($1)) AS locked', [lockName]);
+        if (!result.rows[0]?.locked) {
+            client.release();
+            return null;
+        }
+    } catch (error) {
+        client.release();
+        throw error;
+    }
+    let released = false;
+    return {
+        async release(): Promise<void> {
+            if (released) {
+                return;
+            }
+            released = true;
+            try {
+                await client.query('SELECT pg_advisory_unlock(hashtext($1))', [lockName]);
+            } finally {
+                client.release();
+            }
+        },
+    };
+};

@@ -15,6 +15,7 @@ export class InMemoryUserDepartmentsRepository implements IUserDepartmentsReposi
                 id,
                 name: id,
                 description: null,
+                hideInExternalMessages: false,
                 createdById: null,
                 updatedById: null,
                 createdAt: new Date(),

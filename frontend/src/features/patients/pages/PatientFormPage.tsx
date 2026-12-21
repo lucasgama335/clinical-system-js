@@ -318,7 +318,9 @@ function PatientFormContent({
                     description: `${getPatientDisplayName(created)} foi registrado com sucesso.`,
                 });
                 navigateSafely(
-                    canViewPatients ? buildRoute('patientRecord', { patientId: created.id }) : APP_ROUTES.home,
+                    canViewPatients
+                        ? buildRoute('patientRecord', { patientId: created.id })
+                        : APP_ROUTES.home,
                 );
             }
         } catch (err) {

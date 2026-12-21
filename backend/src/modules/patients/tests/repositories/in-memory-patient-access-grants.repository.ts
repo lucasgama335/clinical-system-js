@@ -1,7 +1,12 @@
 import { TransactionClient } from '@/database';
 import { randomUUID } from 'node:crypto';
 import { IPatientAccessGrantsRepository, PatientAccessGrantKeyCriteria } from '../../grants/patient-access-grants.repository';
-import { CreatePatientAccessGrantPersistenceInput, ListPatientAccessGrantsFilter, PatientAccessGrantRecord, PatientAccessGrantView } from '../../grants/patient-access-grants.types';
+import {
+    CreatePatientAccessGrantPersistenceInput,
+    ListPatientAccessGrantsFilter,
+    PatientAccessGrantRecord,
+    PatientAccessGrantView,
+} from '../../grants/patient-access-grants.types';
 
 export class InMemoryPatientAccessGrantsRepository implements IPatientAccessGrantsRepository {
     public items: PatientAccessGrantRecord[] = [];
@@ -60,12 +65,7 @@ export class InMemoryPatientAccessGrantsRepository implements IPatientAccessGran
         const before = this.items.length;
         this.items = this.items.filter(
             (item) =>
-                !(
-                    item.granteeUserId === criteria.granteeUserId &&
-                    item.patientId === criteria.patientId &&
-                    item.expiresAt !== null &&
-                    item.expiresAt.getTime() <= now.getTime()
-                ),
+                !(item.granteeUserId === criteria.granteeUserId && item.patientId === criteria.patientId && item.expiresAt !== null && item.expiresAt.getTime() <= now.getTime()),
         );
         return before - this.items.length;
     }
@@ -75,9 +75,7 @@ export class InMemoryPatientAccessGrantsRepository implements IPatientAccessGran
         return (
             this.items.find(
                 (item) =>
-                    item.granteeUserId === criteria.granteeUserId &&
-                    item.patientId === criteria.patientId &&
-                    (item.expiresAt === null || item.expiresAt.getTime() > now.getTime()),
+                    item.granteeUserId === criteria.granteeUserId && item.patientId === criteria.patientId && (item.expiresAt === null || item.expiresAt.getTime() > now.getTime()),
             ) ?? null
         );
     }
@@ -100,10 +98,7 @@ export class InMemoryPatientAccessGrantsRepository implements IPatientAccessGran
 
     async hasActiveGrant(granteeUserId: string, patientId: string, asOf = new Date()): Promise<boolean> {
         return this.items.some(
-            (item) =>
-                item.granteeUserId === granteeUserId &&
-                item.patientId === patientId &&
-                (item.expiresAt === null || item.expiresAt.getTime() > asOf.getTime()),
+            (item) => item.granteeUserId === granteeUserId && item.patientId === patientId && (item.expiresAt === null || item.expiresAt.getTime() > asOf.getTime()),
         );
     }
 

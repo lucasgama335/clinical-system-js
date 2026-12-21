@@ -410,7 +410,9 @@ function PatientAccessGrantsModalContent({
                                         type="button"
                                         variant="primary"
                                         size="sm"
-                                        leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
+                                        leftIcon={
+                                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                                        }
                                         onClick={() => setActiveTab('create')}
                                     >
                                         Nova autorização
@@ -599,7 +601,11 @@ function PatientAccessGrantsModalContent({
                             </div>
                         </div>
                     ) : (
-                        <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4">
+                        <form
+                            onSubmit={form.handleSubmit(onSubmit)}
+                            noValidate
+                            className="space-y-4"
+                        >
                             {!canReadUsers && (
                                 <div
                                     role="alert"
@@ -700,7 +706,9 @@ function PatientAccessGrantsModalContent({
                                             }
                                             emptyMessage="Nenhum usuário ativo encontrado."
                                             error={form.formState.errors.granteeUserId?.message}
-                                            icon={<User className="h-3.5 w-3.5" aria-hidden="true" />}
+                                            icon={
+                                                <User className="h-3.5 w-3.5" aria-hidden="true" />
+                                            }
                                         />
                                     </div>
 
@@ -783,10 +791,7 @@ function PatientAccessGrantsModalContent({
                             <section className="space-y-3.5 rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/40">
                                 <div className="flex items-center gap-2">
                                     <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
-                                        <CalendarClock
-                                            className="h-3.5 w-3.5"
-                                            aria-hidden="true"
-                                        />
+                                        <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
                                     </div>
                                     <div>
                                         <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-800 dark:text-slate-200">

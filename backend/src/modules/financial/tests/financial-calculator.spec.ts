@@ -1,10 +1,6 @@
 import { AppError } from '@/common/exceptions/AppError';
 import { describe, expect, it } from 'vitest';
-import {
-    allocateProportionally,
-    calculateFinancialOrder,
-    resolveAutoPricingMode,
-} from '../domain/financial-calculator';
+import { allocateProportionally, calculateFinancialOrder, resolveAutoPricingMode } from '../domain/financial-calculator';
 
 describe('[UNIT TEST]: Módulo Financeiro - Motor de Cálculo', () => {
     it('deve ratear centavos pelo maior resto (largest remainder) mantendo soma exata', () => {

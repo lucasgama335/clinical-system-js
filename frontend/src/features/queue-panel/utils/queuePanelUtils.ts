@@ -41,12 +41,17 @@ export const QUEUE_STATUS_LABELS: Record<QueueTicketStatus, string> = {
 };
 
 export const QUEUE_STATUS_BADGE_CLASSES: Record<QueueTicketStatus, string> = {
-    waiting: 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200',
+    waiting:
+        'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200',
     called: 'border-violet-200 bg-violet-50 text-violet-900 dark:border-violet-800 dark:bg-violet-950/50 dark:text-violet-200',
-    in_service: 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200',
-    completed: 'border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300',
-    no_show: 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200',
-    cancelled: 'border-red-200 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/50 dark:text-red-200',
+    in_service:
+        'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200',
+    completed:
+        'border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300',
+    no_show:
+        'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200',
+    cancelled:
+        'border-red-200 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/50 dark:text-red-200',
 };
 
 export const TV_PATIENT_DISPLAY_MODE_LABELS: Record<TvPatientDisplayMode, string> = {
@@ -117,9 +122,11 @@ export function formatClinicDateTime(value: string | number | Date): string {
     return `${formatClinicDate(value)} ${formatClinicTime(value)}`;
 }
 
-export function buildPatientAnnouncement(
-    call: { ticketCode: string; locationName: string | null; isRecall: boolean },
-): string {
+export function buildPatientAnnouncement(call: {
+    ticketCode: string;
+    locationName: string | null;
+    isRecall: boolean;
+}): string {
     const spokenCode = call.ticketCode.replace('-', ' ');
     const prefix = call.isRecall ? 'Rechamada. ' : '';
     const destination = call.locationName ? ` Dirija-se para ${call.locationName}.` : '';

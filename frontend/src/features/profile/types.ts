@@ -1,4 +1,4 @@
-import type { AuthenticatedUser } from '@/features/auth/types';
+import type { AuthenticatedUser, DefaultDashboard } from '@/features/auth/types';
 
 export interface TwoFactorStatusResponse {
     isTwoFactorEnabled: boolean;
@@ -73,6 +73,7 @@ export interface UpdateOwnProfilePayload {
     professionalCouncilState?: string | null;
     professionalCouncilNumber?: string | null;
     professionalRqe?: string | null;
+    defaultDashboard?: DefaultDashboard;
 }
 
 export interface ChangePasswordPayload {

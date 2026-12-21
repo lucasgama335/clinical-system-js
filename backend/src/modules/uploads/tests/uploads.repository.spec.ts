@@ -330,14 +330,11 @@ describe('[UNIT TEST]: DrizzleUploadsRepository', () => {
     });
 
     describe('[method]: #markExpiredAsDeleted', () => {
-        it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
-            'deve rejeitar limite inválido %s sem consultar banco',
-            async (limit) => {
-                await expect(repository.markExpiredAsDeleted(new Date(), limit)).rejects.toThrow('Limite do lote de expiração inválido.');
-                expect(selectMock).not.toHaveBeenCalled();
-                expect(updateMock).not.toHaveBeenCalled();
-            },
-        );
+        it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])('deve rejeitar limite inválido %s sem consultar banco', async (limit) => {
+            await expect(repository.markExpiredAsDeleted(new Date(), limit)).rejects.toThrow('Limite do lote de expiração inválido.');
+            expect(selectMock).not.toHaveBeenCalled();
+            expect(updateMock).not.toHaveBeenCalled();
+        });
 
         it('deve retornar array vazio sem update quando não houver expirados', async () => {
             const chain = makeSelectChain([]);

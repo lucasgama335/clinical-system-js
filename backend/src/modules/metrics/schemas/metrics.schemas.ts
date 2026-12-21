@@ -10,16 +10,9 @@ const booleanQuerySchema = z.preprocess((value) => {
     return value;
 }, z.boolean());
 
-const dateOnlyOptionalSchema = z
-    .string()
-    .trim()
-    .regex(DATE_REGEX, 'Use uma data no formato YYYY-MM-DD.')
-    .optional();
+const dateOnlyOptionalSchema = z.string().trim().regex(DATE_REGEX, 'Use uma data no formato YYYY-MM-DD.').optional();
 
-const datesRefine = (
-    data: { startDate?: string; endDate?: string },
-    ctx: z.RefinementCtx,
-) => {
+const datesRefine = (data: { startDate?: string; endDate?: string }, ctx: z.RefinementCtx) => {
     if (!data.startDate || !data.endDate) return;
     const start = Date.parse(`${data.startDate}T00:00:00Z`);
     const end = Date.parse(`${data.endDate}T00:00:00Z`);
@@ -63,47 +56,17 @@ export const metricsOverviewQuerySchema = z
 export const metricsRankingQuerySchema = z
     .object({
         ...commonMetricsFields,
-        sortBy: z
-            .enum([
-                'appointments',
-                'completed',
-                'evasionCount',
-                'evasionRate',
-                'clinicRevenue',
-                'grossRevenue',
-                'payoutsGenerated',
-                'payoutsPaid',
-            ])
-            .default('appointments'),
+        sortBy: z.enum(['appointments', 'completed', 'evasionCount', 'evasionRate', 'clinicRevenue', 'grossRevenue', 'payoutsGenerated', 'payoutsPaid']).default('appointments'),
         sortDir: z.enum(['desc', 'asc']).default('desc'),
-        minAppointments: z.coerce
-            .number()
-            .int('minAppointments deve ser um número inteiro.')
-            .min(0)
-            .max(1_000_000)
-            .optional(),
-        limit: z.coerce
-            .number()
-            .int('O limite por página deve ser um número inteiro.')
-            .min(1)
-            .max(100)
-            .default(20),
-        page: z.coerce
-            .number()
-            .int('A página deve ser um número inteiro.')
-            .min(1)
-            .default(1),
+        minAppointments: z.coerce.number().int('minAppointments deve ser um número inteiro.').min(0).max(1_000_000).optional(),
+        limit: z.coerce.number().int('O limite por página deve ser um número inteiro.').min(1).max(100).default(20),
+        page: z.coerce.number().int('A página deve ser um número inteiro.').min(1).default(1),
     })
     .superRefine(datesRefine);
 
 export const inactivePatientsBaseQuerySchema = z.object({
     preset: z.enum(['3m', '6m', '1y', 'custom']).default('3m'),
-    inactiveDays: z.coerce
-        .number()
-        .int('inactiveDays deve ser um número inteiro.')
-        .min(1)
-        .max(3650)
-        .optional(),
+    inactiveDays: z.coerce.number().int('inactiveDays deve ser um número inteiro.').min(1).max(3650).optional(),
     inactiveSince: dateOnlyOptionalSchema,
     excludeWithFutureAppointment: booleanQuerySchema.default(true),
     activityScope: z.enum(['all', 'previously_attended', 'never_attended']).default('all'),
@@ -119,32 +82,21 @@ export const inactivePatientsBaseQuerySchema = z.object({
     refresh: booleanQuerySchema.optional(),
 });
 
-export const inactivePatientsSummaryQuerySchema = inactivePatientsBaseQuerySchema.superRefine(
-    (data, ctx) => {
-        if (data.preset === 'custom' && !data.inactiveDays && !data.inactiveSince) {
-            ctx.addIssue({
-                code: 'custom',
-                path: ['inactiveDays'],
-                message: 'Informe inactiveDays ou inactiveSince para o período customizado.',
-            });
-        }
-    },
-);
+export const inactivePatientsSummaryQuerySchema = inactivePatientsBaseQuerySchema.superRefine((data, ctx) => {
+    if (data.preset === 'custom' && !data.inactiveDays && !data.inactiveSince) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['inactiveDays'],
+            message: 'Informe inactiveDays ou inactiveSince para o período customizado.',
+        });
+    }
+});
 
 export const inactivePatientsListQuerySchema = inactivePatientsBaseQuerySchema
     .extend({
         sortBy: z.enum(['lastActivityAsc', 'lastActivityDesc', 'nameAsc']).default('lastActivityAsc'),
-        limit: z.coerce
-            .number()
-            .int('O limite por página deve ser um número inteiro.')
-            .min(1)
-            .max(100)
-            .default(20),
-        page: z.coerce
-            .number()
-            .int('A página deve ser um número inteiro.')
-            .min(1)
-            .default(1),
+        limit: z.coerce.number().int('O limite por página deve ser um número inteiro.').min(1).max(100).default(20),
+        page: z.coerce.number().int('A página deve ser um número inteiro.').min(1).default(1),
     })
     .superRefine((data, ctx) => {
         if (data.preset === 'custom' && !data.inactiveDays && !data.inactiveSince) {

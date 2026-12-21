@@ -6,6 +6,7 @@ export const apiDepartmentSchema = z.object({
     id: z.string(),
     name: z.string(),
     description: z.string().nullable(),
+    hideInExternalMessages: z.boolean().optional(),
     createdById: z.string().nullable(),
     updatedById: z.string().nullable(),
     createdAt: z.string(),

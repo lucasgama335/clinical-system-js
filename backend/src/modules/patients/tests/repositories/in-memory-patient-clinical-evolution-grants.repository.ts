@@ -1,10 +1,7 @@
 import { TransactionClient } from '@/database';
 import { SQL, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
-import {
-    ClinicalEvolutionGrantKeyCriteria,
-    IPatientClinicalEvolutionGrantsRepository,
-} from '../../grants/patient-clinical-evolution-grants.repository';
+import { ClinicalEvolutionGrantKeyCriteria, IPatientClinicalEvolutionGrantsRepository } from '../../grants/patient-clinical-evolution-grants.repository';
 import {
     ActiveClinicalEvolutionGrantMatchCriteria,
     ActiveClinicalEvolutionGrantTargetFilter,
@@ -125,9 +122,7 @@ export class InMemoryPatientClinicalEvolutionGrantsRepository implements IPatien
 
     async findActiveMatching(criteria: ClinicalEvolutionGrantKeyCriteria, _db?: TransactionClient): Promise<ClinicalEvolutionGrantRecord | null> {
         const refDate = criteria.asOf ?? new Date();
-        const found = this.items.find(
-            (grant) => this.matchesKeyCriteria(grant, criteria) && this.isActiveAt(grant, refDate),
-        );
+        const found = this.items.find((grant) => this.matchesKeyCriteria(grant, criteria) && this.isActiveAt(grant, refDate));
         return found ? { ...found } : null;
     }
 

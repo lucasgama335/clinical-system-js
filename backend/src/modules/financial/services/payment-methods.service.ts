@@ -5,19 +5,9 @@ import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.s
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import type { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
 import type { IPaymentMethodsRepository, PersistPaymentMethodData } from '../repositories/payment-methods.repository';
-import type {
-    CreatePaymentMethodInput,
-    PaymentMethodFeeItem,
-    PaymentMethodView,
-    PaymentMethodsListFilters,
-    UpdatePaymentMethodInput,
-} from '../types/financial-settings.types';
+import type { CreatePaymentMethodInput, PaymentMethodFeeItem, PaymentMethodView, PaymentMethodsListFilters, UpdatePaymentMethodInput } from '../types/financial-settings.types';
 
-const FULL_METHODS_PERMISSIONS: readonly string[] = [
-    PERMISSIONS.ALL,
-    PERMISSIONS.FINANCIAL_SETTINGS_MANAGE,
-    PERMISSIONS.FINANCIAL_SHOW_ALL,
-];
+const FULL_METHODS_PERMISSIONS: readonly string[] = [PERMISSIONS.ALL, PERMISSIONS.FINANCIAL_SETTINGS_MANAGE, PERMISSIONS.FINANCIAL_SHOW_ALL];
 
 function dedupeIds(ids: readonly string[]): string[] {
     return [...new Set(ids)];
@@ -103,12 +93,7 @@ export class PaymentMethodsService {
             }
         }
 
-        const normalized = buildNormalizedFees(
-            input.supportsInstallments,
-            input.maxInstallments,
-            input.defaultFeeBps,
-            input.fees,
-        );
+        const normalized = buildNormalizedFees(input.supportsInstallments, input.maxInstallments, input.defaultFeeBps, input.fees);
 
         const persistData: PersistPaymentMethodData & { createdById: string } = {
             name: input.name,
@@ -179,14 +164,8 @@ export class PaymentMethodsService {
             throw new AppError('Meios sem parcelamento devem ter máximo de 1 parcela.', 400);
         }
 
-        const nextDepartmentIds =
-            input.departmentIds !== undefined
-                ? dedupeIds(input.departmentIds)
-                : existing.departments.map((d) => d.id);
-        const nextProfessionalIds =
-            input.professionalIds !== undefined
-                ? dedupeIds(input.professionalIds)
-                : existing.professionals.map((p) => p.id);
+        const nextDepartmentIds = input.departmentIds !== undefined ? dedupeIds(input.departmentIds) : existing.departments.map((d) => d.id);
+        const nextProfessionalIds = input.professionalIds !== undefined ? dedupeIds(input.professionalIds) : existing.professionals.map((p) => p.id);
 
         if (input.departmentIds !== undefined && nextDepartmentIds.length > 0) {
             const deptsOk = await this.paymentMethodsRepository.departmentsExist(nextDepartmentIds);
@@ -202,12 +181,7 @@ export class PaymentMethodsService {
             }
         }
 
-        const normalized = buildNormalizedFees(
-            nextSupportsInstallments,
-            nextMaxInstallments,
-            nextDefaultFeeBps,
-            nextFeesSource,
-        );
+        const normalized = buildNormalizedFees(nextSupportsInstallments, nextMaxInstallments, nextDefaultFeeBps, nextFeesSource);
 
         const persistData: PersistPaymentMethodData & { updatedById: string } = {
             name: nextName,
@@ -222,9 +196,7 @@ export class PaymentMethodsService {
             updatedById: actorId,
         };
 
-        const changedFields = Object.keys(input).filter(
-            (key) => key !== 'expectedUpdatedAt' && input[key as keyof UpdatePaymentMethodInput] !== undefined,
-        );
+        const changedFields = Object.keys(input).filter((key) => key !== 'expectedUpdatedAt' && input[key as keyof UpdatePaymentMethodInput] !== undefined);
 
         return this.paymentMethodsRepository.transaction(async (tx) => {
             const updated = await this.paymentMethodsRepository.update(id, persistData, tx);

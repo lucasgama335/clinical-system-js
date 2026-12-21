@@ -21,8 +21,8 @@ describe('[UNIT TEST]: Módulo de Usuários - Meus Departamentos (GET /users/me/
 
         const mockUserDeptsRepo: Pick<IUserDepartmentsRepository, 'getDepartmentsByUserId'> = {
             getDepartmentsByUserId: vi.fn().mockResolvedValue([
-                { id: 'd2', name: 'Pediatria', description: null, createdById: null, updatedById: null, createdAt: now, updatedAt: now },
-                { id: 'd1', name: 'Cardiologia', description: null, createdById: null, updatedById: null, createdAt: now, updatedAt: now },
+                { id: 'd2', name: 'Pediatria', description: null, hideInExternalMessages: false, createdById: null, updatedById: null, createdAt: now, updatedAt: now },
+                { id: 'd1', name: 'Cardiologia', description: null, hideInExternalMessages: false, createdById: null, updatedById: null, createdAt: now, updatedAt: now },
             ] satisfies Department[]),
         };
 

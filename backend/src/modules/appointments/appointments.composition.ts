@@ -1,13 +1,23 @@
 import { auditLogsService, metricsCacheService, userPermissionsProvider } from '@/common/composition-root';
 import { redisClient } from '@/common/infra/redis-client.provider';
-import { appointmentGrantsRepository, appointmentsRepository, departmentsRepository, patientsRepository, userRepository } from '@/database/repositories';
+import {
+    appointmentGrantsRepository,
+    appointmentsRepository,
+    departmentsRepository,
+    patientsRepository,
+    userRepository,
+    whatsappOutboxRepository,
+    whatsappSessionsRepository,
+    whatsappTemplatesRepository,
+} from '@/database/repositories';
 import { patientAccessPolicy, patientActivityTracker, patientTimelineService } from '@/modules/patients/patients.composition';
 import { appointmentQueueSync } from '@/modules/queue-panel/queue-panel.composition';
+import { WhatsappAppointmentConfirmationService } from '@/modules/whatsapp/services/whatsapp-appointment-confirmation.service';
 import { AppointmentGrantsService } from './appointment-grants.service';
 import { AppointmentsController } from './appointments.controller';
 import { AppointmentsService } from './appointments.service';
 
-const appointmentsService = new AppointmentsService(
+export const appointmentsService = new AppointmentsService(
     appointmentsRepository,
     patientsRepository,
     userRepository,
@@ -25,4 +35,13 @@ const appointmentsService = new AppointmentsService(
 
 const appointmentGrantsService = new AppointmentGrantsService(appointmentGrantsRepository, userRepository, userPermissionsProvider, auditLogsService);
 
-export const appointmentsController = new AppointmentsController(appointmentsService, appointmentGrantsService);
+const whatsappAppointmentConfirmationService = new WhatsappAppointmentConfirmationService({
+    templatesRepository: whatsappTemplatesRepository,
+    patientsRepository,
+    departmentsRepository,
+    outboxRepository: whatsappOutboxRepository,
+    sessionsRepository: whatsappSessionsRepository,
+    auditLogger: auditLogsService,
+});
+
+export const appointmentsController = new AppointmentsController(appointmentsService, appointmentGrantsService, whatsappAppointmentConfirmationService);

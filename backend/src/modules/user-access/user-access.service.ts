@@ -83,11 +83,7 @@ export class UserAccessService {
         return this.userDepartmentsRepository;
     }
 
-    private async loadManageableUser(
-        id: string,
-        actorId: string,
-        options: { requirePermissionOverrides?: boolean; requireDepartmentsRepo?: boolean } = {},
-    ): Promise<User> {
+    private async loadManageableUser(id: string, actorId: string, options: { requirePermissionOverrides?: boolean; requireDepartmentsRepo?: boolean } = {}): Promise<User> {
         assertActorId(actorId);
 
         if (options.requireDepartmentsRepo) {

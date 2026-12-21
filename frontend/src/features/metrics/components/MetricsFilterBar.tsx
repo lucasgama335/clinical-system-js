@@ -57,8 +57,7 @@ export interface MetricsFilterBarQueryState {
 }
 
 interface MetricsFilterBarComponentProps
-    extends MetricsFilterBarProps,
-        MetricsFilterBarQueryState {}
+    extends MetricsFilterBarProps, MetricsFilterBarQueryState {}
 
 interface FilterChip {
     key: string;

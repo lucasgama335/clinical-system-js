@@ -1,22 +1,21 @@
 import { createPaginationSchema } from '@/common/schemas/common.schemas';
 import { professionalPayoutStatus } from '@/database/schemas/financial.schema';
-import {
-    createQueryDateSchema,
-    parseIsoCalendarDate,
-    parseStrictIsoTimestamp,
-} from '@/modules/patients/registration/patients.schemas';
+import { createQueryDateSchema, parseIsoCalendarDate, parseStrictIsoTimestamp } from '@/modules/patients/registration/patients.schemas';
 import { z } from 'zod';
 
 const optionalTrimmedString = (maxLength: number) =>
-    z.preprocess((val) => {
-        if (val === undefined) return undefined;
-        if (val === null) return null;
-        if (typeof val === 'string') {
-            const trimmed = val.trim();
-            return trimmed === '' ? null : trimmed;
-        }
-        return val;
-    }, z.string().max(maxLength, `O campo deve ter no máximo ${maxLength} caracteres.`).nullable().optional());
+    z.preprocess(
+        (val) => {
+            if (val === undefined) return undefined;
+            if (val === null) return null;
+            if (typeof val === 'string') {
+                const trimmed = val.trim();
+                return trimmed === '' ? null : trimmed;
+            }
+            return val;
+        },
+        z.string().max(maxLength, `O campo deve ter no máximo ${maxLength} caracteres.`).nullable().optional(),
+    );
 
 const calendarDateSchema = (label: string) =>
     z
@@ -72,11 +71,7 @@ export const createProfessionalPayoutSchema = z
         professionalId: z.uuid('Selecione um profissional válido.'),
         periodStart: calendarDateSchema('A data inicial do período'),
         periodEnd: calendarDateSchema('A data final do período'),
-        itemIds: z
-            .array(z.uuid('ID de item inválido.'))
-            .min(1, 'Selecione ao menos um item.')
-            .max(500, 'Máximo de 500 itens por lote.')
-            .optional(),
+        itemIds: z.array(z.uuid('ID de item inválido.')).min(1, 'Selecione ao menos um item.').max(500, 'Máximo de 500 itens por lote.').optional(),
         paidAt: strictTimestampOptional.optional(),
         notes: optionalTrimmedString(500),
     })

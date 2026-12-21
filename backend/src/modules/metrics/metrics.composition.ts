@@ -7,12 +7,6 @@ import { MetricsService } from './services/metrics.service';
 
 const metricsRepository = new DrizzleMetricsRepository(databaseInstance);
 
-export const metricsService = new MetricsService(
-    metricsRepository,
-    userPermissionsProvider,
-    auditLogsService,
-    redisClient,
-    metricsCacheService,
-);
+export const metricsService = new MetricsService(metricsRepository, userPermissionsProvider, auditLogsService, redisClient, metricsCacheService);
 
 export const metricsController = new MetricsController(metricsService);

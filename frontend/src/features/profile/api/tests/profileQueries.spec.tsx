@@ -12,7 +12,9 @@ vi.mock('@/shared/api/httpClient', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@/shared/api/httpClient')>();
     return {
         ...actual,
-        invalidateLocalSession: vi.fn((broadcast = true) => actual.invalidateLocalSession(broadcast)),
+        invalidateLocalSession: vi.fn((broadcast = true) =>
+            actual.invalidateLocalSession(broadcast),
+        ),
     };
 });
 
@@ -82,10 +84,7 @@ describe('[INTEGRATION TEST]: useDisableTwoFactor', () => {
     it('em falha da API não encerra a sessão nem limpa o cache de queries', async () => {
         server.use(
             http.post('*/auth/2fa/disable', () =>
-                HttpResponse.json(
-                    { message: 'Código de verificação inválido.' },
-                    { status: 400 },
-                ),
+                HttpResponse.json({ message: 'Código de verificação inválido.' }, { status: 400 }),
             ),
         );
 

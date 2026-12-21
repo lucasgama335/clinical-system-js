@@ -71,6 +71,11 @@ export const apiPatientSchema = apiPatientListItemSchema.extend({
     legalGuardianCpf: z.string().nullable(),
     legalGuardianBirthDate: z.string().nullable(),
     legalGuardianPhone: z.string().nullable(),
+    whatsappOptIn: z.boolean().optional(),
+    whatsappOptInAt: z.string().nullable().optional(),
+    whatsappOptInSource: z.string().nullable().optional(),
+    whatsappConsentVersion: z.string().nullable().optional(),
+    whatsappOptOutAt: z.string().nullable().optional(),
     createdById: z.string().nullable(),
     updatedById: z.string().nullable(),
 });
@@ -107,7 +112,14 @@ export const patientDetailResponseSchema = z.object({
 export const apiPatientTimelineEventSchema = z.object({
     id: z.string(),
     patientId: z.string(),
-    category: z.enum(['registration', 'appointment', 'clinical', 'document', 'financial']),
+    category: z.enum([
+        'registration',
+        'appointment',
+        'clinical',
+        'document',
+        'financial',
+        'communication',
+    ]),
     visibility: z.enum(['administrative', 'clinical']),
     action: z.string(),
     title: z.string(),

@@ -4,11 +4,7 @@ import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import type { IDepartmentsRepository } from '@/modules/departments/repositories/departments.repository';
 import type { IUsersRepository } from '@/modules/users/repositories/users.repository';
 import type { IQueuePanelRepository } from './queue-panel.repository';
-import type {
-    ServiceLocationCreateDTO,
-    ServiceLocationUpdateDTO,
-    ServiceLocationUserLinkDTO,
-} from './queue-panel.schemas';
+import type { ServiceLocationCreateDTO, ServiceLocationUpdateDTO, ServiceLocationUserLinkDTO } from './queue-panel.schemas';
 import type { ServiceLocationUserOptionView, ServiceLocationView } from './queue-panel.types';
 import type { TvPanelBroker } from './tv-panel.broker';
 
@@ -121,11 +117,7 @@ export class ServiceLocationsService {
         return this.repository.listServiceLocationUserOptions(search);
     }
 
-    async setUserLink(
-        userId: string,
-        data: ServiceLocationUserLinkDTO,
-        actorId: string,
-    ): Promise<void> {
+    async setUserLink(userId: string, data: ServiceLocationUserLinkDTO, actorId: string): Promise<void> {
         const user = await this.usersRepository.findById(userId);
         if (!user || !user.isActive) {
             throw new AppError('Usuário não encontrado ou inativo.', 400);

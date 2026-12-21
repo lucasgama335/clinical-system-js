@@ -115,7 +115,9 @@ export function computeCheckoutPreview(params: {
     methodsById: ReadonlyMap<string, ApiPaymentMethod>;
     professionalsById: ReadonlyMap<string, ApiCheckoutProfessionalOption>;
 }): PreviewOrderSummary {
-    const itemSubtotals = params.items.map((item) => Math.max(0, item.unitPriceCents) * item.quantity);
+    const itemSubtotals = params.items.map(
+        (item) => Math.max(0, item.unitPriceCents) * item.quantity,
+    );
     const subtotalCents = itemSubtotals.reduce((acc, v) => acc + v, 0);
     const safeDiscount = Math.min(subtotalCents, Math.max(0, params.discountCents));
     const grossTotalCents = subtotalCents - safeDiscount;
@@ -128,7 +130,10 @@ export function computeCheckoutPreview(params: {
         return Math.round((Math.max(0, payment.grossAmountCents) * feeBps) / 10000);
     });
 
-    const totalPaidCents = params.payments.reduce((acc, p) => acc + Math.max(0, p.grossAmountCents), 0);
+    const totalPaidCents = params.payments.reduce(
+        (acc, p) => acc + Math.max(0, p.grossAmountCents),
+        0,
+    );
     const totalFeeCents = paymentFees.reduce((acc, f) => acc + f, 0);
     const netTotalCents = totalPaidCents - totalFeeCents;
 
@@ -174,7 +179,10 @@ export function computeCheckoutPreview(params: {
     });
 
     const totalMaterialCostCents = calculatedItems.reduce((acc, i) => acc + i.materialCostCents, 0);
-    const professionalTotalCents = calculatedItems.reduce((acc, i) => acc + i.professionalAmountCents, 0);
+    const professionalTotalCents = calculatedItems.reduce(
+        (acc, i) => acc + i.professionalAmountCents,
+        0,
+    );
     const clinicTotalCents = calculatedItems.reduce((acc, i) => acc + i.clinicAmountCents, 0);
     const remainingCents = grossTotalCents - totalPaidCents;
 

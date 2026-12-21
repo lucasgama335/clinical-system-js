@@ -4,6 +4,7 @@ import { logger } from '@/common/utils/logger';
 import { closeDatabaseConnection, databaseInstance, testDatabaseConnection } from '@/database';
 import { ZodError } from 'zod';
 import { runMockSeed } from './seed-mock.service';
+import { seedWhatsappDefaults } from './seed-whatsapp.service';
 import { DrizzleSeedStore, runSeed } from './seed.service';
 
 function flushLogger(): Promise<void> {
@@ -54,8 +55,11 @@ async function main() {
             logger.info('[Seed] SEED_SUPER_ADMIN_EMAIL / SEED_SUPER_ADMIN_PASSWORD não informados — criação do Super Admin ignorada.');
         }
 
+        const createdById = result.superAdmin.status === 'created' || result.superAdmin.status === 'already_exists' ? (result.superAdmin.userId ?? null) : null;
+        const whatsappSeed = await seedWhatsappDefaults(databaseInstance, createdById);
+        logger.info({ ...whatsappSeed }, '[Seed] Infraestrutura do WhatsApp verificada.');
+
         if (isMockMode) {
-            const createdById = result.superAdmin.status === 'created' || result.superAdmin.status === 'already_exists' ? (result.superAdmin.userId ?? null) : null;
             const mockResult = await runMockSeed(databaseInstance, { createdById });
             logger.info(
                 {

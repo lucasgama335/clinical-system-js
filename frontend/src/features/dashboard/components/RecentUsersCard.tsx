@@ -140,7 +140,9 @@ export function RecentUsersCard({
                                             <div className="flex items-center gap-2">
                                                 {canManageUsers ? (
                                                     <Link
-                                                        to={buildRoute('userEdit', { userId: user.id })}
+                                                        to={buildRoute('userEdit', {
+                                                            userId: user.id,
+                                                        })}
                                                         className="text-sm font-medium text-slate-900 hover:text-brand-700 dark:text-white dark:hover:text-brand-300 truncate"
                                                     >
                                                         {fullName}

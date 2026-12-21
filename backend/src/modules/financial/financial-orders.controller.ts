@@ -23,11 +23,7 @@ export class FinancialOrdersController {
 
     setAppointmentServices = async (req: Request, res: Response): Promise<Response> => {
         const { appointmentId } = req.params as { appointmentId: string };
-        const services = await this.appointmentServicesService.setAppointmentServices(
-            appointmentId,
-            req.body.services,
-            req.user.id,
-        );
+        const services = await this.appointmentServicesService.setAppointmentServices(appointmentId, req.body.services, req.user.id);
         return res.status(200).json({ services });
     };
 

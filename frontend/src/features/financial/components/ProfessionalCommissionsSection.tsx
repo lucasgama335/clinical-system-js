@@ -20,8 +20,13 @@ export function ProfessionalCommissionsSection() {
     const [search, setSearch] = useState('');
     const [editingItem, setEditingItem] = useState<ApiProfessionalCommission | null>(null);
 
-    const { data: commissions = [], isLoading, isError, error, refetch } =
-        useProfessionalCommissionsList();
+    const {
+        data: commissions = [],
+        isLoading,
+        isError,
+        error,
+        refetch,
+    } = useProfessionalCommissionsList();
 
     const filtered = useMemo(() => {
         const needle = search.trim().toLowerCase();

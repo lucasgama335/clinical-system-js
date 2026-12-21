@@ -108,9 +108,7 @@ export function AuditLogDetailModal({ log, canViewUsers, onClose }: AuditLogDeta
 
     const isSuccess = log?.status === 'success';
     const metadataKeyCount =
-        log?.metadata && typeof log.metadata === 'object'
-            ? Object.keys(log.metadata).length
-            : 0;
+        log?.metadata && typeof log.metadata === 'object' ? Object.keys(log.metadata).length : 0;
 
     const actorLabel = log ? getAuditActorLabel(log) : '';
     const actorEmail =
@@ -211,10 +209,7 @@ export function AuditLogDetailModal({ log, canViewUsers, onClose }: AuditLogDeta
 
                             <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-3.5 text-xs dark:border-slate-800 dark:bg-slate-950/30">
                                 <dt className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400 dark:text-slate-500">
-                                    <Building2
-                                        className="h-3.5 w-3.5"
-                                        aria-hidden="true"
-                                    />
+                                    <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
                                     Tipo de registro
                                 </dt>
                                 <dd className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -498,10 +493,7 @@ export function AuditLogDetailModal({ log, canViewUsers, onClose }: AuditLogDeta
                                     </div>
                                 ) : (
                                     <div className="flex items-center gap-2.5 rounded-2xl border border-dashed border-slate-200 px-4 py-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                                        <FileText
-                                            className="h-4 w-4 shrink-0"
-                                            aria-hidden="true"
-                                        />
+                                        <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
                                         <span>
                                             Nenhum metadado adicional registrado neste evento.
                                         </span>

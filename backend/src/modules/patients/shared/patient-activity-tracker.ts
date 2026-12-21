@@ -2,13 +2,7 @@ import { DatabaseType, TransactionClient } from '@/database';
 import type { IMetricsVersionInvalidator } from '@/modules/metrics/utils/metrics-cache';
 import { sql } from 'drizzle-orm';
 
-export type PatientActivityType =
-    | 'appointment'
-    | 'clinical_evolution'
-    | 'document'
-    | 'odontogram'
-    | 'anthropometry'
-    | 'financial_order';
+export type PatientActivityType = 'appointment' | 'clinical_evolution' | 'document' | 'odontogram' | 'anthropometry' | 'financial_order';
 
 export interface PatientActivityTouchInput {
     patientId: string | null | undefined;

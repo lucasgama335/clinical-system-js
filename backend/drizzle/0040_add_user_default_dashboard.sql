@@ -1,0 +1,2 @@
+CREATE TYPE "public"."user_default_dashboard" AS ENUM('professional', 'administrative');--> statement-breakpoint
+ALTER TABLE "users" ADD COLUMN "default_dashboard" "user_default_dashboard" DEFAULT 'professional' NOT NULL;

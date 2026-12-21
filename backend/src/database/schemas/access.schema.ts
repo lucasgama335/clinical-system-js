@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { index, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
+import { boolean, index, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
 import { users } from './auth.schema';
 
 export const departments = pgTable(
@@ -8,6 +8,8 @@ export const departments = pgTable(
         id: uuid('id').defaultRandom().primaryKey(),
         name: varchar('name', { length: 100 }).notNull(),
         description: text('description'),
+        // Quando true, o nome do departamento não é exposto em mensagens externas (ex.: WhatsApp)
+        hideInExternalMessages: boolean('hide_in_external_messages').default(false).notNull(),
         createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
         updatedById: uuid('updated_by_id').references(() => users.id, { onDelete: 'set null' }),
 

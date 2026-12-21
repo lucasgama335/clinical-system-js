@@ -224,3 +224,31 @@ export const waitingQueueResponseSchema = z.object({
     items: z.array(apiAppointmentSchema),
     isMultiSchedule: z.boolean(),
 });
+
+export const appointmentWhatsappConfirmationPreviewResponseSchema = z.object({
+    preview: z.object({
+        appointmentId: z.string(),
+        patientName: z.string(),
+        recipientName: z.string(),
+        recipientType: z.enum(['patient', 'guardian']),
+        phoneLast4: z.string().nullable(),
+        message: z.string(),
+        link: z.string(),
+        expiresAt: z.string(),
+        templateSlug: z.string().nullable(),
+    }),
+});
+
+export const appointmentWhatsappConfirmationSendResponseSchema = z.object({
+    message: z.object({
+        id: z.string(),
+        status: z.string(),
+        scheduledFor: z.string(),
+        link: z.string(),
+        expiresAt: z.string(),
+    }),
+});
+
+export type AppointmentWhatsappConfirmationPreview = z.infer<
+    typeof appointmentWhatsappConfirmationPreviewResponseSchema
+>['preview'];

@@ -242,9 +242,7 @@ export function AllergiesAndAlertsSection({
                                         <div className="sm:col-span-3">
                                             <Select
                                                 label="Categoria"
-                                                error={
-                                                    errors.allergies?.[index]?.category?.message
-                                                }
+                                                error={errors.allergies?.[index]?.category?.message}
                                                 {...register(`allergies.${index}.category`)}
                                             >
                                                 {ALLERGY_CATEGORY_OPTIONS.map(([val, lbl]) => (
@@ -257,9 +255,7 @@ export function AllergiesAndAlertsSection({
                                         <div className="sm:col-span-3">
                                             <Select
                                                 label="Gravidade"
-                                                error={
-                                                    errors.allergies?.[index]?.severity?.message
-                                                }
+                                                error={errors.allergies?.[index]?.severity?.message}
                                                 {...register(`allergies.${index}.severity`)}
                                             >
                                                 {ALLERGY_SEVERITY_OPTIONS.map(([val, lbl]) => (

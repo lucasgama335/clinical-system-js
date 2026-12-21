@@ -147,6 +147,7 @@ export const updateOwnProfileSchema = z
         professionalCouncilState: optionalCouncilStateSchema,
         professionalCouncilNumber: optionalCouncilNumberSchema,
         professionalRqe: optionalRqeSchema,
+        defaultDashboard: z.enum(['professional', 'administrative'], { error: 'Dashboard inicial inválida.' }).optional(),
     })
     .superRefine(validateCouncilConsistency);
 

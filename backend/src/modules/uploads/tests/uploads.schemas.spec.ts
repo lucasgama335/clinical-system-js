@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AVATAR_MAX_SIZE_BYTES } from '../policies/uploads.policies';
-import {
-    completeUploadBodySchema,
-    initUploadBodySchema,
-    uploadContentTypeHeaderSchema,
-    uploadIdParamsSchema,
-} from '../schemas/uploads.schemas';
+import { completeUploadBodySchema, initUploadBodySchema, uploadContentTypeHeaderSchema, uploadIdParamsSchema } from '../schemas/uploads.schemas';
 import { UPLOAD_UUID } from './factories/uploads.factory';
 
 describe('[UNIT TEST]: Módulo de Uploads - Schemas', () => {

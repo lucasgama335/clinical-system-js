@@ -1,9 +1,12 @@
 import { APP_ROUTES } from '@/app/router/routeMeta';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
+import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { PERMISSIONS } from '@/shared/constants/permissions';
+import { useAppStore } from '@/shared/stores/appStore';
 import { cn } from '@/shared/utils/cn';
 import { ShieldCheck, Stethoscope } from 'lucide-react';
 import { Link } from 'react-router';
+import { useUpdateDefaultDashboard } from '../api/dashboardQueries';
 
 export interface DashboardViewSwitcherProps {
     current: 'professional' | 'administrative';
@@ -24,10 +27,25 @@ const VIEW_COPY: Record<
 };
 
 export function DashboardViewSwitcher({ current }: DashboardViewSwitcherProps) {
+    const addToast = useAppStore((s) => s.addToast);
     const { can, isLoading } = useMyPermissions();
+    const updateDefaultDashboardMutation = useUpdateDefaultDashboard();
     const canAccessAdministrative = !isLoading && can(PERMISSIONS.DASHBOARD_ADMIN);
     const isProfessional = current === 'professional';
     const copy = VIEW_COPY[current];
+
+    const handleSelect = (target: DashboardViewSwitcherProps['current']) => {
+        if (!canAccessAdministrative || target === current) return;
+        updateDefaultDashboardMutation.mutate(target, {
+            onError: (error) => {
+                addToast({
+                    variant: 'error',
+                    title: 'Não foi possível salvar sua dashboard inicial',
+                    description: getApiErrorMessage(error),
+                });
+            },
+        });
+    };
 
     return (
         <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -62,7 +80,8 @@ export function DashboardViewSwitcher({ current }: DashboardViewSwitcherProps) {
                     className="inline-flex self-start rounded-xl bg-slate-100 p-1 sm:self-auto dark:bg-slate-950/70"
                 >
                     <Link
-                        to={APP_ROUTES.home}
+                        to={APP_ROUTES.dashboardProfessional}
+                        onClick={() => handleSelect('professional')}
                         aria-current={isProfessional ? 'page' : undefined}
                         className={cn(
                             'inline-flex min-h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors',
@@ -76,6 +95,7 @@ export function DashboardViewSwitcher({ current }: DashboardViewSwitcherProps) {
                     </Link>
                     <Link
                         to={APP_ROUTES.dashboardAdmin}
+                        onClick={() => handleSelect('administrative')}
                         aria-current={!isProfessional ? 'page' : undefined}
                         className={cn(
                             'inline-flex min-h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors',

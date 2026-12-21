@@ -2,10 +2,15 @@ import 'dotenv/config';
 import { z } from 'zod';
 
 const emptyToUndefined = <T extends z.ZodTypeAny>(schema: T) => z.preprocess((val) => (val === '' ? undefined : val), schema);
-const emptyOrWhitespaceToUndefined = <T extends z.ZodTypeAny>(schema: T) =>
-    z.preprocess((val) => (typeof val === 'string' && val.trim() === '' ? undefined : val), schema);
+const emptyOrWhitespaceToUndefined = <T extends z.ZodTypeAny>(schema: T) => z.preprocess((val) => (typeof val === 'string' && val.trim() === '' ? undefined : val), schema);
 
-const PLACEHOLDER_SECRETS = new Set(['YOUR_JWT_SECRET', 'YOUR_JWT_SECRET_MIN_32_CHARS', 'YOUR_2FA_ENCRYPTION_KEY_MIN_32_CHARS', 'YOUR_MAIL_OUTBOX_ENCRYPTION_KEY_MIN_32_CHARS']);
+const PLACEHOLDER_SECRETS = new Set([
+    'YOUR_JWT_SECRET',
+    'YOUR_JWT_SECRET_MIN_32_CHARS',
+    'YOUR_2FA_ENCRYPTION_KEY_MIN_32_CHARS',
+    'YOUR_MAIL_OUTBOX_ENCRYPTION_KEY_MIN_32_CHARS',
+    'YOUR_WHATSAPP_OUTBOX_ENCRYPTION_KEY_MIN_32_CHARS',
+]);
 const WEAK_DATABASE_PASSWORDS = new Set(['root', 'admin', 'admin123', 'postgres', 'password', '123456', '12345678', 'changeme', 'secret']);
 const ARGON2_PHC_REGEX = /^\$argon2(?:id|i|d)\$v=\d+\$[a-z0-9,=]+\$[A-Za-z0-9+/=]+\$[A-Za-z0-9+/=]+$/;
 
@@ -134,6 +139,25 @@ export const envSchema = z
         S3_FORCE_PATH_STYLE: emptyOrWhitespaceToUndefined(z.enum(['true', 'false']).default('false')),
         S3_PRESIGN_EXPIRES_SECONDS: emptyOrWhitespaceToUndefined(z.coerce.number().int().min(30).max(3600).default(300)),
         UPLOAD_PENDING_TTL_MINUTES: emptyToUndefined(z.coerce.number().int().min(1).max(1440).default(30)),
+        WHATSAPP_ENABLED: emptyToUndefined(z.enum(['true', 'false']).default('false')),
+        WHATSAPP_OUTBOX_ENCRYPTION_KEY: emptyToUndefined(z.string().min(32, 'A WHATSAPP_OUTBOX_ENCRYPTION_KEY deve ter no mínimo 32 caracteres para ser segura').optional()),
+        WHATSAPP_OUTBOX_PREVIOUS_ENCRYPTION_KEY: emptyToUndefined(
+            z.string().min(32, 'A WHATSAPP_OUTBOX_PREVIOUS_ENCRYPTION_KEY deve ter no mínimo 32 caracteres para ser segura').optional(),
+        ),
+        WHATSAPP_AUTH_DATA_PATH: emptyToUndefined(z.string().trim().min(1).default('./storage/wwebjs_auth')),
+        WHATSAPP_PUPPETEER_EXECUTABLE_PATH: emptyOrWhitespaceToUndefined(z.string().trim().min(1).optional()),
+        WHATSAPP_WORKER_POLL_INTERVAL_MS: emptyToUndefined(z.coerce.number().int().min(1000).max(60_000).default(15_000)),
+        WHATSAPP_MAX_DAILY_HARD_CAP: emptyToUndefined(z.coerce.number().int().min(1).max(100).default(100)),
+        WHATSAPP_OUTBOX_RETENTION_DAYS: emptyToUndefined(z.coerce.number().int().min(30).max(365).default(90)),
+        WHATSAPP_TEST_ALLOWED_NUMBERS: z
+            .string()
+            .default('')
+            .transform((raw) =>
+                raw
+                    .split(',')
+                    .map((item) => item.replace(/\D/g, ''))
+                    .filter((item) => item.length >= 8),
+            ),
     })
     .superRefine((data, ctx) => {
         if (data.STORAGE_DRIVER === 's3') {
@@ -264,6 +288,44 @@ export const envSchema = z
                 code: 'custom',
                 path: ['TRUST_PROXY_HOPS'],
                 message: 'Em produção atrás de proxy reverso (Nginx), defina TRUST_PROXY_HOPS >= 1 para o rate limiting identificar o IP real.',
+            });
+        }
+    })
+    .superRefine((data, ctx) => {
+        const whatsappEnabled = data.WHATSAPP_ENABLED === 'true';
+        if (!whatsappEnabled) {
+            return;
+        }
+        if (!data.WHATSAPP_OUTBOX_ENCRYPTION_KEY) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['WHATSAPP_OUTBOX_ENCRYPTION_KEY'],
+                message: 'WHATSAPP_OUTBOX_ENCRYPTION_KEY é obrigatória quando WHATSAPP_ENABLED=true.',
+            });
+            return;
+        }
+        if (data.NODE_ENV !== 'production') {
+            return;
+        }
+        if (PLACEHOLDER_SECRETS.has(data.WHATSAPP_OUTBOX_ENCRYPTION_KEY)) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['WHATSAPP_OUTBOX_ENCRYPTION_KEY'],
+                message: 'Em produção, WHATSAPP_OUTBOX_ENCRYPTION_KEY não pode ser um valor placeholder.',
+            });
+        }
+        if (data.WHATSAPP_OUTBOX_ENCRYPTION_KEY === data.MAIL_OUTBOX_ENCRYPTION_KEY || data.WHATSAPP_OUTBOX_ENCRYPTION_KEY === data.TWO_FACTOR_ENCRYPTION_KEY) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['WHATSAPP_OUTBOX_ENCRYPTION_KEY'],
+                message: 'Em produção, WHATSAPP_OUTBOX_ENCRYPTION_KEY deve ser distinta de MAIL_OUTBOX_ENCRYPTION_KEY e TWO_FACTOR_ENCRYPTION_KEY.',
+            });
+        }
+        if (data.WHATSAPP_OUTBOX_PREVIOUS_ENCRYPTION_KEY && PLACEHOLDER_SECRETS.has(data.WHATSAPP_OUTBOX_PREVIOUS_ENCRYPTION_KEY)) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['WHATSAPP_OUTBOX_PREVIOUS_ENCRYPTION_KEY'],
+                message: 'Em produção, WHATSAPP_OUTBOX_PREVIOUS_ENCRYPTION_KEY não pode ser um valor placeholder.',
             });
         }
     });

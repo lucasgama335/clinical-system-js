@@ -42,7 +42,9 @@ function CallCard({
 }) {
     const isDark = snapshot.panel.theme === 'dark';
     const priority = call?.priority ?? 'normal';
-    const priorityClass = isDark ? TV_PRIORITY_CLASSES[priority] : TV_PRIORITY_LIGHT_CLASSES[priority];
+    const priorityClass = isDark
+        ? TV_PRIORITY_CLASSES[priority]
+        : TV_PRIORITY_LIGHT_CLASSES[priority];
 
     return (
         <section
@@ -108,9 +110,7 @@ function CallCard({
                     <div
                         className={cn(
                             'mt-[clamp(0.25rem,1vh,1rem)] w-full max-w-3xl rounded-2xl border px-[clamp(1rem,3vw,3rem)] py-[clamp(0.75rem,2vh,1.75rem)]',
-                            isDark
-                                ? 'border-sky-400/30 bg-sky-500/10'
-                                : 'border-sky-300 bg-sky-50',
+                            isDark ? 'border-sky-400/30 bg-sky-500/10' : 'border-sky-300 bg-sky-50',
                         )}
                     >
                         <p
@@ -257,7 +257,9 @@ export function TvDisplayScreen({
                             aria-hidden="true"
                             className={cn(
                                 'h-2 w-2 rounded-full',
-                                connection === 'online' ? 'bg-emerald-400' : 'animate-pulse bg-amber-400',
+                                connection === 'online'
+                                    ? 'bg-emerald-400'
+                                    : 'animate-pulse bg-amber-400',
                             )}
                         />
                         <span>{connection === 'online' ? 'Online' : 'Reconectando...'}</span>
@@ -344,7 +346,9 @@ export function TvDisplayScreen({
                                                         'rounded-md border px-2 py-0.5 font-mono text-[clamp(0.9rem,1.25vw,1.35rem)] font-bold tabular-nums',
                                                         isDark
                                                             ? TV_PRIORITY_CLASSES[call.priority]
-                                                            : TV_PRIORITY_LIGHT_CLASSES[call.priority],
+                                                            : TV_PRIORITY_LIGHT_CLASSES[
+                                                                  call.priority
+                                                              ],
                                                     )}
                                                 >
                                                     {call.ticketCode}
@@ -387,9 +391,7 @@ export function TvDisplayScreen({
                                             <p
                                                 className={cn(
                                                     'font-mono text-[11px] tabular-nums',
-                                                    isDark
-                                                        ? 'text-slate-400'
-                                                        : 'text-slate-500',
+                                                    isDark ? 'text-slate-400' : 'text-slate-500',
                                                 )}
                                             >
                                                 {formatClinicTime(call.calledAt)}
@@ -475,7 +477,8 @@ export function TvDisplayScreen({
                 )}
             >
                 <span className="truncate">
-                    {panel.footerMessage?.trim() || 'Bem-vindo à clínica. Acompanhe a chamada da sua senha nesta tela.'}
+                    {panel.footerMessage?.trim() ||
+                        'Bem-vindo à clínica. Acompanhe a chamada da sua senha nesta tela.'}
                 </span>
                 <span className="font-mono tabular-nums">
                     {connection === 'online' ? 'Sincronizado' : 'Reconectando...'}
@@ -485,7 +488,9 @@ export function TvDisplayScreen({
             {!panel.isActive && (
                 <div className="fixed inset-0 z-40 flex flex-col items-center justify-center gap-3 bg-slate-950/90 px-6 text-center text-slate-100 backdrop-blur-sm">
                     <MonitorPlay className="h-12 w-12 text-slate-500" aria-hidden="true" />
-                    <h2 className="font-display text-3xl font-bold text-white">Painel desativado</h2>
+                    <h2 className="font-display text-3xl font-bold text-white">
+                        Painel desativado
+                    </h2>
                     <p className="max-w-md text-sm text-slate-300">
                         Solicite à recepção para ativar este painel de TV.
                     </p>
@@ -498,7 +503,8 @@ export function TvDisplayScreen({
                     <div className="space-y-1">
                         <h2 className="font-display text-3xl font-bold">{panel.name}</h2>
                         <p className="text-sm text-slate-300">
-                            Toque para liberar o áudio, entrar em tela cheia e manter a TV sempre ativa.
+                            Toque para liberar o áudio, entrar em tela cheia e manter a TV sempre
+                            ativa.
                         </p>
                     </div>
                     <button

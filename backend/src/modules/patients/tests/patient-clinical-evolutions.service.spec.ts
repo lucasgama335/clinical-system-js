@@ -89,8 +89,14 @@ describe('[UNIT TEST]: Módulo de Pacientes - PatientClinicalEvolutionsService',
 
         const now = new Date();
         departmentsById = new Map<string, Department>([
-            [DEPT_CARDIO_ID, { id: DEPT_CARDIO_ID, name: 'Cardiologia', description: null, createdById: null, updatedById: null, createdAt: now, updatedAt: now }],
-            [DEPT_NEURO_ID, { id: DEPT_NEURO_ID, name: 'Neurologia', description: null, createdById: null, updatedById: null, createdAt: now, updatedAt: now }],
+            [
+                DEPT_CARDIO_ID,
+                { id: DEPT_CARDIO_ID, name: 'Cardiologia', description: null, hideInExternalMessages: false, createdById: null, updatedById: null, createdAt: now, updatedAt: now },
+            ],
+            [
+                DEPT_NEURO_ID,
+                { id: DEPT_NEURO_ID, name: 'Neurologia', description: null, hideInExternalMessages: false, createdById: null, updatedById: null, createdAt: now, updatedAt: now },
+            ],
         ]);
 
         usersById = new Map([
@@ -431,12 +437,7 @@ describe('[UNIT TEST]: Módulo de Pacientes - PatientClinicalEvolutionsService',
     it('update: deve mesclar patch parcial de vitalSigns e rejeitar PA diastólica >= sistólica após mesclagem', async () => {
         const created = await service.create(PATIENT_A_ID, makeCreateDto(), DOCTOR_A_ID);
 
-        const patchedWeight = await service.update(
-            PATIENT_A_ID,
-            created.id,
-            { expectedUpdatedAt: created.updatedAt, vitalSigns: { weightKg: 72.5 } },
-            DOCTOR_A_ID,
-        );
+        const patchedWeight = await service.update(PATIENT_A_ID, created.id, { expectedUpdatedAt: created.updatedAt, vitalSigns: { weightKg: 72.5 } }, DOCTOR_A_ID);
         expect(patchedWeight.vitalSigns).toMatchObject({
             systolicBp: 130,
             diastolicBp: 80,
@@ -444,22 +445,15 @@ describe('[UNIT TEST]: Módulo de Pacientes - PatientClinicalEvolutionsService',
             weightKg: 72.5,
         });
 
-        await expect(
-            service.update(
-                PATIENT_A_ID,
-                created.id,
-                { expectedUpdatedAt: patchedWeight.updatedAt, vitalSigns: { diastolicBp: 140 } },
-                DOCTOR_A_ID,
-            ),
-        ).rejects.toMatchObject({ statusCode: 400 });
+        await expect(service.update(PATIENT_A_ID, created.id, { expectedUpdatedAt: patchedWeight.updatedAt, vitalSigns: { diastolicBp: 140 } }, DOCTOR_A_ID)).rejects.toMatchObject(
+            { statusCode: 400 },
+        );
     });
 
     it('delete: deve retornar 409 quando expectedUpdatedAt estiver defasado e excluir quando coincidir', async () => {
         const created = await service.create(PATIENT_A_ID, makeCreateDto(), DOCTOR_A_ID);
 
-        await expect(
-            service.delete(PATIENT_A_ID, created.id, DOCTOR_A_ID, new Date(created.updatedAt.getTime() - 10_000)),
-        ).rejects.toMatchObject({ statusCode: 409 });
+        await expect(service.delete(PATIENT_A_ID, created.id, DOCTOR_A_ID, new Date(created.updatedAt.getTime() - 10_000))).rejects.toMatchObject({ statusCode: 409 });
         expect(evolutionsRepo.items).toHaveLength(1);
 
         await service.delete(PATIENT_A_ID, created.id, DOCTOR_A_ID, created.updatedAt);

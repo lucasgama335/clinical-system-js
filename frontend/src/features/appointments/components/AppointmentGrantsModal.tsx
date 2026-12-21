@@ -191,8 +191,7 @@ function AppointmentGrantsModalContent({ onClose }: { onClose: () => void }) {
         },
         canReadUsers && debouncedTargetSearch.length > 0,
     );
-    const targetUsersList =
-        debouncedTargetSearch.length > 0 ? (targetUsersData?.users ?? []) : [];
+    const targetUsersList = debouncedTargetSearch.length > 0 ? (targetUsersData?.users ?? []) : [];
 
     const {
         data: grants = [],
@@ -402,7 +401,9 @@ function AppointmentGrantsModalContent({ onClose }: { onClose: () => void }) {
                                         type="button"
                                         variant="primary"
                                         size="sm"
-                                        leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
+                                        leftIcon={
+                                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                                        }
                                         onClick={() => setActiveTab('create')}
                                     >
                                         Nova autorização
@@ -607,7 +608,11 @@ function AppointmentGrantsModalContent({ onClose }: { onClose: () => void }) {
                             </div>
                         </div>
                     ) : (
-                        <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4">
+                        <form
+                            onSubmit={form.handleSubmit(onSubmit)}
+                            noValidate
+                            className="space-y-4"
+                        >
                             {!canReadUsers && (
                                 <div
                                     role="alert"
@@ -630,8 +635,8 @@ function AppointmentGrantsModalContent({ onClose }: { onClose: () => void }) {
                                             Beneficiário e Agenda Alvo
                                         </h3>
                                         <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                                            Escolha quem receberá acesso e de qual profissional será a
-                                            agenda compartilhada.
+                                            Escolha quem receberá acesso e de qual profissional será
+                                            a agenda compartilhada.
                                         </p>
                                     </div>
                                 </div>
@@ -690,7 +695,9 @@ function AppointmentGrantsModalContent({ onClose }: { onClose: () => void }) {
                                             }
                                             emptyMessage="Nenhum usuário ativo encontrado."
                                             error={form.formState.errors.granteeUserId?.message}
-                                            icon={<User className="h-3.5 w-3.5" aria-hidden="true" />}
+                                            icon={
+                                                <User className="h-3.5 w-3.5" aria-hidden="true" />
+                                            }
                                         />
                                     </div>
 
@@ -704,7 +711,9 @@ function AppointmentGrantsModalContent({ onClose }: { onClose: () => void }) {
                                                 role="alert"
                                                 className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50/80 px-3 py-2 text-xs text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200"
                                             >
-                                                <span>{getApiErrorMessage(targetUsersErrorObj)}</span>
+                                                <span>
+                                                    {getApiErrorMessage(targetUsersErrorObj)}
+                                                </span>
                                                 <Button
                                                     type="button"
                                                     variant="secondary"
@@ -852,18 +861,15 @@ function AppointmentGrantsModalContent({ onClose }: { onClose: () => void }) {
                             <section className="space-y-3.5 rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/40">
                                 <div className="flex items-center gap-2">
                                     <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
-                                        <CalendarClock
-                                            className="h-3.5 w-3.5"
-                                            aria-hidden="true"
-                                        />
+                                        <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
                                     </div>
                                     <div>
                                         <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                                             Validade e Justificativa
                                         </h3>
                                         <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                                            Defina um prazo automático ou acesso contínuo e informe o
-                                            motivo.
+                                            Defina um prazo automático ou acesso contínuo e informe
+                                            o motivo.
                                         </p>
                                     </div>
                                 </div>

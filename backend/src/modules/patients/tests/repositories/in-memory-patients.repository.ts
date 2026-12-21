@@ -2,7 +2,14 @@ import { normalizeDigits } from '@/common/utils/cpf';
 import { TransactionClient } from '@/database';
 import crypto from 'node:crypto';
 import { IPatientsRepository } from '../../registration/patients.repository';
-import { CreatePatientPersistenceInput, Patient, PatientListItem, PatientsFilters, PatientsFindManyResponse, UpdatePatientPersistenceInput } from '../../registration/patients.types';
+import {
+    CreatePatientPersistenceInput,
+    Patient,
+    PatientListItem,
+    PatientsFilters,
+    PatientsFindManyResponse,
+    UpdatePatientPersistenceInput,
+} from '../../registration/patients.types';
 
 const NUMERIC_SEARCH_REGEX = /^[0-9.\-()\s/]+$/;
 
@@ -147,6 +154,18 @@ export class InMemoryPatientsRepository implements IPatientsRepository {
             legalGuardianCpf: data.legalGuardianCpf ?? null,
             legalGuardianBirthDate: data.legalGuardianBirthDate ?? null,
             legalGuardianPhone: data.legalGuardianPhone ?? null,
+            whatsappOptIn: data.whatsappOptIn ?? false,
+            whatsappOptInAt: data.whatsappOptInAt ?? null,
+            whatsappOptInById: data.whatsappOptInById ?? null,
+            whatsappOptInSource: data.whatsappOptInSource ?? null,
+            whatsappConsentVersion: data.whatsappConsentVersion ?? null,
+            whatsappOptOutAt: data.whatsappOptOutAt ?? null,
+            whatsappWid: data.whatsappWid ?? null,
+            whatsappWidCheckedAt: data.whatsappWidCheckedAt ?? null,
+            whatsappInvalidNumberAt: data.whatsappInvalidNumberAt ?? null,
+            whatsappLastRecallAt: data.whatsappLastRecallAt ?? null,
+            whatsappLastRecommendationAt: data.whatsappLastRecommendationAt ?? null,
+            whatsappConsecutiveIgnoredRecalls: data.whatsappConsecutiveIgnoredRecalls ?? 0,
             createdById: data.createdById ?? null,
             updatedById: data.updatedById ?? null,
             avatarUploadId: null,

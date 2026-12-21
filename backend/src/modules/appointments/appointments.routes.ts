@@ -75,4 +75,18 @@ appointmentsRoutes.patch(
     appointmentsController.updateStatus,
 );
 
+appointmentsRoutes.post(
+    '/:id/whatsapp-confirmation/preview',
+    appointmentsLimiters.writeUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    appointmentsController.whatsappConfirmationPreview,
+);
+
+appointmentsRoutes.post(
+    '/:id/whatsapp-confirmation/send',
+    appointmentsLimiters.writeUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    appointmentsController.whatsappConfirmationSend,
+);
+
 appointmentsRoutes.delete('/:id', appointmentsLimiters.deleteUser.middleware, validateParamsMiddleware(idParamSchema), appointmentsController.delete);

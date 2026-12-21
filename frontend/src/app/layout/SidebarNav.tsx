@@ -74,7 +74,9 @@ function SidebarNavLink({
 }) {
     const location = useLocation();
     const isDashboardAliasActive =
-        item.to === APP_ROUTES.home && location.pathname === APP_ROUTES.dashboardAdmin;
+        item.to === APP_ROUTES.home &&
+        (location.pathname === APP_ROUTES.dashboardAdmin ||
+            location.pathname === APP_ROUTES.dashboardProfessional);
     const resolveActive = (isActive: boolean) => isActive || isDashboardAliasActive;
 
     return (

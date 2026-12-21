@@ -1,3 +1,5 @@
+export type DefaultDashboard = 'professional' | 'administrative';
+
 export interface AuthenticatedUser {
     id: string;
     avatarUploadId: string | null;
@@ -14,6 +16,7 @@ export interface AuthenticatedUser {
     isEmailConfirmed: boolean;
     isSuperUser: boolean;
     isActive: boolean;
+    defaultDashboard: DefaultDashboard;
     isTwoFactorEnabled: boolean;
     tokensRevokedAt: string | null;
     createdAt: string;

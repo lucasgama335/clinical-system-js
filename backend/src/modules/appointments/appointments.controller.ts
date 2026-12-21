@@ -1,4 +1,5 @@
 import { getValidatedQuery } from '@/common/http/typed-request';
+import { WhatsappAppointmentConfirmationService } from '@/modules/whatsapp/services/whatsapp-appointment-confirmation.service';
 import { Request, Response } from 'express';
 import { AppointmentGrantsService } from './appointment-grants.service';
 import { AppointmentsService } from './appointments.service';
@@ -16,7 +17,15 @@ export class AppointmentsController {
     constructor(
         private readonly appointmentsService: AppointmentsService,
         private readonly appointmentGrantsService: AppointmentGrantsService,
+        private readonly whatsappConfirmationService?: WhatsappAppointmentConfirmationService,
     ) {}
+
+    private requireWhatsappConfirmationService(): WhatsappAppointmentConfirmationService {
+        if (!this.whatsappConfirmationService) {
+            throw new Error('Serviço de confirmação por WhatsApp não configurado.');
+        }
+        return this.whatsappConfirmationService;
+    }
 
     access = async (req: Request, res: Response): Promise<Response> => {
         const access = await this.appointmentsService.getAccessSummary(req.user.id);
@@ -111,6 +120,22 @@ export class AppointmentsController {
         const appointment = await this.appointmentsService.updateStatus(id, payload, req.user.id);
         res.setHeader('Cache-Control', 'no-store');
         return res.status(200).json({ appointment });
+    };
+
+    whatsappConfirmationPreview = async (req: Request, res: Response): Promise<Response> => {
+        const { id } = req.params as { id: string };
+        const record = await this.appointmentsService.getRecordForWhatsappConfirmation(id, req.user.id);
+        const result = await this.requireWhatsappConfirmationService().preview(record);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).json(result);
+    };
+
+    whatsappConfirmationSend = async (req: Request, res: Response): Promise<Response> => {
+        const { id } = req.params as { id: string };
+        const record = await this.appointmentsService.getRecordForWhatsappConfirmation(id, req.user.id);
+        const result = await this.requireWhatsappConfirmationService().send(record, req.user.id);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(201).json(result);
     };
 
     delete = async (req: Request, res: Response): Promise<Response> => {

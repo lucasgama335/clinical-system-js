@@ -5,11 +5,7 @@ import { validateParamsMiddleware } from '@/common/http/middlewares/validate-par
 import { validateQueryMiddleware } from '@/common/http/middlewares/validate-query-middleware';
 import { idParamSchema } from '@/common/schemas/common.schemas';
 import { Router } from 'express';
-import {
-    financialOrdersController,
-    financialSettingsController,
-    professionalPayoutsController,
-} from './financial.composition';
+import { financialOrdersController, financialSettingsController, professionalPayoutsController } from './financial.composition';
 import {
     createProfessionalPayoutSchema,
     payoutStatementQuerySchema,
@@ -65,12 +61,7 @@ financialRoutes.get(
 
 financialRoutes.get(
     '/services/professionals',
-    authorizeAny([
-        PERMISSIONS.SERVICES_SHOW,
-        PERMISSIONS.SERVICES_MANAGE,
-        PERMISSIONS.FINANCIAL_SETTINGS_MANAGE,
-        PERMISSIONS.FINANCIAL_SHOW_ALL,
-    ]),
+    authorizeAny([PERMISSIONS.SERVICES_SHOW, PERMISSIONS.SERVICES_MANAGE, PERMISSIONS.FINANCIAL_SETTINGS_MANAGE, PERMISSIONS.FINANCIAL_SHOW_ALL]),
     financialLimiters.readUser.middleware,
     financialSettingsController.listLinkableProfessionals,
 );
@@ -191,12 +182,7 @@ financialRoutes.put(
 // Comandas / Lançamentos Financeiros
 financialRoutes.get(
     '/orders',
-    authorizeAny([
-        PERMISSIONS.FINANCIAL_SHOW_ALL,
-        PERMISSIONS.FINANCIAL_CREATE,
-        PERMISSIONS.FINANCIAL_UPDATE,
-        PERMISSIONS.FINANCIAL_SHOW,
-    ]),
+    authorizeAny([PERMISSIONS.FINANCIAL_SHOW_ALL, PERMISSIONS.FINANCIAL_CREATE, PERMISSIONS.FINANCIAL_UPDATE, PERMISSIONS.FINANCIAL_SHOW]),
     financialLimiters.readUser.middleware,
     validateQueryMiddleware(financialOrdersListQuerySchema),
     financialOrdersController.listOrders,
@@ -204,12 +190,7 @@ financialRoutes.get(
 
 financialRoutes.get(
     '/orders/:id',
-    authorizeAny([
-        PERMISSIONS.FINANCIAL_SHOW_ALL,
-        PERMISSIONS.FINANCIAL_CREATE,
-        PERMISSIONS.FINANCIAL_UPDATE,
-        PERMISSIONS.FINANCIAL_SHOW,
-    ]),
+    authorizeAny([PERMISSIONS.FINANCIAL_SHOW_ALL, PERMISSIONS.FINANCIAL_CREATE, PERMISSIONS.FINANCIAL_UPDATE, PERMISSIONS.FINANCIAL_SHOW]),
     financialLimiters.readUser.middleware,
     validateParamsMiddleware(idParamSchema),
     financialOrdersController.showOrder,
@@ -252,11 +233,7 @@ financialRoutes.delete(
 // Repasses de Profissionais (Extrato, Fechamento e Estorno de Lotes)
 financialRoutes.get(
     '/payouts/statement',
-    authorizeAny([
-        PERMISSIONS.FINANCIAL_PAYOUTS_MANAGE,
-        PERMISSIONS.FINANCIAL_SHOW_ALL,
-        PERMISSIONS.FINANCIAL_SHOW,
-    ]),
+    authorizeAny([PERMISSIONS.FINANCIAL_PAYOUTS_MANAGE, PERMISSIONS.FINANCIAL_SHOW_ALL, PERMISSIONS.FINANCIAL_SHOW]),
     financialLimiters.readUser.middleware,
     validateQueryMiddleware(payoutStatementQuerySchema),
     professionalPayoutsController.getStatement,
@@ -264,11 +241,7 @@ financialRoutes.get(
 
 financialRoutes.get(
     '/payouts',
-    authorizeAny([
-        PERMISSIONS.FINANCIAL_PAYOUTS_MANAGE,
-        PERMISSIONS.FINANCIAL_SHOW_ALL,
-        PERMISSIONS.FINANCIAL_SHOW,
-    ]),
+    authorizeAny([PERMISSIONS.FINANCIAL_PAYOUTS_MANAGE, PERMISSIONS.FINANCIAL_SHOW_ALL, PERMISSIONS.FINANCIAL_SHOW]),
     financialLimiters.readUser.middleware,
     validateQueryMiddleware(professionalPayoutsListQuerySchema),
     professionalPayoutsController.list,
@@ -276,11 +249,7 @@ financialRoutes.get(
 
 financialRoutes.get(
     '/payouts/:id',
-    authorizeAny([
-        PERMISSIONS.FINANCIAL_PAYOUTS_MANAGE,
-        PERMISSIONS.FINANCIAL_SHOW_ALL,
-        PERMISSIONS.FINANCIAL_SHOW,
-    ]),
+    authorizeAny([PERMISSIONS.FINANCIAL_PAYOUTS_MANAGE, PERMISSIONS.FINANCIAL_SHOW_ALL, PERMISSIONS.FINANCIAL_SHOW]),
     financialLimiters.readUser.middleware,
     validateParamsMiddleware(idParamSchema),
     professionalPayoutsController.show,

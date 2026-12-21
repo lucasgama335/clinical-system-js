@@ -5,12 +5,7 @@ import { appointments } from './appointments.schema';
 import { users } from './auth.schema';
 import { patients } from './patients.schema';
 
-export const clinicalServiceCategory = pgEnum('clinical_service_category', [
-    'consultation',
-    'exam',
-    'procedure',
-    'session',
-]);
+export const clinicalServiceCategory = pgEnum('clinical_service_category', ['consultation', 'exam', 'procedure', 'session']);
 export const financialPricingMode = pgEnum('financial_pricing_mode', ['cash', 'installment']);
 export const commissionBase = pgEnum('commission_base', ['net', 'gross']);
 export const financialBillingType = pgEnum('financial_billing_type', ['private', 'insurance']);
@@ -65,7 +60,10 @@ export const clinicalServices = pgTable(
         check('clinical_services_cash_price_non_neg_chk', sql`${table.cashPriceCents} >= 0`),
         check('clinical_services_inst_price_non_neg_chk', sql`${table.installmentPriceCents} >= 0`),
         check('clinical_services_material_cost_non_neg_chk', sql`${table.defaultMaterialCostCents} >= 0`),
-        check('clinical_services_duration_range_chk', sql`${table.defaultDurationMinutes} IS NULL OR (${table.defaultDurationMinutes} >= 5 AND ${table.defaultDurationMinutes} <= 720)`),
+        check(
+            'clinical_services_duration_range_chk',
+            sql`${table.defaultDurationMinutes} IS NULL OR (${table.defaultDurationMinutes} >= 5 AND ${table.defaultDurationMinutes} <= 720)`,
+        ),
         uniqueIndex('clinical_services_name_lower_uidx').on(sql`lower(${table.name})`),
         index('clinical_services_name_trgm_idx').using('gin', table.name.op('gin_trgm_ops')),
         index('clinical_services_category_active_idx').on(table.category, table.isActive),
@@ -354,10 +352,7 @@ export const clinicalServiceDepartments = pgTable(
             .references(() => departments.id, { onDelete: 'cascade' }),
         createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     },
-    (table) => [
-        uniqueIndex('clinical_service_depts_svc_dept_uidx').on(table.serviceId, table.departmentId),
-        index('clinical_service_depts_dept_id_idx').on(table.departmentId),
-    ],
+    (table) => [uniqueIndex('clinical_service_depts_svc_dept_uidx').on(table.serviceId, table.departmentId), index('clinical_service_depts_dept_id_idx').on(table.departmentId)],
 );
 
 export const clinicalServiceProfessionals = pgTable(

@@ -8,18 +8,8 @@ import { shouldAuditPatientView } from '@/modules/patients/shared/view-dedupe';
 import { getTodayClinicIsoDate } from '@/modules/patients/registration/patients.schemas';
 import type { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
 import { createHash } from 'node:crypto';
-import type {
-    AppointmentStatsRow,
-    FinancialStatsRow,
-    MetricsRepository,
-} from '../repositories/metrics.repository';
-import type {
-    InactivePatientsExportQuery,
-    InactivePatientsListQuery,
-    InactivePatientsSummaryQuery,
-    MetricsOverviewQuery,
-    MetricsRankingQuery,
-} from '../schemas/metrics.schemas';
+import type { AppointmentStatsRow, FinancialStatsRow, MetricsRepository } from '../repositories/metrics.repository';
+import type { InactivePatientsExportQuery, InactivePatientsListQuery, InactivePatientsSummaryQuery, MetricsOverviewQuery, MetricsRankingQuery } from '../schemas/metrics.schemas';
 import type {
     InactivePatientItem,
     InactivePatientsActivityScope,
@@ -43,12 +33,7 @@ const METRICS_VIEW_DEDUPE_TTL_SECONDS = 5 * 60;
 const MAX_EXPORT_ROWS = 10_000;
 const EXPORT_BATCH_SIZE = 500;
 
-const FINANCIAL_SORT_FIELDS: ReadonlySet<MetricsRankingSortBy> = new Set([
-    'clinicRevenue',
-    'grossRevenue',
-    'payoutsGenerated',
-    'payoutsPaid',
-]);
+const FINANCIAL_SORT_FIELDS: ReadonlySet<MetricsRankingSortBy> = new Set(['clinicRevenue', 'grossRevenue', 'payoutsGenerated', 'payoutsPaid']);
 
 const EXPORT_HEADERS = [
     'patientId',
@@ -131,11 +116,7 @@ function getWeekStartIso(iso: string): string {
     return formatIsoDateUtc(date);
 }
 
-function generateBucketKeys(
-    startIso: string,
-    endIso: string,
-    granularity: MetricsGranularity,
-): string[] {
+function generateBucketKeys(startIso: string, endIso: string, granularity: MetricsGranularity): string[] {
     const keys: string[] = [];
     if (granularity === 'day') {
         let cursor = startIso;
@@ -189,10 +170,7 @@ function escapeCsvCell(value: string | number | boolean | null | undefined): str
     return `"${text.replaceAll('"', '""')}"`;
 }
 
-function resolveInactiveCutoff(
-    query: { preset: '3m' | '6m' | '1y' | 'custom'; inactiveDays?: number; inactiveSince?: string },
-    now = new Date(),
-): Date {
+function resolveInactiveCutoff(query: { preset: '3m' | '6m' | '1y' | 'custom'; inactiveDays?: number; inactiveSince?: string }, now = new Date()): Date {
     if (query.preset === '3m') return subtractMonths(now, 3);
     if (query.preset === '6m') return subtractMonths(now, 6);
     if (query.preset === '1y') return subtractMonths(now, 12);
@@ -205,9 +183,7 @@ function resolveInactiveCutoff(
     return subtractMonths(now, 3);
 }
 
-function buildInactiveBaseFilters(
-    query: InactivePatientsSummaryQuery,
-): Omit<InactivePatientsFilters, 'cutoffDate' | 'sortBy'> {
+function buildInactiveBaseFilters(query: InactivePatientsSummaryQuery): Omit<InactivePatientsFilters, 'cutoffDate' | 'sortBy'> {
     return {
         excludeWithFutureAppointment: query.excludeWithFutureAppointment,
         activityScope: query.activityScope as InactivePatientsActivityScope,
@@ -295,16 +271,8 @@ export class MetricsService {
         return versions.join(':');
     }
 
-    private async auditMetricsViewed(
-        actorId: string,
-        section: string,
-        metadata: Record<string, unknown>,
-    ): Promise<void> {
-        const acquired = await shouldAuditPatientView(
-            this.viewDedupeCache,
-            `audit:metrics:viewed:${actorId}:${section}`,
-            METRICS_VIEW_DEDUPE_TTL_SECONDS,
-        );
+    private async auditMetricsViewed(actorId: string, section: string, metadata: Record<string, unknown>): Promise<void> {
+        const acquired = await shouldAuditPatientView(this.viewDedupeCache, `audit:metrics:viewed:${actorId}:${section}`, METRICS_VIEW_DEDUPE_TTL_SECONDS);
         if (!acquired) return;
         await this.auditLogger.recordBestEffort({
             actorId,
@@ -328,92 +296,53 @@ export class MetricsService {
             payoutBasis: query.payoutBasis,
             comparePrevious: query.comparePrevious,
         });
-        const versions = await this.getVersionToken(
-            canViewFinancial ? ['appointments', 'financial', 'patients'] : ['appointments', 'patients'],
-        );
+        const versions = await this.getVersionToken(canViewFinancial ? ['appointments', 'financial', 'patients'] : ['appointments', 'patients']);
         const cacheKey = `metrics:v1:overview:ver:${versions}:${permScope}:${paramsHash}`;
 
         if (!query.refresh) {
             const cached = await this.metricsCache.readJson<Record<string, unknown>>(cacheKey);
             if (cached) {
-                const cachedMeta =
-                    cached.meta && typeof cached.meta === 'object'
-                        ? (cached.meta as Record<string, unknown>)
-                        : {};
+                const cachedMeta = cached.meta && typeof cached.meta === 'object' ? (cached.meta as Record<string, unknown>) : {};
                 return { ...cached, meta: { ...cachedMeta, cached: true } };
             }
         }
 
         const now = new Date();
         const inactiveCutoff90 = new Date(now.getTime() - 90 * 86_400_000);
-        const [apptCurrent, apptPrevious, finCurrent, finPrevious, inactive90, apptSeries, finSeries] =
-            await Promise.all([
-                this.metricsRepository.getAppointmentSummary(period.filters),
-                query.comparePrevious
-                    ? this.metricsRepository.getAppointmentSummary(period.previousFilters)
-                    : Promise.resolve(null),
-                canViewFinancial
-                    ? this.metricsRepository.getFinancialSummary(period.filters)
-                    : Promise.resolve(null),
-                canViewFinancial && query.comparePrevious
-                    ? this.metricsRepository.getFinancialSummary(period.previousFilters)
-                    : Promise.resolve(null),
-                this.metricsRepository.countInactivePatients(inactiveCutoff90, {
-                    excludeWithFutureAppointment: true,
-                    activityScope: 'all',
-                    coverageType: 'all',
-                }),
-                this.metricsRepository.getAppointmentSeries(period.filters, period.granularity),
-                canViewFinancial
-                    ? this.metricsRepository.getFinancialSeries(period.filters, period.granularity)
-                    : Promise.resolve([]),
-            ]);
+        const [apptCurrent, apptPrevious, finCurrent, finPrevious, inactive90, apptSeries, finSeries] = await Promise.all([
+            this.metricsRepository.getAppointmentSummary(period.filters),
+            query.comparePrevious ? this.metricsRepository.getAppointmentSummary(period.previousFilters) : Promise.resolve(null),
+            canViewFinancial ? this.metricsRepository.getFinancialSummary(period.filters) : Promise.resolve(null),
+            canViewFinancial && query.comparePrevious ? this.metricsRepository.getFinancialSummary(period.previousFilters) : Promise.resolve(null),
+            this.metricsRepository.countInactivePatients(inactiveCutoff90, {
+                excludeWithFutureAppointment: true,
+                activityScope: 'all',
+                coverageType: 'all',
+            }),
+            this.metricsRepository.getAppointmentSeries(period.filters, period.granularity),
+            canViewFinancial ? this.metricsRepository.getFinancialSeries(period.filters, period.granularity) : Promise.resolve([]),
+        ]);
 
         const prev = apptPrevious;
         const cur = apptCurrent;
         const curEvasion = cur.noShowCount + cur.cancelledCount;
         const prevEvasion = prev ? prev.noShowCount + prev.cancelledCount : null;
         const curAttendanceRate = calculateRate(cur.completedCount, cur.totalAppointments);
-        const prevAttendanceRate = prev
-            ? calculateRate(prev.completedCount, prev.totalAppointments)
-            : null;
+        const prevAttendanceRate = prev ? calculateRate(prev.completedCount, prev.totalAppointments) : null;
         const curEvasionRate = calculateRate(curEvasion, cur.totalAppointments);
-        const prevEvasionRate = prev
-            ? calculateRate(prevEvasion ?? 0, prev.totalAppointments)
-            : null;
+        const prevEvasionRate = prev ? calculateRate(prevEvasion ?? 0, prev.totalAppointments) : null;
 
         const financial =
             canViewFinancial && finCurrent
                 ? {
-                      grossRevenueCents: toMetricValue(
-                          finCurrent.grossRevenueCents,
-                          finPrevious?.grossRevenueCents ?? null,
-                      ),
-                      netRevenueCents: toMetricValue(
-                          finCurrent.netRevenueCents,
-                          finPrevious?.netRevenueCents ?? null,
-                      ),
-                      clinicRevenueCents: toMetricValue(
-                          finCurrent.clinicRevenueCents,
-                          finPrevious?.clinicRevenueCents ?? null,
-                      ),
-                      payoutsGeneratedCents: toMetricValue(
-                          finCurrent.payoutsGeneratedCents,
-                          finPrevious?.payoutsGeneratedCents ?? null,
-                      ),
-                      payoutsPaidCents: toMetricValue(
-                          finCurrent.payoutsPaidCents,
-                          finPrevious?.payoutsPaidCents ?? null,
-                      ),
+                      grossRevenueCents: toMetricValue(finCurrent.grossRevenueCents, finPrevious?.grossRevenueCents ?? null),
+                      netRevenueCents: toMetricValue(finCurrent.netRevenueCents, finPrevious?.netRevenueCents ?? null),
+                      clinicRevenueCents: toMetricValue(finCurrent.clinicRevenueCents, finPrevious?.clinicRevenueCents ?? null),
+                      payoutsGeneratedCents: toMetricValue(finCurrent.payoutsGeneratedCents, finPrevious?.payoutsGeneratedCents ?? null),
+                      payoutsPaidCents: toMetricValue(finCurrent.payoutsPaidCents, finPrevious?.payoutsPaidCents ?? null),
                       avgTicketCents: toMetricValue(
-                          finCurrent.ordersCount > 0
-                              ? Math.round(finCurrent.grossRevenueCents / finCurrent.ordersCount)
-                              : 0,
-                          finPrevious && finPrevious.ordersCount > 0
-                              ? Math.round(
-                                    finPrevious.grossRevenueCents / finPrevious.ordersCount,
-                                )
-                              : null,
+                          finCurrent.ordersCount > 0 ? Math.round(finCurrent.grossRevenueCents / finCurrent.ordersCount) : 0,
+                          finPrevious && finPrevious.ordersCount > 0 ? Math.round(finPrevious.grossRevenueCents / finPrevious.ordersCount) : null,
                       ),
                   }
                 : null;
@@ -460,14 +389,8 @@ export class MetricsService {
                 cancelledCount: toMetricValue(cur.cancelledCount, prev?.cancelledCount ?? null),
                 evasionCount: toMetricValue(curEvasion, prevEvasion),
                 evasionRatePct: toMetricValue(curEvasionRate, prevEvasionRate),
-                avgAttendanceDurationSeconds: toMetricValue(
-                    cur.avgAttendanceDurationSeconds ?? 0,
-                    prev?.avgAttendanceDurationSeconds ?? null,
-                ),
-                avgWaitSeconds: toMetricValue(
-                    cur.avgWaitSeconds ?? 0,
-                    prev?.avgWaitSeconds ?? null,
-                ),
+                avgAttendanceDurationSeconds: toMetricValue(cur.avgAttendanceDurationSeconds ?? 0, prev?.avgAttendanceDurationSeconds ?? null),
+                avgWaitSeconds: toMetricValue(cur.avgWaitSeconds ?? 0, prev?.avgWaitSeconds ?? null),
                 inactivePatients90dCount: toMetricValue(inactive90, null),
                 financial,
             },
@@ -484,24 +407,18 @@ export class MetricsService {
         return response;
     }
 
-    private assertCanSortFinancial(
-        sortBy: MetricsRankingSortBy,
-        canViewFinancial: boolean,
-    ): void {
+    private assertCanSortFinancial(sortBy: MetricsRankingSortBy, canViewFinancial: boolean): void {
         if (FINANCIAL_SORT_FIELDS.has(sortBy) && !canViewFinancial) {
-            throw new AppError(
-                'Acesso negado. A ordenação por indicadores financeiros exige a permissão metrics:financial.',
-                403,
-            );
+            throw new AppError('Acesso negado. A ordenação por indicadores financeiros exige a permissão metrics:financial.', 403);
         }
     }
 
     private mergeRankingRows(params: {
-        kind: 'professionals' | 'departments',
-        appointmentRows: AppointmentStatsRow[],
-        financialRows: FinancialStatsRow[],
-        paidPayoutRows: { id: string; payoutsPaidInPeriodCents: number }[],
-        canViewFinancial: boolean,
+        kind: 'professionals' | 'departments';
+        appointmentRows: AppointmentStatsRow[];
+        financialRows: FinancialStatsRow[];
+        paidPayoutRows: { id: string; payoutsPaidInPeriodCents: number }[];
+        canViewFinancial: boolean;
     }): MetricsRankingItem[] {
         const merged = new Map<string, MetricsRankingItem>();
         for (const row of params.appointmentRows) {
@@ -515,19 +432,14 @@ export class MetricsService {
                 noShowCount: row.noShowCount,
                 cancelledCount: row.cancelledCount,
                 evasionCount: row.noShowCount + row.cancelledCount,
-                evasionRatePct: calculateRate(
-                    row.noShowCount + row.cancelledCount,
-                    row.appointmentsCount,
-                ),
+                evasionRatePct: calculateRate(row.noShowCount + row.cancelledCount, row.appointmentsCount),
                 avgAttendanceDurationSeconds: row.avgAttendanceDurationSeconds,
                 avgWaitSeconds: row.avgWaitSeconds,
                 financial: null,
             });
         }
         if (params.canViewFinancial) {
-            const paidById = new Map(
-                params.paidPayoutRows.map((row) => [row.id, row.payoutsPaidInPeriodCents]),
-            );
+            const paidById = new Map(params.paidPayoutRows.map((row) => [row.id, row.payoutsPaidInPeriodCents]));
             for (const row of params.financialRows) {
                 const existing = merged.get(row.id);
                 const financial = {
@@ -538,10 +450,7 @@ export class MetricsService {
                     payoutsSettledCents: row.payoutsSettledCents,
                     payoutsPendingCents: row.payoutsPendingCents,
                     payoutsPaidInPeriodCents: paidById.get(row.id) ?? 0,
-                    avgTicketCents:
-                        row.ordersCount > 0
-                            ? Math.round(row.grossRevenueCents / row.ordersCount)
-                            : 0,
+                    avgTicketCents: row.ordersCount > 0 ? Math.round(row.grossRevenueCents / row.ordersCount) : 0,
                 };
                 if (existing) {
                     existing.financial = financial;
@@ -579,11 +488,7 @@ export class MetricsService {
         return [...merged.values()];
     }
 
-    private sortRankingRows(
-        rows: MetricsRankingItem[],
-        sortBy: MetricsRankingSortBy,
-        sortDir: 'desc' | 'asc',
-    ): MetricsRankingItem[] {
+    private sortRankingRows(rows: MetricsRankingItem[], sortBy: MetricsRankingSortBy, sortDir: 'desc' | 'asc'): MetricsRankingItem[] {
         const getValue = (row: MetricsRankingItem): number => {
             switch (sortBy) {
                 case 'appointments':
@@ -622,14 +527,10 @@ export class MetricsService {
                 grossRevenueCents: acc.grossRevenueCents + (row.financial?.grossRevenueCents ?? 0),
                 netRevenueCents: acc.netRevenueCents + (row.financial?.netRevenueCents ?? 0),
                 clinicRevenueCents: acc.clinicRevenueCents + (row.financial?.clinicRevenueCents ?? 0),
-                payoutsGeneratedCents:
-                    acc.payoutsGeneratedCents + (row.financial?.payoutsGeneratedCents ?? 0),
-                payoutsSettledCents:
-                    acc.payoutsSettledCents + (row.financial?.payoutsSettledCents ?? 0),
-                payoutsPendingCents:
-                    acc.payoutsPendingCents + (row.financial?.payoutsPendingCents ?? 0),
-                payoutsPaidInPeriodCents:
-                    acc.payoutsPaidInPeriodCents + (row.financial?.payoutsPaidInPeriodCents ?? 0),
+                payoutsGeneratedCents: acc.payoutsGeneratedCents + (row.financial?.payoutsGeneratedCents ?? 0),
+                payoutsSettledCents: acc.payoutsSettledCents + (row.financial?.payoutsSettledCents ?? 0),
+                payoutsPendingCents: acc.payoutsPendingCents + (row.financial?.payoutsPendingCents ?? 0),
+                payoutsPaidInPeriodCents: acc.payoutsPaidInPeriodCents + (row.financial?.payoutsPaidInPeriodCents ?? 0),
             }),
             {
                 appointmentsCount: 0,
@@ -648,16 +549,11 @@ export class MetricsService {
         );
     }
 
-    async getRanking(
-        kind: 'professionals' | 'departments',
-        query: MetricsRankingQuery,
-        actorId: string,
-    ) {
+    async getRanking(kind: 'professionals' | 'departments', query: MetricsRankingQuery, actorId: string) {
         const { canViewFinancial } = await this.resolvePermissions(actorId);
         this.assertCanSortFinancial(query.sortBy, canViewFinancial);
         const period = this.resolvePeriod(query);
-        const minAppointments =
-            query.minAppointments ?? (query.sortBy === 'evasionRate' ? 5 : 0);
+        const minAppointments = query.minAppointments ?? (query.sortBy === 'evasionRate' ? 5 : 0);
         const permScope = canViewFinancial ? 'fin:1' : 'fin:0';
         const paramsHash = hashParams({
             kind,
@@ -674,27 +570,20 @@ export class MetricsService {
             limit: query.limit,
             page: query.page,
         });
-        const versions = await this.getVersionToken(
-            canViewFinancial ? ['appointments', 'financial'] : ['appointments'],
-        );
+        const versions = await this.getVersionToken(canViewFinancial ? ['appointments', 'financial'] : ['appointments']);
         const cacheKey = `metrics:v1:${kind}:ver:${versions}:${permScope}:${paramsHash}`;
 
         if (!query.refresh) {
             const cached = await this.metricsCache.readJson<Record<string, unknown>>(cacheKey);
             if (cached) {
-                const cachedMeta =
-                    cached.meta && typeof cached.meta === 'object'
-                        ? (cached.meta as Record<string, unknown>)
-                        : {};
+                const cachedMeta = cached.meta && typeof cached.meta === 'object' ? (cached.meta as Record<string, unknown>) : {};
                 return { ...cached, meta: { ...cachedMeta, cached: true } };
             }
         }
 
         const isProfessionals = kind === 'professionals';
         const [appointmentRows, financialRows, paidPayoutRows] = await Promise.all([
-            isProfessionals
-                ? this.metricsRepository.getProfessionalAppointmentStats(period.filters)
-                : this.metricsRepository.getDepartmentAppointmentStats(period.filters),
+            isProfessionals ? this.metricsRepository.getProfessionalAppointmentStats(period.filters) : this.metricsRepository.getDepartmentAppointmentStats(period.filters),
             canViewFinancial
                 ? isProfessionals
                     ? this.metricsRepository.getProfessionalFinancialStats(period.filters)
@@ -755,11 +644,7 @@ export class MetricsService {
         return response;
     }
 
-    private async getInactiveCounts(
-        query: InactivePatientsSummaryQuery,
-        cutoffDate: Date,
-        now = new Date(),
-    ) {
+    private async getInactiveCounts(query: InactivePatientsSummaryQuery, cutoffDate: Date, now = new Date()) {
         const base = buildInactiveBaseFilters(query);
         const [totalMatching, count3m, count6m, count1y] = await Promise.all([
             this.metricsRepository.countInactivePatients(cutoffDate, base),
@@ -822,10 +707,7 @@ export class MetricsService {
             sortBy: query.sortBy as InactivePatientsSortBy,
         };
         const offset = (query.page - 1) * query.limit;
-        const [items, counts] = await Promise.all([
-            this.metricsRepository.listInactivePatients(filters, query.limit, offset),
-            this.getInactiveCounts(query, cutoffDate, now),
-        ]);
+        const [items, counts] = await Promise.all([this.metricsRepository.listInactivePatients(filters, query.limit, offset), this.getInactiveCounts(query, cutoffDate, now)]);
         const totalPages = Math.ceil(counts.totalMatching / query.limit) || 1;
         const response = {
             summary: {
@@ -874,10 +756,7 @@ export class MetricsService {
         return response;
     }
 
-    async *streamInactivePatientsCsv(
-        query: InactivePatientsExportQuery,
-        actorId: string,
-    ): AsyncGenerator<string> {
+    async *streamInactivePatientsCsv(query: InactivePatientsExportQuery, actorId: string): AsyncGenerator<string> {
         const now = new Date();
         const cutoffDate = resolveInactiveCutoff(query, now);
         const baseFilters = buildInactiveBaseFilters(query);
@@ -894,11 +773,7 @@ export class MetricsService {
         let exported = 0;
         while (exported < totalToExport) {
             const batchLimit = Math.min(EXPORT_BATCH_SIZE, totalToExport - exported);
-            const rows: InactivePatientItem[] = await this.metricsRepository.listInactivePatients(
-                filters,
-                batchLimit,
-                offset,
-            );
+            const rows: InactivePatientItem[] = await this.metricsRepository.listInactivePatients(filters, batchLimit, offset);
             if (rows.length === 0) break;
             const lines = rows
                 .map((row) =>

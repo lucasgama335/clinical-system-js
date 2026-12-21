@@ -13,10 +13,7 @@ import { FileCheck2 } from 'lucide-react';
 import { useMemo } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { useUpdateOwnProfile } from '../api/profileQueries';
-import {
-    professionalDataSchema,
-    type ProfessionalDataFormValues,
-} from '../schemas/profileSchemas';
+import { professionalDataSchema, type ProfessionalDataFormValues } from '../schemas/profileSchemas';
 
 export function ProfessionalDataTab() {
     const addToast = useAppStore((s) => s.addToast);
@@ -74,9 +71,7 @@ export function ProfessionalDataTab() {
         ? `${currentUser.firstName} ${currentUser.lastName}`.trim()
         : 'Profissional';
 
-    const hasAnySavedOrTyped = Boolean(
-        councilType || councilState || councilNumber || rqe,
-    );
+    const hasAnySavedOrTyped = Boolean(councilType || councilState || councilNumber || rqe);
 
     const submitPayload = async (values: ProfessionalDataFormValues) => {
         try {
@@ -186,7 +181,9 @@ export function ProfessionalDataTab() {
                         <span>Pré-visualização nos documentos e PDFs</span>
                     </div>
                     <div className="mt-2.5 text-sm">
-                        <p className="font-semibold text-slate-900 dark:text-white">{displayName}</p>
+                        <p className="font-semibold text-slate-900 dark:text-white">
+                            {displayName}
+                        </p>
                         <p className="font-mono text-xs text-slate-600 dark:text-slate-300 mt-0.5">
                             {previewStamp ?? 'Nenhum registro profissional configurado'}
                         </p>

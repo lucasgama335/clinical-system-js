@@ -1,18 +1,7 @@
 import { DatabaseType, TransactionClient } from '@/database';
-import {
-    clinicalServices,
-    departments,
-    professionalCommissionRules,
-    professionalServiceCommissions,
-    userDepartments,
-    users,
-} from '@/database/schema';
+import { clinicalServices, departments, professionalCommissionRules, professionalServiceCommissions, userDepartments, users } from '@/database/schema';
 import { asc, eq, inArray } from 'drizzle-orm';
-import type {
-    ProfessionalCommissionSummaryView,
-    ProfessionalCommissionView,
-    UpsertProfessionalCommissionInput,
-} from '../types/financial-settings.types';
+import type { ProfessionalCommissionSummaryView, ProfessionalCommissionView, UpsertProfessionalCommissionInput } from '../types/financial-settings.types';
 
 export interface IProfessionalCommissionsRepository {
     findAll(professionalIdFilter?: string): Promise<ProfessionalCommissionView[]>;
@@ -181,10 +170,7 @@ export class DrizzleProfessionalCommissionsRepository implements IProfessionalCo
     async checkServicesExist(serviceIds: string[]): Promise<boolean> {
         if (serviceIds.length === 0) return true;
         const uniqueIds = [...new Set(serviceIds)];
-        const found = await this.db
-            .select({ id: clinicalServices.id })
-            .from(clinicalServices)
-            .where(inArray(clinicalServices.id, uniqueIds));
+        const found = await this.db.select({ id: clinicalServices.id }).from(clinicalServices).where(inArray(clinicalServices.id, uniqueIds));
         return found.length === uniqueIds.length;
     }
 

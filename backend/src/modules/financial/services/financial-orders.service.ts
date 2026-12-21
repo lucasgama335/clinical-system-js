@@ -6,24 +6,13 @@ import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.s
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import type { IDepartmentsRepository } from '@/modules/departments/repositories/departments.repository';
 import type { IPatientsRepository } from '@/modules/patients/registration/patients.repository';
-import {
-    IPatientActivityTracker,
-    noopPatientActivityTracker,
-} from '@/modules/patients/shared/patient-activity-tracker';
+import { IPatientActivityTracker, noopPatientActivityTracker } from '@/modules/patients/shared/patient-activity-tracker';
 import { IPatientTimelineRecorder, noopPatientTimelineRecorder } from '@/modules/patients/timeline/patient-timeline.service';
-import {
-    IMetricsVersionInvalidator,
-    noopMetricsVersionInvalidator,
-} from '@/modules/metrics/utils/metrics-cache';
+import { IMetricsVersionInvalidator, noopMetricsVersionInvalidator } from '@/modules/metrics/utils/metrics-cache';
 import { PATIENT_TIMELINE_ACTIONS } from '@/modules/patients/timeline/patient-timeline.types';
 import type { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
 import type { IUsersRepository } from '@/modules/users/repositories/users.repository';
-import {
-    calculateFinancialOrder,
-    resolveAutoPricingMode,
-    type CalculatorItemInput,
-    type CalculatorPaymentInput,
-} from '../domain/financial-calculator';
+import { calculateFinancialOrder, resolveAutoPricingMode, type CalculatorItemInput, type CalculatorPaymentInput } from '../domain/financial-calculator';
 import type { IClinicalServicesRepository } from '../repositories/clinical-services.repository';
 import type { IFinancialOrdersRepository } from '../repositories/financial-orders.repository';
 import type { IPaymentMethodsRepository } from '../repositories/payment-methods.repository';
@@ -42,12 +31,7 @@ import type {
 } from '../types/financial-orders.types';
 import type { FinancialPricingMode } from '../types/financial-settings.types';
 
-const READ_ANY_ORDER_PERMISSIONS: readonly string[] = [
-    PERMISSIONS.ALL,
-    PERMISSIONS.FINANCIAL_SHOW_ALL,
-    PERMISSIONS.FINANCIAL_CREATE,
-    PERMISSIONS.FINANCIAL_UPDATE,
-];
+const READ_ANY_ORDER_PERMISSIONS: readonly string[] = [PERMISSIONS.ALL, PERMISSIONS.FINANCIAL_SHOW_ALL, PERMISSIONS.FINANCIAL_CREATE, PERMISSIONS.FINANCIAL_UPDATE];
 
 function formatCentsPtBr(cents: number): string {
     return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -85,9 +69,7 @@ export class FinancialOrdersService {
         private readonly metricsVersionInvalidator: IMetricsVersionInvalidator = noopMetricsVersionInvalidator,
     ) {}
 
-    private async resolveDepartmentSnapshot(
-        departmentId: string | null | undefined,
-    ): Promise<{ id: string | null; name: string | null }> {
+    private async resolveDepartmentSnapshot(departmentId: string | null | undefined): Promise<{ id: string | null; name: string | null }> {
         if (!departmentId) return { id: null, name: null };
         const department = await this.departmentsRepository?.findById(departmentId);
         if (!department) {
@@ -123,14 +105,9 @@ export class FinancialOrdersService {
         const permissions = await this.userPermissionsProvider.getPermissions(actorId);
         const canReadAll = READ_ANY_ORDER_PERMISSIONS.some((p) => permissions.includes(p));
         const scope: 'all' | 'own' = canReadAll ? 'all' : 'own';
-        const effectiveFilters: FinancialOrdersListFilters = canReadAll
-            ? filters
-            : { ...filters, professionalId: actorId };
+        const effectiveFilters: FinancialOrdersListFilters = canReadAll ? filters : { ...filters, professionalId: actorId };
 
-        const { orders, total, summary } = await this.financialOrdersRepository.findManyAndSummarize(
-            effectiveFilters,
-            scope,
-        );
+        const { orders, total, summary } = await this.financialOrdersRepository.findManyAndSummarize(effectiveFilters, scope);
         const totalPages = Math.ceil(total / effectiveFilters.limit) || 1;
 
         return {
@@ -173,9 +150,7 @@ export class FinancialOrdersService {
         throw new AppError('Você não possui permissão para conceder descontos no lançamento financeiro.', 403);
     }
 
-    private async resolvePayments(
-        inputs: readonly FinancialOrderPaymentInput[],
-    ): Promise<{ resolved: CalculatorPaymentInput[]; methodPricingModes: FinancialPricingMode[] }> {
+    private async resolvePayments(inputs: readonly FinancialOrderPaymentInput[]): Promise<{ resolved: CalculatorPaymentInput[]; methodPricingModes: FinancialPricingMode[] }> {
         const allMethods = await this.paymentMethodsRepository.findMany();
         const methodById = new Map(allMethods.map((m) => [m.id, m]));
 
@@ -191,10 +166,7 @@ export class FinancialOrdersService {
                 throw new AppError(`O meio "${method.name}" não permite parcelamento.`, 400);
             }
             if (entry.installments > method.maxInstallments) {
-                throw new AppError(
-                    `O meio "${method.name}" aceita no máximo ${method.maxInstallments}x.`,
-                    400,
-                );
+                throw new AppError(`O meio "${method.name}" aceita no máximo ${method.maxInstallments}x.`, 400);
             }
 
             const feeEntry = method.fees.find((f) => f.installments === entry.installments);
@@ -242,10 +214,7 @@ export class FinancialOrdersService {
                     category = catalogService.category;
                 }
                 if (unitPriceCents === undefined) {
-                    unitPriceCents =
-                        pricingMode === 'installment'
-                            ? catalogService.installmentPriceCents
-                            : catalogService.cashPriceCents;
+                    unitPriceCents = pricingMode === 'installment' ? catalogService.installmentPriceCents : catalogService.cashPriceCents;
                 }
                 defaultMaterialCostTotal = catalogService.defaultMaterialCostCents * item.quantity;
                 if (catalogService.departmentId && catalogService.departmentName) {
@@ -271,9 +240,7 @@ export class FinancialOrdersService {
             }
 
             const rule = profEntry?.rule;
-            const exception = item.serviceId
-                ? profEntry?.serviceExceptions.find((exc) => exc.serviceId === item.serviceId)
-                : undefined;
+            const exception = item.serviceId ? profEntry?.serviceExceptions.find((exc) => exc.serviceId === item.serviceId) : undefined;
 
             resolved.push({
                 serviceId: item.serviceId ?? null,
@@ -282,9 +249,7 @@ export class FinancialOrdersService {
                 professionalId: item.professionalId,
                 professionalName,
                 departmentId: defaultDepartment.id ?? catalogDepartment?.id ?? null,
-                departmentName: defaultDepartment.id
-                    ? defaultDepartment.name
-                    : (catalogDepartment?.name ?? null),
+                departmentName: defaultDepartment.id ? defaultDepartment.name : (catalogDepartment?.name ?? null),
                 quantity: item.quantity,
                 unitPriceCents,
                 materialCostCents: item.materialCostCents ?? defaultMaterialCostTotal,
@@ -320,10 +285,7 @@ export class FinancialOrdersService {
 
             const existingForAppointment = await this.financialOrdersRepository.findActiveByAppointmentId(appointmentId);
             if (existingForAppointment) {
-                throw new AppError(
-                    'Já existe um lançamento financeiro ativo para este agendamento.',
-                    409,
-                );
+                throw new AppError('Já existe um lançamento financeiro ativo para este agendamento.', 409);
             }
 
             patientId = patientId ?? appointment.patientId;
@@ -432,14 +394,8 @@ export class FinancialOrdersService {
                         actorId,
                         category: 'financial',
                         visibility: 'administrative',
-                        action:
-                            created.status === 'paid'
-                                ? PATIENT_TIMELINE_ACTIONS.FINANCIAL_ORDER_PAID
-                                : PATIENT_TIMELINE_ACTIONS.FINANCIAL_ORDER_CREATED,
-                        title:
-                            created.status === 'paid'
-                                ? 'Pagamento financeiro registrado'
-                                : 'Lançamento financeiro criado',
+                        action: created.status === 'paid' ? PATIENT_TIMELINE_ACTIONS.FINANCIAL_ORDER_PAID : PATIENT_TIMELINE_ACTIONS.FINANCIAL_ORDER_CREATED,
+                        title: created.status === 'paid' ? 'Pagamento financeiro registrado' : 'Lançamento financeiro criado',
                         summary: `Total ${formatCentsPtBr(created.grossTotalCents)} · Pago ${formatCentsPtBr(created.totalPaidCents)}`,
                         entityType: 'financial_order',
                         entityId: created.id,
@@ -466,11 +422,7 @@ export class FinancialOrdersService {
         return createdOrder;
     }
 
-    async recordPayments(
-        orderId: string,
-        input: AddFinancialOrderPaymentsInput,
-        actorId: string,
-    ): Promise<FinancialOrderView> {
+    async recordPayments(orderId: string, input: AddFinancialOrderPaymentsInput, actorId: string): Promise<FinancialOrderView> {
         assertActorId(actorId);
 
         const existing = await this.financialOrdersRepository.findById(orderId);
@@ -483,10 +435,7 @@ export class FinancialOrdersService {
         }
 
         if (existing.items.some((item) => item.payoutId !== null)) {
-            throw new AppError(
-                'Este lançamento pertence a um lote de repasse fechado. Estorne o lote de repasse para realizar alterações.',
-                409,
-            );
+            throw new AppError('Este lançamento pertence a um lote de repasse fechado. Estorne o lote de repasse para realizar alterações.', 409);
         }
 
         if (existing.status === 'paid' || existing.status === 'cancelled') {
@@ -503,9 +452,7 @@ export class FinancialOrdersService {
             paidAt: p.paidAt,
         }));
 
-        const nextPricingMode =
-            input.pricingMode ??
-            (existing.payments.length === 0 ? resolveAutoPricingMode(methodPricingModes) : existing.pricingMode);
+        const nextPricingMode = input.pricingMode ?? (existing.payments.length === 0 ? resolveAutoPricingMode(methodPricingModes) : existing.pricingMode);
 
         const itemInputs: CalculatorItemInput[] = [];
         for (const item of existing.items) {
@@ -513,8 +460,7 @@ export class FinancialOrdersService {
             if (nextPricingMode !== existing.pricingMode && item.serviceId) {
                 const catalog = await this.clinicalServicesRepository.findById(item.serviceId);
                 if (catalog) {
-                    nextUnitPriceCents =
-                        nextPricingMode === 'installment' ? catalog.installmentPriceCents : catalog.cashPriceCents;
+                    nextUnitPriceCents = nextPricingMode === 'installment' ? catalog.installmentPriceCents : catalog.cashPriceCents;
                 }
             }
             itemInputs.push({
@@ -581,14 +527,8 @@ export class FinancialOrdersService {
                         actorId,
                         category: 'financial',
                         visibility: 'administrative',
-                        action:
-                            updated.status === 'paid'
-                                ? PATIENT_TIMELINE_ACTIONS.FINANCIAL_ORDER_PAID
-                                : PATIENT_TIMELINE_ACTIONS.FINANCIAL_ORDER_UPDATED,
-                        title:
-                            updated.status === 'paid'
-                                ? 'Lançamento financeiro quitado'
-                                : 'Recebimento parcial registrado',
+                        action: updated.status === 'paid' ? PATIENT_TIMELINE_ACTIONS.FINANCIAL_ORDER_PAID : PATIENT_TIMELINE_ACTIONS.FINANCIAL_ORDER_UPDATED,
+                        title: updated.status === 'paid' ? 'Lançamento financeiro quitado' : 'Recebimento parcial registrado',
                         summary: `Total ${formatCentsPtBr(updated.grossTotalCents)} · Pago ${formatCentsPtBr(updated.totalPaidCents)}`,
                         entityType: 'financial_order',
                         entityId: updated.id,
@@ -621,10 +561,7 @@ export class FinancialOrdersService {
         }
 
         if (existing.items.some((item) => item.payoutId !== null)) {
-            throw new AppError(
-                'Este lançamento pertence a um lote de repasse fechado e não pode ser alterado.',
-                409,
-            );
+            throw new AppError('Este lançamento pertence a um lote de repasse fechado e não pode ser alterado.', 409);
         }
 
         const nextDiscountCents = input.discountCents ?? existing.discountCents;
@@ -651,10 +588,7 @@ export class FinancialOrdersService {
         }
 
         const nextPricingMode =
-            input.pricingMode ??
-            (input.payments !== undefined && methodPricingModes.length > 0
-                ? resolveAutoPricingMode(methodPricingModes)
-                : existing.pricingMode);
+            input.pricingMode ?? (input.payments !== undefined && methodPricingModes.length > 0 ? resolveAutoPricingMode(methodPricingModes) : existing.pricingMode);
 
         let defaultDepartment: { id: string | null; name: string | null } = {
             id: null,
@@ -673,11 +607,7 @@ export class FinancialOrdersService {
         }
         if (input.departmentId === undefined && !defaultDepartment.id && existing.items.length > 0) {
             const first = existing.items[0];
-            const allSame = existing.items.every(
-                (item) =>
-                    item.departmentId === first.departmentId &&
-                    item.departmentName === first.departmentName,
-            );
+            const allSame = existing.items.every((item) => item.departmentId === first.departmentId && item.departmentName === first.departmentName);
             if (allSame && first.departmentId) {
                 defaultDepartment = { id: first.departmentId, name: first.departmentName };
             }
@@ -693,8 +623,7 @@ export class FinancialOrdersService {
                 if (nextPricingMode !== existing.pricingMode && item.serviceId) {
                     const catalog = await this.clinicalServicesRepository.findById(item.serviceId);
                     if (catalog) {
-                        unitPriceCents =
-                            nextPricingMode === 'installment' ? catalog.installmentPriceCents : catalog.cashPriceCents;
+                        unitPriceCents = nextPricingMode === 'installment' ? catalog.installmentPriceCents : catalog.cashPriceCents;
                     }
                 }
                 resolvedItems.push({
@@ -725,9 +654,7 @@ export class FinancialOrdersService {
         const nextNotes = input.notes !== undefined ? input.notes : existing.notes;
         const nextOccurredAt = input.occurredAt ?? existing.occurredAt;
 
-        const changedFields = Object.keys(input).filter(
-            (k) => k !== 'expectedUpdatedAt' && input[k as keyof UpdateFinancialOrderInput] !== undefined,
-        );
+        const changedFields = Object.keys(input).filter((k) => k !== 'expectedUpdatedAt' && input[k as keyof UpdateFinancialOrderInput] !== undefined);
 
         const updatedOrder = await this.financialOrdersRepository.transaction(async (tx) => {
             const updated = await this.financialOrdersRepository.replaceOrderGraph(
@@ -801,10 +728,7 @@ export class FinancialOrdersService {
         }
 
         if (existing.items.some((item) => item.payoutId !== null)) {
-            throw new AppError(
-                'Este lançamento pertence a um lote de repasse fechado e não pode ser excluído.',
-                409,
-            );
+            throw new AppError('Este lançamento pertence a um lote de repasse fechado e não pode ser excluído.', 409);
         }
 
         await this.financialOrdersRepository.transaction(async (tx) => {

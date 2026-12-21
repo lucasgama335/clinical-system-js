@@ -90,11 +90,7 @@ describe('[UNIT TEST]: Módulo Financeiro - ProfessionalCommissionsService', () 
 
     it('deve retornar 404 para profissional inexistente e 400 para serviço inválido', async () => {
         await expect(
-            service.upsert(
-                '99999999-9999-4999-8999-999999999999',
-                { defaultPercentageBps: 5000, commissionBase: 'net', serviceExceptions: [] },
-                MANAGER_ID,
-            ),
+            service.upsert('99999999-9999-4999-8999-999999999999', { defaultPercentageBps: 5000, commissionBase: 'net', serviceExceptions: [] }, MANAGER_ID),
         ).rejects.toMatchObject({ statusCode: 404 });
 
         await expect(

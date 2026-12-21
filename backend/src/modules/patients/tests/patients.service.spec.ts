@@ -847,9 +847,7 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
                 },
                 expect.anything(),
             );
-            expect(uploadsService.deleteObjectAfterCommit).toHaveBeenCalledWith(
-                expect.objectContaining({ id: AVATAR_UPLOAD_ID, storageDriver: 'local' }),
-            );
+            expect(uploadsService.deleteObjectAfterCommit).toHaveBeenCalledWith(expect.objectContaining({ id: AVATAR_UPLOAD_ID, storageDriver: 'local' }));
             expect(uploadsService.deleteObjectAfterCommit.mock.invocationCallOrder[0]).toBeGreaterThan(deleteSpy.mock.invocationCallOrder[0]);
             expect(await patientsRepository.findById(created.id)).toBeNull();
             expect(auditLogsRepository.items.some((entry) => entry.action === AUDIT_ACTIONS.PATIENT_DELETED)).toBe(true);

@@ -44,7 +44,12 @@ userAccessRoutes.post(
     validateDataMiddleware(setUserDeniedPermissionsDTOSchema),
     userAccessController.deny,
 );
-userAccessRoutes.post('/deny/:id/:permissionId', authorize([PERMISSIONS.USER_ACCESS_MANAGE]), validateParamsMiddleware(userPermissionParamsSchema), userAccessController.addDeniedPermission);
+userAccessRoutes.post(
+    '/deny/:id/:permissionId',
+    authorize([PERMISSIONS.USER_ACCESS_MANAGE]),
+    validateParamsMiddleware(userPermissionParamsSchema),
+    userAccessController.addDeniedPermission,
+);
 userAccessRoutes.delete(
     '/deny/:id/:permissionId',
     authorize([PERMISSIONS.USER_ACCESS_MANAGE]),

@@ -283,7 +283,9 @@ export function DepartmentsPage() {
                                                             type="button"
                                                             onClick={() =>
                                                                 navigate(
-                                                                    buildRoute('departmentEdit', { departmentId: dept.id }),
+                                                                    buildRoute('departmentEdit', {
+                                                                        departmentId: dept.id,
+                                                                    }),
                                                                 )
                                                             }
                                                             aria-label={`Editar departamento ${dept.name}`}
@@ -352,7 +354,11 @@ export function DepartmentsPage() {
                                             <button
                                                 type="button"
                                                 onClick={() =>
-                                                    navigate(buildRoute('departmentEdit', { departmentId: dept.id }))
+                                                    navigate(
+                                                        buildRoute('departmentEdit', {
+                                                            departmentId: dept.id,
+                                                        }),
+                                                    )
                                                 }
                                                 aria-label={`Editar departamento ${dept.name}`}
                                                 className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
