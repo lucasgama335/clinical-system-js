@@ -1,3 +1,4 @@
+import { APP_ROUTES } from '@/app/router/routeMeta';
 import { WaitingQueueWidget } from '@/features/appointments/components/WaitingQueueWidget';
 import { SeasonalLogoAccent } from '@/features/seasonal/components/SeasonalLogoAccent';
 import { useEffectiveSeasonalOverride } from '@/features/seasonal/hooks/useEffectiveSeasonalOverride';
@@ -43,7 +44,7 @@ export function DashboardTopbar({ mobileSidebarOpen, onOpenMobileSidebar }: Dash
                         <Menu className="h-5 w-5" aria-hidden="true" />
                     </button>
                     <Link
-                        to="/app"
+                        to={APP_ROUTES.home}
                         className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-brand-700 text-brand-fg font-display font-bold text-sm lg:hidden shrink-0"
                         aria-label="Vértice — Página Inicial"
                     >
@@ -61,7 +62,7 @@ export function DashboardTopbar({ mobileSidebarOpen, onOpenMobileSidebar }: Dash
                         className="flex items-center gap-2 min-w-0 text-sm"
                     >
                         <Link
-                            to="/app"
+                            to={APP_ROUTES.home}
                             className="hidden sm:inline text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white whitespace-nowrap transition-colors"
                         >
                             Painel

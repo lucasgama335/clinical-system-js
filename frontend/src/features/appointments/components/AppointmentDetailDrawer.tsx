@@ -1,4 +1,4 @@
-import { APP_ROUTES } from '@/app/router/routeMeta';
+import { buildRoute } from '@/app/router/routeMeta';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import {
     useAppointmentFinancialSummary,
@@ -12,6 +12,10 @@ import {
     FINANCIAL_ORDER_STATUS_LABELS,
     formatCentsToBRL,
 } from '@/features/financial/utils/money';
+import {
+    QUEUE_PRIORITY_BADGE_CLASSES,
+    QUEUE_PRIORITY_LABELS,
+} from '@/features/queue-panel/utils/queuePanelUtils';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import {
     AsyncSearchCombobox,
@@ -40,6 +44,7 @@ import {
     Phone,
     Play,
     ShieldCheck,
+    Ticket,
     Timer,
     Trash2,
     User,
@@ -598,6 +603,45 @@ export function AppointmentDetailDrawer({
                                                         </span>
                                                     </dd>
                                                 </div>
+                                                {appointment.queueTicket && (
+                                                    <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                                                        <dt className="inline-flex items-center gap-2 text-slate-500 dark:text-slate-400">
+                                                            <Ticket
+                                                                className="h-4 w-4 shrink-0"
+                                                                aria-hidden="true"
+                                                            />
+                                                            <span>Senha da fila</span>
+                                                        </dt>
+                                                        <dd className="text-right font-medium text-slate-900 dark:text-slate-100">
+                                                            <span
+                                                                className={cn(
+                                                                    'inline-flex rounded-md border px-2 py-0.5 font-mono text-sm font-bold tabular-nums',
+                                                                    QUEUE_PRIORITY_BADGE_CLASSES[
+                                                                        appointment.queueTicket
+                                                                            .priority
+                                                                    ],
+                                                                )}
+                                                            >
+                                                                {
+                                                                    appointment.queueTicket
+                                                                        .ticketCode
+                                                                }
+                                                            </span>
+                                                            <span className="block text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                                                                {
+                                                                    QUEUE_PRIORITY_LABELS[
+                                                                        appointment.queueTicket
+                                                                            .priority
+                                                                    ]
+                                                                }
+                                                                {appointment.queueTicket
+                                                                    .locationName
+                                                                    ? ` · ${appointment.queueTicket.locationName}`
+                                                                    : ' · Aguardando chamada'}
+                                                            </span>
+                                                        </dd>
+                                                    </div>
+                                                )}
                                                 {appointment.status === 'completed' &&
                                                     appointment.attendanceDurationSeconds !==
                                                         null && (
@@ -671,9 +715,7 @@ export function AppointmentDetailDrawer({
                                                 </h3>
                                                 {appointment.patientId && (
                                                     <Link
-                                                        to={APP_ROUTES.patientRecord(
-                                                            appointment.patientId,
-                                                        )}
+                                                        to={buildRoute('patientRecord', { patientId: appointment.patientId })}
                                                         onClick={handleClose}
                                                         className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 hover:text-brand-800 dark:text-brand-300 dark:hover:text-brand-200 whitespace-nowrap"
                                                     >

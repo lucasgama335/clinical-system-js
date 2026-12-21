@@ -1,3 +1,4 @@
+import { QUEUE_PRIORITY_BADGE_CLASSES } from '@/features/queue-panel/utils/queuePanelUtils';
 import { Avatar } from '@/shared/components/ui/Avatar';
 import { cn } from '@/shared/utils/cn';
 import { CheckCircle2, ChevronRight, Clock, Loader2, Play } from 'lucide-react';
@@ -99,6 +100,19 @@ export function AppointmentRow({
                             >
                                 {appointment.patientName}
                             </span>
+                            {appointment.queueTicket && (
+                                <span
+                                    title={`Senha ${appointment.queueTicket.ticketCode}`}
+                                    className={cn(
+                                        'inline-flex shrink-0 items-center rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums',
+                                        QUEUE_PRIORITY_BADGE_CLASSES[
+                                            appointment.queueTicket.priority
+                                        ],
+                                    )}
+                                >
+                                    {appointment.queueTicket.ticketCode}
+                                </span>
+                            )}
                             <span
                                 aria-hidden="true"
                                 className="text-slate-300 dark:text-slate-600 text-xs"

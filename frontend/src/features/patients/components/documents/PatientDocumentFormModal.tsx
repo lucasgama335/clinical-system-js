@@ -1,3 +1,4 @@
+import { APP_ROUTES } from '@/app/router/routeMeta';
 import { useCurrentUser } from '@/features/auth/api/authQueries';
 import {
     useCreatePatientDocument,
@@ -238,7 +239,7 @@ function PatientDocumentFormContent({
                         </span>
                     </span>
                     <Link
-                        to="/app/perfil?tab=professional"
+                        to={`${APP_ROUTES.profile}?tab=professional`}
                         onClick={onClose}
                         className="font-semibold underline underline-offset-2 hover:opacity-80"
                     >
@@ -251,7 +252,7 @@ function PatientDocumentFormContent({
                         Nenhum registro em conselho cadastrado no seu perfil profissional ainda.
                     </span>
                     <Link
-                        to="/app/perfil?tab=professional"
+                        to={`${APP_ROUTES.profile}?tab=professional`}
                         onClick={onClose}
                         className="font-semibold underline underline-offset-2 hover:opacity-80"
                     >

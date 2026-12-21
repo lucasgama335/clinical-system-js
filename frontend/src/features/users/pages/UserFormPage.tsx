@@ -1,3 +1,4 @@
+import { APP_ROUTES } from '@/app/router/routeMeta';
 import { useCurrentUser } from '@/features/auth/api/authQueries';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
@@ -58,7 +59,7 @@ export function UserFormPage() {
                         : 'Você precisa da permissão users:create para cadastrar novos usuários.'
                 }
                 action={
-                    <Link to="/app/usuarios">
+                    <Link to={APP_ROUTES.users}>
                         <Button variant="secondary" size="sm">
                             Voltar para Usuários
                         </Button>
@@ -78,7 +79,7 @@ export function UserFormPage() {
                     'O usuário solicitado não está disponível ou foi removido.',
                 )}
                 action={
-                    <Link to="/app/usuarios">
+                    <Link to={APP_ROUTES.users}>
                         <Button variant="secondary" size="sm">
                             Voltar para Usuários
                         </Button>
@@ -96,7 +97,7 @@ export function UserFormPage() {
         <div className="space-y-6">
             <section className="space-y-3">
                 <Link
-                    to="/app/usuarios"
+                    to={APP_ROUTES.users}
                     className="inline-flex min-h-10 items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors"
                 >
                     <ArrowLeft className="h-4 w-4" aria-hidden="true" />

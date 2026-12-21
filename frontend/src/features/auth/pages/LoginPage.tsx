@@ -1,3 +1,4 @@
+import { APP_ROUTES } from '@/app/router/routeMeta';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { AuthLayout } from '@/shared/components/layout/AuthLayout';
 import { Button } from '@/shared/components/ui/Button';
@@ -39,7 +40,7 @@ export function LoginPage() {
 
             if (data.requiresTwoFactor) {
                 const from = (location.state as { from?: Location } | null)?.from;
-                navigate('/autenticacao-dois-fatores', {
+                navigate(APP_ROUTES.twoFactor, {
                     state: {
                         challengeToken: data.challengeToken,
                         email: values.email,
@@ -87,7 +88,7 @@ export function LoginPage() {
                     label="Senha"
                     labelAction={
                         <Link
-                            to="/recuperar-senha"
+                            to={APP_ROUTES.forgotPassword}
                             className="text-xs font-medium text-brand-700 hover:text-brand-800 dark:text-brand-400 dark:hover:text-brand-300 underline-offset-4 hover:underline"
                         >
                             Esqueceu a senha?

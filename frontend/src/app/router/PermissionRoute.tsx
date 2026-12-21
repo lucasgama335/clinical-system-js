@@ -1,3 +1,4 @@
+import { APP_ROUTES, buildRoute } from '@/app/router/routeMeta';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { getApiErrorStatus } from '@/shared/api/httpClient';
 import { FullScreenSpinner } from '@/shared/components/feedback/FullScreenSpinner';
@@ -15,7 +16,7 @@ interface PermissionRouteProps {
 export function PermissionRoute({
     requiredPermissions,
     mode = 'all',
-    redirectTo = '/erro/403',
+    redirectTo = buildRoute('errorPage', { code: '403' }),
     children,
 }: PermissionRouteProps) {
     const { isLoading, isError, error, can } = useMyPermissions();
@@ -28,9 +29,9 @@ export function PermissionRoute({
             return <Navigate to={redirectTo} replace />;
         }
         if (status === 401) {
-            return <Navigate to="/login" replace />;
+            return <Navigate to={APP_ROUTES.login} replace />;
         }
-        return <Navigate to="/erro/503" replace />;
+        return <Navigate to={buildRoute('errorPage', { code: '503' })} replace />;
     }
 
     const hasAccess =

@@ -1,3 +1,4 @@
+import { APP_ROUTES } from '@/app/router/routeMeta';
 import { useAppointmentAccess } from '@/features/appointments/api/appointmentsApi';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { usePatientAccess } from '@/features/patients/api/patientAccessGrantsApi';
@@ -225,7 +226,7 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                     )}
                 >
                     <Link
-                        to="/app"
+                        to={APP_ROUTES.home}
                         aria-label="Vértice — Página Inicial"
                         title="Vértice"
                         className="flex items-center gap-2.5 whitespace-nowrap min-w-0"
@@ -343,7 +344,7 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                                 )}
                             >
                                 <Link
-                                    to="/app"
+                                    to={APP_ROUTES.home}
                                     onClick={onCloseMobile}
                                     aria-label="Vértice — Página Inicial"
                                     className="flex items-center gap-2.5 whitespace-nowrap min-w-0"

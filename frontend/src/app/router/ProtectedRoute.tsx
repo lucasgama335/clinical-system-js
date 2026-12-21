@@ -1,3 +1,4 @@
+import { APP_ROUTES, buildRoute } from '@/app/router/routeMeta';
 import { useCurrentUser } from '@/features/auth/api/authQueries';
 import { useMyConsents } from '@/features/consents/api/consentsQueries';
 import { getApiErrorStatus } from '@/shared/api/httpClient';
@@ -19,29 +20,29 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
 
     if (status === 'loading') return <FullScreenSpinner />;
     if (status === 'unauthenticated') {
-        return <Navigate to="/login" replace state={{ from: location }} />;
+        return <Navigate to={APP_ROUTES.login} replace state={{ from: location }} />;
     }
     if (isLoading) return <FullScreenSpinner />;
     if (isError || !currentUser) {
         const httpStatus = getApiErrorStatus(error);
         if (httpStatus === 401) {
-            return <Navigate to="/login" replace state={{ from: location }} />;
+            return <Navigate to={APP_ROUTES.login} replace state={{ from: location }} />;
         }
-        return <Navigate to="/erro/503" replace />;
+        return <Navigate to={buildRoute('errorPage', { code: '503' })} replace />;
     }
     if (!currentUser.isEmailConfirmed) {
-        return <Navigate to="/confirmar-email" replace />;
+        return <Navigate to={APP_ROUTES.confirmEmail} replace />;
     }
     if (isLoadingConsents) return <FullScreenSpinner />;
     if (isConsentsError || !myConsents) {
         const httpStatus = getApiErrorStatus(consentsError);
         if (httpStatus === 401) {
-            return <Navigate to="/login" replace state={{ from: location }} />;
+            return <Navigate to={APP_ROUTES.login} replace state={{ from: location }} />;
         }
-        return <Navigate to="/erro/503" replace />;
+        return <Navigate to={buildRoute('errorPage', { code: '503' })} replace />;
     }
     if (!myConsents.isCompliant) {
-        return <Navigate to="/aceitar-termos" replace />;
+        return <Navigate to={APP_ROUTES.acceptConsents} replace />;
     }
 
     return <>{children}</>;

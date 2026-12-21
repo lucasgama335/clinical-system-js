@@ -1,3 +1,4 @@
+import { APP_ROUTES, buildRoute } from '@/app/router/routeMeta';
 import type { ApiDepartment } from '@/features/departments/types';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
@@ -42,7 +43,7 @@ export function DepartmentsOverviewCard({
                     </div>
                     {canDepartmentsShow && (
                         <Link
-                            to="/app/departamentos"
+                            to={APP_ROUTES.departments}
                             className="text-xs font-medium text-brand-700 hover:underline dark:text-brand-400 whitespace-nowrap"
                         >
                             Gerenciar
@@ -86,7 +87,7 @@ export function DepartmentsOverviewCard({
                                 <div className="min-w-0">
                                     {canDepartmentsUpdate ? (
                                         <Link
-                                            to={`/app/departamentos/${dept.id}/editar`}
+                                            to={buildRoute('departmentEdit', { departmentId: dept.id })}
                                             className="text-sm font-medium text-slate-900 hover:text-brand-700 dark:text-white dark:hover:text-brand-300 truncate block"
                                         >
                                             {dept.name}
@@ -112,7 +113,7 @@ export function DepartmentsOverviewCard({
             <div className="mt-6 pt-4 border-t border-slate-200 dark:border-slate-800 grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {canDepartmentsShow && (
                     <Link
-                        to="/app/departamentos"
+                        to={APP_ROUTES.departments}
                         className="flex min-h-11 flex-col items-start justify-center rounded-lg px-2.5 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                     >
                         <Building2
@@ -126,7 +127,7 @@ export function DepartmentsOverviewCard({
                 )}
                 {canPermissionsShow && (
                     <Link
-                        to="/app/permissoes"
+                        to={APP_ROUTES.permissions}
                         className="flex min-h-11 flex-col items-start justify-center rounded-lg px-2.5 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                     >
                         <ShieldCheck
@@ -140,7 +141,7 @@ export function DepartmentsOverviewCard({
                 )}
                 {canUsersShow && (
                     <Link
-                        to="/app/usuarios"
+                        to={APP_ROUTES.users}
                         className="flex min-h-11 flex-col items-start justify-center rounded-lg px-2.5 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                     >
                         <Users
@@ -153,7 +154,7 @@ export function DepartmentsOverviewCard({
                     </Link>
                 )}
                 <Link
-                    to="/app/perfil"
+                    to={APP_ROUTES.profile}
                     className="flex min-h-11 flex-col items-start justify-center rounded-lg px-2.5 py-2 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                 >
                     <UserCircle2

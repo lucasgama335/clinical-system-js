@@ -1,3 +1,4 @@
+import { APP_ROUTES } from '@/app/router/routeMeta';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import {
     permissionKeys,
@@ -220,7 +221,7 @@ function DepartmentFormContent({
                 });
             }
 
-            navigate('/app/departamentos');
+            navigate(APP_ROUTES.departments);
         } catch (err) {
             const message = getApiErrorMessage(err);
             if (isApiErrorStatus(err, 409)) {
@@ -247,7 +248,7 @@ function DepartmentFormContent({
         <div className="space-y-6">
             <section className="space-y-3">
                 <Link
-                    to="/app/departamentos"
+                    to={APP_ROUTES.departments}
                     className="inline-flex min-h-10 items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors"
                 >
                     <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -405,7 +406,7 @@ function DepartmentFormContent({
                                 type="button"
                                 variant="secondary"
                                 disabled={isSubmitting}
-                                onClick={() => navigate('/app/departamentos')}
+                                onClick={() => navigate(APP_ROUTES.departments)}
                             >
                                 Cancelar
                             </Button>
@@ -478,7 +479,7 @@ export function DepartmentFormPage() {
                         : 'Você precisa da permissão departments:create para criar novos departamentos.'
                 }
                 action={
-                    <Link to="/app/departamentos">
+                    <Link to={APP_ROUTES.departments}>
                         <Button variant="secondary" size="sm">
                             Voltar para Departamentos
                         </Button>
@@ -498,7 +499,7 @@ export function DepartmentFormPage() {
                     'O departamento solicitado não está disponível ou foi removido.',
                 )}
                 action={
-                    <Link to="/app/departamentos">
+                    <Link to={APP_ROUTES.departments}>
                         <Button variant="secondary" size="sm">
                             Voltar para Departamentos
                         </Button>

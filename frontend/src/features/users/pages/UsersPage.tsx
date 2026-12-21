@@ -1,4 +1,4 @@
-import { APP_ROUTES } from '@/app/router/routeMeta';
+import { APP_ROUTES, buildRoute } from '@/app/router/routeMeta';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
@@ -174,7 +174,7 @@ export function UsersPage() {
                         canDeleteTarget={canDeleteTarget}
                         canManageTargetAccount={canManageTargetAccount}
                         getDisabledActionTooltip={getDisabledActionTooltip}
-                        onEdit={(userId) => navigate(APP_ROUTES.userEdit(userId))}
+                        onEdit={(userId) => navigate(buildRoute('userEdit', { userId: userId }))}
                         onAction={setPendingAction}
                     />
 

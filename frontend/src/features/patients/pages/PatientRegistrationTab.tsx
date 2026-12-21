@@ -1,3 +1,4 @@
+import { buildRoute } from '@/app/router/routeMeta';
 import { Button } from '@/shared/components/ui/Button';
 import { formatDateBr, formatDateTime } from '@/shared/utils/date';
 import { formatCpfDisplay, formatPhoneMask } from '@/shared/utils/masks';
@@ -94,9 +95,9 @@ export function PatientRegistrationTab() {
                         type="button"
                         size="sm"
                         onClick={() =>
-                            navigate(`/app/patients/${patient.id}/editar`, {
+                            navigate(buildRoute('patientEdit', { patientId: patient.id }), {
                                 state: {
-                                    returnTo: `/app/patients/${patient.id}/prontuario/cadastro`,
+                                    returnTo: buildRoute('patientRecordRegistration', { patientId: patient.id }),
                                 },
                             })
                         }

@@ -1,3 +1,4 @@
+import { APP_ROUTES, buildRoute } from '@/app/router/routeMeta';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { usePatientClinicalProfile } from '@/features/patients/api/clinicalProfileApi';
 import { patientKeys } from '@/features/patients/api/patientKeys';
@@ -92,7 +93,7 @@ export function PatientRecordLayout() {
     });
     const isValidPatientId = Boolean(patientId && isValidUuid(patientId));
     const isTimelineRoute = Boolean(
-        useMatch({ path: '/app/patients/:patientId/prontuario', end: true }),
+        useMatch({ path: APP_ROUTES.patientRecord, end: true }),
     );
     const { isLoading: loadingMyPermissions, can, canAny } = useMyPermissions();
     const canUpdate = can(PERMISSIONS.PATIENTS_UPDATE);
@@ -242,7 +243,7 @@ export function PatientRecordLayout() {
                             </Button>
                         )}
                         <Link
-                            to="/app/patients"
+                            to={APP_ROUTES.patients}
                             className={buttonVariants({ variant: 'secondary', size: 'sm' })}
                         >
                             Voltar para Pacientes
@@ -271,13 +272,13 @@ export function PatientRecordLayout() {
 
     const tabs = [
         {
-            to: `/app/patients/${patient.id}/prontuario`,
+            to: buildRoute('patientRecord', { patientId: patient.id }),
             label: 'Timeline',
             icon: Clock,
             end: true,
         },
         {
-            to: `/app/patients/${patient.id}/prontuario/cadastro`,
+            to: buildRoute('patientRecordRegistration', { patientId: patient.id }),
             label: 'Dados cadastrais',
             icon: IdCard,
             end: true,
@@ -285,7 +286,7 @@ export function PatientRecordLayout() {
         ...(canViewClinical
             ? [
                   {
-                      to: `/app/patients/${patient.id}/prontuario/perfil-clinico`,
+                      to: buildRoute('patientRecordClinicalProfile', { patientId: patient.id }),
                       label: 'Perfil clínico',
                       icon: Stethoscope,
                       end: true,
@@ -298,7 +299,7 @@ export function PatientRecordLayout() {
         hasTimelineClinicalViaGrant
             ? [
                   {
-                      to: `/app/patients/${patient.id}/prontuario/evolucoes`,
+                      to: buildRoute('patientRecordEvolutions', { patientId: patient.id }),
                       label: 'Evoluções',
                       icon: ClipboardPlus,
                       end: true,
@@ -328,7 +329,7 @@ export function PatientRecordLayout() {
         <div className="space-y-6">
             <div>
                 <Link
-                    to="/app/patients"
+                    to={APP_ROUTES.patients}
                     className="inline-flex min-h-10 items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors"
                 >
                     <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -539,7 +540,7 @@ export function PatientRecordLayout() {
                                                     </span>
                                                 </span>
                                                 <Link
-                                                    to={`/app/patients/${patient.id}/prontuario/perfil-clinico`}
+                                                    to={buildRoute('patientRecordClinicalProfile', { patientId: patient.id })}
                                                     className="text-[11px] font-semibold underline underline-offset-2 opacity-80 hover:opacity-100"
                                                 >
                                                     Ver detalhes
@@ -591,7 +592,7 @@ export function PatientRecordLayout() {
                                     ) : (
                                         <div className="flex flex-wrap items-center gap-2 text-xs">
                                             <Link
-                                                to={`/app/patients/${patient.id}/prontuario/perfil-clinico`}
+                                                to={buildRoute('patientRecordClinicalProfile', { patientId: patient.id })}
                                                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-medium text-slate-600 hover:border-brand-300 hover:text-brand-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300 dark:hover:border-brand-500/60 dark:hover:text-brand-300 transition-colors"
                                             >
                                                 <Stethoscope
@@ -664,7 +665,7 @@ export function PatientRecordLayout() {
                     })}
                     {canViewClinical &&
                         (() => {
-                            const docsBase = `/app/patients/${patient.id}/prontuario/documentos`;
+                            const docsBase = buildRoute('patientRecordDocumentsBase', { patientId: patient.id });
                             const isDocsActive = location.pathname.startsWith(docsBase);
                             const activeDocItem = PATIENT_DOCUMENT_TYPE_LIST.find(
                                 (item) => location.pathname === `${docsBase}/${item.slug}`,
@@ -712,12 +713,13 @@ export function PatientRecordLayout() {
                         })()}
                     {canViewClinical &&
                         (() => {
-                            const toolsBase = `/app/patients/${patient.id}/prontuario/ferramentas`;
+                            const toolsBase = buildRoute('patientRecordToolsBase', { patientId: patient.id });
                             const isToolsActive = location.pathname.startsWith(toolsBase);
                             const activeToolItem = PATIENT_TOOLS_LIST.find(
                                 (item) =>
-                                    location.pathname === `${toolsBase}/${item.slug}` ||
-                                    (item.slug === 'odontograma' &&
+                                    location.pathname ===
+                                        buildRoute('patientRecordTools', { patientId: patient.id, toolSlug: item.slug }) ||
+                                    (item.slug === PATIENT_TOOLS_LIST[0].slug &&
                                         location.pathname === toolsBase),
                             );
                             const isToolsOpen = openDropdown === 'tools';
@@ -801,12 +803,12 @@ export function PatientRecordLayout() {
                         className="fixed z-50 w-66 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-800 dark:bg-slate-900"
                     >
                         {PATIENT_DOCUMENT_TYPE_LIST.map((item) => {
-                            const targetPath = `/app/patients/${patient.id}/prontuario/documentos/${item.slug}`;
+                            const targetPath = buildRoute('patientRecordDocuments', { patientId: patient.id, documentSlug: item.slug });
                             const active =
                                 location.pathname === targetPath ||
-                                (item.slug === 'atestados' &&
+                                (item.slug === PATIENT_DOCUMENT_TYPE_LIST[0].slug &&
                                     location.pathname ===
-                                        `/app/patients/${patient.id}/prontuario/documentos`);
+                                        buildRoute('patientRecordDocumentsBase', { patientId: patient.id }));
                             return (
                                 <button
                                     key={item.type}
@@ -854,12 +856,12 @@ export function PatientRecordLayout() {
                         className="fixed z-50 w-70 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-800 dark:bg-slate-900"
                     >
                         {PATIENT_TOOLS_LIST.map((tool) => {
-                            const targetPath = `/app/patients/${patient.id}/prontuario/ferramentas/${tool.slug}`;
+                            const targetPath = buildRoute('patientRecordTools', { patientId: patient.id, toolSlug: tool.slug });
                             const active =
                                 location.pathname === targetPath ||
-                                (tool.slug === 'odontograma' &&
+                                (tool.slug === PATIENT_TOOLS_LIST[0].slug &&
                                     location.pathname ===
-                                        `/app/patients/${patient.id}/prontuario/ferramentas`);
+                                        buildRoute('patientRecordToolsBase', { patientId: patient.id }));
                             return (
                                 <button
                                     key={tool.id}

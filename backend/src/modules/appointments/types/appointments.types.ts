@@ -1,4 +1,5 @@
 import { appointmentAccessGrants, appointmentGrantAccessLevel, appointments, appointmentStatus, appointmentType } from '@/database/schema';
+import type { TransactionClient } from '@/database';
 import type { PatientCoverageType } from '@/modules/patients/registration/patients.types';
 
 export type AppointmentStatus = (typeof appointmentStatus.enumValues)[number];
@@ -7,6 +8,30 @@ export type AppointmentGrantAccessLevel = (typeof appointmentGrantAccessLevel.en
 export type AppointmentRecord = typeof appointments.$inferSelect;
 export type AppointmentGrantRecord = typeof appointmentAccessGrants.$inferSelect;
 export type AppointmentVisibilityScope = 'none' | 'own' | 'all';
+export type AppointmentQueuePriority = 'normal' | 'priority' | 'urgent';
+export type AppointmentQueueTicketStatus = 'waiting' | 'called' | 'in_service' | 'completed' | 'no_show' | 'cancelled';
+
+export interface AppointmentQueueTicketSummary {
+    id: string;
+    ticketCode: string;
+    priority: AppointmentQueuePriority;
+    status: AppointmentQueueTicketStatus;
+    callCount: number;
+    locationName: string | null;
+}
+
+export interface AppointmentQueueSyncInput {
+    appointment: AppointmentRecord;
+    previousStatus: AppointmentStatus | null;
+    nextStatus: AppointmentStatus;
+    actorId: string;
+    queuePriority?: AppointmentQueuePriority;
+}
+
+export interface IAppointmentQueueSync {
+    syncAppointmentStatus(input: AppointmentQueueSyncInput, tx: TransactionClient): Promise<AppointmentQueueTicketSummary | null>;
+    findActiveTicketSummaries(appointmentIds: string[]): Promise<Map<string, AppointmentQueueTicketSummary>>;
+}
 
 export interface AppointmentAccessPolicy {
     actorId: string;
@@ -96,6 +121,7 @@ export interface AppointmentView {
     updatedById: string | null;
     createdAt: Date;
     updatedAt: Date;
+    queueTicket?: AppointmentQueueTicketSummary | null;
 }
 
 export interface AppointmentDetailView extends AppointmentView {

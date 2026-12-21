@@ -34,7 +34,9 @@ import {
     AppointmentConflictItem,
     AppointmentDetailView,
     AppointmentProfessionalOption,
+    AppointmentQueueTicketSummary,
     AppointmentRecord,
+    IAppointmentQueueSync,
     AppointmentsDailySummary,
     AppointmentsListFilters,
     AppointmentsListResponse,
@@ -249,6 +251,7 @@ export class AppointmentsService {
         private readonly grantsRepository?: IAppointmentGrantsRepository,
         private readonly viewDedupeCache?: IPatientViewDedupeCache,
         private readonly patientAccessPolicy?: PatientAccessPolicy,
+        private readonly queueSync?: IAppointmentQueueSync,
     ) {}
 
     private resolvePolicy(actorId: string, operation: string, entityId?: string | null) {
@@ -351,7 +354,13 @@ export class AppointmentsService {
         };
         const rawItems = await this.appointmentsRepository.findWaitingQueue(policy);
         const canViewAllPatientAvatars = hasGlobalPatientAccess(actorPermissions);
-        const items = rawItems.map((item) => applyPatientAvatarVisibility(item, actorId, canViewAllPatientAvatars));
+        const ticketSummaries = this.queueSync
+            ? await this.queueSync.findActiveTicketSummaries(rawItems.map((item) => item.id))
+            : null;
+        const items = rawItems.map((item) => {
+            const base = applyPatientAvatarVisibility(item, actorId, canViewAllPatientAvatars);
+            return ticketSummaries ? { ...base, queueTicket: ticketSummaries.get(item.id) ?? null } : base;
+        });
         const isMultiSchedule = scope === 'all' || activeGrants.readProfessionalIds.some((id) => id !== actorId) || activeGrants.manageProfessionalIds.some((id) => id !== actorId);
         return {
             items,
@@ -445,7 +454,13 @@ export class AppointmentsService {
         const { policy, actorPermissions, hasActiveGrants } = await this.resolvePolicy(actorId, 'list');
         const { appointments: rawList, truncated } = await this.appointmentsRepository.findMany(policy, filters);
         const canViewAllPatientAvatars = hasGlobalPatientAccess(actorPermissions);
-        const list = rawList.map((item) => applyPatientAvatarVisibility(item, actorId, canViewAllPatientAvatars));
+        const ticketSummaries = this.queueSync
+            ? await this.queueSync.findActiveTicketSummaries(rawList.map((item) => item.id))
+            : null;
+        const list = rawList.map((item) => {
+            const base = applyPatientAvatarVisibility(item, actorId, canViewAllPatientAvatars);
+            return ticketSummaries ? { ...base, queueTicket: ticketSummaries.get(item.id) ?? null } : base;
+        });
         return {
             appointments: list,
             meta: {
@@ -555,24 +570,30 @@ export class AppointmentsService {
                 },
             });
         }
-        const hasAnyPatientAvatar = detail.patientAvatarUrl !== null || (detail.linkedPatient?.avatarUrl ?? null) !== null;
+        const ticketSummaries = this.queueSync
+            ? await this.queueSync.findActiveTicketSummaries([detail.id])
+            : null;
+        const enrichedDetail: AppointmentDetailView = ticketSummaries
+            ? { ...detail, queueTicket: ticketSummaries.get(detail.id) ?? null }
+            : detail;
+        const hasAnyPatientAvatar = enrichedDetail.patientAvatarUrl !== null || (enrichedDetail.linkedPatient?.avatarUrl ?? null) !== null;
         if (!hasAnyPatientAvatar) {
-            return detail;
+            return enrichedDetail;
         }
         const canReadPatientAvatar =
-            detail.patientId !== null &&
+            enrichedDetail.patientId !== null &&
             (hasGlobalPatients ||
-                (detail.professionalId === actorId && detail.status !== 'cancelled') ||
-                (typeof this.patientsRepository.hasDirectLinkToPatient === 'function' ? await this.patientsRepository.hasDirectLinkToPatient(actorId, detail.patientId) : false));
+                (enrichedDetail.professionalId === actorId && enrichedDetail.status !== 'cancelled') ||
+                (typeof this.patientsRepository.hasDirectLinkToPatient === 'function' ? await this.patientsRepository.hasDirectLinkToPatient(actorId, enrichedDetail.patientId) : false));
         if (canReadPatientAvatar) {
-            return detail;
+            return enrichedDetail;
         }
         return {
-            ...detail,
+            ...enrichedDetail,
             patientAvatarUrl: null,
-            linkedPatient: detail.linkedPatient
+            linkedPatient: enrichedDetail.linkedPatient
                 ? {
-                      ...detail.linkedPatient,
+                      ...enrichedDetail.linkedPatient,
                       avatarUrl: null,
                   }
                 : null,
@@ -689,6 +710,15 @@ export class AppointmentsService {
                         status: inserted.status,
                         isWalkIn: inserted.patientId === null,
                     },
+                },
+                tx,
+            );
+            await this.queueSync?.syncAppointmentStatus(
+                {
+                    appointment: inserted,
+                    previousStatus: null,
+                    nextStatus: inserted.status,
+                    actorId,
                 },
                 tx,
             );
@@ -873,6 +903,15 @@ export class AppointmentsService {
                 },
                 tx,
             );
+            await this.queueSync?.syncAppointmentStatus(
+                {
+                    appointment: updated,
+                    previousStatus: existing.status,
+                    nextStatus: updated.status,
+                    actorId,
+                },
+                tx,
+            );
             return {
                 record: updated,
                 prefetchedProfessionalAvatarUploadId,
@@ -890,7 +929,7 @@ export class AppointmentsService {
         assertActorId(actorId);
         const { policy, actorPermissions } = await this.resolvePolicy(actorId, 'update_status', id);
         const actorDisplayName = await resolveActorDisplayName(this.usersRepository, actorId);
-        const record = await this.appointmentsRepository.transaction(async (tx) => {
+        const outcome = await this.appointmentsRepository.transaction(async (tx) => {
             const existing = await this.appointmentsRepository.findByIdForUpdate(id, tx);
             if (!existing) {
                 throw new AppError('Agendamento não encontrado.', 404);
@@ -900,7 +939,19 @@ export class AppointmentsService {
                 throw new AppError('Este agendamento foi alterado por outro usuário. Recarregue os dados e tente novamente.', 409, 'APPOINTMENT_STALE_VERSION');
             }
             if (existing.status === data.status) {
-                return existing;
+                const queueTicket: AppointmentQueueTicketSummary | null = this.queueSync
+                    ? await this.queueSync.syncAppointmentStatus(
+                          {
+                              appointment: existing,
+                              previousStatus: existing.status,
+                              nextStatus: data.status,
+                              actorId,
+                              queuePriority: data.queuePriority,
+                          },
+                          tx,
+                      )
+                    : null;
+                return { record: existing, queueTicket };
             }
             if (data.status === 'in_progress') {
                 await this.assertOwnerToStartAttendance(existing.professionalId, actorId, 'update_status', existing.id);
@@ -968,10 +1019,23 @@ export class AppointmentsService {
                 },
                 tx,
             );
-            return updated;
+            const queueTicket: AppointmentQueueTicketSummary | null = this.queueSync
+                ? await this.queueSync.syncAppointmentStatus(
+                      {
+                          appointment: updated,
+                          previousStatus: existing.status,
+                          nextStatus: updated.status,
+                          actorId,
+                          queuePriority: data.queuePriority,
+                      },
+                      tx,
+                  )
+                : null;
+            return { record: updated, queueTicket };
         });
-        const avatars = await this.resolveViewAvatars(record, actorId, actorPermissions);
-        return toViewFromRecord(record, avatars);
+        const avatars = await this.resolveViewAvatars(outcome.record, actorId, actorPermissions);
+        const view = toViewFromRecord(outcome.record, avatars);
+        return this.queueSync ? { ...view, queueTicket: outcome.queueTicket ?? null } : view;
     }
 
     async delete(id: string, actorId: string): Promise<void> {

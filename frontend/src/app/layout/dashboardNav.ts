@@ -1,10 +1,12 @@
 import { APP_ROUTES } from '@/app/router/routeMeta';
+import { PATIENT_DOCUMENT_TYPE_LIST } from '@/features/patients/utils/patientDocuments';
 import { PERMISSIONS, type PermissionCode } from '@/shared/constants/permissions';
 import {
     Building2,
     CalendarDays,
     HeartPulse,
     LayoutDashboard,
+    MonitorPlay,
     ScrollText,
     ShieldCheck,
     Users,
@@ -62,6 +64,17 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
                     PERMISSIONS.APPOINTMENTS_SHOW,
                     PERMISSIONS.APPOINTMENTS_SHOW_ALL,
                     PERMISSIONS.APPOINTMENTS_GRANTS_MANAGE,
+                ],
+            },
+            {
+                to: APP_ROUTES.queuePanel,
+                label: 'Painel TV',
+                icon: MonitorPlay,
+                end: false,
+                permissionsAny: [
+                    PERMISSIONS.QUEUE_SHOW,
+                    PERMISSIONS.QUEUE_MANAGE,
+                    PERMISSIONS.TV_DISPLAYS_MANAGE,
                 ],
             },
             {
@@ -186,149 +199,178 @@ export function filterVisibleNavGroups(
     }
     return visibleGroups;
 }
-const BREADCRUMB_RULES: readonly {
+type BreadcrumbRule = {
     match: (pathname: string) => boolean;
     segments: BreadcrumbSegment[];
-}[] = [
+};
+
+const splitPath = (value: string) => value.split('/').filter(Boolean);
+
+function matchesRoute(
+    pattern: string,
+    pathname: string,
+    expectedParams: Record<string, string> = {},
+): boolean {
+    const patternParts = splitPath(pattern);
+    const pathParts = splitPath(pathname);
+    if (patternParts.length !== pathParts.length) return false;
+    const params: Record<string, string> = {};
+    for (let index = 0; index < patternParts.length; index += 1) {
+        const patternPart = patternParts[index];
+        const pathPart = pathParts[index];
+        if (patternPart.startsWith(':')) {
+            params[patternPart.slice(1)] = pathPart;
+        } else if (patternPart !== pathPart) {
+            return false;
+        }
+    }
+    return Object.entries(expectedParams).every(([key, value]) => params[key] === value);
+}
+
+function getRouteBase(route: string, pathname: string): string | null {
+    const routeParts = splitPath(route);
+    const pathParts = splitPath(pathname);
+    if (pathParts.length < routeParts.length) return null;
+    for (let index = 0; index < routeParts.length; index += 1) {
+        const part = routeParts[index];
+        if (!part.startsWith(':') && part !== pathParts[index]) return null;
+    }
+    return `/${pathParts.slice(0, routeParts.length).join('/')}`;
+}
+
+const isInsideRoute = (route: string, pathname: string) =>
+    getRouteBase(route, pathname) !== null;
+
+const PATIENTS_BREADCRUMB: BreadcrumbSegment = {
+    label: 'Pacientes',
+    to: APP_ROUTES.patients,
+};
+const RECORD_BREADCRUMB: BreadcrumbSegment = { label: 'Prontuário' };
+
+const PATIENT_DOCUMENT_BREADCRUMB_RULES: BreadcrumbRule[] = PATIENT_DOCUMENT_TYPE_LIST.map(
+    (item) => ({
+        match: (p) =>
+            matchesRoute(APP_ROUTES.patientRecordDocuments, p, { documentSlug: item.slug }),
+        segments: [PATIENTS_BREADCRUMB, RECORD_BREADCRUMB, { label: item.navLabel }],
+    }),
+);
+
+const BREADCRUMB_RULES: readonly BreadcrumbRule[] = [
     {
-        match: (p) => p === '/app/departamentos/novo',
+        match: (p) => p === APP_ROUTES.departmentsNew,
         segments: [
-            { label: 'Departamentos', to: '/app/departamentos' },
+            { label: 'Departamentos', to: APP_ROUTES.departments },
             { label: 'Novo departamento' },
         ],
     },
     {
-        match: (p) => /^\/app\/departamentos\/[^/]+\/editar$/.test(p),
+        match: (p) => matchesRoute(APP_ROUTES.departmentEdit, p),
         segments: [
-            { label: 'Departamentos', to: '/app/departamentos' },
+            { label: 'Departamentos', to: APP_ROUTES.departments },
             { label: 'Editar departamento' },
         ],
     },
     {
-        match: (p) => p === '/app/usuarios/novo',
-        segments: [{ label: 'Usuários', to: '/app/usuarios' }, { label: 'Novo usuário' }],
+        match: (p) => p === APP_ROUTES.usersNew,
+        segments: [{ label: 'Usuários', to: APP_ROUTES.users }, { label: 'Novo usuário' }],
     },
     {
-        match: (p) => /^\/app\/usuarios\/[^/]+\/editar$/.test(p),
-        segments: [{ label: 'Usuários', to: '/app/usuarios' }, { label: 'Gerenciar usuário' }],
+        match: (p) => matchesRoute(APP_ROUTES.userEdit, p),
+        segments: [{ label: 'Usuários', to: APP_ROUTES.users }, { label: 'Gerenciar usuário' }],
     },
     {
-        match: (p) => p === '/app/patients/novo',
-        segments: [{ label: 'Pacientes', to: '/app/patients' }, { label: 'Novo paciente' }],
+        match: (p) => p === APP_ROUTES.patientsNew,
+        segments: [PATIENTS_BREADCRUMB, { label: 'Novo paciente' }],
     },
     {
-        match: (p) => /^\/app\/patients\/[^/]+\/editar$/.test(p),
-        segments: [{ label: 'Pacientes', to: '/app/patients' }, { label: 'Editar paciente' }],
+        match: (p) => matchesRoute(APP_ROUTES.patientEdit, p),
+        segments: [PATIENTS_BREADCRUMB, { label: 'Editar paciente' }],
     },
     {
-        match: (p) => /^\/app\/patients\/[^/]+\/prontuario\/cadastro$/.test(p),
+        match: (p) => matchesRoute(APP_ROUTES.patientRecordRegistration, p),
+        segments: [PATIENTS_BREADCRUMB, RECORD_BREADCRUMB, { label: 'Dados cadastrais' }],
+    },
+    {
+        match: (p) => matchesRoute(APP_ROUTES.patientRecord, p),
+        segments: [PATIENTS_BREADCRUMB, RECORD_BREADCRUMB],
+    },
+    {
+        match: (p) => matchesRoute(APP_ROUTES.patientRecordClinicalProfile, p),
+        segments: [PATIENTS_BREADCRUMB, RECORD_BREADCRUMB, { label: 'Perfil clínico' }],
+    },
+    {
+        match: (p) => matchesRoute(APP_ROUTES.patientRecordEvolutions, p),
+        segments: [PATIENTS_BREADCRUMB, RECORD_BREADCRUMB, { label: 'Evoluções clínicas' }],
+    },
+    ...PATIENT_DOCUMENT_BREADCRUMB_RULES,
+    {
+        match: (p) => matchesRoute(APP_ROUTES.patientRecordDocumentsBase, p),
+        segments: [PATIENTS_BREADCRUMB, RECORD_BREADCRUMB, { label: 'Documentos' }],
+    },
+    {
+        match: (p) => matchesRoute(APP_ROUTES.patientRecordOdontogram, p),
+        segments: [PATIENTS_BREADCRUMB, RECORD_BREADCRUMB, { label: 'Odontograma' }],
+    },
+    {
+        match: (p) => matchesRoute(APP_ROUTES.patientRecordAnthropometry, p),
         segments: [
-            { label: 'Pacientes', to: '/app/patients' },
-            { label: 'Prontuário' },
-            { label: 'Dados cadastrais' },
-        ],
-    },
-    {
-        match: (p) => /^\/app\/patients\/[^/]+\/prontuario$/.test(p),
-        segments: [{ label: 'Pacientes', to: '/app/patients' }, { label: 'Prontuário' }],
-    },
-    {
-        match: (p) => /^\/app\/patients\/[^/]+\/prontuario\/perfil-clinico$/.test(p),
-        segments: [
-            { label: 'Pacientes', to: '/app/patients' },
-            { label: 'Prontuário' },
-            { label: 'Perfil clínico' },
-        ],
-    },
-    {
-        match: (p) => /^\/app\/patients\/[^/]+\/prontuario\/evolucoes$/.test(p),
-        segments: [
-            { label: 'Pacientes', to: '/app/patients' },
-            { label: 'Prontuário' },
-            { label: 'Evoluções clínicas' },
-        ],
-    },
-    {
-        match: (p) => /^\/app\/patients\/[^/]+\/prontuario\/documentos\/atestados$/.test(p),
-        segments: [
-            { label: 'Pacientes', to: '/app/patients' },
-            { label: 'Prontuário' },
-            { label: 'Atestados' },
-        ],
-    },
-    {
-        match: (p) => /^\/app\/patients\/[^/]+\/prontuario\/documentos\/receitas$/.test(p),
-        segments: [
-            { label: 'Pacientes', to: '/app/patients' },
-            { label: 'Prontuário' },
-            { label: 'Receitas' },
-        ],
-    },
-    {
-        match: (p) => /^\/app\/patients\/[^/]+\/prontuario\/documentos\/comparecimento$/.test(p),
-        segments: [
-            { label: 'Pacientes', to: '/app/patients' },
-            { label: 'Prontuário' },
-            { label: 'Declaração de Comparecimento' },
-        ],
-    },
-    {
-        match: (p) => /^\/app\/patients\/[^/]+\/prontuario\/documentos\/acompanhamento$/.test(p),
-        segments: [
-            { label: 'Pacientes', to: '/app/patients' },
-            { label: 'Prontuário' },
-            { label: 'Declaração de Acompanhamento' },
-        ],
-    },
-    {
-        match: (p) => /^\/app\/patients\/[^/]+\/prontuario\/documentos$/.test(p),
-        segments: [
-            { label: 'Pacientes', to: '/app/patients' },
-            { label: 'Prontuário' },
-            { label: 'Documentos' },
-        ],
-    },
-    {
-        match: (p) => /^\/app\/patients\/[^/]+\/prontuario\/ferramentas\/odontograma$/.test(p),
-        segments: [
-            { label: 'Pacientes', to: '/app/patients' },
-            { label: 'Prontuário' },
-            { label: 'Odontograma' },
-        ],
-    },
-    {
-        match: (p) => /^\/app\/patients\/[^/]+\/prontuario\/ferramentas\/antropometria$/.test(p),
-        segments: [
-            { label: 'Pacientes', to: '/app/patients' },
-            { label: 'Prontuário' },
+            PATIENTS_BREADCRUMB,
+            RECORD_BREADCRUMB,
             { label: 'Avaliação Antropométrica' },
         ],
     },
     {
-        match: (p) => /^\/app\/patients\/[^/]+\/prontuario\/ferramentas$/.test(p),
+        match: (p) => matchesRoute(APP_ROUTES.patientRecordToolsBase, p),
+        segments: [PATIENTS_BREADCRUMB, RECORD_BREADCRUMB, { label: 'Ferramentas' }],
+    },
+    {
+        match: (p) => isInsideRoute(APP_ROUTES.appointments, p),
+        segments: [{ label: 'Agenda' }],
+    },
+    {
+        match: (p) => isInsideRoute(APP_ROUTES.queuePanel, p),
+        segments: [{ label: 'Painel TV' }],
+    },
+    {
+        match: (p) => p === APP_ROUTES.financialPayouts,
+        segments: [{ label: 'Financeiro', to: APP_ROUTES.financial }, { label: 'Repasses' }],
+    },
+    {
+        match: (p) => p === APP_ROUTES.financialSettings,
         segments: [
-            { label: 'Pacientes', to: '/app/patients' },
-            { label: 'Prontuário' },
-            { label: 'Ferramentas' },
+            { label: 'Financeiro', to: APP_ROUTES.financial },
+            { label: 'Configurações' },
         ],
     },
-    { match: (p) => p.startsWith('/app/agendamentos'), segments: [{ label: 'Agenda' }] },
     {
-        match: (p) => p === '/app/financeiro/repasses',
-        segments: [{ label: 'Financeiro', to: '/app/financeiro' }, { label: 'Repasses' }],
+        match: (p) => isInsideRoute(APP_ROUTES.financial, p),
+        segments: [{ label: 'Financeiro' }],
     },
     {
-        match: (p) => p === '/app/financeiro/configuracoes',
-        segments: [{ label: 'Financeiro', to: '/app/financeiro' }, { label: 'Configurações' }],
+        match: (p) => isInsideRoute(APP_ROUTES.departments, p),
+        segments: [{ label: 'Departamentos' }],
     },
-    { match: (p) => p.startsWith('/app/financeiro'), segments: [{ label: 'Financeiro' }] },
-    { match: (p) => p.startsWith('/app/departamentos'), segments: [{ label: 'Departamentos' }] },
-    { match: (p) => p.startsWith('/app/permissoes'), segments: [{ label: 'Permissões' }] },
-    { match: (p) => p.startsWith('/app/usuarios'), segments: [{ label: 'Usuários' }] },
-    { match: (p) => p.startsWith('/app/perfil'), segments: [{ label: 'Perfil' }] },
-    { match: (p) => p.startsWith('/app/auditoria'), segments: [{ label: 'Auditoria' }] },
-    { match: (p) => p.startsWith('/app/patients'), segments: [{ label: 'Pacientes' }] },
-    { match: (p) => p === '/app', segments: [{ label: 'Página Inicial' }] },
+    {
+        match: (p) => isInsideRoute(APP_ROUTES.permissions, p),
+        segments: [{ label: 'Permissões' }],
+    },
+    {
+        match: (p) => isInsideRoute(APP_ROUTES.users, p),
+        segments: [{ label: 'Usuários' }],
+    },
+    {
+        match: (p) => isInsideRoute(APP_ROUTES.profile, p),
+        segments: [{ label: 'Perfil' }],
+    },
+    {
+        match: (p) => isInsideRoute(APP_ROUTES.auditLogs, p),
+        segments: [{ label: 'Auditoria' }],
+    },
+    {
+        match: (p) => isInsideRoute(APP_ROUTES.patients, p),
+        segments: [{ label: 'Pacientes' }],
+    },
+    { match: (p) => p === APP_ROUTES.home, segments: [{ label: 'Página Inicial' }] },
 ];
 function findNavBreadcrumb(
     items: readonly SidebarNavItem[],
@@ -360,11 +402,6 @@ export function getBreadcrumbs(pathname: string): BreadcrumbSegment[] {
     const allNavItems = SIDEBAR_NAV_GROUPS.flatMap((group) => group.items);
     return findNavBreadcrumb(allNavItems, pathname) ?? [{ label: 'Página Inicial' }];
 }
-const PATIENT_RECORD_BASE_REGEX = /^(\/app\/patients\/[^/]+\/prontuario)(?:\/.*)?$/;
 export function getLayoutTransitionKey(pathname: string): string {
-    const recordMatch = PATIENT_RECORD_BASE_REGEX.exec(pathname);
-    if (recordMatch) {
-        return recordMatch[1];
-    }
-    return pathname;
+    return getRouteBase(APP_ROUTES.patientRecord, pathname) ?? pathname;
 }

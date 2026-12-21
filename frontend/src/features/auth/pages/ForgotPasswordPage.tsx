@@ -1,3 +1,4 @@
+import { APP_ROUTES } from '@/app/router/routeMeta';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { FullScreenSpinner } from '@/shared/components/feedback/FullScreenSpinner';
 import { AuthLayout } from '@/shared/components/layout/AuthLayout';
@@ -79,7 +80,7 @@ export function ForgotPasswordPage() {
     // Sem ?token= na URL, comporta-se como rota de visitante (redireciona quem já está logado)
     if (!resetToken && activeStep !== 'done') {
         if (authStatus === 'loading') return <FullScreenSpinner />;
-        if (authStatus === 'authenticated') return <Navigate to="/app" replace />;
+        if (authStatus === 'authenticated') return <Navigate to={APP_ROUTES.home} replace />;
     }
 
     const onRequestSubmit = async (values: ForgotPasswordFormValues) => {
@@ -199,7 +200,7 @@ export function ForgotPasswordPage() {
 
                     <div className="pt-2 text-center">
                         <Link
-                            to="/login"
+                            to={APP_ROUTES.login}
                             className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
                         >
                             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -237,7 +238,7 @@ export function ForgotPasswordPage() {
                         variant="secondary"
                         size="lg"
                         className="w-full"
-                        onClick={() => navigate('/login')}
+                        onClick={() => navigate(APP_ROUTES.login)}
                     >
                         Voltar para o login
                     </Button>
@@ -314,7 +315,7 @@ export function ForgotPasswordPage() {
                         </button>
 
                         <Link
-                            to="/login"
+                            to={APP_ROUTES.login}
                             className="inline-flex min-h-10 items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
                         >
                             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -337,7 +338,7 @@ export function ForgotPasswordPage() {
                         type="button"
                         size="lg"
                         className="w-full"
-                        onClick={() => navigate('/login')}
+                        onClick={() => navigate(APP_ROUTES.login)}
                     >
                         Ir para o login
                     </Button>

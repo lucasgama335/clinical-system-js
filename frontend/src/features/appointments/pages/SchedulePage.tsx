@@ -36,6 +36,10 @@ import {
     useDeleteAppointment,
     useUpdateAppointmentStatus,
 } from '../api/appointmentsApi';
+import {
+    AppointmentCheckInTicketModal,
+    type IssuedCheckInTicket,
+} from '../components/AppointmentCheckInTicketModal';
 import { AppointmentDetailDrawer } from '../components/AppointmentDetailDrawer';
 import { AppointmentFormDrawer } from '../components/AppointmentFormDrawer';
 import { AppointmentGrantsModal } from '../components/AppointmentGrantsModal';
@@ -51,6 +55,7 @@ import { APPOINTMENT_STATUS_DOT_STYLES } from '../components/scheduleStyles';
 import type {
     ApiAppointment,
     AppointmentsDailySummary,
+    AppointmentQueuePriority,
     AppointmentStatus,
     CalendarViewMode,
 } from '../types';
@@ -97,6 +102,15 @@ const EMPTY_DAILY_SUMMARY: AppointmentsDailySummary = {
 };
 const VALID_VIEW_MODES = new Set<CalendarViewMode>(['day', 'week', 'month']);
 const VALID_STATUS_SET = new Set<AppointmentStatus>(ALL_APPOINTMENT_STATUSES);
+const CHECK_IN_PRIORITY_OPTIONS: readonly {
+    value: AppointmentQueuePriority;
+    label: string;
+    hint: string;
+}[] = [
+    { value: 'normal', label: 'Normal', hint: 'Senha N-xxx' },
+    { value: 'priority', label: 'Preferencial', hint: 'Senha P-xxx' },
+    { value: 'urgent', label: 'Urgente', hint: 'Senha U-xxx' },
+];
 function parseValidIsoDate(raw: string | null): string | null {
     if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
     const [y, m, d] = raw.split('-').map(Number);
@@ -139,6 +153,12 @@ export function SchedulePage() {
     const [draftStartTime, setDraftStartTime] = useState<string>('09:00');
     const [inspectedId, setInspectedId] = useState<string | null>(null);
     const [pendingStartAppointment, setPendingStartAppointment] = useState<ApiAppointment | null>(
+        null,
+    );
+    const [pendingCheckInAppointment, setPendingCheckInAppointment] =
+        useState<ApiAppointment | null>(null);
+    const [checkInPriority, setCheckInPriority] = useState<AppointmentQueuePriority>('normal');
+    const [issuedCheckInTicket, setIssuedCheckInTicket] = useState<IssuedCheckInTicket | null>(
         null,
     );
     const [mutatingAppointmentId, setMutatingAppointmentId] = useState<string | null>(null);
@@ -474,24 +494,46 @@ export function SchedulePage() {
         setDraftStartTime(appointment.startTime);
         setFormDrawerOpen(true);
     };
-    const executeStatusChange = async (appointment: ApiAppointment, status: AppointmentStatus) => {
+    const executeStatusChange = async (
+        appointment: ApiAppointment,
+        status: AppointmentStatus,
+        options?: { queuePriority?: AppointmentQueuePriority },
+    ): Promise<ApiAppointment | null> => {
         if (
             !canUpdateForProfessional(appointment.professionalId) ||
             mutatingAppointmentId !== null
         ) {
-            return;
+            return null;
         }
         setMutatingAppointmentId(appointment.id);
         try {
-            await updateStatusMutation.mutateAsync({
+            const updated = await updateStatusMutation.mutateAsync({
                 id: appointment.id,
-                payload: { status, expectedUpdatedAt: appointment.updatedAt },
+                payload: {
+                    status,
+                    expectedUpdatedAt: appointment.updatedAt,
+                    ...(options?.queuePriority
+                        ? { queuePriority: options.queuePriority }
+                        : {}),
+                },
             });
+            if (status === 'waiting_room' && updated.queueTicket) {
+                setIssuedCheckInTicket({
+                    ticket: updated.queueTicket,
+                    patientName: appointment.patientName,
+                    appointmentId: appointment.id,
+                });
+            }
+            const ticketSummary =
+                status === 'waiting_room' && updated.queueTicket
+                    ? ` · Senha ${updated.queueTicket.ticketCode}`
+                    : '';
             addToast({
                 variant: 'info',
                 title: 'Situação atualizada',
-                description: `Agendamento marcado como ${APPOINTMENT_STATUS_LABELS[status].toLowerCase()}.`,
+                description: `Agendamento marcado como ${APPOINTMENT_STATUS_LABELS[status].toLowerCase()}${ticketSummary}.`,
             });
+            return updated;
         } catch (err) {
             if (
                 getApiErrorStatus(err) === 409 &&
@@ -509,6 +551,7 @@ export function SchedulePage() {
                 title: 'Não foi possível alterar a situação',
                 description: getApiErrorMessage(err),
             });
+            return null;
         } finally {
             setMutatingAppointmentId(null);
         }
@@ -520,11 +563,26 @@ export function SchedulePage() {
         ) {
             return;
         }
+        if (status === 'waiting_room' && appointment.status !== 'waiting_room') {
+            setCheckInPriority('normal');
+            setPendingCheckInAppointment(appointment);
+            return;
+        }
         if (status === 'in_progress' && appointment.status !== 'in_progress') {
             setPendingStartAppointment(appointment);
             return;
         }
         void executeStatusChange(appointment, status);
+    };
+    const handleConfirmCheckIn = async () => {
+        if (!pendingCheckInAppointment) return;
+        const target = pendingCheckInAppointment;
+        const updated = await executeStatusChange(target, 'waiting_room', {
+            queuePriority: checkInPriority,
+        });
+        if (updated) {
+            setPendingCheckInAppointment(null);
+        }
     };
     const handleConfirmStartAttendance = async () => {
         if (!pendingStartAppointment) return;
@@ -1200,12 +1258,73 @@ export function SchedulePage() {
                 canViewPatients={canViewPatients}
                 isUpdatingStatus={updateStatusMutation.isPending}
                 isDeleting={deleteMutation.isPending}
-                suspendDismiss={Boolean(pendingStartAppointment)}
+                suspendDismiss={
+                    Boolean(pendingStartAppointment) || Boolean(pendingCheckInAppointment)
+                }
                 onClose={() => setInspectedId(null)}
                 onChangeStatus={handleChangeStatus}
                 onEdit={handleOpenEdit}
                 onDelete={(apt) => void handleDeleteAppointment(apt)}
             />
+            <ConfirmDialog
+                open={Boolean(pendingCheckInAppointment)}
+                onClose={() => {
+                    if (!updateStatusMutation.isPending) setPendingCheckInAppointment(null);
+                }}
+                onConfirm={handleConfirmCheckIn}
+                title="Check-in na fila de espera"
+                description={
+                    pendingCheckInAppointment
+                        ? `Gere a senha de ${pendingCheckInAppointment.patientName} para chamada no Painel TV.`
+                        : undefined
+                }
+                confirmLabel="Gerar senha e aguardar"
+                cancelLabel="Cancelar"
+                variant="primary"
+                loading={updateStatusMutation.isPending}
+            >
+                <div className="space-y-3">
+                    <div>
+                        <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                            Prioridade da senha
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                            A senha é gerada automaticamente conforme a prioridade escolhida.
+                        </p>
+                    </div>
+                    <div
+                        role="radiogroup"
+                        aria-label="Prioridade da senha"
+                        className="grid grid-cols-3 gap-2"
+                    >
+                        {CHECK_IN_PRIORITY_OPTIONS.map((option) => {
+                            const selected = checkInPriority === option.value;
+                            return (
+                                <button
+                                    key={option.value}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={selected}
+                                    onClick={() => setCheckInPriority(option.value)}
+                                    className={cn(
+                                        'rounded-xl border px-2.5 py-2 text-left transition-colors cursor-pointer',
+                                        selected
+                                            ? 'border-brand-500 bg-brand-50 text-brand-900 dark:border-brand-400 dark:bg-brand-500/20 dark:text-brand-100'
+                                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800',
+                                    )}
+                                >
+                                    <span className="block text-xs font-semibold">
+                                        {option.label}
+                                    </span>
+                                    <span className="block text-[10px] opacity-70">
+                                        {option.hint}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+            </ConfirmDialog>
             <ConfirmDialog
                 open={Boolean(pendingStartAppointment)}
                 onClose={() => setPendingStartAppointment(null)}
@@ -1247,6 +1366,10 @@ export function SchedulePage() {
                     </div>
                 )}
             </ConfirmDialog>
+            <AppointmentCheckInTicketModal
+                issued={issuedCheckInTicket}
+                onClose={() => setIssuedCheckInTicket(null)}
+            />
         </div>
     );
 }

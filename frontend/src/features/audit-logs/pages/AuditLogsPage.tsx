@@ -1,3 +1,4 @@
+import { APP_ROUTES } from '@/app/router/routeMeta';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
@@ -95,7 +96,7 @@ export function AuditLogsPage() {
                 title="Acesso restrito"
                 description="Você não possui a permissão audit-logs:show necessária para consultar a trilha de auditoria."
                 action={
-                    <Link to="/app">
+                    <Link to={APP_ROUTES.home}>
                         <Button variant="secondary" size="sm">
                             Voltar ao início
                         </Button>

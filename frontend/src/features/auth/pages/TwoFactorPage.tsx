@@ -1,3 +1,4 @@
+import { APP_ROUTES } from '@/app/router/routeMeta';
 import { getApiErrorMessage, getApiErrorStatus } from '@/shared/api/httpClient';
 import { AuthLayout } from '@/shared/components/layout/AuthLayout';
 import { Button } from '@/shared/components/ui/Button';
@@ -45,7 +46,7 @@ export function TwoFactorPage() {
     });
 
     if (!challengeToken) {
-        return <Navigate to="/login" replace />;
+        return <Navigate to={APP_ROUTES.login} replace />;
     }
 
     const handleDigitChange = (index: number, rawValue: string) => {
@@ -136,7 +137,7 @@ export function TwoFactorPage() {
                               : 'Verificação expirada',
                     description: message,
                 });
-                navigate('/login', { replace: true });
+                navigate(APP_ROUTES.login, { replace: true });
                 return;
             }
 
@@ -303,7 +304,7 @@ export function TwoFactorPage() {
 
                 <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex justify-center">
                     <Link
-                        to="/login"
+                        to={APP_ROUTES.login}
                         className="inline-flex min-h-10 items-center justify-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
                     >
                         <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />

@@ -17,8 +17,7 @@
         "test:watch": "vitest",
         "test:coverage": "vitest run --coverage",
         "lint": "eslint src/",
-        "format": "prettier --write \"src/**/*.ts\"",
-        "dump": "node scripts/dump.mjs"
+        "format": "prettier --write \"src/**/*.ts\""
     },
     "keywords": [],
     "type": "commonjs",
