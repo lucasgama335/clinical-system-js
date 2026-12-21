@@ -7,6 +7,7 @@ export const PERMISSIONS = {
     APPOINTMENTS_SHOW_ALL: 'appointments:show-all',
     APPOINTMENTS_UPDATE: 'appointments:update',
     AUDIT_LOGS_SHOW: 'audit-logs:show',
+    DASHBOARD_ADMIN: 'dashboard:admin',
     CLINICAL_EVOLUTIONS_CREATE: 'clinical-evolutions:create',
     CLINICAL_EVOLUTIONS_CREATE_OUTSIDE_ATTENDANCE: 'clinical-evolutions:create-outside-attendance',
     CLINICAL_EVOLUTIONS_DELETE: 'clinical-evolutions:delete',

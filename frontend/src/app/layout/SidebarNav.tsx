@@ -1,3 +1,4 @@
+import { APP_ROUTES } from '@/app/router/routeMeta';
 import { cn } from '@/shared/utils/cn';
 import { ChevronDown } from 'lucide-react';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
@@ -71,6 +72,11 @@ function SidebarNavLink({
     idPrefix: string;
     onNavigate?: () => void;
 }) {
+    const location = useLocation();
+    const isDashboardAliasActive =
+        item.to === APP_ROUTES.home && location.pathname === APP_ROUTES.dashboardAdmin;
+    const resolveActive = (isActive: boolean) => isActive || isDashboardAliasActive;
+
     return (
         <NavLink
             to={item.to}
@@ -82,49 +88,52 @@ function SidebarNavLink({
                 cn(
                     'group relative isolate flex min-h-11 items-center rounded-xl text-sm font-medium transition-colors duration-200 whitespace-nowrap',
                     collapsed ? 'justify-center px-0' : 'gap-3 px-3 py-2',
-                    getTopLevelStateClass(isBrand, isActive),
+                    getTopLevelStateClass(isBrand, resolveActive(isActive)),
                 )
             }
         >
-            {({ isActive }) => (
-                <>
-                    {isActive && (
-                        <motion.span
-                            layoutId={`${idPrefix}-active-pill`}
-                            className={cn(
-                                'absolute inset-0 rounded-xl shadow-xs',
-                                getActivePillClass(isBrand),
-                            )}
-                            transition={ACTIVE_PILL_TRANSITION}
-                            aria-hidden="true"
-                        />
-                    )}
-                    <SidebarNavIcon icon={item.icon} active={isActive} />
-                    {collapsed && isActive && (
-                        <span
-                            className={cn(
-                                'absolute top-1.5 right-1.5 z-20 h-1.5 w-1.5 rounded-full',
-                                isBrand ? 'bg-brand-fg' : 'bg-brand-500 dark:bg-brand-300',
-                            )}
-                            aria-hidden="true"
-                        />
-                    )}
-                    <AnimatePresence initial={false}>
-                        {!collapsed && (
+            {({ isActive }) => {
+                const active = resolveActive(isActive);
+                return (
+                    <>
+                        {active && (
                             <motion.span
-                                key="label"
-                                initial={{ opacity: 0, x: -6 }}
-                                animate={{ opacity: 1, x: 0 }}
-                                exit={{ opacity: 0, x: -6 }}
-                                transition={{ duration: 0.14, ease: 'easeOut' }}
-                                className="relative z-10 min-w-0 truncate"
-                            >
-                                {item.label}
-                            </motion.span>
+                                layoutId={`${idPrefix}-active-pill`}
+                                className={cn(
+                                    'absolute inset-0 rounded-xl shadow-xs',
+                                    getActivePillClass(isBrand),
+                                )}
+                                transition={ACTIVE_PILL_TRANSITION}
+                                aria-hidden="true"
+                            />
                         )}
-                    </AnimatePresence>
-                </>
-            )}
+                        <SidebarNavIcon icon={item.icon} active={active} />
+                        {collapsed && active && (
+                            <span
+                                className={cn(
+                                    'absolute top-1.5 right-1.5 z-20 h-1.5 w-1.5 rounded-full',
+                                    isBrand ? 'bg-brand-fg' : 'bg-brand-500 dark:bg-brand-300',
+                                )}
+                                aria-hidden="true"
+                            />
+                        )}
+                        <AnimatePresence initial={false}>
+                            {!collapsed && (
+                                <motion.span
+                                    key="label"
+                                    initial={{ opacity: 0, x: -6 }}
+                                    animate={{ opacity: 1, x: 0 }}
+                                    exit={{ opacity: 0, x: -6 }}
+                                    transition={{ duration: 0.14, ease: 'easeOut' }}
+                                    className="relative z-10 min-w-0 truncate"
+                                >
+                                    {item.label}
+                                </motion.span>
+                            )}
+                        </AnimatePresence>
+                    </>
+                );
+            }}
         </NavLink>
     );
 }

@@ -27,6 +27,7 @@ export const REQUIRED_PERMISSIONS: readonly RequiredPermissionDefinition[] = [
     { code: 'user-access:show', description: 'Visualizar acessos, permissões e departamentos de um usuário' },
     { code: 'user-access:manage', description: 'Gerenciar permissões concedidas, negadas e departamentos de usuários' },
     { code: 'audit-logs:show', description: 'Consultar registros da trilha de auditoria LGPD' },
+    { code: 'dashboard:admin', description: 'Acessar a dashboard administrativa com dados técnicos e de gestão do sistema' },
     { code: 'patients:show', description: 'Listar e visualizar cadastros e prontuários de pacientes com vínculo assistencial ou autorização pontual' },
     { code: 'patients:show-all', description: 'Listar e visualizar cadastros e prontuários de todos os pacientes do sistema' },
     { code: 'patients:create', description: 'Cadastrar novos pacientes no sistema' },

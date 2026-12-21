@@ -31,8 +31,15 @@ const AcceptConsentsPage = lazy(() =>
         default: m.AcceptConsentsPage,
     })),
 );
-const HomePage = lazy(() =>
-    import('@/features/dashboard/pages/HomePage').then((m) => ({ default: m.HomePage })),
+const ProfessionalDashboardPage = lazy(() =>
+    import('@/features/dashboard/pages/ProfessionalDashboardPage').then((m) => ({
+        default: m.ProfessionalDashboardPage,
+    })),
+);
+const AdminDashboardPage = lazy(() =>
+    import('@/features/dashboard/pages/AdminDashboardPage').then((m) => ({
+        default: m.AdminDashboardPage,
+    })),
 );
 const SchedulePage = lazy(() =>
     import('@/features/appointments/pages/SchedulePage').then((m) => ({
@@ -194,7 +201,18 @@ const appRouter = createBrowserRouter([
                     </ProtectedRoute>
                 ),
                 children: [
-                    { index: true, element: <HomePage /> },
+                    { index: true, element: <ProfessionalDashboardPage /> },
+                    {
+                        path: APP_ROUTES.dashboardAdmin,
+                        element: (
+                            <PermissionRoute
+                                requiredPermissions={[PERMISSIONS.DASHBOARD_ADMIN]}
+                                redirectTo={APP_ROUTES.home}
+                            >
+                                <AdminDashboardPage />
+                            </PermissionRoute>
+                        ),
+                    },
                     {
                         path: APP_ROUTES.appointments,
                         element: <SchedulePage />,

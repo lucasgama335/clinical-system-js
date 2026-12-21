@@ -12,11 +12,12 @@ import { useAppStore } from '@/shared/stores/appStore';
 import { CalendarDays, Plus } from 'lucide-react';
 import { Link } from 'react-router';
 import { DashboardKpiStrip } from '../components/DashboardKpiStrip';
+import { DashboardViewSwitcher } from '../components/DashboardViewSwitcher';
 import { DepartmentsOverviewCard } from '../components/DepartmentsOverviewCard';
 import { RecentUsersCard } from '../components/RecentUsersCard';
 import { WelcomeHeroCard } from '../components/welcome-card/WelcomeHeroCard';
 
-export function HomePage() {
+export function AdminDashboardPage() {
     const { data: currentUser } = useCurrentUser();
     const {
         data: myPermissions,
@@ -125,7 +126,8 @@ export function HomePage() {
         ) : undefined;
 
     return (
-        <div className="space-y-8">
+        <div className="space-y-6">
+            <DashboardViewSwitcher current="administrative" />
             <WelcomeHeroCard
                 userName={firstName}
                 todayCount={todayAppointmentsCount}

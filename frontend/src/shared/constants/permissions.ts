@@ -17,6 +17,7 @@ export const PERMISSIONS = {
     CLINICAL_EVOLUTIONS_SHOW_DEPARTMENT: 'clinical-evolutions:show-department',
     CLINICAL_EVOLUTIONS_UPDATE: 'clinical-evolutions:update',
     CLINICAL_EVOLUTIONS_UPDATE_ALL: 'clinical-evolutions:update-all',
+    DASHBOARD_ADMIN: 'dashboard:admin',
     DEPARTMENTS_CREATE: 'departments:create',
     DEPARTMENTS_DELETE: 'departments:delete',
     DEPARTMENTS_SHOW: 'departments:show',

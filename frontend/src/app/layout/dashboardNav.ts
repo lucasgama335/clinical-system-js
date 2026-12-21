@@ -377,7 +377,14 @@ const BREADCRUMB_RULES: readonly BreadcrumbRule[] = [
         match: (p) => isInsideRoute(APP_ROUTES.patients, p),
         segments: [{ label: 'Pacientes' }],
     },
-    { match: (p) => p === APP_ROUTES.home, segments: [{ label: 'Página Inicial' }] },
+    {
+        match: (p) => p === APP_ROUTES.dashboardAdmin,
+        segments: [{ label: 'Dashboard administrativa' }],
+    },
+    {
+        match: (p) => p === APP_ROUTES.home,
+        segments: [{ label: 'Dashboard do profissional' }],
+    },
 ];
 function findNavBreadcrumb(
     items: readonly SidebarNavItem[],

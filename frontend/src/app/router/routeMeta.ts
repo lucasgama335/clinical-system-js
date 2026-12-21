@@ -14,6 +14,7 @@ export const APP_ROUTES = {
     errorPage: '/erro/:code',
 
     // Dashboard
+    dashboardAdmin: `${APP_ROUTE_ROOT}/dashboard-administrativa`,
     appointments: `${APP_ROUTE_ROOT}/agendamentos`,
     queuePanel: `${APP_ROUTE_ROOT}/painel-tv`,
 
