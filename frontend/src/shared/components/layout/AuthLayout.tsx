@@ -1,5 +1,6 @@
 import { APP_ROUTES } from '@/app/router/routeMeta';
 import authBgImage from '@/assets/images/auth_architectural_bg_1796845381485.jpg';
+import { APP_NAME, APP_NAME_INITIAL } from '@/shared/config/appConfig';
 import { useResolvedTheme } from '@/shared/hooks/useResolvedTheme';
 import { useAuthStore } from '@/shared/stores/authStore';
 import { cn } from '@/shared/utils/cn';
@@ -59,10 +60,10 @@ export function AuthLayout({ title, subtitle, children }: AuthLayoutProps) {
 
                 <div className="relative z-10 flex items-center gap-2.5">
                     <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-700 ring-1 ring-white/25 text-white font-display font-bold text-base shadow-sm">
-                        V
+                        {APP_NAME_INITIAL}
                     </div>
                     <span className="font-display text-lg font-bold tracking-tight whitespace-nowrap">
-                        Vértice
+                        {APP_NAME}
                     </span>
                 </div>
 
@@ -101,7 +102,7 @@ export function AuthLayout({ title, subtitle, children }: AuthLayoutProps) {
                 </div>
 
                 <div className="relative z-10 text-xs text-slate-300/80">
-                    Vértice · Base Frontend React &amp; TypeScript
+                    {APP_NAME} · Base Frontend React &amp; TypeScript
                 </div>
             </aside>
 
@@ -112,10 +113,10 @@ export function AuthLayout({ title, subtitle, children }: AuthLayoutProps) {
                         className="flex items-center gap-2.5 text-slate-900 dark:text-white lg:invisible"
                     >
                         <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-700 text-white font-display font-bold text-sm">
-                            V
+                            {APP_NAME_INITIAL}
                         </span>
                         <span className="font-display text-base font-bold tracking-tight whitespace-nowrap">
-                            Vértice
+                            {APP_NAME}
                         </span>
                     </Link>
 

@@ -1,3 +1,4 @@
+import { APP_NAME } from '@/shared/config/appConfig';
 import type { SeasonalThemeId } from '@/shared/types/ui';
 
 export type MascotThemeKey = SeasonalThemeId | 'default';
@@ -17,7 +18,7 @@ export interface MascotThemeConfig {
 export const MASCOT_THEME_CONFIGS: Record<MascotThemeKey, MascotThemeConfig> = {
     default: {
         key: 'default',
-        characterName: 'mascote Vértice',
+        characterName: `mascote ${APP_NAME}`,
         haloStart: 'var(--color-brand-200)',
         haloEnd: 'var(--color-brand-100)',
         coatTop: 'var(--color-brand-600)',

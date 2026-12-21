@@ -1,8 +1,10 @@
+import { APP_ROUTE_ROOT } from '@/shared/config/appConfig';
+
 // Todas as rotas do sistema ficam neste arquivo.
 // Rotas com ":param" são preenchidas pela função buildRoute abaixo.
 export const APP_ROUTES = {
     // Fora do dashboard
-    home: '/app',
+    home: APP_ROUTE_ROOT,
     tvPanel: '/painel',
     login: '/login',
     twoFactor: '/autenticacao-dois-fatores',
@@ -12,39 +14,39 @@ export const APP_ROUTES = {
     errorPage: '/erro/:code',
 
     // Dashboard
-    appointments: '/app/agendamentos',
-    queuePanel: '/app/painel-tv',
+    appointments: `${APP_ROUTE_ROOT}/agendamentos`,
+    queuePanel: `${APP_ROUTE_ROOT}/painel-tv`,
 
-    financial: '/app/financeiro',
-    financialPayouts: '/app/financeiro/repasses',
-    financialSettings: '/app/financeiro/configuracoes',
+    financial: `${APP_ROUTE_ROOT}/financeiro`,
+    financialPayouts: `${APP_ROUTE_ROOT}/financeiro/repasses`,
+    financialSettings: `${APP_ROUTE_ROOT}/financeiro/configuracoes`,
 
-    patients: '/app/pacientes',
-    patientsNew: '/app/pacientes/novo',
-    patientEdit: '/app/pacientes/:patientId/editar',
-    patientRecord: '/app/pacientes/:patientId/prontuario',
-    patientRecordRegistration: '/app/pacientes/:patientId/prontuario/cadastro',
-    patientRecordClinicalProfile: '/app/pacientes/:patientId/prontuario/perfil-clinico',
-    patientRecordEvolutions: '/app/pacientes/:patientId/prontuario/evolucoes',
-    patientRecordDocumentsBase: '/app/pacientes/:patientId/prontuario/documentos',
-    patientRecordDocuments: '/app/pacientes/:patientId/prontuario/documentos/:documentSlug',
-    patientRecordToolsBase: '/app/pacientes/:patientId/prontuario/ferramentas',
-    patientRecordTools: '/app/pacientes/:patientId/prontuario/ferramentas/:toolSlug',
-    patientRecordOdontogram: '/app/pacientes/:patientId/prontuario/ferramentas/odontograma',
-    patientRecordAnthropometry: '/app/pacientes/:patientId/prontuario/ferramentas/antropometria',
+    patients: `${APP_ROUTE_ROOT}/pacientes`,
+    patientsNew: `${APP_ROUTE_ROOT}/pacientes/novo`,
+    patientEdit: `${APP_ROUTE_ROOT}/pacientes/:patientId/editar`,
+    patientRecord: `${APP_ROUTE_ROOT}/pacientes/:patientId/prontuario`,
+    patientRecordRegistration: `${APP_ROUTE_ROOT}/pacientes/:patientId/prontuario/cadastro`,
+    patientRecordClinicalProfile: `${APP_ROUTE_ROOT}/pacientes/:patientId/prontuario/perfil-clinico`,
+    patientRecordEvolutions: `${APP_ROUTE_ROOT}/pacientes/:patientId/prontuario/evolucoes`,
+    patientRecordDocumentsBase: `${APP_ROUTE_ROOT}/pacientes/:patientId/prontuario/documentos`,
+    patientRecordDocuments: `${APP_ROUTE_ROOT}/pacientes/:patientId/prontuario/documentos/:documentSlug`,
+    patientRecordToolsBase: `${APP_ROUTE_ROOT}/pacientes/:patientId/prontuario/ferramentas`,
+    patientRecordTools: `${APP_ROUTE_ROOT}/pacientes/:patientId/prontuario/ferramentas/:toolSlug`,
+    patientRecordOdontogram: `${APP_ROUTE_ROOT}/pacientes/:patientId/prontuario/ferramentas/odontograma`,
+    patientRecordAnthropometry: `${APP_ROUTE_ROOT}/pacientes/:patientId/prontuario/ferramentas/antropometria`,
 
-    departments: '/app/departamentos',
-    departmentsNew: '/app/departamentos/novo',
-    departmentEdit: '/app/departamentos/:departmentId/editar',
+    departments: `${APP_ROUTE_ROOT}/departamentos`,
+    departmentsNew: `${APP_ROUTE_ROOT}/departamentos/novo`,
+    departmentEdit: `${APP_ROUTE_ROOT}/departamentos/:departmentId/editar`,
 
-    permissions: '/app/permissoes',
+    permissions: `${APP_ROUTE_ROOT}/permissoes`,
 
-    users: '/app/usuarios',
-    usersNew: '/app/usuarios/novo',
-    userEdit: '/app/usuarios/:userId/editar',
+    users: `${APP_ROUTE_ROOT}/usuarios`,
+    usersNew: `${APP_ROUTE_ROOT}/usuarios/novo`,
+    userEdit: `${APP_ROUTE_ROOT}/usuarios/:userId/editar`,
 
-    auditLogs: '/app/auditoria',
-    profile: '/app/perfil',
+    auditLogs: `${APP_ROUTE_ROOT}/auditoria`,
+    profile: `${APP_ROUTE_ROOT}/perfil`,
 } as const;
 
 // Monta o caminho final substituindo os ":param" pelos valores informados.

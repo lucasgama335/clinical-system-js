@@ -7,7 +7,7 @@ const refreshTokenResponseSchema = z.object({
     accessToken: z.string().min(1),
 });
 
-const baseURL = import.meta.env.VITE_API_URL || '/api';
+const baseURL = import.meta.env.API_URL || '/api';
 
 const PUBLIC_401_ROUTES = [
     '/auth/login',

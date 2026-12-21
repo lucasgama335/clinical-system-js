@@ -186,8 +186,8 @@ export function AvatarUploadControl({
         }
     };
 
-    const overlayBtnSize = size === 'xl' ? 'h-7 w-7' : size === 'lg' ? 'h-6 w-6' : 'h-5 w-5';
-    const overlayIconSize = size === 'md' ? 'h-3 w-3' : 'h-3.5 w-3.5';
+    const overlayBtnSize = size === 'xl' ? 'h-8 w-8' : size === 'lg' ? 'h-7 w-7' : 'h-6 w-6';
+    const overlayIconSize = size === 'md' ? 'h-3.5 w-3.5' : 'h-4 w-4';
 
     const avatarWithOverlay = (
         <div className="relative inline-flex shrink-0">

@@ -680,7 +680,7 @@ export function AppointmentDetailDrawer({
                                                             name={appointment.professionalName}
                                                             src={appointment.professionalAvatarUrl}
                                                             size="sm"
-                                                            className="h-5 w-5 text-[9px]"
+                                                            className="h-7 w-7 text-[10px]"
                                                         />
                                                         <span className="truncate">
                                                             {appointment.professionalName}

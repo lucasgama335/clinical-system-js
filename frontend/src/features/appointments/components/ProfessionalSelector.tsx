@@ -184,7 +184,7 @@ export function ProfessionalSelector({
                     name={selfProf?.name ?? 'Minha agenda'}
                     src={selfProf?.avatarUrl}
                     size="sm"
-                    className="h-6 w-6 text-[10px]"
+                    className="h-8 w-8 text-[11px]"
                 />
                 <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                     Minha agenda:
@@ -233,11 +233,11 @@ export function ProfessionalSelector({
                                     name={selectedProfessional.name}
                                     src={selectedProfessional.avatarUrl}
                                     size="sm"
-                                    className="h-6 w-6 text-[10px] shrink-0"
+                                    className="h-8 w-8 text-[11px] shrink-0"
                                 />
                             ) : (
-                                <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-brand-700 text-brand-fg dark:bg-brand-600 dark:text-white shrink-0">
-                                    <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-brand-700 text-brand-fg dark:bg-brand-600 dark:text-white shrink-0">
+                                    <Users className="h-4 w-4" aria-hidden="true" />
                                 </span>
                             )}
 
@@ -458,7 +458,7 @@ export function ProfessionalSelector({
                                                         name={prof.name}
                                                         src={prof.avatarUrl}
                                                         size="sm"
-                                                        className="h-7 w-7 text-[11px] shrink-0"
+                                                        className="h-9 w-9 text-xs shrink-0"
                                                     />
                                                     <span className="min-w-0">
                                                         <span

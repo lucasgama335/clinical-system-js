@@ -1,4 +1,4 @@
-import { APP_TITLE } from '@/shared/hooks/useDocumentTitle';
+import { CLINIC_ADDRESS, CLINIC_NAME } from '@/shared/config/appConfig';
 import { formatDateBr, formatDateTime } from '@/shared/utils/date';
 import { formatCpfDisplay, formatPhoneMask } from '@/shared/utils/masks';
 import type {
@@ -74,6 +74,7 @@ function renderHeaderHtml(
     return `<header class="doc-header">
         <div>
             <h1 class="clinic-name">${escapeHtml(clinicName)}</h1>
+            <p class="clinic-address">${escapeHtml(CLINIC_ADDRESS)}</p>
             <p class="doc-title">${escapeHtml(docTitle)}</p>
             ${subtitle ? `<p class="doc-subtitle">${escapeHtml(subtitle)}</p>` : ''}
         </div>
@@ -252,7 +253,7 @@ export function buildPatientDocumentPrintHtml(
     patient: ApiPatient,
     document: ApiPatientDocument,
 ): string {
-    const clinicName = APP_TITLE === 'FrontEnd' ? 'Vértice' : APP_TITLE;
+    const clinicName = CLINIC_NAME;
     const meta = DOCUMENT_META_BY_TYPE[document.type];
     const displayName = getPatientDisplayName(patient);
 
@@ -340,6 +341,11 @@ export function buildPatientDocumentPrintHtml(
             font-weight: 700;
             letter-spacing: -0.01em;
             margin: 0;
+        }
+        .clinic-address {
+            font-size: 10px;
+            color: #475569;
+            margin: 2px 0 0 0;
         }
         .doc-title {
             font-size: 14px;

@@ -1,5 +1,5 @@
+import { APP_NAME, CLINIC_ADDRESS, CLINIC_NAME } from '@/shared/config/appConfig';
 import { formatProfessionalCouncilLabel } from '@/shared/constants/healthCouncils';
-import { APP_TITLE } from '@/shared/hooks/useDocumentTitle';
 import { formatDateBr, formatDateTime } from '@/shared/utils/date';
 import type { ApiProfessionalPayoutDetail } from '../types';
 import { formatBpsToPercent, formatCentsToBRL } from './money';
@@ -28,7 +28,7 @@ function cleanupPrintIframe() {
 }
 
 export function buildProfessionalPayoutPrintHtml(payout: ApiProfessionalPayoutDetail): string {
-    const clinicName = APP_TITLE === 'FrontEnd' ? 'Vértice' : APP_TITLE;
+    const clinicName = CLINIC_NAME;
     const emittedAt = formatDateTime(new Date().toISOString(), { withSeconds: false });
     const paidAtFormatted = formatDateTime(payout.paidAt, { withSeconds: false });
     const councilLabel = formatProfessionalCouncilLabel(payout);
@@ -93,6 +93,7 @@ export function buildProfessionalPayoutPrintHtml(payout: ApiProfessionalPayoutDe
         margin-bottom: 12px;
     }
     .clinic-name { font-size: 16px; font-weight: 700; }
+    .clinic-address { font-size: 10px; color: #475569; margin-top: 2px; }
     .doc-title { font-size: 13px; font-weight: 600; color: #334155; margin-top: 2px; }
     .meta-right { text-align: right; font-size: 10px; color: #475569; }
     .status-pill {
@@ -187,6 +188,7 @@ export function buildProfessionalPayoutPrintHtml(payout: ApiProfessionalPayoutDe
     <header class="doc-header">
         <div>
             <div class="clinic-name">${escapeHtml(clinicName)}</div>
+            <div class="clinic-address">${escapeHtml(CLINIC_ADDRESS)}</div>
             <div class="doc-title">Demonstrativo e Recibo de Repasse Profissional</div>
         </div>
         <div class="meta-right">
@@ -269,7 +271,7 @@ export function buildProfessionalPayoutPrintHtml(payout: ApiProfessionalPayoutDe
     </section>
 
     <footer class="doc-footer">
-        <span>Documento administrativo financeiro — Vértice</span>
+        <span>Documento administrativo financeiro — ${escapeHtml(APP_NAME)}</span>
         <span>Total líquido repassado: ${escapeHtml(formatCentsToBRL(payout.professionalTotalCents))}</span>
     </footer>
 </body>

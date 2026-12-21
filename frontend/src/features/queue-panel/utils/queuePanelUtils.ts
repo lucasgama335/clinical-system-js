@@ -1,4 +1,4 @@
-import { APP_TITLE } from '@/shared/hooks/useDocumentTitle';
+import { CLINIC_ADDRESS, CLINIC_NAME } from '@/shared/config/appConfig';
 import type {
     ApiQueueTicket,
     QueueTicketPriority,
@@ -168,7 +168,7 @@ export function printQueueTicket(
             return;
         }
         cleanupTicketPrintIframe();
-        const clinicName = APP_TITLE === 'FrontEnd' ? 'Vértice' : APP_TITLE;
+        const clinicName = CLINIC_NAME;
         const issuedAt = formatClinicDateTime(ticket.createdAt || new Date());
         const html = `<!doctype html>
 <html lang="pt-BR">
@@ -180,6 +180,7 @@ export function printQueueTicket(
 * { box-sizing: border-box; }
 body { margin: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; color: #0f172a; text-align: center; }
 .clinic { font-size: 13px; font-weight: 700; }
+.clinic-address { font-size: 9px; color: #475569; margin-top: 1px; }
 .title { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: #475569; margin-top: 2px; }
 .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 46px; font-weight: 800; letter-spacing: .04em; margin: 14px 0 4px; }
 .priority { display: inline-block; border: 1px solid #334155; border-radius: 4px; padding: 2px 8px; font-size: 10px; font-weight: 700; text-transform: uppercase; }
@@ -190,6 +191,7 @@ body { margin: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
 </head>
 <body>
 <div class="clinic">${escapePrintHtml(clinicName)}</div>
+<div class="clinic-address">${escapePrintHtml(CLINIC_ADDRESS)}</div>
 <div class="title">Senha de atendimento</div>
 <div class="code">${escapePrintHtml(ticket.ticketCode)}</div>
 <div class="priority">${escapePrintHtml(QUEUE_PRIORITY_LABELS[ticket.priority])}</div>

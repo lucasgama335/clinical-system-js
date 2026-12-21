@@ -1,7 +1,16 @@
+import { normalizeRouteRoot } from '@/shared/config/appConfig';
 import { describe, expect, it } from 'vitest';
 import { APP_ROUTES, PUBLIC_ROUTE_TITLES } from '../routeMeta';
 
 describe('[UNIT TEST]: metadados de rotas', () => {
+    it('normaliza a raiz configurável das rotas', () => {
+        expect(normalizeRouteRoot(undefined)).toBe('/app');
+        expect(normalizeRouteRoot('   ')).toBe('/app');
+        expect(normalizeRouteRoot('sistema/')).toBe('/sistema');
+        expect(normalizeRouteRoot('/painel//')).toBe('/painel');
+        expect(normalizeRouteRoot('/')).toBe('/app');
+    });
+
     it('define as rotas estáticas principais', () => {
         expect(APP_ROUTES.home).toBe('/app');
         expect(APP_ROUTES.login).toBe('/login');

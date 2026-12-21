@@ -9,7 +9,7 @@ import type {
     TvPanelSnapshot,
 } from '../types';
 
-const tvApiBase = import.meta.env.VITE_API_URL || '/api';
+const tvApiBase = import.meta.env.API_URL || '/api';
 
 function buildTvPanelUrl(path: string): string {
     return `${tvApiBase.replace(/\/$/, '')}/tv-panel${path}`;

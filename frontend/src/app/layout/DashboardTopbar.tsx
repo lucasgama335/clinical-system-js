@@ -3,6 +3,7 @@ import { WaitingQueueWidget } from '@/features/appointments/components/WaitingQu
 import { SeasonalLogoAccent } from '@/features/seasonal/components/SeasonalLogoAccent';
 import { useEffectiveSeasonalOverride } from '@/features/seasonal/hooks/useEffectiveSeasonalOverride';
 import { resolveActiveSeasonalTheme } from '@/features/seasonal/utils/seasonal';
+import { APP_NAME, APP_NAME_INITIAL } from '@/shared/config/appConfig';
 import { useResolvedTheme } from '@/shared/hooks/useResolvedTheme';
 import { useAppStore } from '@/shared/stores/appStore';
 import { cn } from '@/shared/utils/cn';
@@ -46,9 +47,9 @@ export function DashboardTopbar({ mobileSidebarOpen, onOpenMobileSidebar }: Dash
                     <Link
                         to={APP_ROUTES.home}
                         className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-brand-700 text-brand-fg font-display font-bold text-sm lg:hidden shrink-0"
-                        aria-label="Vértice — Página Inicial"
+                        aria-label={`${APP_NAME} — Página Inicial`}
                     >
-                        V
+                        {APP_NAME_INITIAL}
                         {activeSeasonalTheme && (
                             <SeasonalLogoAccent
                                 theme={activeSeasonalTheme}

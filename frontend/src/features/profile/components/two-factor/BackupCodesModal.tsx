@@ -1,5 +1,6 @@
 import { Button } from '@/shared/components/ui/Button';
 import { Modal } from '@/shared/components/ui/Modal';
+import { APP_NAME } from '@/shared/config/appConfig';
 import { useCopyToClipboard } from '@/shared/hooks/useCopyToClipboard';
 import { useAppStore } from '@/shared/stores/appStore';
 import { AlertTriangle, Check, Copy, Download } from 'lucide-react';
@@ -27,7 +28,7 @@ export function BackupCodesModal({ open, codes, onClose }: BackupCodesModalProps
 
     const handleDownload = () => {
         const content = [
-            'Vértice — Códigos de Recuperação 2FA (Uso Único)',
+            `${APP_NAME} — Códigos de Recuperação 2FA (Uso Único)`,
             `Gerado em: ${new Date().toLocaleString('pt-BR')}`,
             '',
             ...codes,
@@ -35,11 +36,17 @@ export function BackupCodesModal({ open, codes, onClose }: BackupCodesModalProps
             'Guarde este arquivo em local seguro. Cada código só pode ser usado uma vez.',
         ].join('\n');
 
+        const appSlug =
+            APP_NAME.normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-+|-+$/g, '') || 'app';
         const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = 'vertice-codigos-recuperacao-2fa.txt';
+        link.download = `${appSlug}-codigos-recuperacao-2fa.txt`;
         link.click();
         URL.revokeObjectURL(url);
     };

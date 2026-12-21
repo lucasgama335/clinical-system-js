@@ -1,3 +1,4 @@
+import { APP_NAME } from '@/shared/config/appConfig';
 import { cn } from '@/shared/utils/cn';
 import { motion, useReducedMotion } from 'motion/react';
 import { Maximize2, MonitorPlay, Volume2 } from 'lucide-react';
@@ -236,7 +237,7 @@ export function TvDisplayScreen({
                                 isDark ? 'text-slate-400' : 'text-slate-500',
                             )}
                         >
-                            Painel de Chamadas · Vértice
+                            Painel de Chamadas · {APP_NAME}
                         </p>
                     </div>
                 </div>

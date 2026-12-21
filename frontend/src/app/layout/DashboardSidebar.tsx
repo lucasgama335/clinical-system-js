@@ -8,6 +8,7 @@ import {
 } from '@/features/seasonal/components/SeasonalLogoAccent';
 import { useEffectiveSeasonalOverride } from '@/features/seasonal/hooks/useEffectiveSeasonalOverride';
 import { resolveActiveSeasonalTheme, SEASONAL_THEMES } from '@/features/seasonal/utils/seasonal';
+import { APP_NAME, APP_NAME_INITIAL } from '@/shared/config/appConfig';
 import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useResolvedTheme } from '@/shared/hooks/useResolvedTheme';
 import {
@@ -227,8 +228,8 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                 >
                     <Link
                         to={APP_ROUTES.home}
-                        aria-label="Vértice — Página Inicial"
-                        title="Vértice"
+                        aria-label={`${APP_NAME} — Página Inicial`}
+                        title={APP_NAME}
                         className="flex items-center gap-2.5 whitespace-nowrap min-w-0"
                     >
                         <span
@@ -239,7 +240,7 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                                     : 'bg-brand-700 text-brand-fg',
                             )}
                         >
-                            V
+                            {APP_NAME_INITIAL}
                             {activeSeasonalTheme && (
                                 <SeasonalLogoAccent
                                     theme={activeSeasonalTheme}
@@ -257,7 +258,7 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                                         : 'text-slate-900 dark:text-white',
                                 )}
                             >
-                                Vértice
+                                {APP_NAME}
                             </span>
                         )}
                     </Link>
@@ -346,7 +347,7 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                                 <Link
                                     to={APP_ROUTES.home}
                                     onClick={onCloseMobile}
-                                    aria-label="Vértice — Página Inicial"
+                                    aria-label={`${APP_NAME} — Página Inicial`}
                                     className="flex items-center gap-2.5 whitespace-nowrap min-w-0"
                                 >
                                     <span
@@ -357,7 +358,7 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                                                 : 'bg-brand-700 text-brand-fg',
                                         )}
                                     >
-                                        V
+                                        {APP_NAME_INITIAL}
                                         {activeSeasonalTheme && (
                                             <SeasonalLogoAccent
                                                 theme={activeSeasonalTheme}
@@ -374,7 +375,7 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                                                 : 'text-slate-900 dark:text-white',
                                         )}
                                     >
-                                        Vértice
+                                        {APP_NAME}
                                     </span>
                                 </Link>
                                 <button

@@ -1,19 +1,35 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 
 // https://vite.dev/config/
-export default defineConfig({
-    plugins: [react(), tailwindcss()],
-    resolve: {
-        alias: {
-            '@': path.resolve(import.meta.dirname, './src'),
+export default defineConfig(({ mode }) => {
+    const envPrefixes = ['APP_', 'CLINIC_', 'API_'];
+    const env = loadEnv(mode, import.meta.dirname, envPrefixes);
+    const appName = env.APP_NAME?.trim() || 'Vértice';
+
+    return {
+        envPrefix: envPrefixes,
+        plugins: [
+            react(),
+            tailwindcss(),
+            {
+                name: 'html-app-name',
+                transformIndexHtml(html) {
+                    return html.replaceAll('%APP_NAME%', appName);
+                },
+            },
+        ],
+        resolve: {
+            alias: {
+                '@': path.resolve(import.meta.dirname, './src'),
+            },
         },
-    },
-    server: {
-        proxy: {
-            '/api': { target: 'http://localhost:3333', changeOrigin: true },
+        server: {
+            proxy: {
+                '/api': { target: 'http://localhost:3333', changeOrigin: true },
+            },
         },
-    },
+    };
 });

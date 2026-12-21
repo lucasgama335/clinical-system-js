@@ -1,5 +1,6 @@
 import { APP_ROUTES, buildRoute } from '@/app/router/routeMeta';
 import { Button } from '@/shared/components/ui/Button';
+import { APP_NAME, APP_NAME_INITIAL } from '@/shared/config/appConfig';
 import { useCopyToClipboard } from '@/shared/hooks/useCopyToClipboard';
 import { useDocumentTitle } from '@/shared/hooks/useDocumentTitle';
 import { useResolvedTheme } from '@/shared/hooks/useResolvedTheme';
@@ -94,10 +95,10 @@ export function ErrorPage({ code, referenceId }: ErrorPageProps) {
                     className="flex items-center gap-2.5 text-slate-900 dark:text-white"
                 >
                     <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-700 text-brand-fg font-display font-bold text-sm">
-                        V
+                        {APP_NAME_INITIAL}
                     </span>
                     <span className="font-display text-base font-bold tracking-tight whitespace-nowrap">
-                        Vértice
+                        {APP_NAME}
                     </span>
                 </Link>
 

@@ -56,28 +56,6 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
         items: [
             { to: APP_ROUTES.home, label: 'Início', icon: LayoutDashboard, end: true },
             {
-                to: APP_ROUTES.appointments,
-                label: 'Agenda',
-                icon: CalendarDays,
-                end: false,
-                permissionsAny: [
-                    PERMISSIONS.APPOINTMENTS_SHOW,
-                    PERMISSIONS.APPOINTMENTS_SHOW_ALL,
-                    PERMISSIONS.APPOINTMENTS_GRANTS_MANAGE,
-                ],
-            },
-            {
-                to: APP_ROUTES.queuePanel,
-                label: 'Painel TV',
-                icon: MonitorPlay,
-                end: false,
-                permissionsAny: [
-                    PERMISSIONS.QUEUE_SHOW,
-                    PERMISSIONS.QUEUE_MANAGE,
-                    PERMISSIONS.TV_DISPLAYS_MANAGE,
-                ],
-            },
-            {
                 to: APP_ROUTES.patients,
                 label: 'Pacientes',
                 icon: HeartPulse,
@@ -87,6 +65,17 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
                     PERMISSIONS.PATIENTS_SHOW_ALL,
                     PERMISSIONS.PATIENTS_GRANTS_MANAGE,
                     PERMISSIONS.PATIENTS_CREATE,
+                ],
+            },
+            {
+                to: APP_ROUTES.appointments,
+                label: 'Agenda',
+                icon: CalendarDays,
+                end: false,
+                permissionsAny: [
+                    PERMISSIONS.APPOINTMENTS_SHOW,
+                    PERMISSIONS.APPOINTMENTS_SHOW_ALL,
+                    PERMISSIONS.APPOINTMENTS_GRANTS_MANAGE,
                 ],
             },
             {
@@ -102,6 +91,17 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
                     PERMISSIONS.FINANCIAL_PAYOUTS_MANAGE,
                     PERMISSIONS.SERVICES_SHOW,
                     PERMISSIONS.SERVICES_MANAGE,
+                ],
+            },
+            {
+                to: APP_ROUTES.queuePanel,
+                label: 'Painel TV',
+                icon: MonitorPlay,
+                end: false,
+                permissionsAny: [
+                    PERMISSIONS.QUEUE_SHOW,
+                    PERMISSIONS.QUEUE_MANAGE,
+                    PERMISSIONS.TV_DISPLAYS_MANAGE,
                 ],
             },
         ],
@@ -238,8 +238,7 @@ function getRouteBase(route: string, pathname: string): string | null {
     return `/${pathParts.slice(0, routeParts.length).join('/')}`;
 }
 
-const isInsideRoute = (route: string, pathname: string) =>
-    getRouteBase(route, pathname) !== null;
+const isInsideRoute = (route: string, pathname: string) => getRouteBase(route, pathname) !== null;
 
 const PATIENTS_BREADCRUMB: BreadcrumbSegment = {
     label: 'Pacientes',
@@ -313,11 +312,7 @@ const BREADCRUMB_RULES: readonly BreadcrumbRule[] = [
     },
     {
         match: (p) => matchesRoute(APP_ROUTES.patientRecordAnthropometry, p),
-        segments: [
-            PATIENTS_BREADCRUMB,
-            RECORD_BREADCRUMB,
-            { label: 'Avaliação Antropométrica' },
-        ],
+        segments: [PATIENTS_BREADCRUMB, RECORD_BREADCRUMB, { label: 'Avaliação Antropométrica' }],
     },
     {
         match: (p) => matchesRoute(APP_ROUTES.patientRecordToolsBase, p),
@@ -337,10 +332,7 @@ const BREADCRUMB_RULES: readonly BreadcrumbRule[] = [
     },
     {
         match: (p) => p === APP_ROUTES.financialSettings,
-        segments: [
-            { label: 'Financeiro', to: APP_ROUTES.financial },
-            { label: 'Configurações' },
-        ],
+        segments: [{ label: 'Financeiro', to: APP_ROUTES.financial }, { label: 'Configurações' }],
     },
     {
         match: (p) => isInsideRoute(APP_ROUTES.financial, p),

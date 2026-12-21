@@ -754,7 +754,7 @@ export function SchedulePage() {
                                                     name={prof.name}
                                                     src={prof.avatarUrl}
                                                     size="sm"
-                                                    className="h-5 w-5 text-[9px] shrink-0"
+                                                    className="h-7 w-7 text-[10px] shrink-0"
                                                 />
                                                 <span className="truncate">{prof.name}</span>
                                             </span>

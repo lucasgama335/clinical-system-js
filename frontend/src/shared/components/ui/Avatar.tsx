@@ -18,10 +18,10 @@ const TONE_CLASSES = [
 ] as const;
 
 const SIZE_CLASSES: Record<NonNullable<AvatarProps['size']>, string> = {
-    sm: 'h-8 w-8 text-xs',
-    md: 'h-10 w-10 text-xs',
-    lg: 'h-12 w-12 text-sm',
-    xl: 'h-16 w-16 text-lg',
+    sm: 'h-10 w-10 text-xs',
+    md: 'h-12 w-12 text-sm',
+    lg: 'h-14 w-14 text-base',
+    xl: 'h-20 w-20 text-xl',
 };
 
 function pickTone(name: string): string {
