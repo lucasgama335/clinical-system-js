@@ -66,38 +66,56 @@ function SidebarFooter({
         : null;
     const activeSeasonalMeta = activeSeasonalTheme ? SEASONAL_THEMES[activeSeasonalTheme] : null;
     return (
-        <div
-            className={cn(
-                'shrink-0 border-t py-3',
-                isBrand ? 'border-brand-fg/15' : 'border-slate-200/80 dark:border-slate-800',
-                collapsed ? 'px-2 text-center' : 'px-4 flex items-center justify-between gap-2',
-            )}
-        >
-            <p
-                title={`Versão atual do sistema: v${APP_VERSION}`}
+        <div className="shrink-0 px-3 pb-3 pt-2">
+            <div
                 className={cn(
-                    'text-[11px] font-medium font-mono tabular-nums whitespace-nowrap truncate',
-                    isBrand ? 'text-brand-fg/75' : 'text-slate-500 dark:text-slate-400',
+                    'flex items-center justify-between gap-2 rounded-xl border px-3 py-2 transition-colors',
+                    isBrand
+                        ? 'border-brand-fg/15 bg-brand-fg/8'
+                        : 'border-slate-200/80 bg-slate-50/80 dark:border-slate-800 dark:bg-slate-950/50',
+                    collapsed && 'justify-center px-2',
                 )}
             >
-                {collapsed ? `v${APP_VERSION}` : `Versão ${APP_VERSION}`}
-            </p>
-            {activeSeasonalMeta && ActiveSeasonalIcon && !collapsed && (
-                <span
-                    data-testid="sidebar-seasonal-greeting"
+                <p
+                    title={`Versão atual do sistema: v${APP_VERSION}`}
                     className={cn(
-                        'inline-flex items-center gap-1 text-[11px] font-medium whitespace-nowrap shrink-0',
+                        'inline-flex items-center gap-1.5 text-[10px] font-mono font-medium tabular-nums whitespace-nowrap truncate',
                         isBrand ? 'text-brand-fg/75' : 'text-slate-500 dark:text-slate-400',
                     )}
                 >
-                    <ActiveSeasonalIcon
-                        className="h-3 w-3 shrink-0"
-                        style={{ color: activeSeasonalMeta.swatchHex }}
+                    <span
+                        className={cn(
+                            'h-1.5 w-1.5 shrink-0 rounded-full motion-safe:animate-pulse',
+                            isBrand ? 'bg-brand-fg/80' : 'bg-brand-500 dark:bg-brand-400',
+                        )}
                         aria-hidden="true"
                     />
-                    <span>{activeSeasonalMeta.greeting}</span>
-                </span>
-            )}
+                    {collapsed ? `v${APP_VERSION}` : `Versão ${APP_VERSION}`}
+                </p>
+                <AnimatePresence initial={false} mode="popLayout">
+                    {activeSeasonalMeta && ActiveSeasonalIcon && !collapsed && (
+                        <motion.span
+                            key={activeSeasonalTheme}
+                            data-testid="sidebar-seasonal-greeting"
+                            initial={{ opacity: 0, x: 6 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            exit={{ opacity: 0, x: 6 }}
+                            transition={{ duration: 0.18, ease: 'easeOut' }}
+                            className={cn(
+                                'inline-flex shrink-0 items-center gap-1 text-[10px] font-medium whitespace-nowrap',
+                                isBrand ? 'text-brand-fg/75' : 'text-slate-500 dark:text-slate-400',
+                            )}
+                        >
+                            <ActiveSeasonalIcon
+                                className="h-3 w-3 shrink-0"
+                                style={{ color: activeSeasonalMeta.swatchHex }}
+                                aria-hidden="true"
+                            />
+                            <span>{activeSeasonalMeta.greeting}</span>
+                        </motion.span>
+                    )}
+                </AnimatePresence>
+            </div>
         </div>
     );
 }
@@ -201,20 +219,42 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                 data-variant={sidebarVariant}
                 data-color-scheme={effectiveColorScheme}
                 className={cn(
-                    'hidden lg:fixed lg:z-30 lg:flex lg:flex-col transition-[width,top,bottom,left,border-radius,background-color] duration-200 ease-out overflow-hidden',
+                    'relative hidden overflow-hidden lg:fixed lg:z-30 lg:flex lg:flex-col transition-[width,top,bottom,left,border-radius,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
                     isBrandSidebar
                         ? 'sidebar-brand bg-brand-700 text-brand-fg'
-                        : 'bg-white dark:bg-slate-900',
+                        : 'bg-linear-to-b from-white via-white to-slate-50/90 dark:from-slate-900 dark:via-slate-900 dark:to-slate-950/80',
                     sidebarVariant === 'docked'
                         ? isBrandSidebar
                             ? 'lg:inset-y-0 lg:left-0 rounded-none border-r border-brand-800/40 dark:border-brand-fg/10'
                             : 'lg:inset-y-0 lg:left-0 rounded-none border-r border-slate-200/90 dark:border-slate-800'
                         : isBrandSidebar
-                          ? 'lg:top-4 lg:bottom-4 lg:left-4 rounded-2xl border border-brand-800/40 dark:border-brand-fg/10'
-                          : 'lg:top-4 lg:bottom-4 lg:left-4 rounded-2xl border border-slate-200/90 dark:border-slate-800',
+                          ? 'lg:top-4 lg:bottom-4 lg:left-4 rounded-2xl border border-brand-800/40 shadow-[0_24px_60px_-32px_rgba(12,21,43,0.55)] dark:border-brand-fg/10'
+                          : 'lg:top-4 lg:bottom-4 lg:left-4 rounded-2xl border border-slate-200/90 shadow-[0_24px_60px_-32px_rgba(15,23,42,0.35)] dark:border-slate-800',
                     sidebarCollapsed ? 'lg:w-19' : 'lg:w-64',
                 )}
             >
+                <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
+                >
+                    <div
+                        className={cn(
+                            'absolute -top-20 -right-14 h-52 w-52 rounded-full blur-3xl motion-safe:animate-[sidebar-glow_9s_ease-in-out_infinite]',
+                            isBrandSidebar
+                                ? 'bg-brand-fg/10'
+                                : 'bg-brand-400/10 dark:bg-brand-500/15',
+                        )}
+                    />
+                    <div
+                        className={cn(
+                            'absolute -bottom-16 -left-12 h-44 w-44 rounded-full opacity-70 blur-3xl',
+                            isBrandSidebar
+                                ? 'bg-sky-200/10'
+                                : 'bg-sky-300/15 dark:bg-sky-500/10',
+                        )}
+                    />
+                </div>
+                <div className="relative z-10 flex min-h-0 flex-1 flex-col">
                 <div
                     className={cn(
                         'flex items-center border-b shrink-0',
@@ -230,14 +270,17 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                         to={APP_ROUTES.home}
                         aria-label={`${APP_NAME} — Página Inicial`}
                         title={APP_NAME}
-                        className="flex items-center gap-2.5 whitespace-nowrap min-w-0"
+                        className="group flex min-w-0 items-center gap-2.5 whitespace-nowrap"
                     >
-                        <span
+                        <motion.span
+                            whileHover={{ scale: 1.06, rotate: -3 }}
+                            whileTap={{ scale: 0.96 }}
+                            transition={{ type: 'spring', stiffness: 420, damping: 22 }}
                             className={cn(
-                                'relative flex h-9 w-9 items-center justify-center rounded-xl font-display font-bold text-sm shrink-0',
+                                'relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-display text-sm font-bold shadow-sm',
                                 isBrandSidebar
                                     ? 'bg-brand-fg/15 text-brand-fg ring-1 ring-brand-fg/30'
-                                    : 'bg-brand-700 text-brand-fg',
+                                    : 'bg-linear-to-br from-brand-600 to-brand-800 text-brand-fg',
                             )}
                         >
                             {APP_NAME_INITIAL}
@@ -248,19 +291,26 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                                     className="absolute -top-2 -left-1 h-5 w-6 -rotate-6"
                                 />
                             )}
-                        </span>
-                        {!sidebarCollapsed && (
-                            <span
-                                className={cn(
-                                    'font-display text-lg font-bold tracking-tight',
-                                    isBrandSidebar
-                                        ? 'text-brand-fg'
-                                        : 'text-slate-900 dark:text-white',
-                                )}
-                            >
-                                {APP_NAME}
-                            </span>
-                        )}
+                        </motion.span>
+                        <AnimatePresence initial={false}>
+                            {!sidebarCollapsed && (
+                                <motion.span
+                                    key="brand-name"
+                                    initial={{ opacity: 0, x: -8 }}
+                                    animate={{ opacity: 1, x: 0 }}
+                                    exit={{ opacity: 0, x: -8 }}
+                                    transition={{ duration: 0.16, ease: 'easeOut' }}
+                                    className={cn(
+                                        'font-display text-lg font-bold tracking-tight whitespace-nowrap',
+                                        isBrandSidebar
+                                            ? 'text-brand-fg'
+                                            : 'text-slate-900 dark:text-white',
+                                    )}
+                                >
+                                    {APP_NAME}
+                                </motion.span>
+                            )}
+                        </AnimatePresence>
                     </Link>
                     <button
                         type="button"
@@ -271,23 +321,34 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                         }
                         title={sidebarCollapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}
                         className={cn(
-                            'flex min-h-10 min-w-10 items-center justify-center rounded-xl cursor-pointer transition-colors shrink-0',
+                            'flex min-h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl transition-all duration-200 hover:scale-105 active:scale-95',
                             isBrandSidebar
                                 ? 'text-brand-fg/75 hover:bg-brand-fg/15 hover:text-brand-fg'
                                 : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white',
                         )}
                     >
-                        {sidebarCollapsed ? (
-                            <PanelLeftOpen className="h-4.5 w-4.5" aria-hidden="true" />
-                        ) : (
-                            <PanelLeftClose className="h-4.5 w-4.5" aria-hidden="true" />
-                        )}
+                        <AnimatePresence mode="wait" initial={false}>
+                            <motion.span
+                                key={sidebarCollapsed ? 'expand' : 'collapse'}
+                                initial={{ opacity: 0, rotate: -45, scale: 0.8 }}
+                                animate={{ opacity: 1, rotate: 0, scale: 1 }}
+                                exit={{ opacity: 0, rotate: 45, scale: 0.8 }}
+                                transition={{ duration: 0.14, ease: 'easeOut' }}
+                                className="inline-flex"
+                            >
+                                {sidebarCollapsed ? (
+                                    <PanelLeftOpen className="h-4.5 w-4.5" aria-hidden="true" />
+                                ) : (
+                                    <PanelLeftClose className="h-4.5 w-4.5" aria-hidden="true" />
+                                )}
+                            </motion.span>
+                        </AnimatePresence>
                     </button>
                 </div>
                 <div
                     data-testid="sidebar-scroll-area"
                     className={cn(
-                        'sidebar-scroll flex flex-1 flex-col overflow-y-auto py-4',
+                        'sidebar-scroll flex flex-1 flex-col overflow-y-auto py-4 transition-[padding] duration-300',
                         sidebarCollapsed ? 'px-2.5' : 'px-3',
                     )}
                 >
@@ -305,6 +366,7 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                     isBrand={isBrandSidebar}
                     activeSeasonalTheme={activeSeasonalTheme}
                 />
+                </div>
             </aside>
             <AnimatePresence>
                 {mobileOpen && (
@@ -313,10 +375,10 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                             initial={{ opacity: 0 }}
                             animate={{ opacity: 1 }}
                             exit={{ opacity: 0 }}
-                            transition={{ duration: 0.18 }}
+                            transition={{ duration: 0.2 }}
                             onClick={onCloseMobile}
                             aria-hidden="true"
-                            className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs"
+                            className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs"
                         />
                         <motion.aside
                             id="mobile-navigation-drawer"
@@ -328,14 +390,28 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                             initial={{ x: '-100%' }}
                             animate={{ x: 0 }}
                             exit={{ x: '-100%' }}
-                            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                            transition={{ type: 'spring', stiffness: 360, damping: 36, mass: 0.8 }}
                             className={cn(
-                                'fixed inset-y-0 left-0 z-10 flex w-72 max-w-[85vw] flex-col border-r shadow-2xl pb-safe',
+                                'fixed inset-y-0 left-0 z-10 flex w-72 max-w-[85vw] flex-col overflow-hidden border-r pb-safe shadow-2xl',
                                 isBrandSidebar
                                     ? 'sidebar-brand border-brand-fg/15 bg-brand-700 text-brand-fg'
-                                    : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900',
+                                    : 'border-slate-200 bg-linear-to-b from-white via-white to-slate-50/90 dark:border-slate-800 dark:from-slate-900 dark:via-slate-900 dark:to-slate-950/80',
                             )}
                         >
+                            <div
+                                aria-hidden="true"
+                                className="pointer-events-none absolute inset-0 overflow-hidden"
+                            >
+                                <div
+                                    className={cn(
+                                        'absolute -top-20 -right-14 h-52 w-52 rounded-full blur-3xl motion-safe:animate-[sidebar-glow_9s_ease-in-out_infinite]',
+                                        isBrandSidebar
+                                            ? 'bg-brand-fg/10'
+                                            : 'bg-brand-400/10 dark:bg-brand-500/15',
+                                    )}
+                                />
+                            </div>
+                            <div className="relative z-10 flex min-h-0 flex-1 flex-col">
                             <div
                                 className={cn(
                                     'flex h-14 items-center justify-between border-b px-4 shrink-0',
@@ -350,12 +426,15 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                                     aria-label={`${APP_NAME} — Página Inicial`}
                                     className="flex items-center gap-2.5 whitespace-nowrap min-w-0"
                                 >
-                                    <span
+                                    <motion.span
+                                        whileHover={{ scale: 1.06, rotate: -3 }}
+                                        whileTap={{ scale: 0.96 }}
+                                        transition={{ type: 'spring', stiffness: 420, damping: 22 }}
                                         className={cn(
-                                            'relative flex h-8 w-8 items-center justify-center rounded-lg font-display font-bold text-sm shrink-0',
+                                            'relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-display text-sm font-bold shadow-sm',
                                             isBrandSidebar
                                                 ? 'bg-brand-fg/15 text-brand-fg ring-1 ring-brand-fg/30'
-                                                : 'bg-brand-700 text-brand-fg',
+                                                : 'bg-linear-to-br from-brand-600 to-brand-800 text-brand-fg',
                                         )}
                                     >
                                         {APP_NAME_INITIAL}
@@ -366,7 +445,7 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                                                 className="absolute -top-1.5 -left-1 h-4 w-5 -rotate-6"
                                             />
                                         )}
-                                    </span>
+                                    </motion.span>
                                     <span
                                         className={cn(
                                             'font-display text-base font-bold tracking-tight',
@@ -383,7 +462,7 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                                     onClick={onCloseMobile}
                                     aria-label="Fechar menu lateral"
                                     className={cn(
-                                        'flex min-h-10 min-w-10 items-center justify-center rounded-xl cursor-pointer transition-colors',
+                                        'flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-xl transition-all duration-200 hover:scale-105 hover:rotate-3 active:scale-95',
                                         isBrandSidebar
                                             ? 'text-brand-fg/75 hover:bg-brand-fg/15 hover:text-brand-fg'
                                             : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white',
@@ -408,6 +487,7 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                                 isBrand={isBrandSidebar}
                                 activeSeasonalTheme={activeSeasonalTheme}
                             />
+                            </div>
                         </motion.aside>
                     </div>
                 )}
