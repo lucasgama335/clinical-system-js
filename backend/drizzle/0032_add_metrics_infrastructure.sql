@@ -1,6 +1,8 @@
 -- Métricas: precisão financeira por departamento, atividade de pacientes e índices analíticos
-ALTER TABLE "financial_order_items" ADD COLUMN IF NOT EXISTS "department_id" uuid;
-ALTER TABLE "financial_order_items" ADD COLUMN IF NOT EXISTS "department_name" varchar(100);
+ALTER TABLE "financial_order_items" ADD COLUMN IF NOT EXISTS "department_id" uuid;--> statement-breakpoint
+
+ALTER TABLE "financial_order_items" ADD COLUMN IF NOT EXISTS "department_name" varchar(100);--> statement-breakpoint
+
 DO $$
 BEGIN
     IF NOT EXISTS (
@@ -12,32 +14,45 @@ BEGIN
             FOREIGN KEY ("department_id") REFERENCES "public"."departments"("id")
             ON DELETE SET NULL ON UPDATE NO ACTION;
     END IF;
-END $$;
+END $$;--> statement-breakpoint
+
 CREATE INDEX IF NOT EXISTS "financial_order_items_dept_order_idx"
-    ON "financial_order_items" USING btree ("department_id", "order_id");
+    ON "financial_order_items" USING btree ("department_id", "order_id");--> statement-breakpoint
+
 CREATE INDEX IF NOT EXISTS "financial_order_items_prof_order_idx"
-    ON "financial_order_items" USING btree ("professional_id", "order_id");
+    ON "financial_order_items" USING btree ("professional_id", "order_id");--> statement-breakpoint
+
 
 CREATE INDEX IF NOT EXISTS "financial_orders_active_occurred_status_idx"
     ON "financial_orders" USING btree ("occurred_at", "status", "id")
-    WHERE "status" <> 'cancelled';
+    WHERE "status" <> 'cancelled';--> statement-breakpoint
+
 CREATE INDEX IF NOT EXISTS "prof_payouts_paid_at_prof_idx"
     ON "professional_payouts" USING btree ("paid_at", "professional_id")
-    WHERE "status" = 'paid';
+    WHERE "status" = 'paid';--> statement-breakpoint
+
 
 CREATE INDEX IF NOT EXISTS "appointments_starts_at_status_prof_idx"
-    ON "appointments" USING btree ("starts_at", "status", "professional_id");
+    ON "appointments" USING btree ("starts_at", "status", "professional_id");--> statement-breakpoint
+
 CREATE INDEX IF NOT EXISTS "appointments_starts_at_status_dept_idx"
-    ON "appointments" USING btree ("starts_at", "status", "department_id");
+    ON "appointments" USING btree ("starts_at", "status", "department_id");--> statement-breakpoint
+
 CREATE INDEX IF NOT EXISTS "appointments_patient_future_active_idx"
     ON "appointments" USING btree ("patient_id", "starts_at")
-    WHERE "status" IN ('scheduled', 'rescheduled', 'confirmed');
+    WHERE "status" IN ('scheduled', 'rescheduled', 'confirmed');--> statement-breakpoint
 
-ALTER TABLE "patients" ADD COLUMN IF NOT EXISTS "last_activity_at" timestamp with time zone;
-ALTER TABLE "patients" ADD COLUMN IF NOT EXISTS "last_activity_type" varchar(40);
-ALTER TABLE "patients" ADD COLUMN IF NOT EXISTS "last_completed_appointment_at" timestamp with time zone;
-ALTER TABLE "patients" ADD COLUMN IF NOT EXISTS "last_department_id" uuid;
-ALTER TABLE "patients" ADD COLUMN IF NOT EXISTS "last_professional_id" uuid;
+
+ALTER TABLE "patients" ADD COLUMN IF NOT EXISTS "last_activity_at" timestamp with time zone;--> statement-breakpoint
+
+ALTER TABLE "patients" ADD COLUMN IF NOT EXISTS "last_activity_type" varchar(40);--> statement-breakpoint
+
+ALTER TABLE "patients" ADD COLUMN IF NOT EXISTS "last_completed_appointment_at" timestamp with time zone;--> statement-breakpoint
+
+ALTER TABLE "patients" ADD COLUMN IF NOT EXISTS "last_department_id" uuid;--> statement-breakpoint
+
+ALTER TABLE "patients" ADD COLUMN IF NOT EXISTS "last_professional_id" uuid;--> statement-breakpoint
+
 DO $$
 BEGIN
     IF NOT EXISTS (
@@ -56,13 +71,17 @@ BEGIN
             FOREIGN KEY ("last_professional_id") REFERENCES "public"."users"("id")
             ON DELETE SET NULL ON UPDATE NO ACTION;
     END IF;
-END $$;
+END $$;--> statement-breakpoint
+
 CREATE INDEX IF NOT EXISTS "patients_effective_activity_id_idx"
-    ON "patients" USING btree (COALESCE("last_activity_at", "created_at"), "id");
+    ON "patients" USING btree (COALESCE("last_activity_at", "created_at"), "id");--> statement-breakpoint
+
 CREATE INDEX IF NOT EXISTS "patients_last_dept_activity_idx"
-    ON "patients" USING btree ("last_department_id", "last_activity_at");
+    ON "patients" USING btree ("last_department_id", "last_activity_at");--> statement-breakpoint
+
 CREATE INDEX IF NOT EXISTS "patients_last_prof_activity_idx"
-    ON "patients" USING btree ("last_professional_id", "last_activity_at");
+    ON "patients" USING btree ("last_professional_id", "last_activity_at");--> statement-breakpoint
+
 
 -- Backfill determinístico de departamento nos itens financeiros (sem duplicação)
 WITH resolved_items AS (
@@ -97,7 +116,8 @@ WHERE foi.id = resolved_items.id
   AND (
       foi.department_id IS DISTINCT FROM resolved_items.department_id
       OR foi.department_name IS DISTINCT FROM d.name
-  );
+  );--> statement-breakpoint
+
 
 -- Backfill de última atividade real dos pacientes
 WITH activity_events AS (
@@ -110,7 +130,7 @@ WITH activity_events AS (
         a.completed_at
     FROM "appointments" a
     WHERE a.patient_id IS NOT NULL
-      AND a.status IN ('waiting_room', 'in_progress', 'completed')
+      AND a.status::text IN ('waiting_room', 'in_progress', 'completed')
     UNION ALL
     SELECT
         e.patient_id,
