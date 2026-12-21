@@ -24,6 +24,24 @@ export type AppointmentGrantAccessLevel = 'read' | 'manage';
 export type AppointmentVisibilityScope = 'none' | 'own' | 'all';
 export type CalendarViewMode = 'day' | 'week' | 'month';
 
+export type AppointmentQueuePriority = 'normal' | 'priority' | 'urgent';
+export type AppointmentQueueTicketStatus =
+    | 'waiting'
+    | 'called'
+    | 'in_service'
+    | 'completed'
+    | 'no_show'
+    | 'cancelled';
+
+export interface AppointmentQueueTicketSummary {
+    id: string;
+    ticketCode: string;
+    priority: AppointmentQueuePriority;
+    status: AppointmentQueueTicketStatus;
+    callCount: number;
+    locationName: string | null;
+}
+
 export interface AppointmentProfessionalOption {
     id: string;
     name: string;
@@ -104,6 +122,7 @@ export interface ApiAppointment {
     updatedById: string | null;
     createdAt: string;
     updatedAt: string;
+    queueTicket?: AppointmentQueueTicketSummary | null;
 }
 
 export interface ApiAppointmentDetail extends ApiAppointment {
@@ -224,4 +243,5 @@ export interface UpdateAppointmentStatusPayload {
     status: AppointmentStatus;
     expectedUpdatedAt?: string;
     allowOverbooking?: boolean;
+    queuePriority?: AppointmentQueuePriority;
 }

@@ -26,6 +26,7 @@ import { DrizzlePatientOdontogramRepository } from '@/modules/patients/odontogra
 import { DrizzlePatientsRepository } from '@/modules/patients/registration/patients.repository';
 import { DrizzlePatientTimelineRepository } from '@/modules/patients/timeline/patient-timeline.repository';
 import { DrizzlePermissionsRepository } from '@/modules/permissions/repositories/permissions.repository';
+import { DrizzleQueuePanelRepository } from '@/modules/queue-panel/queue-panel.repository';
 import { DrizzleUploadsRepository } from '@/modules/uploads/repositories/uploads.repository';
 import { DrizzleUserDeniedPermissionsRepository } from '@/modules/user-access/repositories/user-denied-permissions.repository';
 import { DrizzleUserPermissionsRepository } from '@/modules/user-access/repositories/user-permissions.repository';
@@ -63,4 +64,5 @@ export const professionalCommissionsRepository = new DrizzleProfessionalCommissi
 export const appointmentServicesRepository = new DrizzleAppointmentServicesRepository(databaseInstance);
 export const financialOrdersRepository = new DrizzleFinancialOrdersRepository(databaseInstance);
 export const professionalPayoutsRepository = new DrizzleProfessionalPayoutsRepository(databaseInstance);
+export const queuePanelRepository = new DrizzleQueuePanelRepository(databaseInstance);
 export const uploadsRepository = new DrizzleUploadsRepository(databaseInstance);

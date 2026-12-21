@@ -1,3 +1,4 @@
+import { APP_ROUTES, buildRoute } from '@/app/router/routeMeta';
 import type { AuthenticatedUser } from '@/features/auth/types';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Avatar } from '@/shared/components/ui/Avatar';
@@ -70,7 +71,7 @@ export function RecentUsersCard({
                     </dl>
 
                     <div className="pt-3">
-                        <Link to="/app/perfil">
+                        <Link to={APP_ROUTES.profile}>
                             <Button variant="secondary" size="sm">
                                 Configurar segurança e perfil
                             </Button>
@@ -94,7 +95,7 @@ export function RecentUsersCard({
                         </p>
                     </div>
                     <Link
-                        to="/app/usuarios"
+                        to={APP_ROUTES.users}
                         className="inline-flex min-h-9 items-center gap-1 text-xs font-medium text-brand-700 hover:underline dark:text-brand-400 whitespace-nowrap"
                     >
                         <span>Ver todos</span>
@@ -139,7 +140,7 @@ export function RecentUsersCard({
                                             <div className="flex items-center gap-2">
                                                 {canManageUsers ? (
                                                     <Link
-                                                        to={`/app/usuarios/${user.id}/editar`}
+                                                        to={buildRoute('userEdit', { userId: user.id })}
                                                         className="text-sm font-medium text-slate-900 hover:text-brand-700 dark:text-white dark:hover:text-brand-300 truncate"
                                                     >
                                                         {fullName}

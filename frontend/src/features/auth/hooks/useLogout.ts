@@ -1,3 +1,4 @@
+import { APP_ROUTES } from '@/app/router/routeMeta';
 import { logoutRequest } from '@/features/auth/api/authQueries';
 import { invalidateLocalSession } from '@/shared/api/httpClient';
 import { useAppStore } from '@/shared/stores/appStore';
@@ -27,7 +28,7 @@ export function useLogout() {
             invalidateLocalSession(true);
             queryClient.clear();
             setIsLoggingOut(false);
-            navigate('/login', { replace: true });
+            navigate(APP_ROUTES.login, { replace: true });
 
             if (options?.showToast) {
                 addToast({

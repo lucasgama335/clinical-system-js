@@ -7,6 +7,7 @@ import { startSessionCleanupJob } from '@/common/jobs/session-cleanup.job';
 import { startUploadCleanupJob } from '@/common/jobs/upload-cleanup.job';
 import { startMailOutboxWorker } from '@/common/queues/mail-outbox.worker';
 import { logger } from '@/common/utils/logger';
+import { tvPanelBroker } from '@/modules/queue-panel/queue-panel.composition';
 import { closeDatabaseConnection, testDatabaseConnection } from '@/database';
 import { auditLogsRepository, loginAttemptRepository, mailOutboxRepository, refreshTokenRepository, trustedDevicesRepository, uploadsRepository } from '@/database/repositories';
 import { env } from '@/env';
@@ -162,6 +163,7 @@ async function bootstrap() {
         logger.info({ signal }, 'Sinal de encerramento recebido. Fechando servidor...');
         cleanupJob.stop();
         uploadCleanupJob.stop();
+        tvPanelBroker.shutdown();
         let stopMailWorkerPromise: Promise<void> = Promise.resolve();
         if (mailWorker) {
             mailProvider.setOnEnqueuedListener(undefined);

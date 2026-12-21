@@ -1,4 +1,5 @@
 import { useCurrentUser } from '@/features/auth/api/authQueries';
+import { APP_ROUTES } from '@/app/router/routeMeta';
 import { useLogout } from '@/features/auth/hooks/useLogout';
 import { Avatar } from '@/shared/components/ui/Avatar';
 import { cn } from '@/shared/utils/cn';
@@ -66,7 +67,7 @@ export function UserAccountMenu() {
 
     const handleGoToProfile = () => {
         setOpenPath(null);
-        navigate('/app/perfil');
+        navigate(APP_ROUTES.profile);
     };
 
     const handleLogout = () => {

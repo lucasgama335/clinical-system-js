@@ -74,6 +74,9 @@ export const REQUIRED_PERMISSIONS: readonly RequiredPermissionDefinition[] = [
     { code: 'financial:discount', description: 'Aplicar descontos manuais no fechamento de contas e recebimentos' },
     { code: 'financial:settings-manage', description: 'Configurar meios de pagamento, taxas por parcela e regras de repasse de profissionais' },
     { code: 'financial:payouts-manage', description: 'Gerar, fechar e estornar lotes de repasse de profissionais' },
+    { code: 'queue:show', description: 'Visualizar filas, senhas do dia e salas de atendimento' },
+    { code: 'queue:manage', description: 'Emitir senhas, alterar prioridade e chamar ou rechamar pacientes para salas ou guichês' },
+    { code: 'tv-displays:manage', description: 'Cadastrar salas/guichês, configurar painéis de TV, parear e revogar dispositivos' },
 ] as const;
 export interface RequiredPaymentMethodDefinition {
     name: string;

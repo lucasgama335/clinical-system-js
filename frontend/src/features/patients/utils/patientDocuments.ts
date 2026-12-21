@@ -85,7 +85,7 @@ export function resolveDocumentMetaFromSlug(slug?: string): PatientDocumentTypeM
     if (slug && slug in DOCUMENT_META_BY_SLUG) {
         return DOCUMENT_META_BY_SLUG[slug as PatientDocumentRouteSlug];
     }
-    return DOCUMENT_META_BY_SLUG.atestados;
+    return DOCUMENT_META_BY_TYPE.medical_certificate;
 }
 
 export const MEDICAL_CERTIFICATE_PURPOSE_LABELS: Record<MedicalCertificatePurpose, string> = {

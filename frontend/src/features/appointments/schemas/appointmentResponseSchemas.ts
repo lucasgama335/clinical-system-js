@@ -25,6 +25,25 @@ export const appointmentTypeSchema = z.enum([
 export const appointmentGrantAccessLevelSchema = z.enum(['read', 'manage']);
 export const appointmentVisibilityScopeSchema = z.enum(['none', 'own', 'all']);
 
+export const appointmentQueuePrioritySchema = z.enum(['normal', 'priority', 'urgent']);
+export const appointmentQueueTicketStatusSchema = z.enum([
+    'waiting',
+    'called',
+    'in_service',
+    'completed',
+    'no_show',
+    'cancelled',
+]);
+
+export const appointmentQueueTicketSummarySchema = z.object({
+    id: z.string(),
+    ticketCode: z.string(),
+    priority: appointmentQueuePrioritySchema,
+    status: appointmentQueueTicketStatusSchema,
+    callCount: z.number(),
+    locationName: z.string().nullable(),
+});
+
 export const apiAppointmentSchema = z.object({
     id: z.string(),
     patientId: z.string().nullable(),
@@ -59,6 +78,10 @@ export const apiAppointmentSchema = z.object({
     updatedById: z.string().nullable(),
     createdAt: z.string(),
     updatedAt: z.string(),
+    queueTicket: appointmentQueueTicketSummarySchema
+        .nullable()
+        .optional()
+        .transform((value) => value ?? null),
 });
 
 export const linkedPatientSummarySchema = z.object({

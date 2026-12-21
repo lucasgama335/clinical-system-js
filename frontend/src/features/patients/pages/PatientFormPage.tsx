@@ -1,3 +1,4 @@
+import { APP_ROUTES, buildRoute } from '@/app/router/routeMeta';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import {
     useCreatePatient,
@@ -68,7 +69,7 @@ function resolveSafeReturnPath(state: unknown, fallbackPath: string): string {
     const { returnTo } = state as PatientFormNavigationState;
     if (
         typeof returnTo === 'string' &&
-        returnTo.startsWith('/app/patients/') &&
+        returnTo.startsWith(`${APP_ROUTES.patients}/`) &&
         !returnTo.includes('..') &&
         !returnTo.includes('//')
     ) {
@@ -100,12 +101,12 @@ function PatientFormContent({
     const location = useLocation();
     const addToast = useAppStore((s) => s.addToast);
     const isEditing = Boolean(patientId);
-    const fallbackReturnPath = canViewPatients ? '/app/patients' : '/app';
+    const fallbackReturnPath = canViewPatients ? APP_ROUTES.patients : APP_ROUTES.home;
 
     const returnTo = isEditing
         ? resolveSafeReturnPath(location.state, fallbackReturnPath)
         : fallbackReturnPath;
-    const isReturningToRecord = returnTo.includes('/prontuario');
+    const isReturningToRecord = returnTo.startsWith(`${APP_ROUTES.patients}/`);
 
     const createMutation = useCreatePatient();
     const updateMutation = useUpdatePatient();
@@ -316,7 +317,9 @@ function PatientFormContent({
                     title: 'Paciente cadastrado',
                     description: `${getPatientDisplayName(created)} foi registrado com sucesso.`,
                 });
-                navigateSafely(canViewPatients ? `/app/patients/${created.id}/prontuario` : '/app');
+                navigateSafely(
+                    canViewPatients ? buildRoute('patientRecord', { patientId: created.id }) : APP_ROUTES.home,
+                );
             }
         } catch (err) {
             if (isEditing && isApiErrorStatus(err, 409)) {
@@ -386,7 +389,7 @@ function PatientFormContent({
 
                     {isEditing && patientId && (
                         <Link
-                            to={`/app/patients/${patientId}/prontuario`}
+                            to={buildRoute('patientRecord', { patientId: patientId })}
                             className={buttonVariants({
                                 variant: 'secondary',
                                 size: 'sm',
@@ -611,7 +614,7 @@ export function PatientFormPage() {
     }
 
     if (!canAccessForm) {
-        const backPath = canViewPatients ? '/app/patients' : '/app';
+        const backPath = canViewPatients ? APP_ROUTES.patients : APP_ROUTES.home;
         return (
             <EmptyState
                 icon={
@@ -665,7 +668,7 @@ export function PatientFormPage() {
                             </Button>
                         )}
                         <Link
-                            to={canViewPatients ? '/app/patients' : '/app'}
+                            to={canViewPatients ? APP_ROUTES.patients : APP_ROUTES.home}
                             className={buttonVariants({ variant: 'secondary', size: 'sm' })}
                         >
                             {canViewPatients ? 'Voltar para Pacientes' : 'Voltar ao início'}

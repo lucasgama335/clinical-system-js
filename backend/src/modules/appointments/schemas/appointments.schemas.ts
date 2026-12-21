@@ -206,6 +206,7 @@ export const updateAppointmentStatusSchema = z.object({
     }),
     expectedUpdatedAt: strictTimestampField('expectedUpdatedAt').optional(),
     allowOverbooking: z.boolean().default(false),
+    queuePriority: z.enum(['normal', 'priority', 'urgent'], { message: 'Prioridade de fila inválida.' }).optional(),
 });
 
 const requiredQueryDate = (boundary: 'start' | 'end', label: string) =>

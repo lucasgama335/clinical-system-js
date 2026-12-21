@@ -1,3 +1,4 @@
+import { APP_ROUTES, buildRoute } from '@/app/router/routeMeta';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
@@ -89,7 +90,7 @@ export function DepartmentsPage() {
                 title="Acesso restrito"
                 description="Você não possui a permissão departments:show necessária para visualizar os departamentos."
                 action={
-                    <Link to="/app">
+                    <Link to={APP_ROUTES.home}>
                         <Button variant="secondary" size="sm">
                             Voltar ao início
                         </Button>
@@ -114,7 +115,7 @@ export function DepartmentsPage() {
 
                 {canCreate && (
                     <Button
-                        onClick={() => navigate('/app/departamentos/novo')}
+                        onClick={() => navigate(APP_ROUTES.departmentsNew)}
                         leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
                         className="self-start sm:self-auto"
                     >
@@ -192,7 +193,7 @@ export function DepartmentsPage() {
                             <Button
                                 size="sm"
                                 leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-                                onClick={() => navigate('/app/departamentos/novo')}
+                                onClick={() => navigate(APP_ROUTES.departmentsNew)}
                             >
                                 Novo departamento
                             </Button>
@@ -282,7 +283,7 @@ export function DepartmentsPage() {
                                                             type="button"
                                                             onClick={() =>
                                                                 navigate(
-                                                                    `/app/departamentos/${dept.id}/editar`,
+                                                                    buildRoute('departmentEdit', { departmentId: dept.id }),
                                                                 )
                                                             }
                                                             aria-label={`Editar departamento ${dept.name}`}
@@ -351,7 +352,7 @@ export function DepartmentsPage() {
                                             <button
                                                 type="button"
                                                 onClick={() =>
-                                                    navigate(`/app/departamentos/${dept.id}/editar`)
+                                                    navigate(buildRoute('departmentEdit', { departmentId: dept.id }))
                                                 }
                                                 aria-label={`Editar departamento ${dept.name}`}
                                                 className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"

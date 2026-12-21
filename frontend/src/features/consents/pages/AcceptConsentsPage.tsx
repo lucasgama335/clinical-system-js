@@ -1,3 +1,4 @@
+import { APP_ROUTES } from '@/app/router/routeMeta';
 import { useCurrentUser } from '@/features/auth/api/authQueries';
 import { useLogout } from '@/features/auth/hooks/useLogout';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
@@ -56,11 +57,11 @@ export function AcceptConsentsPage() {
     }, [overview]);
 
     if (authStatus === 'loading') return <FullScreenSpinner />;
-    if (authStatus === 'unauthenticated') return <Navigate to="/login" replace />;
+    if (authStatus === 'unauthenticated') return <Navigate to={APP_ROUTES.login} replace />;
     if (isLoadingUser) return <FullScreenSpinner />;
 
     if (currentUser && !currentUser.isEmailConfirmed) {
-        return <Navigate to="/confirmar-email" replace />;
+        return <Navigate to={APP_ROUTES.confirmEmail} replace />;
     }
 
     if (!isUserError && currentUser && isLoadingConsents) {
@@ -68,7 +69,7 @@ export function AcceptConsentsPage() {
     }
 
     if (overview?.isCompliant) {
-        return <Navigate to="/app" replace />;
+        return <Navigate to={APP_ROUTES.home} replace />;
     }
 
     const allRequiredChecked =
@@ -101,7 +102,7 @@ export function AcceptConsentsPage() {
                 title: 'Termos aceitos',
                 description: 'Seus consentimentos foram registrados. Bem-vindo ao painel.',
             });
-            navigate('/app', { replace: true });
+            navigate(APP_ROUTES.home, { replace: true });
         } catch (error) {
             addToast({
                 variant: 'error',

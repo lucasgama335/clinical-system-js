@@ -1,14 +1,14 @@
-export type PatientDocumentType =
-    | 'medical_certificate'
-    | 'prescription'
-    | 'attendance_declaration'
-    | 'companion_declaration';
-
 export type PatientDocumentRouteSlug =
     | 'atestados'
     | 'receitas'
     | 'comparecimento'
     | 'acompanhamento';
+
+export type PatientDocumentType =
+    | 'medical_certificate'
+    | 'prescription'
+    | 'attendance_declaration'
+    | 'companion_declaration';
 
 export type MedicalCertificatePurpose =
     | 'work_leave'

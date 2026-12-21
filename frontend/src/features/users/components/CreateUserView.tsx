@@ -1,3 +1,4 @@
+import { APP_ROUTES } from '@/app/router/routeMeta';
 import { departmentKeys } from '@/features/departments/api/departmentKeys';
 import { useDepartmentOptions } from '@/features/departments/api/departmentsQueries';
 import type { ApiDepartment } from '@/features/departments/types';
@@ -354,7 +355,7 @@ export function CreateUserView({ canViewDepartments }: CreateUserViewProps) {
                 description: `${created.firstName} ${created.lastName} criado. Um link de confirmação de e-mail foi gerado.`,
             });
 
-            navigate('/app/usuarios');
+            navigate(APP_ROUTES.users);
         } catch (err) {
             const message = getApiErrorMessage(err);
             if (isApiErrorStatus(err, 409)) {
@@ -723,7 +724,7 @@ export function CreateUserView({ canViewDepartments }: CreateUserViewProps) {
                                 type="button"
                                 variant="secondary"
                                 disabled={registerMutation.isPending}
-                                onClick={() => navigate('/app/usuarios')}
+                                onClick={() => navigate(APP_ROUTES.users)}
                             >
                                 Cancelar
                             </Button>

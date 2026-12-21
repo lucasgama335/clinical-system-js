@@ -1,4 +1,4 @@
-import { APP_ROUTES } from '@/app/router/routeMeta';
+import { APP_ROUTES, buildRoute } from '@/app/router/routeMeta';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import {
@@ -952,9 +952,7 @@ export function FinancialCashierPage() {
                                             <td className="py-3.5 px-4">
                                                 {order.patientId && canViewPatients ? (
                                                     <Link
-                                                        to={APP_ROUTES.patientRecord(
-                                                            order.patientId,
-                                                        )}
+                                                        to={buildRoute('patientRecord', { patientId: order.patientId })}
                                                         className="font-medium text-brand-700 hover:underline dark:text-brand-300"
                                                     >
                                                         {order.patientName}

@@ -1,3 +1,4 @@
+import { APP_ROUTES } from '@/app/router/routeMeta';
 import type { AuthenticatedUser } from '@/features/auth/types';
 import { Link } from 'react-router';
 
@@ -167,7 +168,7 @@ export function DashboardKpiStrip({
                             </p>
                             <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
                                 <Link
-                                    to="/app/perfil"
+                                    to={APP_ROUTES.profile}
                                     className="font-medium text-brand-700 hover:underline dark:text-brand-400"
                                 >
                                     Gerenciar em Perfil

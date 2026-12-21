@@ -1,3 +1,4 @@
+import { APP_ROUTES } from '@/app/router/routeMeta';
 import authBgImage from '@/assets/images/auth_architectural_bg_1796845381485.jpg';
 import { useResolvedTheme } from '@/shared/hooks/useResolvedTheme';
 import { useAuthStore } from '@/shared/stores/authStore';
@@ -14,8 +15,8 @@ interface AuthLayoutProps {
 }
 
 const AUTH_NAV_LINKS = [
-    { to: '/login', label: 'Login' },
-    { to: '/recuperar-senha', label: 'Recuperar senha' },
+    { to: APP_ROUTES.login, label: 'Login' },
+    { to: APP_ROUTES.forgotPassword, label: 'Recuperar senha' },
 ] as const;
 
 export function AuthLayout({ title, subtitle, children }: AuthLayoutProps) {
@@ -107,7 +108,7 @@ export function AuthLayout({ title, subtitle, children }: AuthLayoutProps) {
             <div className="flex min-h-screen flex-col lg:col-span-7 xl:col-span-7">
                 <header className="flex h-16 items-center justify-between px-5 sm:px-8 lg:px-10 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-slate-950/80 backdrop-blur-sm">
                     <Link
-                        to={isAuthenticated ? '/app' : '/login'}
+                        to={isAuthenticated ? APP_ROUTES.home : APP_ROUTES.login}
                         className="flex items-center gap-2.5 text-slate-900 dark:text-white lg:invisible"
                     >
                         <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-700 text-white font-display font-bold text-sm">

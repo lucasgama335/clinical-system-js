@@ -1,4 +1,4 @@
-import { APP_ROUTES } from '@/app/router/routeMeta';
+import { buildRoute } from '@/app/router/routeMeta';
 import { useCurrentUser, useMyDepartments } from '@/features/auth/api/authQueries';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import {
@@ -172,10 +172,7 @@ export function PatientDocumentsTab() {
                                     aria-selected={active}
                                     onClick={() =>
                                         void navigate(
-                                            APP_ROUTES.patientRecordDocuments(
-                                                patient.id,
-                                                item.slug,
-                                            ),
+                                            buildRoute('patientRecordDocuments', { patientId: patient.id, documentSlug: item.slug }),
                                         )
                                     }
                                     className={cn(

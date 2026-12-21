@@ -1,3 +1,4 @@
+import { APP_ROUTES, buildRoute } from '@/app/router/routeMeta';
 import { Button } from '@/shared/components/ui/Button';
 import { useCopyToClipboard } from '@/shared/hooks/useCopyToClipboard';
 import { useDocumentTitle } from '@/shared/hooks/useDocumentTitle';
@@ -48,8 +49,10 @@ export function ErrorPage({ code, referenceId }: ErrorPageProps) {
 
     useDocumentTitle(`${config.code} · ${config.title}`);
 
-    const homePath = '/app';
-    const showAttemptedPath = code === '404' && location.pathname !== '/erro/404';
+    const homePath = APP_ROUTES.home;
+    const showAttemptedPath =
+        code === '404' &&
+        location.pathname !== buildRoute('errorPage', { code: '404' });
     const showReferenceBox = Boolean(referenceId) && (code === '500' || code === '503');
 
     const handleRetry = () => {
@@ -208,7 +211,7 @@ export function ErrorPage({ code, referenceId }: ErrorPageProps) {
                         {config.primaryAction === 'login' && (
                             <Button
                                 type="button"
-                                onClick={() => navigate('/login')}
+                                onClick={() => navigate(APP_ROUTES.login)}
                                 leftIcon={<LogIn className="h-4 w-4" aria-hidden="true" />}
                                 className="w-full sm:w-auto"
                             >

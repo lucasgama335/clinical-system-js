@@ -16,6 +16,7 @@ import { ensureTrustedOriginMiddleware } from './http/middlewares/ensure-trusted
 import { errorHandler } from './http/middlewares/error-handler-middleware';
 import { requestContextMiddleware } from './http/middlewares/request-context-middleware';
 import { getRequestContext } from './http/request-context';
+import { tvPanelRoutes } from '@/modules/queue-panel/tv-panel.routes';
 
 export const app = express();
 
@@ -82,6 +83,7 @@ app.get(
         exposeDetails: env.NODE_ENV !== 'production',
     }),
 );
+app.use('/api/tv-panel', noStoreCacheMiddleware, apiJsonBodyParser, tvPanelRoutes);
 app.use('/api', globalApiLimiter.middleware, noStoreCacheMiddleware, apiJsonBodyParser, routes);
 app.use((_req, res) => {
     res.status(404).json({

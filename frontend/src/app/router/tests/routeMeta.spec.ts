@@ -5,36 +5,33 @@ describe('[UNIT TEST]: metadados de rotas', () => {
     it('define as rotas estáticas principais', () => {
         expect(APP_ROUTES.home).toBe('/app');
         expect(APP_ROUTES.login).toBe('/login');
-        expect(APP_ROUTES.patients).toBe('/app/patients');
+        expect(APP_ROUTES.patients).toBe('/app/pacientes');
         expect(APP_ROUTES.auditLogs).toBe('/app/auditoria');
     });
 
-    it('monta rotas dinâmicas de paciente', () => {
-        expect(APP_ROUTES.patientEdit('p1')).toBe('/app/patients/p1/editar');
-        expect(APP_ROUTES.patientRecord('p1')).toBe('/app/patients/p1/prontuario');
-        expect(APP_ROUTES.patientRecordRegistration('p1')).toBe(
-            '/app/patients/p1/prontuario/cadastro',
+    it('define os padrões dinâmicos de paciente', () => {
+        expect(APP_ROUTES.patientEdit).toBe('/app/pacientes/:patientId/editar');
+        expect(APP_ROUTES.patientRecord).toBe('/app/pacientes/:patientId/prontuario');
+        expect(APP_ROUTES.patientRecordRegistration).toBe(
+            '/app/pacientes/:patientId/prontuario/cadastro',
         );
-        expect(APP_ROUTES.patientRecordClinicalProfile('p1')).toBe(
-            '/app/patients/p1/prontuario/perfil-clinico',
+        expect(APP_ROUTES.patientRecordClinicalProfile).toBe(
+            '/app/pacientes/:patientId/prontuario/perfil-clinico',
         );
-        expect(APP_ROUTES.patientRecordEvolutions('p1')).toBe(
-            '/app/patients/p1/prontuario/evolucoes',
+        expect(APP_ROUTES.patientRecordEvolutions).toBe(
+            '/app/pacientes/:patientId/prontuario/evolucoes',
         );
-        expect(APP_ROUTES.patientRecordDocuments('p1')).toBe(
-            '/app/patients/p1/prontuario/documentos/atestados',
+        expect(APP_ROUTES.patientRecordDocuments).toBe(
+            '/app/pacientes/:patientId/prontuario/documentos/:documentSlug',
         );
-        expect(APP_ROUTES.patientRecordDocuments('p1', 'receitas')).toBe(
-            '/app/patients/p1/prontuario/documentos/receitas',
-        );
-        expect(APP_ROUTES.patientRecordTools('p1')).toBe(
-            '/app/patients/p1/prontuario/ferramentas/odontograma',
+        expect(APP_ROUTES.patientRecordTools).toBe(
+            '/app/pacientes/:patientId/prontuario/ferramentas/:toolSlug',
         );
     });
 
-    it('monta rotas dinâmicas administrativas', () => {
-        expect(APP_ROUTES.departmentEdit('d1')).toBe('/app/departamentos/d1/editar');
-        expect(APP_ROUTES.userEdit('u1')).toBe('/app/usuarios/u1/editar');
+    it('define os padrões dinâmicos administrativos', () => {
+        expect(APP_ROUTES.departmentEdit).toBe('/app/departamentos/:departmentId/editar');
+        expect(APP_ROUTES.userEdit).toBe('/app/usuarios/:userId/editar');
     });
 
     it('associa títulos às rotas públicas', () => {

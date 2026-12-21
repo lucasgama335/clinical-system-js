@@ -1,6 +1,6 @@
 import { DashboardLayout } from '@/app/layout/DashboardLayout';
 import { SessionCrossTabRedirector } from '@/app/providers/SessionSynchronizer';
-import { APP_ROUTES } from '@/app/router/routeMeta';
+import { APP_ROUTES, buildRoute } from '@/app/router/routeMeta';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
 import { SeasonalEffects } from '@/features/seasonal/components/SeasonalEffects';
 import { ErrorPage } from '@/shared/components/errors/ErrorPage';
@@ -134,6 +134,16 @@ const FinancialSettingsPage = lazy(() =>
         default: m.FinancialSettingsPage,
     })),
 );
+const QueuePanelPage = lazy(() =>
+    import('@/features/queue-panel/pages/QueuePanelPage').then((m) => ({
+        default: m.QueuePanelPage,
+    })),
+);
+const TvPanelPage = lazy(() =>
+    import('@/features/queue-panel/pages/TvPanelPage').then((m) => ({
+        default: m.TvPanelPage,
+    })),
+);
 function RouteErrorBoundary({ children }: { children: ReactNode }) {
     const location = useLocation();
     return (
@@ -183,11 +193,26 @@ const appRouter = createBrowserRouter([
                 children: [
                     { index: true, element: <HomePage /> },
                     {
-                        path: 'agendamentos',
+                        path: APP_ROUTES.appointments,
                         element: <SchedulePage />,
                     },
                     {
-                        path: 'financeiro',
+                        path: APP_ROUTES.queuePanel,
+                        element: (
+                            <PermissionRoute
+                                mode="any"
+                                requiredPermissions={[
+                                    PERMISSIONS.QUEUE_SHOW,
+                                    PERMISSIONS.QUEUE_MANAGE,
+                                    PERMISSIONS.TV_DISPLAYS_MANAGE,
+                                ]}
+                            >
+                                <QueuePanelPage />
+                            </PermissionRoute>
+                        ),
+                    },
+                    {
+                        path: APP_ROUTES.financial,
                         element: (
                             <PermissionRoute
                                 mode="any"
@@ -209,16 +234,22 @@ const appRouter = createBrowserRouter([
                                 index: true,
                                 element: <FinancialCashierPage />,
                             },
-                            { path: 'repasses', element: <FinancialPayoutsPage /> },
-                            { path: 'configuracoes', element: <FinancialSettingsPage /> },
+                            {
+                                path: APP_ROUTES.financialPayouts,
+                                element: <FinancialPayoutsPage />,
+                            },
+                            {
+                                path: APP_ROUTES.financialSettings,
+                                element: <FinancialSettingsPage />,
+                            },
                         ],
                     },
                     {
-                        path: 'patients',
+                        path: APP_ROUTES.patients,
                         element: <PatientsPage />,
                     },
                     {
-                        path: 'patients/novo',
+                        path: APP_ROUTES.patientsNew,
                         element: (
                             <PermissionRoute requiredPermissions={[PERMISSIONS.PATIENTS_CREATE]}>
                                 <PatientFormPage />
@@ -226,7 +257,7 @@ const appRouter = createBrowserRouter([
                         ),
                     },
                     {
-                        path: 'patients/:patientId/editar',
+                        path: APP_ROUTES.patientEdit,
                         element: (
                             <PermissionRoute requiredPermissions={[PERMISSIONS.PATIENTS_UPDATE]}>
                                 <PatientFormPage />
@@ -234,13 +265,16 @@ const appRouter = createBrowserRouter([
                         ),
                     },
                     {
-                        path: 'patients/:patientId/prontuario',
+                        path: APP_ROUTES.patientRecord,
                         element: <PatientRecordLayout />,
                         children: [
                             { index: true, element: <PatientTimelineTab /> },
-                            { path: 'cadastro', element: <PatientRegistrationTab /> },
                             {
-                                path: 'perfil-clinico',
+                                path: APP_ROUTES.patientRecordRegistration,
+                                element: <PatientRegistrationTab />,
+                            },
+                            {
+                                path: APP_ROUTES.patientRecordClinicalProfile,
                                 element: (
                                     <PermissionRoute
                                         requiredPermissions={[PERMISSIONS.MEDICAL_RECORDS_SHOW]}
@@ -250,11 +284,11 @@ const appRouter = createBrowserRouter([
                                 ),
                             },
                             {
-                                path: 'evolucoes',
+                                path: APP_ROUTES.patientRecordEvolutions,
                                 element: <PatientClinicalEvolutionsTab />,
                             },
                             {
-                                path: 'documentos',
+                                path: APP_ROUTES.patientRecordDocumentsBase,
                                 element: (
                                     <PermissionRoute
                                         requiredPermissions={[PERMISSIONS.MEDICAL_RECORDS_SHOW]}
@@ -264,7 +298,7 @@ const appRouter = createBrowserRouter([
                                 ),
                             },
                             {
-                                path: 'documentos/:documentSlug',
+                                path: APP_ROUTES.patientRecordDocuments,
                                 element: (
                                     <PermissionRoute
                                         requiredPermissions={[PERMISSIONS.MEDICAL_RECORDS_SHOW]}
@@ -274,7 +308,7 @@ const appRouter = createBrowserRouter([
                                 ),
                             },
                             {
-                                path: 'ferramentas',
+                                path: APP_ROUTES.patientRecordToolsBase,
                                 element: (
                                     <PermissionRoute
                                         requiredPermissions={[PERMISSIONS.MEDICAL_RECORDS_SHOW]}
@@ -284,7 +318,7 @@ const appRouter = createBrowserRouter([
                                 ),
                             },
                             {
-                                path: 'ferramentas/odontograma',
+                                path: APP_ROUTES.patientRecordOdontogram,
                                 element: (
                                     <PermissionRoute
                                         requiredPermissions={[PERMISSIONS.MEDICAL_RECORDS_SHOW]}
@@ -294,7 +328,7 @@ const appRouter = createBrowserRouter([
                                 ),
                             },
                             {
-                                path: 'ferramentas/antropometria',
+                                path: APP_ROUTES.patientRecordAnthropometry,
                                 element: (
                                     <PermissionRoute
                                         requiredPermissions={[PERMISSIONS.MEDICAL_RECORDS_SHOW]}
@@ -306,7 +340,7 @@ const appRouter = createBrowserRouter([
                         ],
                     },
                     {
-                        path: 'departamentos',
+                        path: APP_ROUTES.departments,
                         element: (
                             <PermissionRoute requiredPermissions={[PERMISSIONS.DEPARTMENTS_SHOW]}>
                                 <DepartmentsPage />
@@ -314,7 +348,7 @@ const appRouter = createBrowserRouter([
                         ),
                     },
                     {
-                        path: 'departamentos/novo',
+                        path: APP_ROUTES.departmentsNew,
                         element: (
                             <PermissionRoute requiredPermissions={[PERMISSIONS.DEPARTMENTS_CREATE]}>
                                 <DepartmentFormPage />
@@ -322,7 +356,7 @@ const appRouter = createBrowserRouter([
                         ),
                     },
                     {
-                        path: 'departamentos/:departmentId/editar',
+                        path: APP_ROUTES.departmentEdit,
                         element: (
                             <PermissionRoute
                                 requiredPermissions={[
@@ -335,7 +369,7 @@ const appRouter = createBrowserRouter([
                         ),
                     },
                     {
-                        path: 'permissoes',
+                        path: APP_ROUTES.permissions,
                         element: (
                             <PermissionRoute requiredPermissions={[PERMISSIONS.PERMISSIONS_SHOW]}>
                                 <PermissionsPage />
@@ -343,7 +377,7 @@ const appRouter = createBrowserRouter([
                         ),
                     },
                     {
-                        path: 'usuarios',
+                        path: APP_ROUTES.users,
                         element: (
                             <PermissionRoute requiredPermissions={[PERMISSIONS.USERS_SHOW]}>
                                 <UsersPage />
@@ -351,7 +385,7 @@ const appRouter = createBrowserRouter([
                         ),
                     },
                     {
-                        path: 'usuarios/novo',
+                        path: APP_ROUTES.usersNew,
                         element: (
                             <PermissionRoute requiredPermissions={[PERMISSIONS.USERS_CREATE]}>
                                 <UserFormPage />
@@ -359,7 +393,7 @@ const appRouter = createBrowserRouter([
                         ),
                     },
                     {
-                        path: 'usuarios/:userId/editar',
+                        path: APP_ROUTES.userEdit,
                         element: (
                             <PermissionRoute requiredPermissions={[PERMISSIONS.USERS_SHOW]}>
                                 <PermissionRoute
@@ -375,23 +409,37 @@ const appRouter = createBrowserRouter([
                         ),
                     },
                     {
-                        path: 'auditoria',
+                        path: APP_ROUTES.auditLogs,
                         element: (
                             <PermissionRoute requiredPermissions={[PERMISSIONS.AUDIT_LOGS_SHOW]}>
                                 <AuditLogsPage />
                             </PermissionRoute>
                         ),
                     },
-                    { path: 'perfil', element: <ProfilePage /> },
+                    {
+                        path: APP_ROUTES.profile,
+                        element: <ProfilePage />,
+                    },
                 ],
             },
-            { path: '/erro/401', element: <ErrorPage code="401" /> },
-            { path: '/erro/403', element: <ErrorPage code="403" /> },
-            { path: '/erro/404', element: <ErrorPage code="404" /> },
-            { path: '/erro/500', element: <ErrorPage code="500" /> },
-            { path: '/erro/503', element: <ErrorPage code="503" /> },
+            { path: buildRoute('errorPage', { code: '401' }), element: <ErrorPage code="401" /> },
+            { path: buildRoute('errorPage', { code: '403' }), element: <ErrorPage code="403" /> },
+            { path: buildRoute('errorPage', { code: '404' }), element: <ErrorPage code="404" /> },
+            { path: buildRoute('errorPage', { code: '500' }), element: <ErrorPage code="500" /> },
+            { path: buildRoute('errorPage', { code: '503' }), element: <ErrorPage code="503" /> },
             { path: '*', element: <ErrorPage code="404" /> },
         ],
+    },
+    {
+        path: APP_ROUTES.tvPanel,
+        errorElement: <ErrorPage code="500" />,
+        element: (
+            <RouteErrorBoundary>
+                <Suspense fallback={<FullScreenSpinner />}>
+                    <TvPanelPage />
+                </Suspense>
+            </RouteErrorBoundary>
+        ),
     },
 ]);
 export function AppRoutes() {

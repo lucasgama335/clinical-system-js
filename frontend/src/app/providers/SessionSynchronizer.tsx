@@ -1,3 +1,4 @@
+import { APP_ROUTES } from '@/app/router/routeMeta';
 import { clearAvatarObjectUrlCache } from '@/features/uploads/utils/avatarObjectUrlCache';
 import { queryClient } from '@/shared/api/queryClient';
 import { useAuthStore } from '@/shared/stores/authStore';
@@ -28,9 +29,11 @@ export function SessionCrossTabRedirector() {
         prevStatusRef.current = status;
 
         if (wasAuthenticated && status === 'unauthenticated') {
-            const isInsideApp = location.pathname.startsWith('/app');
+            const isInsideApp =
+                location.pathname === APP_ROUTES.home ||
+                location.pathname.startsWith(`${APP_ROUTES.home}/`);
             if (isInsideApp) {
-                navigate('/login', { replace: true, state: { from: location } });
+                navigate(APP_ROUTES.login, { replace: true, state: { from: location } });
             }
         }
     }, [status, location, navigate]);

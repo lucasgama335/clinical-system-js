@@ -1,5 +1,5 @@
 import { getBreadcrumbs } from '@/app/layout/dashboardNav';
-import { PUBLIC_ROUTE_TITLES } from '@/app/router/routeMeta';
+import { APP_ROUTES, PUBLIC_ROUTE_TITLES } from '@/app/router/routeMeta';
 import { useDocumentTitle } from '@/shared/hooks/useDocumentTitle';
 import { useLocation } from 'react-router';
 
@@ -9,7 +9,7 @@ function resolvePageTitle(pathname: string): string {
         return publicMatch.title;
     }
 
-    if (pathname === '/app' || pathname.startsWith('/app/')) {
+    if (pathname === APP_ROUTES.home || pathname.startsWith(`${APP_ROUTES.home}/`)) {
         const segments = getBreadcrumbs(pathname).map((item) => item.label);
         // Coloca o segmento mais específico primeiro para facilitar leitura em abas estreitas
         // Ex.: ["Pacientes", "Prontuário", "Perfil clínico"] -> "Perfil clínico · Prontuário"

@@ -1,3 +1,4 @@
+import { buildRoute } from '@/app/router/routeMeta';
 import { Button } from '@/shared/components/ui/Button';
 import { Modal } from '@/shared/components/ui/Modal';
 import { useCopyToClipboard } from '@/shared/hooks/useCopyToClipboard';
@@ -153,7 +154,7 @@ export function AuditLogDetailModal({ log, canViewUsers, onClose }: AuditLogDeta
                                         )}
                                         {canViewUsers && row.userLink && (
                                             <Link
-                                                to={`/app/usuarios/${row.userLink}/editar`}
+                                                to={buildRoute('userEdit', { userId: row.userLink })}
                                                 onClick={onClose}
                                                 title="Abrir cadastro do usuário"
                                                 aria-label="Abrir cadastro do usuário"

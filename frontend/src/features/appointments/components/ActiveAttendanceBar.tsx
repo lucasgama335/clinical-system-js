@@ -1,4 +1,4 @@
-import { APP_ROUTES } from '@/app/router/routeMeta';
+import { buildRoute } from '@/app/router/routeMeta';
 import { useCurrentUser } from '@/features/auth/api/authQueries';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { getApiErrorCode, getApiErrorMessage, getApiErrorStatus } from '@/shared/api/httpClient';
@@ -65,7 +65,7 @@ export function ActiveAttendanceBar() {
         Boolean(appointment.patientId) &&
         canAny([PERMISSIONS.PATIENTS_SHOW, PERMISSIONS.PATIENTS_SHOW_ALL]);
     const patientRecordPath = appointment.patientId
-        ? APP_ROUTES.patientRecord(appointment.patientId)
+        ? buildRoute('patientRecord', { patientId: appointment.patientId })
         : null;
     const isOnPatientRecord =
         patientRecordPath !== null && location.pathname.startsWith(patientRecordPath);

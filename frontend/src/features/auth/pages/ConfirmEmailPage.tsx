@@ -1,3 +1,4 @@
+import { APP_ROUTES } from '@/app/router/routeMeta';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { FullScreenSpinner } from '@/shared/components/feedback/FullScreenSpinner';
 import { AuthLayout } from '@/shared/components/layout/AuthLayout';
@@ -87,9 +88,9 @@ export function ConfirmEmailPage() {
     // Sem ?token= na URL: apenas usuários autenticados e ainda não confirmados ficam nesta tela
     if (step === 'pending') {
         if (authStatus === 'loading') return <FullScreenSpinner />;
-        if (authStatus === 'unauthenticated') return <Navigate to="/login" replace />;
+        if (authStatus === 'unauthenticated') return <Navigate to={APP_ROUTES.login} replace />;
         if (isLoadingUser) return <FullScreenSpinner />;
-        if (currentUser?.isEmailConfirmed) return <Navigate to="/app" replace />;
+        if (currentUser?.isEmailConfirmed) return <Navigate to={APP_ROUTES.home} replace />;
     }
 
     const handleResendAuthenticated = async () => {
@@ -123,7 +124,7 @@ export function ConfirmEmailPage() {
                 title: 'E-mail confirmado',
                 description: 'Acesso ao painel liberado.',
             });
-            navigate('/app', { replace: true });
+            navigate(APP_ROUTES.home, { replace: true });
             return;
         }
         addToast({
@@ -189,7 +190,7 @@ export function ConfirmEmailPage() {
                         size="lg"
                         className="w-full"
                         onClick={() =>
-                            navigate(isAuthenticated ? '/app' : '/login', { replace: true })
+                            navigate(isAuthenticated ? APP_ROUTES.home : APP_ROUTES.login, { replace: true })
                         }
                     >
                         {isAuthenticated ? 'Acessar o painel' : 'Ir para o login'}
@@ -243,7 +244,7 @@ export function ConfirmEmailPage() {
                             size="lg"
                             className="w-full"
                             onClick={() =>
-                                navigate(isAuthenticated ? '/app' : '/login', { replace: true })
+                                navigate(isAuthenticated ? APP_ROUTES.home : APP_ROUTES.login, { replace: true })
                             }
                         >
                             {isAuthenticated ? 'Voltar ao painel' : 'Ir para o login'}
