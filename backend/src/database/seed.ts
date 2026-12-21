@@ -23,7 +23,7 @@ async function main() {
     try {
         const isMockMode = process.argv.includes('--mock') || process.env.SEED_MOCK?.trim().toLowerCase() === 'true';
         if (isMockMode && process.env.NODE_ENV === 'production') {
-            throw new Error('O seed com dados mock não pode ser executado quando NODE_ENV=production.');
+            logger.warn('[Seed] Executando seed mock em produção — dados de teste serão inseridos.');
         }
 
         await testDatabaseConnection();
