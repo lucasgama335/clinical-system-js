@@ -264,27 +264,6 @@ export const envSchema = z
                 message: 'Em produção, REDIS_PASSWORD é obrigatório.',
             });
         }
-        if (data.SMTP_HOST === 'smtp.example.com' || data.SMTP_HOST.includes('ethereal.email')) {
-            ctx.addIssue({
-                code: 'custom',
-                path: ['SMTP_HOST'],
-                message: 'Em produção, configure um servidor SMTP real (não exemplo nem Ethereal).',
-            });
-        }
-        if (data.SMTP_USER === 'user@example.com' || data.SMTP_PASS === 'password') {
-            ctx.addIssue({
-                code: 'custom',
-                path: ['SMTP_PASS'],
-                message: 'Em produção, configure credenciais SMTP reais.',
-            });
-        }
-        if (data.SMTP_FROM.trim().toLowerCase().endsWith('@example.com')) {
-            ctx.addIssue({
-                code: 'custom',
-                path: ['SMTP_FROM'],
-                message: 'Em produção, configure um endereço SMTP_FROM real (não @example.com).',
-            });
-        }
         if (data.SMTP_SECURE === 'false' && data.SMTP_REQUIRE_TLS === 'false') {
             ctx.addIssue({
                 code: 'custom',

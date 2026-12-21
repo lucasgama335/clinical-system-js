@@ -187,7 +187,7 @@ describe('[UNIT TEST]: Env Schema (Validação e Hardening de Produção)', () =
         expect(result.success).toBe(true);
     });
 
-    it('SEGURANÇA: deve bloquear boot em produção com segredos fracos/placeholder, HTTP, sem SSL, rejectUnauthorized=false, sem senha no Redis, SMTP/FROM de teste ou TRUST_PROXY_HOPS < 1', () => {
+    it('SEGURANÇA: deve bloquear boot em produção com segredos fracos/placeholder, HTTP, sem SSL, rejectUnauthorized=false, sem senha no Redis ou TRUST_PROXY_HOPS < 1', () => {
         const unsafeProd = envSchema.safeParse({
             ...baseProdEnv,
             JWT_SECRET: 'curto-demais-16c',
@@ -196,9 +196,6 @@ describe('[UNIT TEST]: Env Schema (Validação e Hardening de Produção)', () =
             DATABASE_SSL: 'false',
             DATABASE_SSL_REJECT_UNAUTHORIZED: 'false',
             REDIS_PASSWORD: '',
-            SMTP_HOST: 'smtp.ethereal.email',
-            SMTP_PASS: 'password',
-            SMTP_FROM: 'noreply@example.com',
             TRUST_PROXY_HOPS: '0',
         });
 
@@ -213,12 +210,27 @@ describe('[UNIT TEST]: Env Schema (Validação e Hardening de Produção)', () =
                     'DATABASE_SSL',
                     'DATABASE_SSL_REJECT_UNAUTHORIZED',
                     'REDIS_PASSWORD',
-                    'SMTP_HOST',
-                    'SMTP_PASS',
-                    'SMTP_FROM',
                     'TRUST_PROXY_HOPS',
                 ]),
             );
+        }
+    });
+
+    it('deve permitir valores placeholder nas variáveis SMTP em produção', () => {
+        const result = envSchema.safeParse({
+            ...baseProdEnv,
+            SMTP_HOST: 'smtp.example.com',
+            SMTP_USER: 'user@example.com',
+            SMTP_PASS: 'password',
+            SMTP_FROM: 'noreply@example.com',
+        });
+
+        expect(result.success).toBe(true);
+        if (result.success) {
+            expect(result.data.SMTP_HOST).toBe('smtp.example.com');
+            expect(result.data.SMTP_USER).toBe('user@example.com');
+            expect(result.data.SMTP_PASS).toBe('password');
+            expect(result.data.SMTP_FROM).toBe('noreply@example.com');
         }
     });
 
