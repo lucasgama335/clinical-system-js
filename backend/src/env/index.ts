@@ -243,13 +243,6 @@ export const envSchema = z
         } catch {
             // URL validation is optional when the database URL is malformed; Zod already reports the base URL validation issue.
         }
-        if (data.DATABASE_SSL === 'false') {
-            ctx.addIssue({
-                code: 'custom',
-                path: ['DATABASE_SSL'],
-                message: 'Em produção, DATABASE_SSL deve estar habilitado (true).',
-            });
-        }
         if (data.DATABASE_SSL_REJECT_UNAUTHORIZED === 'false') {
             ctx.addIssue({
                 code: 'custom',
