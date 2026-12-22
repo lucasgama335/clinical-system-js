@@ -9,7 +9,7 @@
   "explorer.fileNesting.enabled": true,
   "explorer.fileNesting.patterns": {
     "package.json": "package-lock.json, pnpm*, .yarnrc*, yarn*, .eslint*, eslint*, .oxlint*, oxlint*, .oxfmt*, .prettier*, prettier*, .editorconfig, bun.lock, nub.lock",
-    ".env": ".env.example",
+    ".env": ".env.example, .env.prod",
     "docker-compose.yml": "docker-compose.prod.yml"
   },
   "explorer.fileNesting.expand": false
