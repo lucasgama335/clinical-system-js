@@ -1,7 +1,19 @@
-import { Textarea } from '@/shared/components/ui/FormFields';
-import type { Control, FieldErrors, UseFieldArrayReturn, UseFormRegister } from 'react-hook-form';
 import type { ClinicalEvolutionFormValues } from '@/features/patients/schemas/clinicalEvolutionSchemas';
+import type {
+    EvolutionDictationController,
+    EvolutionDictationField,
+} from '@/features/patients/hooks/useEvolutionDictation';
+import { DictationButton, DictationInterimPreview } from '@/shared/components/ui/DictationButton';
+import { Textarea } from '@/shared/components/ui/FormFields';
 import { EvolutionDiagnosesSection } from './EvolutionDiagnosesSection';
+import { useCallback } from 'react';
+import type {
+    Control,
+    FieldErrors,
+    UseFieldArrayReturn,
+    UseFormRegister,
+    UseFormRegisterReturn,
+} from 'react-hook-form';
 
 interface EvolutionSoapSectionProps {
     control: Control<ClinicalEvolutionFormValues>;
@@ -9,6 +21,50 @@ interface EvolutionSoapSectionProps {
     errors: FieldErrors<ClinicalEvolutionFormValues>;
     diagnosesArray: UseFieldArrayReturn<ClinicalEvolutionFormValues, 'diagnoses'>;
     onMarkPrimaryDiagnosis: (index: number) => void;
+    dictation: EvolutionDictationController;
+}
+
+interface DictatableSoapTextareaProps {
+    field: EvolutionDictationField;
+    label: string;
+    requiredMark?: boolean;
+    rows: number;
+    maxLength: number;
+    placeholder: string;
+    error?: string;
+    registration: UseFormRegisterReturn<EvolutionDictationField>;
+    dictation: EvolutionDictationController;
+}
+
+function DictatableSoapTextarea({
+    field,
+    registration,
+    dictation,
+    ...textareaProps
+}: DictatableSoapTextareaProps) {
+    const { ref: registerRef, ...registerProps } = registration;
+    const dictationControl = dictation.fields[field].button;
+    const bindFieldRef = dictation.fields[field].bindRef;
+    const interimText = dictation.fields[field].interimText;
+    const mergedRef = useCallback(
+        (element: HTMLTextAreaElement | null) => {
+            registerRef(element);
+            bindFieldRef(element);
+        },
+        [registerRef, bindFieldRef],
+    );
+
+    return (
+        <div className="space-y-1.5">
+            <Textarea
+                {...registerProps}
+                {...textareaProps}
+                ref={mergedRef}
+                labelAction={<DictationButton {...dictationControl} />}
+            />
+            <DictationInterimPreview text={interimText} />
+        </div>
+    );
 }
 
 export function EvolutionSoapSection({
@@ -17,6 +73,7 @@ export function EvolutionSoapSection({
     errors,
     diagnosesArray,
     onMarkPrimaryDiagnosis,
+    dictation,
 }: EvolutionSoapSectionProps) {
     return (
         <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900 space-y-5">
@@ -30,33 +87,39 @@ export function EvolutionSoapSection({
                 </p>
             </div>
 
-            <Textarea
+            <DictatableSoapTextarea
+                field="subjective"
                 label="S — Subjetivo (Anamnese / HDA)"
                 requiredMark
                 rows={4}
                 maxLength={5000}
                 placeholder="Relato do paciente, início e evolução dos sintomas, fatores de melhora/piora, adesão terapêutica..."
                 error={errors.subjective?.message}
-                {...register('subjective')}
+                registration={register('subjective')}
+                dictation={dictation}
             />
 
-            <Textarea
+            <DictatableSoapTextarea
+                field="objective"
                 label="O — Objetivo (Exame físico e resultados de exames — opcional)"
                 rows={4}
                 maxLength={5000}
                 placeholder="Estado geral, exame físico segmentar, achados relevantes de exames laboratoriais ou de imagem..."
                 error={errors.objective?.message}
-                {...register('objective')}
+                registration={register('objective')}
+                dictation={dictation}
             />
 
-            <Textarea
+            <DictatableSoapTextarea
+                field="assessment"
                 label="A — Avaliação (Hipóteses diagnósticas e raciocínio clínico)"
                 requiredMark
                 rows={3}
                 maxLength={5000}
                 placeholder="Síntese diagnóstica, diagnósticos diferenciais, evolução do quadro em relação à consulta anterior..."
                 error={errors.assessment?.message}
-                {...register('assessment')}
+                registration={register('assessment')}
+                dictation={dictation}
             />
 
             <EvolutionDiagnosesSection
@@ -67,14 +130,16 @@ export function EvolutionSoapSection({
                 onMarkPrimaryDiagnosis={onMarkPrimaryDiagnosis}
             />
 
-            <Textarea
+            <DictatableSoapTextarea
+                field="plan"
                 label="P — Plano (Conduta, prescrições, exames e orientações)"
                 requiredMark
                 rows={4}
                 maxLength={5000}
                 placeholder="Conduta terapêutica, ajustes de medicação, exames solicitados, encaminhamentos, sinais de alarme e prazo de retorno..."
                 error={errors.plan?.message}
-                {...register('plan')}
+                registration={register('plan')}
+                dictation={dictation}
             />
         </section>
     );

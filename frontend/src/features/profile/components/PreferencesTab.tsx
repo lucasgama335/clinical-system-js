@@ -1,10 +1,8 @@
 import { useCurrentUser } from '@/features/auth/api/authQueries';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import type { DefaultDashboard } from '@/features/auth/types';
-import { useUpdateDefaultDashboard } from '@/features/dashboard/api/dashboardQueries';
-import { getApiErrorMessage } from '@/shared/api/httpClient';
-import { Button } from '@/shared/components/ui/Button';
-import { Switch } from '@/shared/components/ui/Switch';
+import { useEffectiveSeasonalOverride } from '@/features/seasonal/hooks/useEffectiveSeasonalOverride';
+import { getActiveSeasonalThemeForDate, SEASONAL_THEMES } from '@/features/seasonal/utils/seasonal';
 import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useResolvedTheme } from '@/shared/hooks/useResolvedTheme';
 import {
@@ -12,456 +10,184 @@ import {
     DEFAULT_SIDEBAR_VARIANT,
     useAppStore,
 } from '@/shared/stores/appStore';
-import type { SidebarColorScheme, SidebarVariant, ThemeMode } from '@/shared/types/ui';
+import type { ThemeMode } from '@/shared/types/ui';
 import { cn } from '@/shared/utils/cn';
-import { Monitor, Moon, RotateCcw, ShieldCheck, Stethoscope, Sun } from 'lucide-react';
+import {
+    DEFAULT_PRIMARY_COLOR,
+    normalizeHex,
+    PRIMARY_COLOR_PRESETS,
+} from '@/shared/utils/themeColor';
+import {
+    Accessibility,
+    Monitor,
+    Moon,
+    PanelLeft,
+    SlidersHorizontal,
+    Sparkles,
+    Sun,
+    type LucideIcon,
+} from 'lucide-react';
+import { AccessibilitySection } from './preferences/AccessibilitySection';
+import { AppearanceSection } from './preferences/AppearanceSection';
+import { DefaultDashboardSection } from './preferences/DefaultDashboardSection';
 import { PrimaryColorSection } from './preferences/PrimaryColorSection';
 import { SeasonalPreferencesSection } from './preferences/SeasonalPreferencesSection';
+import { SidebarPreferencesSection } from './preferences/SidebarPreferencesSection';
 
-const THEME_OPTIONS: readonly { id: ThemeMode; label: string; icon: typeof Sun }[] = [
-    { id: 'light', label: 'Claro', icon: Sun },
-    { id: 'dark', label: 'Escuro', icon: Moon },
-    { id: 'system', label: 'Sistema', icon: Monitor },
-];
+const THEME_SUMMARY: Record<ThemeMode, { label: string; icon: LucideIcon }> = {
+    light: { label: 'Claro', icon: Sun },
+    dark: { label: 'Escuro', icon: Moon },
+    system: { label: 'Sistema', icon: Monitor },
+};
 
-const SIDEBAR_VARIANT_OPTIONS: readonly {
-    id: SidebarVariant;
+function SummaryItem({
+    icon: Icon,
+    swatchHex,
+    label,
+    value,
+    className,
+}: {
+    icon?: LucideIcon;
+    swatchHex?: string;
     label: string;
-    description: string;
-}[] = [
-    {
-        id: 'floating',
-        label: 'Flutuante',
-        description: 'Destacada com cantos arredondados e margens ao redor.',
-    },
-    {
-        id: 'docked',
-        label: 'Acoplada',
-        description: 'Fixada sem margens nas bordas esquerda, topo e base.',
-    },
-];
-
-const DEFAULT_DASHBOARD_OPTIONS: readonly {
-    id: DefaultDashboard;
-    label: string;
-    description: string;
-    icon: typeof Stethoscope;
-}[] = [
-    {
-        id: 'professional',
-        label: 'Dashboard do profissional',
-        description: 'Abre com sua agenda, atendimentos e repasses em resumo.',
-        icon: Stethoscope,
-    },
-    {
-        id: 'administrative',
-        label: 'Dashboard administrativa',
-        description: 'Abre com a visão geral de usuários, departamentos, permissões e segurança.',
-        icon: ShieldCheck,
-    },
-];
-
-const SIDEBAR_COLOR_SCHEME_OPTIONS: readonly {
-    id: SidebarColorScheme;
-    label: string;
-    description: string;
-}[] = [
-    {
-        id: 'primary',
-        label: 'Cor primária',
-        description: 'Acompanha a cor principal do sistema no modo claro com contraste automático.',
-    },
-    {
-        id: 'neutral',
-        label: 'Neutra',
-        description: 'Fundo claro ou escuro discreto acompanhando o tema da interface.',
-    },
-];
+    value: string;
+    className?: string;
+}) {
+    return (
+        <div
+            className={cn(
+                'flex min-w-0 items-center gap-2.5 rounded-xl border border-slate-200/80 bg-white/85 px-3 py-2 shadow-xs dark:border-slate-700/70 dark:bg-slate-900/70',
+                className,
+            )}
+        >
+            {swatchHex ? (
+                <span
+                    aria-hidden="true"
+                    style={{ backgroundColor: swatchHex }}
+                    className="h-7 w-7 shrink-0 rounded-full shadow-xs ring-1 ring-black/10 dark:ring-white/15"
+                />
+            ) : (
+                Icon && (
+                    <span
+                        aria-hidden="true"
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200"
+                    >
+                        <Icon className="h-3.5 w-3.5" />
+                    </span>
+                )
+            )}
+            <div className="min-w-0">
+                <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    {label}
+                </dt>
+                <dd
+                    className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100"
+                    title={value}
+                >
+                    {value}
+                </dd>
+            </div>
+        </div>
+    );
+}
 
 export function PreferencesTab() {
     const { can, isLoading: loadingPermissions } = useMyPermissions();
     const { data: currentUser } = useCurrentUser();
-    const updateDefaultDashboardMutation = useUpdateDefaultDashboard();
     const canAccessAdministrative = !loadingPermissions && can(PERMISSIONS.DASHBOARD_ADMIN);
     const defaultDashboard: DefaultDashboard = currentUser?.defaultDashboard ?? 'professional';
     const { isDark } = useResolvedTheme();
     const theme = useAppStore((s) => s.theme);
-    const reducedMotion = useAppStore((s) => s.reducedMotion);
+    const primaryColor = useAppStore((s) => s.primaryColor) || DEFAULT_PRIMARY_COLOR;
     const sidebarVariant = useAppStore((s) => s.sidebarVariant) || DEFAULT_SIDEBAR_VARIANT;
     const sidebarColorScheme =
         useAppStore((s) => s.sidebarColorScheme) || DEFAULT_SIDEBAR_COLOR_SCHEME;
-    const setTheme = useAppStore((s) => s.setTheme);
-    const setReducedMotion = useAppStore((s) => s.setReducedMotion);
-    const setSidebarVariant = useAppStore((s) => s.setSidebarVariant);
-    const setSidebarColorScheme = useAppStore((s) => s.setSidebarColorScheme);
-    const resetSidebarStyle = useAppStore((s) => s.resetSidebarStyle);
-    const addToast = useAppStore((s) => s.addToast);
+    const reducedMotion = useAppStore((s) => s.reducedMotion);
+    const seasonalEffectsEnabled = useAppStore((s) => s.seasonalEffectsEnabled);
+    const effectiveSeasonalOverride = useEffectiveSeasonalOverride();
 
-    const effectiveSidebarColorScheme: SidebarColorScheme = isDark ? 'neutral' : sidebarColorScheme;
-    const isDefaultSidebarStyle =
-        sidebarVariant === DEFAULT_SIDEBAR_VARIANT &&
-        sidebarColorScheme === DEFAULT_SIDEBAR_COLOR_SCHEME;
-
-    const handleSelectSidebarVariant = (variant: SidebarVariant) => {
-        setSidebarVariant(variant);
-        addToast({
-            variant: 'info',
-            title: variant === 'docked' ? 'Barra lateral acoplada' : 'Barra lateral flutuante',
-            description:
-                variant === 'docked'
-                    ? 'A navegação lateral agora fica fixada sem margens externas.'
-                    : 'A navegação lateral voltou ao formato flutuante com margens.',
-        });
-    };
-
-    const handleSelectSidebarColorScheme = (scheme: SidebarColorScheme) => {
-        setSidebarColorScheme(scheme);
-        addToast({
-            variant: 'info',
-            title: scheme === 'primary' ? 'Barra lateral na cor primária' : 'Barra lateral neutra',
-            description:
-                scheme === 'primary'
-                    ? isDark
-                        ? 'Preferência salva para o modo claro. No modo escuro, a barra lateral permanece neutra.'
-                        : 'A barra lateral agora acompanha a cor primária do sistema.'
-                    : 'A barra lateral agora usa o fundo neutro do tema atual.',
-        });
-    };
-
-    const handleResetSidebarStyle = () => {
-        resetSidebarStyle();
-        addToast({
-            variant: 'info',
-            title: 'Estilo da barra lateral restaurado',
-            description: 'A barra lateral voltou para o padrão (Flutuante e Cor primária).',
-        });
-    };
-
-    const handleSelectDefaultDashboard = async (value: DefaultDashboard) => {
-        if (value === defaultDashboard) return;
-        try {
-            await updateDefaultDashboardMutation.mutateAsync(value);
-            addToast({
-                variant: 'success',
-                title: 'Dashboard inicial salva',
-                description:
-                    value === 'administrative'
-                        ? 'Ao entrar no sistema, abriremos a dashboard administrativa.'
-                        : 'Ao entrar no sistema, abriremos a dashboard do profissional.',
-            });
-        } catch (error) {
-            addToast({
-                variant: 'error',
-                title: 'Não foi possível salvar a dashboard inicial',
-                description: getApiErrorMessage(error),
-            });
-        }
-    };
+    const currentHex = normalizeHex(primaryColor) ?? DEFAULT_PRIMARY_COLOR;
+    const themeSummary = THEME_SUMMARY[theme] ?? THEME_SUMMARY.light;
+    const preset = PRIMARY_COLOR_PRESETS.find((item) => item.hex.toLowerCase() === currentHex);
+    const colorSummary = preset ? preset.name : 'Personalizada';
+    const effectiveSidebarColorScheme = isDark ? 'neutral' : sidebarColorScheme;
+    const sidebarSummary = `${sidebarVariant === 'docked' ? 'Acoplada' : 'Flutuante'} · ${
+        effectiveSidebarColorScheme === 'primary' ? 'Cor primária' : 'Neutra'
+    }`;
+    const naturalTheme = getActiveSeasonalThemeForDate();
+    const seasonalSummary = !seasonalEffectsEnabled
+        ? 'Desativados'
+        : effectiveSeasonalOverride !== 'auto'
+          ? `Teste · ${SEASONAL_THEMES[effectiveSeasonalOverride].label}`
+          : naturalTheme
+            ? `Automático · ${SEASONAL_THEMES[naturalTheme].label}`
+            : 'Automático';
 
     return (
-        <section
+        <div
             role="tabpanel"
             id="profile-panel-preferences"
             aria-labelledby="profile-tab-preferences"
-            className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900 space-y-6"
+            className="space-y-5"
         >
-            {canAccessAdministrative && (
-                <div className="border-b border-slate-200 pb-5 dark:border-slate-800">
-                    <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white">
-                        Dashboard inicial
-                    </h3>
-                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                        Escolha qual dashboard deve abrir quando você entrar no sistema. Ao alternar
-                        pelo seletor no topo das dashboards, essa preferência também é atualizada.
-                    </p>
-                    <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        {DEFAULT_DASHBOARD_OPTIONS.map((option) => {
-                            const Icon = option.icon;
-                            const selected = defaultDashboard === option.id;
-                            return (
-                                <button
-                                    key={option.id}
-                                    type="button"
-                                    aria-pressed={selected}
-                                    disabled={updateDefaultDashboardMutation.isPending}
-                                    onClick={() => void handleSelectDefaultDashboard(option.id)}
-                                    className={cn(
-                                        'flex items-start gap-3.5 rounded-xl border p-3.5 text-left transition-colors cursor-pointer disabled:cursor-wait disabled:opacity-70',
-                                        selected
-                                            ? 'border-brand-700 bg-brand-50/80 dark:border-brand-400 dark:bg-brand-500/20'
-                                            : 'border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800/70',
-                                    )}
-                                >
-                                    <span
-                                        aria-hidden="true"
-                                        className={cn(
-                                            'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-1',
-                                            selected
-                                                ? 'bg-white/70 text-brand-700 ring-brand-200 dark:bg-slate-900/50 dark:text-brand-200 dark:ring-brand-400/40'
-                                                : 'bg-slate-100 text-slate-600 ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700',
-                                        )}
-                                    >
-                                        <Icon className="h-5 w-5" />
-                                    </span>
-                                    <span className="min-w-0 flex-1">
-                                        <span
-                                            className={cn(
-                                                'block text-sm font-semibold',
-                                                selected
-                                                    ? 'text-brand-700 dark:text-brand-200'
-                                                    : 'text-slate-900 dark:text-white',
-                                            )}
-                                        >
-                                            {option.label}
-                                        </span>
-                                        <span className="mt-0.5 block text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                                            {option.description}
-                                        </span>
-                                        {selected && (
-                                            <span className="mt-2 inline-flex items-center rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-semibold text-brand-700 dark:bg-slate-900/50 dark:text-brand-200">
-                                                Padrão atual
-                                            </span>
-                                        )}
-                                    </span>
-                                </button>
-                            );
-                        })}
-                    </div>
-                </div>
-            )}
-            <div>
-                <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white">
-                    Aparência da interface
-                </h3>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                    Escolha o esquema de cores mais confortável para o seu ambiente de trabalho.
-                </p>
-                <div className="mt-4 grid grid-cols-3 gap-3">
-                    {THEME_OPTIONS.map((opt) => {
-                        const Icon = opt.icon;
-                        const selected = theme === opt.id;
-                        return (
-                            <button
-                                key={opt.id}
-                                type="button"
-                                aria-pressed={selected}
-                                onClick={() => setTheme(opt.id)}
-                                className={cn(
-                                    'flex min-h-14 flex-col sm:flex-row items-center justify-center gap-2 rounded-xl border px-3 py-3 text-xs sm:text-sm font-medium transition-colors cursor-pointer',
-                                    selected
-                                        ? 'border-brand-700 bg-brand-50 text-brand-700 dark:border-brand-400 dark:bg-brand-500/20 dark:text-brand-200'
-                                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800',
-                                )}
-                            >
-                                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                                <span>{opt.label}</span>
-                            </button>
-                        );
-                    })}
-                </div>
-            </div>
-            <PrimaryColorSection />
-            <div className="pt-5 border-t border-slate-200 dark:border-slate-800 space-y-5">
-                <div>
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                        <div>
-                            <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white">
-                                Estilo da barra lateral
-                            </h3>
-                            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                                Escolha o formato e o esquema de cores da navegação lateral.
+            <section className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+                <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-linear-to-r from-brand-50/90 via-sky-50/40 to-transparent dark:from-brand-500/10 dark:via-sky-500/5 dark:to-transparent"
+                />
+                <div className="relative space-y-4">
+                    <div className="flex items-start gap-3.5">
+                        <span
+                            aria-hidden="true"
+                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-sm dark:bg-brand-500"
+                        >
+                            <SlidersHorizontal className="h-5 w-5" />
+                        </span>
+                        <div className="min-w-0">
+                            <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                                Preferências do sistema
+                            </h2>
+                            <p className="mt-1 max-w-3xl text-xs leading-relaxed text-slate-600 sm:text-sm dark:text-slate-300">
+                                Ajuste a aparência, a navegação e a acessibilidade para este
+                                navegador. As mudanças são aplicadas na hora; o dashboard inicial
+                                fica salvo na sua conta.
                             </p>
                         </div>
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            disabled={isDefaultSidebarStyle}
-                            onClick={handleResetSidebarStyle}
-                            leftIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
-                            className="self-start shrink-0"
-                        >
-                            Restaurar padrão
-                        </Button>
                     </div>
-                    <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        {SIDEBAR_VARIANT_OPTIONS.map((opt) => {
-                            const selected = sidebarVariant === opt.id;
-                            return (
-                                <button
-                                    key={opt.id}
-                                    type="button"
-                                    aria-pressed={selected}
-                                    onClick={() => handleSelectSidebarVariant(opt.id)}
-                                    className={cn(
-                                        'flex items-start gap-3.5 rounded-xl border p-3.5 text-left transition-colors cursor-pointer',
-                                        selected
-                                            ? 'border-brand-700 bg-brand-50/80 dark:border-brand-400 dark:bg-brand-500/20'
-                                            : 'border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800/70',
-                                    )}
-                                >
-                                    <span
-                                        aria-hidden="true"
-                                        className={cn(
-                                            'relative flex h-12 w-16 shrink-0 overflow-hidden rounded-lg border bg-slate-100 dark:bg-slate-950',
-                                            selected
-                                                ? 'border-brand-700/40 dark:border-brand-400/50'
-                                                : 'border-slate-200 dark:border-slate-700',
-                                        )}
-                                    >
-                                        <span
-                                            className={cn(
-                                                effectiveSidebarColorScheme === 'primary'
-                                                    ? 'bg-brand-700'
-                                                    : 'bg-white border-r border-slate-200 dark:bg-slate-800 dark:border-slate-700',
-                                                opt.id === 'floating'
-                                                    ? 'my-1.5 ml-1.5 w-3.5 rounded-sm'
-                                                    : 'h-full w-4 rounded-none',
-                                            )}
-                                        />
-                                        <span className="flex-1 p-1.5 space-y-1">
-                                            <span className="block h-2 w-full rounded-xs bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80" />
-                                            <span className="block h-4 w-full rounded-xs bg-white/70 dark:bg-slate-800/60" />
-                                        </span>
-                                    </span>
-                                    <span className="min-w-0 flex-1">
-                                        <span
-                                            className={cn(
-                                                'block text-sm font-semibold',
-                                                selected
-                                                    ? 'text-brand-700 dark:text-brand-200'
-                                                    : 'text-slate-900 dark:text-white',
-                                            )}
-                                        >
-                                            {opt.label}
-                                        </span>
-                                        <span className="mt-0.5 block text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                                            {opt.description}
-                                        </span>
-                                    </span>
-                                </button>
-                            );
-                        })}
-                    </div>
-                </div>
-                <div>
-                    <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                        Cor da barra lateral
-                    </p>
-                    {isDark && (
-                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                            No modo escuro, a barra lateral utiliza automaticamente a cor neutra. A
-                            escolha abaixo se aplica ao modo claro.
-                        </p>
-                    )}
-                    <div
-                        role="group"
-                        aria-label="Cor da barra lateral"
-                        className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-2"
+                    <dl
+                        aria-label="Resumo das preferências atuais"
+                        className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-5"
                     >
-                        {SIDEBAR_COLOR_SCHEME_OPTIONS.map((opt) => {
-                            const selected = sidebarColorScheme === opt.id;
-                            return (
-                                <button
-                                    key={opt.id}
-                                    type="button"
-                                    aria-pressed={selected}
-                                    onClick={() => handleSelectSidebarColorScheme(opt.id)}
-                                    className={cn(
-                                        'flex items-start gap-3.5 rounded-xl border p-3.5 text-left transition-colors cursor-pointer',
-                                        selected
-                                            ? 'border-brand-700 bg-brand-50/80 dark:border-brand-400 dark:bg-brand-500/20'
-                                            : 'border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800/70',
-                                    )}
-                                >
-                                    <span
-                                        aria-hidden="true"
-                                        className={cn(
-                                            'relative flex h-12 w-16 shrink-0 overflow-hidden rounded-lg border bg-slate-100 dark:bg-slate-950',
-                                            selected
-                                                ? 'border-brand-700/40 dark:border-brand-400/50'
-                                                : 'border-slate-200 dark:border-slate-700',
-                                        )}
-                                    >
-                                        <span
-                                            className={cn(
-                                                'my-1.5 ml-1.5 w-3.5 rounded-sm flex flex-col gap-0.5 p-0.5',
-                                                opt.id === 'primary'
-                                                    ? 'bg-brand-700'
-                                                    : 'bg-white border border-slate-200 dark:bg-slate-800 dark:border-slate-700',
-                                            )}
-                                        >
-                                            <span
-                                                className={cn(
-                                                    'block h-1 w-full rounded-full',
-                                                    opt.id === 'primary'
-                                                        ? 'bg-brand-fg/80'
-                                                        : 'bg-brand-700 dark:bg-brand-400',
-                                                )}
-                                            />
-                                            <span
-                                                className={cn(
-                                                    'block h-1 w-2/3 rounded-full',
-                                                    opt.id === 'primary'
-                                                        ? 'bg-brand-fg/40'
-                                                        : 'bg-slate-300 dark:bg-slate-600',
-                                                )}
-                                            />
-                                        </span>
-                                        <span className="flex-1 p-1.5 space-y-1">
-                                            <span className="block h-2 w-full rounded-xs bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80" />
-                                            <span className="block h-4 w-full rounded-xs bg-white/70 dark:bg-slate-800/60" />
-                                        </span>
-                                    </span>
-                                    <span className="min-w-0 flex-1">
-                                        <span
-                                            className={cn(
-                                                'block text-sm font-semibold',
-                                                selected
-                                                    ? 'text-brand-700 dark:text-brand-200'
-                                                    : 'text-slate-900 dark:text-white',
-                                            )}
-                                        >
-                                            {opt.label}
-                                        </span>
-                                        <span className="mt-0.5 block text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                                            {opt.description}
-                                        </span>
-                                    </span>
-                                </button>
-                            );
-                        })}
-                    </div>
+                        <SummaryItem
+                            icon={themeSummary.icon}
+                            label="Tema"
+                            value={themeSummary.label}
+                        />
+                        <SummaryItem
+                            swatchHex={currentHex}
+                            label="Cor de destaque"
+                            value={colorSummary}
+                        />
+                        <SummaryItem icon={PanelLeft} label="Navegação" value={sidebarSummary} />
+                        <SummaryItem icon={Sparkles} label="Sazonais" value={seasonalSummary} />
+                        <SummaryItem
+                            icon={Accessibility}
+                            label="Animações"
+                            value={reducedMotion ? 'Reduzidas' : 'Padrão'}
+                            className="col-span-2 sm:col-span-1"
+                        />
+                    </dl>
                 </div>
-            </div>
+            </section>
+
+            {canAccessAdministrative && (
+                <DefaultDashboardSection currentDefaultDashboard={defaultDashboard} />
+            )}
+            <AppearanceSection />
+            <PrimaryColorSection />
+            <SidebarPreferencesSection />
             <SeasonalPreferencesSection />
-            <div className="pt-5 border-t border-slate-200 dark:border-slate-800 space-y-4">
-                <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white">
-                    Acessibilidade
-                </h3>
-                <div className="flex items-center justify-between gap-4 py-1">
-                    <div>
-                        <p className="text-sm font-medium text-slate-900 dark:text-white">
-                            Reduzir animações de transição
-                        </p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
-                            Minimiza movimentos entre telas e janelas modais, além de respeitar a
-                            configuração do sistema operacional.
-                        </p>
-                    </div>
-                    <Switch
-                        checked={reducedMotion}
-                        onChange={(value) => {
-                            setReducedMotion(value);
-                            addToast({
-                                variant: 'info',
-                                title: value ? 'Animações reduzidas' : 'Animações padrão ativadas',
-                            });
-                        }}
-                        ariaLabel="Reduzir animações de transição"
-                    />
-                </div>
-            </div>
-        </section>
+            <AccessibilitySection />
+        </div>
     );
 }

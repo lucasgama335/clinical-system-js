@@ -19,6 +19,7 @@ import {
     toUpdateClinicalEvolutionPayload,
     type ClinicalEvolutionFormValues,
 } from '../schemas/clinicalEvolutionSchemas';
+import { useEvolutionDictation } from './useEvolutionDictation';
 import type {
     ApiClinicalEvolutionDepartment,
     ApiClinicalEvolutionDepartmentOption,
@@ -124,6 +125,12 @@ export function useClinicalEvolutionForm({
     );
     const { errors, isDirty } = form.formState;
     const isSubmitting = createMutation.isPending || updateMutation.isPending;
+    const dictation = useEvolutionDictation({
+        getValues: form.getValues,
+        setValue: form.setValue,
+        trigger: form.trigger,
+        disabled: isSubmitting,
+    });
     const isEditingThirdParty = Boolean(
         existingEvolution &&
         currentUserId &&
@@ -276,6 +283,7 @@ export function useClinicalEvolutionForm({
         errors,
         isDirty,
         isSubmitting,
+        dictation,
         diagnosesArray,
         departmentOptions,
         blocker,

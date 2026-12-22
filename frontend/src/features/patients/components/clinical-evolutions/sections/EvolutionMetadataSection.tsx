@@ -1,13 +1,15 @@
 import type { ClinicalEvolutionFormValues } from '@/features/patients/schemas/clinicalEvolutionSchemas';
 import type { ApiClinicalEvolutionDepartmentOption } from '@/features/patients/types';
+import type { EvolutionDictationController } from '@/features/patients/hooks/useEvolutionDictation';
 import { CONSULTATION_TYPE_OPTIONS } from '@/features/patients/utils/clinicalEvolutions';
+import { DictationButton, DictationInterimPreview } from '@/shared/components/ui/DictationButton';
 import {
     AsyncSearchCombobox,
     type AsyncSearchComboboxOption,
 } from '@/shared/components/ui/AsyncSearchCombobox';
 import { Input, Select } from '@/shared/components/ui/FormFields';
 import { Building2, Stethoscope } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useWatch, type Control, type FieldErrors, type UseFormRegister } from 'react-hook-form';
 
 function normalizeTextForSearch(value: string): string {
@@ -24,6 +26,7 @@ interface EvolutionMetadataSectionProps {
     errors: FieldErrors<ClinicalEvolutionFormValues>;
     departmentOptions: readonly ApiClinicalEvolutionDepartmentOption[];
     onDepartmentSelect: (departmentId: string) => void;
+    dictation: EvolutionDictationController;
 }
 
 export function EvolutionMetadataSection({
@@ -32,23 +35,35 @@ export function EvolutionMetadataSection({
     errors,
     departmentOptions,
     onDepartmentSelect,
+    dictation,
 }: EvolutionMetadataSectionProps) {
     const [deptSearch, setDeptSearch] = useState('');
     const watchedDepartmentId = useWatch({ control, name: 'departmentId' }) ?? '';
+    const { ref: registerChiefComplaintRef, ...chiefComplaintRegistration } =
+        register('chiefComplaint');
+    const chiefComplaintControl = dictation.fields.chiefComplaint.button;
+    const bindChiefComplaintRef = dictation.fields.chiefComplaint.bindRef;
+    const chiefComplaintInterimText = dictation.fields.chiefComplaint.interimText;
+    const chiefComplaintRef = useCallback(
+        (element: HTMLInputElement | null) => {
+            registerChiefComplaintRef(element);
+            bindChiefComplaintRef(element);
+        },
+        [registerChiefComplaintRef, bindChiefComplaintRef],
+    );
 
     const selectedDepartmentOption: AsyncSearchComboboxOption | null = useMemo(() => {
-        if (!watchedDepartmentId) return null;
         const matched = departmentOptions.find((d) => d.id === watchedDepartmentId);
         if (!matched) return null;
         return { id: matched.id, label: matched.name };
     }, [departmentOptions, watchedDepartmentId]);
 
-    const filteredDepartmentOptions: AsyncSearchComboboxOption[] = useMemo(() => {
+    const filteredDepartmentOptions = useMemo(() => {
         const needle = normalizeTextForSearch(deptSearch);
         if (!needle) return [];
         return departmentOptions
-            .filter((d) => normalizeTextForSearch(d.name).includes(needle))
-            .map((d) => ({ id: d.id, label: d.name }));
+            .filter((dept) => normalizeTextForSearch(dept.name).includes(needle))
+            .map((dept) => ({ id: dept.id, label: dept.name }));
     }, [departmentOptions, deptSearch]);
 
     return (
@@ -104,13 +119,18 @@ export function EvolutionMetadataSection({
                     {...register('occurredAt')}
                 />
             </div>
-            <Input
-                label="Queixa principal / motivo da consulta (opcional)"
-                placeholder="Ex.: Cefaleia pulsátil há 3 dias, retorno para avaliação de exames..."
-                maxLength={200}
-                error={errors.chiefComplaint?.message}
-                {...register('chiefComplaint')}
-            />
+            <div className="space-y-1.5">
+                <Input
+                    {...chiefComplaintRegistration}
+                    ref={chiefComplaintRef}
+                    label="Queixa principal / motivo da consulta (opcional)"
+                    placeholder="Ex.: Cefaleia pulsátil há 3 dias, retorno para avaliação de exames..."
+                    maxLength={200}
+                    error={errors.chiefComplaint?.message}
+                    labelAction={<DictationButton {...chiefComplaintControl} />}
+                />
+                <DictationInterimPreview text={chiefComplaintInterimText} />
+            </div>
         </section>
     );
 }

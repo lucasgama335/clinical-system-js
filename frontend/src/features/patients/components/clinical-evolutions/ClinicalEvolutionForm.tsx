@@ -43,6 +43,7 @@ export function ClinicalEvolutionForm({
         errors,
         isDirty,
         isSubmitting,
+        dictation,
         diagnosesArray,
         departmentOptions,
         blocker,
@@ -195,6 +196,7 @@ export function ClinicalEvolutionForm({
                     register={register}
                     errors={errors}
                     departmentOptions={departmentOptions}
+                    dictation={dictation}
                     onDepartmentSelect={(departmentId) =>
                         setValue('departmentId', departmentId, {
                             shouldDirty: true,
@@ -215,6 +217,7 @@ export function ClinicalEvolutionForm({
                     errors={errors}
                     diagnosesArray={diagnosesArray}
                     onMarkPrimaryDiagnosis={handleMarkPrimaryDiagnosis}
+                    dictation={dictation}
                 />
                 <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-slate-200 bg-white px-5 py-4 dark:border-slate-800 dark:bg-slate-900">
                     <p className="text-xs text-slate-500 dark:text-slate-400">
