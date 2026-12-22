@@ -56,6 +56,10 @@ import {
     formatPhoneDisplay,
 } from '../utils/metricsFormatters';
 import { INACTIVE_PRESET_OPTIONS, getClinicTodayIsoDate } from '../utils/metricsPeriodPresets';
+import {
+    MetricsDepartmentSearchField,
+    MetricsProfessionalSearchField,
+} from './MetricsEntitySearchFields';
 
 const PAGE_LIMIT = 10;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -272,8 +276,12 @@ export function InactivePatientsTab({ canViewList, canExport }: InactivePatients
     const summaryQuery = useInactivePatientsSummary(baseParams, true, refreshToken);
     const listQuery = useInactivePatientsList(listParams, canViewList, refreshToken);
 
-    const { data: departments = [] } = useDepartmentOptions('', canViewList);
-    const { data: professionals = [] } = useAppointmentProfessionals(canViewList);
+    const { data: departments = [], isLoading: isLoadingDepartments } = useDepartmentOptions(
+        '',
+        canViewList,
+    );
+    const { data: professionals = [], isLoading: isLoadingProfessionals } =
+        useAppointmentProfessionals(canViewList);
 
     const summaryData = summaryQuery.data;
     const listData = listQuery.data;
@@ -461,13 +469,6 @@ export function InactivePatientsTab({ canViewList, canExport }: InactivePatients
         Boolean(lastProfessionalId) ||
         Boolean(urlSearch) ||
         sortBy !== 'lastActivityAsc';
-
-    const departmentMissing =
-        Boolean(lastDepartmentId) &&
-        !departments.some((department) => department.id === lastDepartmentId);
-    const professionalMissing =
-        Boolean(lastProfessionalId) &&
-        !professionals.some((professional) => professional.id === lastProfessionalId);
 
     const filterChips: InactiveFilterChip[] = [];
     if (activityScope !== 'all') {
@@ -1140,37 +1141,21 @@ export function InactivePatientsTab({ canViewList, canExport }: InactivePatients
                             <option value="convenio">Convênio</option>
                         </Select>
 
-                        <Select
+                        <MetricsDepartmentSearchField
                             label="Último departamento"
+                            departments={departments}
                             value={lastDepartmentId}
-                            onChange={(event) => handleLastDepartmentChange(event.target.value)}
-                        >
-                            <option value="">Todos os departamentos</option>
-                            {departmentMissing && (
-                                <option value={lastDepartmentId}>Departamento selecionado</option>
-                            )}
-                            {departments.map((department) => (
-                                <option key={department.id} value={department.id}>
-                                    {department.name}
-                                </option>
-                            ))}
-                        </Select>
+                            loading={isLoadingDepartments}
+                            onChange={handleLastDepartmentChange}
+                        />
 
-                        <Select
+                        <MetricsProfessionalSearchField
                             label="Último profissional"
+                            professionals={professionals}
                             value={lastProfessionalId}
-                            onChange={(event) => handleLastProfessionalChange(event.target.value)}
-                        >
-                            <option value="">Todos os profissionais</option>
-                            {professionalMissing && (
-                                <option value={lastProfessionalId}>Profissional selecionado</option>
-                            )}
-                            {professionals.map((professional) => (
-                                <option key={professional.id} value={professional.id}>
-                                    {professional.name}
-                                </option>
-                            ))}
-                        </Select>
+                            loading={isLoadingProfessionals}
+                            onChange={handleLastProfessionalChange}
+                        />
 
                         <div className="sm:col-span-2">
                             <Select

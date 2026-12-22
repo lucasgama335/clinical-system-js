@@ -205,26 +205,19 @@ export function SchedulePage() {
     const isProfessionalsForbidden =
         isProfessionalsError && getApiErrorStatus(professionalsError) === 403;
     const hasGrantedAgendaAccess = professionals.some((prof) => prof.id !== currentUser?.id);
-    const queriesEnabled =
+    const selectedProfessionalId =
+        selectedProfessionalIdOverride !== null &&
+        selectedProfessionalIdOverride !== 'all' &&
+        professionals.some((p) => p.id === selectedProfessionalIdOverride)
+            ? selectedProfessionalIdOverride
+            : null;
+    const hasAgendaAccess =
         !loadingMyPermissions &&
         !isLoadingProfessionals &&
         !isProfessionalsForbidden &&
         (canViewAllSchedules || hasOwnViewPermission || hasGrantedAgendaAccess);
-    const defaultProfessionalId = useMemo(() => {
-        if (canViewAllSchedules) {
-            return 'all';
-        }
-        if (hasOwnViewPermission && currentUser?.id) {
-            return currentUser.id;
-        }
-        return professionals[0]?.id ?? 'all';
-    }, [canViewAllSchedules, hasOwnViewPermission, currentUser?.id, professionals]);
-    const selectedProfessionalId =
-        selectedProfessionalIdOverride !== null &&
-        (selectedProfessionalIdOverride === 'all' ||
-            professionals.some((p) => p.id === selectedProfessionalIdOverride))
-            ? selectedProfessionalIdOverride
-            : defaultProfessionalId;
+    const queriesEnabled = hasAgendaAccess && Boolean(selectedProfessionalId);
+    const summaryEnabled = hasAgendaAccess;
     const dateRange = useMemo(() => {
         if (viewMode === 'day') {
             return { startDate: selectedDate, endDate: selectedDate };
@@ -239,8 +232,7 @@ export function SchedulePage() {
         return { startDate: toIsoDate(firstOfMonth), endDate: toIsoDate(lastOfMonth) };
     }, [viewMode, selectedDate]);
     const calendarRange = useMemo(() => getMonthCalendarRange(browsedMonthIso), [browsedMonthIso]);
-    const professionalFilterParam =
-        selectedProfessionalId === 'all' ? undefined : selectedProfessionalId;
+    const professionalFilterParam = selectedProfessionalId ?? undefined;
     const statusFilterParam = selectedStatus === 'all' ? undefined : selectedStatus;
     const {
         data: listData,
@@ -273,7 +265,7 @@ export function SchedulePage() {
             selectedDate,
             professionalId: professionalFilterParam,
         },
-        queriesEnabled,
+        summaryEnabled,
     );
     const updateStatusMutation = useUpdateAppointmentStatus();
     const deleteMutation = useDeleteAppointment();
@@ -326,9 +318,6 @@ export function SchedulePage() {
             .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
     }, [favoriteProfessionalIds, professionals]);
     const hasMultipleProfessionals = visibilityScope === 'all' || professionals.length > 1;
-    const hasCurrentUserOption = Boolean(
-        resolvedUserKey && professionals.some((prof) => prof.id === resolvedUserKey),
-    );
     const handleToggleFavoriteProfessional = (profId: string) => {
         if (!resolvedUserKey) return;
         const current =
@@ -344,13 +333,6 @@ export function SchedulePage() {
         }));
     };
     const handleSelectFavoriteProfessional = (profId: string) => {
-        const isAlreadySelected = selectedProfessionalId === profId;
-        if (isAlreadySelected) {
-            setSelectedProfessionalIdOverride(
-                visibilityScope === 'all' ? 'all' : hasCurrentUserOption ? resolvedUserKey : profId,
-            );
-            return;
-        }
         setSelectedProfessionalIdOverride(profId);
     };
     const professionalsById = useMemo(
@@ -409,21 +391,14 @@ export function SchedulePage() {
         () => professionals.filter((prof) => prof.canUpdate),
         [professionals],
     );
-    const selectedProfessional =
-        selectedProfessionalId === 'all'
-            ? null
-            : (professionalsById.get(selectedProfessionalId) ?? null);
+    const selectedProfessional = selectedProfessionalId
+        ? (professionalsById.get(selectedProfessionalId) ?? null)
+        : null;
     const selectedProfessionalName = selectedProfessional?.name;
-    const canCreateInSelectedContext =
-        selectedProfessionalId === 'all'
-            ? creatableProfessionals.length > 0
-            : canCreateForProfessional(selectedProfessionalId);
-    const defaultFormProfessionalId =
-        selectedProfessionalId !== 'all'
-            ? selectedProfessionalId
-            : creatableProfessionals.some((p) => p.id === currentUser?.id)
-              ? (currentUser?.id ?? '')
-              : (creatableProfessionals[0]?.id ?? '');
+    const canCreateInSelectedContext = selectedProfessionalId
+        ? canCreateForProfessional(selectedProfessionalId)
+        : false;
+    const defaultFormProfessionalId = selectedProfessionalId ?? '';
     const inspectedFallback = useMemo(() => {
         if (!inspectedId) return null;
         return (
@@ -444,10 +419,7 @@ export function SchedulePage() {
         if (viewMode === 'week') return formatWeekRangeHeading(selectedDate);
         return formatMonthHeading(selectedDate);
     }, [viewMode, selectedDate]);
-    const hasActiveFilters =
-        selectedProfessionalId !== defaultProfessionalId ||
-        selectedStatus !== 'all' ||
-        searchQuery.trim().length > 0;
+    const hasActiveFilters = selectedStatus !== 'all' || searchQuery.trim().length > 0;
     const updateActiveDate = (nextDate: string) => {
         const todayIso = getTodayIsoDate();
         updateSearchParams({ date: nextDate === todayIso ? null : nextDate });
@@ -468,7 +440,7 @@ export function SchedulePage() {
         updateActiveDate(getTodayIsoDate());
     };
     const handleRefreshSchedule = async () => {
-        if (isRefreshing) return;
+        if (isRefreshing || !selectedProfessionalId) return;
         setIsRefreshing(true);
         try {
             await Promise.all([
@@ -617,7 +589,7 @@ export function SchedulePage() {
     };
     const handleClearFilters = () => {
         setSearchQuery('');
-        updateSearchParams({ prof: null, status: null, q: null });
+        updateSearchParams({ status: null, q: null });
     };
     if (loadingMyPermissions || isLoadingProfessionals) {
         return (
@@ -696,7 +668,7 @@ export function SchedulePage() {
                     updateActiveDate(iso);
                     setMobileRailOpen(false);
                 }}
-                appointmentCountByDate={countByDate}
+                appointmentCountByDate={selectedProfessionalId ? countByDate : {}}
             />
             {hasMultipleProfessionals && (
                 <div className="border-t border-slate-200/80 pt-4 dark:border-slate-800 space-y-2.5">
@@ -715,18 +687,6 @@ export function SchedulePage() {
                                 </span>
                             )}
                         </div>
-                        {visibilityScope === 'all' && selectedProfessionalId !== 'all' && (
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setSelectedProfessionalIdOverride('all');
-                                    setMobileRailOpen(false);
-                                }}
-                                className="text-[11px] font-medium text-brand-700 hover:underline dark:text-brand-300 cursor-pointer shrink-0"
-                            >
-                                Ver todos
-                            </button>
-                        )}
                     </div>
 
                     {favoriteProfessionals.length === 0 ? (
@@ -794,45 +754,50 @@ export function SchedulePage() {
                     )}
                 </div>
             )}
-            <div className="border-t border-slate-200/80 pt-4 dark:border-slate-800 space-y-2">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                    Situação no período
-                </p>
-                <div className="space-y-1">
-                    {STATUS_FILTER_OPTIONS.map((opt) => {
-                        const active = selectedStatus === opt.id;
-                        const dotClass =
-                            opt.id === 'all'
-                                ? 'bg-slate-400'
-                                : APPOINTMENT_STATUS_DOT_STYLES[opt.id];
-                        return (
-                            <button
-                                key={opt.id}
-                                type="button"
-                                onClick={() => setSelectedStatus(opt.id)}
-                                aria-pressed={active}
-                                className={cn(
-                                    'w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
-                                    active
-                                        ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950'
-                                        : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800',
-                                )}
-                            >
-                                <span className="inline-flex items-center gap-2 min-w-0">
-                                    <span
-                                        aria-hidden="true"
-                                        className={cn('h-2 w-2 rounded-full shrink-0', dotClass)}
-                                    />
-                                    <span className="truncate">{opt.label}</span>
-                                </span>
-                                <span className="font-mono tabular-nums text-[11px] opacity-75 shrink-0">
-                                    {countByStatus ? (countByStatus[opt.id] ?? 0) : 0}
-                                </span>
-                            </button>
-                        );
-                    })}
+            {selectedProfessionalId && (
+                <div className="border-t border-slate-200/80 pt-4 dark:border-slate-800 space-y-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                        Situação no período
+                    </p>
+                    <div className="space-y-1">
+                        {STATUS_FILTER_OPTIONS.map((opt) => {
+                            const active = selectedStatus === opt.id;
+                            const dotClass =
+                                opt.id === 'all'
+                                    ? 'bg-slate-400'
+                                    : APPOINTMENT_STATUS_DOT_STYLES[opt.id];
+                            return (
+                                <button
+                                    key={opt.id}
+                                    type="button"
+                                    onClick={() => setSelectedStatus(opt.id)}
+                                    aria-pressed={active}
+                                    className={cn(
+                                        'w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
+                                        active
+                                            ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950'
+                                            : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800',
+                                    )}
+                                >
+                                    <span className="inline-flex items-center gap-2 min-w-0">
+                                        <span
+                                            aria-hidden="true"
+                                            className={cn(
+                                                'h-2 w-2 rounded-full shrink-0',
+                                                dotClass,
+                                            )}
+                                        />
+                                        <span className="truncate">{opt.label}</span>
+                                    </span>
+                                    <span className="font-mono tabular-nums text-[11px] opacity-75 shrink-0">
+                                        {countByStatus ? (countByStatus[opt.id] ?? 0) : 0}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
                 </div>
-            </div>
+            )}
         </div>
     );
     const pendingHasSavedDuration =
@@ -913,12 +878,14 @@ export function SchedulePage() {
                             size="sm"
                             aria-label="Atualizar atendimentos"
                             title="Atualizar atendimentos"
-                            disabled={isRefreshing}
+                            disabled={!selectedProfessionalId || isRefreshing}
                             leftIcon={
                                 <RefreshCw
                                     className={cn(
                                         'h-3.5 w-3.5',
-                                        (isRefreshing || isFetchingList) && 'animate-spin',
+                                        (isRefreshing ||
+                                            (selectedProfessionalId && isFetchingList)) &&
+                                            'animate-spin',
                                     )}
                                     aria-hidden="true"
                                 />
@@ -952,7 +919,7 @@ export function SchedulePage() {
                         )}
                     </div>
                 </div>
-                {isSummaryError && (
+                {selectedProfessionalId && isSummaryError && (
                     <div
                         role="alert"
                         className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-950 dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-200"
@@ -974,24 +941,25 @@ export function SchedulePage() {
                         </Button>
                     </div>
                 )}
-                <DailySummaryBanner
-                    selectedDate={selectedDate}
-                    selectedProfessionalName={selectedProfessionalName}
-                    selectedStatus={selectedStatus}
-                    metrics={dailySummaryMetrics}
-                    canCreate={canCreateInSelectedContext}
-                    onSelectStatusFilter={setSelectedStatus}
-                    onInspectAppointment={(apt) => setInspectedId(apt.id)}
-                    onQuickCreate={handleOpenCreate}
-                />
+                {selectedProfessionalId && (
+                    <DailySummaryBanner
+                        selectedDate={selectedDate}
+                        selectedProfessionalName={selectedProfessionalName}
+                        selectedStatus={selectedStatus}
+                        metrics={dailySummaryMetrics}
+                        canCreate={canCreateInSelectedContext}
+                        onSelectStatusFilter={setSelectedStatus}
+                        onInspectAppointment={(apt) => setInspectedId(apt.id)}
+                        onQuickCreate={handleOpenCreate}
+                    />
+                )}
                 <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900 space-y-2.5">
                     <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
                         <ProfessionalSelector
                             key={currentUser?.id ?? 'guest'}
                             professionals={professionals}
-                            selectedProfessionalId={selectedProfessionalId}
+                            selectedProfessionalId={selectedProfessionalId ?? ''}
                             currentUserId={currentUser?.id ?? ''}
-                            visibilityScope={visibilityScope}
                             countByProfessional={countByProfessional}
                             onSelectProfessionalId={setSelectedProfessionalIdOverride}
                             favoriteIds={favoriteProfessionalIds}
@@ -1089,7 +1057,18 @@ export function SchedulePage() {
                     {railContent}
                 </aside>
                 <div className="min-w-0">
-                    {isLoadingList ? (
+                    {!selectedProfessionalId ? (
+                        <EmptyState
+                            icon={
+                                <CalendarIcon
+                                    className="h-6 w-6 text-brand-700 dark:text-brand-300"
+                                    aria-hidden="true"
+                                />
+                            }
+                            title="Selecione um profissional"
+                            description="Escolha um profissional na barra acima para carregar e visualizar os agendamentos do período."
+                        />
+                    ) : isLoadingList ? (
                         <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white py-16 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
                             <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
                             <span>Carregando agendamentos...</span>

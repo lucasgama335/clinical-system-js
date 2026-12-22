@@ -288,6 +288,34 @@
       "when": 1797890008000,
       "tag": "0040_add_user_default_dashboard",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797890009000,
+      "tag": "0041_add_dental_followups",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797893791468,
+      "tag": "0042_add_clinical_service_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797894499639,
+      "tag": "0043_drop_clinical_service_duration",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797895398064,
+      "tag": "0044_add_dental_followup_dates",
+      "breakpoints": true
     }
   ]
 }

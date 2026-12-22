@@ -21,10 +21,11 @@ import {
     useFinancialLinkableProfessionals,
     useFinancialServiceDepartments,
 } from '../api/financialApi';
-import type { ApiClinicalService, ClinicalServiceCategory } from '../types';
+import type { ApiClinicalService, ClinicalServiceCategory, ClinicalServiceType } from '../types';
 import {
     CLINICAL_SERVICE_CATEGORY_BADGE_CLASSES,
     CLINICAL_SERVICE_CATEGORY_LABELS,
+    CLINICAL_SERVICE_TYPE_LABELS,
     formatCentsToBRL,
 } from '../utils/money';
 import { ClinicalServiceFormModal } from './ClinicalServiceFormModal';
@@ -44,6 +45,7 @@ export function ClinicalServicesSection() {
     const [page, setPage] = useState(1);
     const [search, setSearch] = useState('');
     const [categoryFilter, setCategoryFilter] = useState<'' | ClinicalServiceCategory>('');
+    const [serviceTypeFilter, setServiceTypeFilter] = useState<'' | ClinicalServiceType>('');
     const [departmentFilter, setDepartmentFilter] = useState('');
     const [departmentSearch, setDepartmentSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
@@ -73,6 +75,7 @@ export function ClinicalServicesSection() {
         limit: 15,
         search: search.trim() || undefined,
         category: categoryFilter || undefined,
+        serviceType: serviceTypeFilter || undefined,
         departmentId: departmentFilter || undefined,
         isActive: statusFilter === 'all' ? undefined : statusFilter === 'active',
     };
@@ -127,8 +130,8 @@ export function ClinicalServicesSection() {
                         </Button>
                     )}
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-start">
-                    <div className="sm:col-span-2 lg:col-span-1 space-y-1.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-start">
+                    <div className="sm:col-span-2 space-y-1.5">
                         <label
                             htmlFor="filter-service-search"
                             className="block text-sm font-medium text-slate-800 dark:text-slate-200"
@@ -158,6 +161,22 @@ export function ClinicalServicesSection() {
                     >
                         <option value="">Todas as categorias</option>
                         {Object.entries(CLINICAL_SERVICE_CATEGORY_LABELS).map(([val, label]) => (
+                            <option key={val} value={val}>
+                                {label}
+                            </option>
+                        ))}
+                    </Select>
+                    <Select
+                        id="filter-service-type"
+                        label="Tipo de serviço"
+                        value={serviceTypeFilter}
+                        onChange={(e) => {
+                            setServiceTypeFilter(e.target.value as '' | ClinicalServiceType);
+                            setPage(1);
+                        }}
+                    >
+                        <option value="">Todos os tipos</option>
+                        {Object.entries(CLINICAL_SERVICE_TYPE_LABELS).map(([val, label]) => (
                             <option key={val} value={val}>
                                 {label}
                             </option>
@@ -239,6 +258,7 @@ export function ClinicalServicesSection() {
                                 <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                     <th className="py-3 px-4">Serviço</th>
                                     <th className="py-3 px-4">Categoria</th>
+                                    <th className="py-3 px-4">Tipo</th>
                                     <th className="py-3 px-4">Vínculos</th>
                                     <th className="py-3 px-4 text-right">À Vista</th>
                                     <th className="py-3 px-4 text-right">A Prazo</th>
@@ -257,12 +277,6 @@ export function ClinicalServicesSection() {
                                             <div className="font-medium text-slate-900 dark:text-white">
                                                 {service.name}
                                             </div>
-                                            {service.defaultDurationMinutes && (
-                                                <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                                                    Duração padrão: {service.defaultDurationMinutes}{' '}
-                                                    min
-                                                </div>
-                                            )}
                                         </td>
                                         <td className="py-3 px-4">
                                             <span
@@ -275,6 +289,21 @@ export function ClinicalServicesSection() {
                                             >
                                                 {CLINICAL_SERVICE_CATEGORY_LABELS[service.category]}
                                             </span>
+                                        </td>
+                                        <td className="py-3 px-4">
+                                            {service.serviceType ? (
+                                                <span className="inline-flex rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                                                    {
+                                                        CLINICAL_SERVICE_TYPE_LABELS[
+                                                            service.serviceType
+                                                        ]
+                                                    }
+                                                </span>
+                                            ) : (
+                                                <span className="text-xs text-slate-400 dark:text-slate-500">
+                                                    —
+                                                </span>
+                                            )}
                                         </td>
                                         <td className="py-3 px-4 text-slate-600 dark:text-slate-300">
                                             {service.departments.length === 0 &&

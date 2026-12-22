@@ -49,6 +49,7 @@ import type {
     ClinicalServiceCategory,
     FinancialBillingType,
     FinancialPricingMode,
+    PlannedServiceDraft,
 } from '../types';
 import { computeCheckoutPreview, resolveAutoPricingModePreview } from '../utils/checkoutCalculator';
 import {
@@ -70,6 +71,14 @@ interface FinancialCheckoutModalProps {
     plannedServices?: readonly ApiAppointmentService[];
     existingOrder: ApiFinancialOrder | null;
     defaultBillingType?: FinancialBillingType;
+    initialPatient?: {
+        id: string;
+        name: string;
+        coverageType?: 'particular' | 'convenio';
+    } | null;
+    initialProfessionalId?: string | null;
+    initialServices?: readonly PlannedServiceDraft[] | null;
+    onCreated?: (order: ApiFinancialOrder) => void;
 }
 
 type CheckoutTab = 'items' | 'payments' | 'summary';
@@ -239,6 +248,10 @@ function FinancialCheckoutContent({
     plannedServices = [],
     existingOrder,
     defaultBillingType = 'private',
+    initialPatient = null,
+    initialProfessionalId = null,
+    initialServices = null,
+    onCreated,
 }: Omit<FinancialCheckoutModalProps, 'open'>) {
     const addToast = useAppStore((s) => s.addToast);
     const { can } = useMyPermissions();
@@ -282,19 +295,23 @@ function FinancialCheckoutContent({
         () => new Map<string, ApiCheckoutProfessionalOption>(professionals.map((p) => [p.id, p])),
         [professionals],
     );
-    const defaultProfId = appointment?.professionalId ?? '';
+    const defaultProfId = appointment?.professionalId ?? initialProfessionalId ?? '';
     const [catalogProfessionalId, setCatalogProfessionalId] = useState(
-        () => appointment?.professionalId ?? existingOrder?.items[0]?.professionalId ?? '',
+        () =>
+            appointment?.professionalId ??
+            initialProfessionalId ??
+            existingOrder?.items[0]?.professionalId ??
+            '',
     );
     const [catalogProfSearch, setCatalogProfSearch] = useState('');
     const [catalogServiceSearch, setCatalogServiceSearch] = useState('');
     const defaultMethodId = paymentMethods[0]?.id ?? '';
-    const plannedCashTotal = plannedServices.reduce(
-        (acc, svc) => acc + svc.cashPriceCents * svc.quantity,
-        0,
-    );
+    const plannedCashTotal = (
+        initialServices && initialServices.length > 0 ? initialServices : plannedServices
+    ).reduce((acc, svc) => acc + svc.cashPriceCents * svc.quantity, 0);
     const [billingType, setBillingType] = useState<FinancialBillingType>(
-        existingOrder?.billingType ?? defaultBillingType,
+        existingOrder?.billingType ??
+            (initialPatient?.coverageType === 'convenio' ? 'insurance' : defaultBillingType),
     );
     const [occurredAtLocal, setOccurredAtLocal] = useState(() =>
         toLocalDateTimeInputValue(existingOrder?.occurredAt),
@@ -303,7 +320,15 @@ function FinancialCheckoutContent({
         id: string;
         displayName: string;
         coverageType: 'particular' | 'convenio';
-    } | null>(null);
+    } | null>(() =>
+        initialPatient
+            ? {
+                  id: initialPatient.id,
+                  displayName: initialPatient.name,
+                  coverageType: initialPatient.coverageType ?? 'particular',
+              }
+            : null,
+    );
     const [standalonePatientName, setStandalonePatientName] = useState('');
     const debouncedPatientQuery = useDebounce(standalonePatientName.trim(), 250);
     const shouldQueryPatients =
@@ -322,9 +347,33 @@ function FinancialCheckoutContent({
         existingOrder ? centsToBrlInput(existingOrder.discountCents) : centsToBrlInput(0),
     );
     const [notes, setNotes] = useState(existingOrder?.notes ?? '');
-    const [items, setItems] = useState<DraftItemRow[]>(() =>
-        buildInitialDraftItems(existingOrder, plannedServices, appointment, defaultProfId),
-    );
+    const [items, setItems] = useState<DraftItemRow[]>(() => {
+        if (existingOrder || plannedServices.length > 0) {
+            return buildInitialDraftItems(
+                existingOrder,
+                plannedServices,
+                appointment,
+                defaultProfId,
+            );
+        }
+        if (initialServices && initialServices.length > 0) {
+            return initialServices.map((svc) => ({
+                rowKey: nextKey('item'),
+                serviceId: svc.serviceId,
+                serviceName: svc.serviceName,
+                category: svc.category,
+                professionalId:
+                    appointment?.professionalId ?? initialProfessionalId ?? defaultProfId,
+                quantity: svc.quantity,
+                cashPriceCents: svc.cashPriceCents,
+                installmentPriceCents: svc.installmentPriceCents,
+                manualUnitPriceRaw: centsToBrlInput(svc.cashPriceCents),
+                materialCostRaw: centsToBrlInput(svc.materialCostCents),
+                materialCostNotes: '',
+            }));
+        }
+        return [];
+    });
     const [payments, setPayments] = useState<DraftPaymentRow[]>(() => {
         if (isSettlePartialOnly && existingOrder) {
             const remaining = Math.max(
@@ -809,8 +858,9 @@ function FinancialCheckoutContent({
         }
         try {
             const occurredAtIso = fromLocalDateTimeInputValue(occurredAtLocal);
+            let savedOrder: ApiFinancialOrder | null = null;
             if (existingOrder) {
-                await updateMutation.mutateAsync({
+                savedOrder = await updateMutation.mutateAsync({
                     orderId: existingOrder.id,
                     payload: {
                         billingType,
@@ -831,7 +881,7 @@ function FinancialCheckoutContent({
                     description: 'Os valores e repasses foram recalculados e salvos.',
                 });
             } else {
-                await createMutation.mutateAsync({
+                savedOrder = await createMutation.mutateAsync({
                     appointmentId: appointment?.id ?? null,
                     patientId: resolvedPatientId,
                     patientName: resolvedPatientName || null,
@@ -851,6 +901,9 @@ function FinancialCheckoutContent({
                             : 'Comanda financeira criada',
                     description: `${formatCentsToBRL(preview.totalPaidCents)} de ${formatCentsToBRL(preview.grossTotalCents)}.`,
                 });
+            }
+            if (savedOrder) {
+                onCreated?.(savedOrder);
             }
             onClose();
         } catch (err) {
@@ -1901,7 +1954,10 @@ function FinancialCheckoutContent({
 
 export function FinancialCheckoutModal(props: FinancialCheckoutModalProps) {
     const { open, onClose, appointment = null, plannedServices = [], existingOrder } = props;
-    const modalKey = `${existingOrder?.id ?? 'new'}:${existingOrder?.updatedAt ?? ''}:${appointment?.id ?? 'standalone'}:${plannedServices.length}`;
+    const initialServiceKey = (props.initialServices ?? [])
+        .map((service) => `${service.serviceId}:${service.quantity}`)
+        .join('|');
+    const modalKey = `${existingOrder?.id ?? 'new'}:${existingOrder?.updatedAt ?? ''}:${appointment?.id ?? 'standalone'}:${plannedServices.length}:${props.initialPatient?.id ?? ''}:${props.initialProfessionalId ?? ''}:${initialServiceKey}`;
     return (
         <Modal
             open={open}
@@ -1918,6 +1974,10 @@ export function FinancialCheckoutModal(props: FinancialCheckoutModalProps) {
                     plannedServices={plannedServices}
                     existingOrder={existingOrder}
                     defaultBillingType={props.defaultBillingType}
+                    initialPatient={props.initialPatient}
+                    initialProfessionalId={props.initialProfessionalId}
+                    initialServices={props.initialServices}
+                    onCreated={props.onCreated}
                 />
             )}
         </Modal>

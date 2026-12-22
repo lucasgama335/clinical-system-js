@@ -3,9 +3,11 @@ import type {
     ApiClinicalService,
     ApiLinkableProfessional,
     ClinicalServiceCategory,
+    ClinicalServiceType,
 } from '../types';
 import {
     CLINICAL_SERVICE_CATEGORY_LABELS,
+    CLINICAL_SERVICE_TYPE_LABELS,
     centsToBrlInput,
     formatBrlCurrencyMask,
     parseInputToCents,
@@ -47,6 +49,9 @@ function ClinicalServiceFormContent({
     const [category, setCategory] = useState<ClinicalServiceCategory>(
         editingService?.category ?? 'consultation',
     );
+    const [serviceType, setServiceType] = useState<ClinicalServiceType | ''>(
+        editingService?.serviceType ?? '',
+    );
     const [departmentIds, setDepartmentIds] = useState<string[]>(() => {
         if (!editingService) return [];
         if (editingService.departments.length > 0) {
@@ -56,9 +61,6 @@ function ClinicalServiceFormContent({
     });
     const [professionalIds, setProfessionalIds] = useState<string[]>(() =>
         editingService ? editingService.professionals.map((p) => p.id) : [],
-    );
-    const [durationRaw, setDurationRaw] = useState(
-        editingService?.defaultDurationMinutes ? String(editingService.defaultDurationMinutes) : '',
     );
     const [cashPriceRaw, setCashPriceRaw] = useState(
         editingService ? centsToBrlInput(editingService.cashPriceCents) : '',
@@ -111,23 +113,12 @@ function ClinicalServiceFormContent({
             return;
         }
 
-        let defaultDurationMinutes: number | null = null;
-        if (durationRaw.trim() !== '') {
-            const parsedDuration = Number(durationRaw.trim());
-            if (!Number.isInteger(parsedDuration) || parsedDuration < 5 || parsedDuration > 720) {
-                setActiveTab('general');
-                setFormError('A duração padrão deve ser um número inteiro entre 5 e 720 minutos.');
-                return;
-            }
-            defaultDurationMinutes = parsedDuration;
-        }
-
         const payload = {
             name: sanitizedName,
             category,
+            serviceType: serviceType || null,
             departmentIds,
             professionalIds,
-            defaultDurationMinutes,
             cashPriceCents,
             installmentPriceCents,
             defaultMaterialCostCents: materialCostCents,
@@ -268,16 +259,20 @@ function ClinicalServiceFormContent({
                         ))}
                     </Select>
 
-                    <Input
-                        id="service-duration"
-                        label="Duração padrão (min)"
-                        type="number"
-                        min={5}
-                        max={720}
-                        placeholder="Ex.: 30"
-                        value={durationRaw}
-                        onChange={(e) => setDurationRaw(e.target.value)}
-                    />
+                    <Select
+                        id="service-service-type"
+                        label="Tipo de serviço"
+                        value={serviceType}
+                        helperText="Opcional — pode ficar em branco."
+                        onChange={(e) => setServiceType(e.target.value as ClinicalServiceType | '')}
+                    >
+                        <option value="">Não informado</option>
+                        {Object.entries(CLINICAL_SERVICE_TYPE_LABELS).map(([value, label]) => (
+                            <option key={value} value={value}>
+                                {label}
+                            </option>
+                        ))}
+                    </Select>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 rounded-xl border border-slate-200 bg-slate-50/40 p-4 dark:border-slate-800 dark:bg-slate-950/30">

@@ -216,7 +216,12 @@ export function WhatsAppConnectionPage() {
         );
     }
 
-    const isPaused = Boolean(session.pausedAt) || session.desiredState === 'paused';
+    const hasConnectedNumber =
+        session.desiredState !== 'logged_out' &&
+        (session.status === 'ready' || session.status === 'paused') &&
+        Boolean(session.connectedPhoneLast4);
+    const isPaused =
+        hasConnectedNumber && (Boolean(session.pausedAt) || session.desiredState === 'paused');
     const canConnect =
         !isPaused &&
         (session.desiredState !== 'running' || ['disconnected', 'error'].includes(session.status));

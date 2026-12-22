@@ -1,0 +1,3 @@
+CREATE TYPE "public"."clinical_service_type" AS ENUM('medicina', 'enfermagem', 'psicologia', 'nutricao', 'fisioterapia', 'farmacia', 'fonoaudiologia', 'biomedicina', 'educacao_fisica', 'servico_social', 'biologia', 'medicina_veterinaria', 'radiologia', 'quimica', 'odontologia', 'outro');--> statement-breakpoint
+ALTER TABLE "clinical_services" ADD COLUMN "service_type" "clinical_service_type";--> statement-breakpoint
+CREATE INDEX "clinical_services_type_active_idx" ON "clinical_services" USING btree ("service_type","is_active");

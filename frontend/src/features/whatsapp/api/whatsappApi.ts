@@ -64,7 +64,9 @@ export function useWhatsAppConnectionStatus(enabled = true) {
     });
 }
 
-function useSessionMutation<TVariables>(mutationFn: (variables: TVariables) => Promise<unknown>) {
+function useSessionMutation<TVariables>(
+    mutationFn: (variables: TVariables) => Promise<{ data: unknown }>,
+) {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: async (variables: TVariables) => {
@@ -413,7 +415,7 @@ export interface WhatsAppMessagesQuery {
 
 export function useWhatsAppMessages(params: WhatsAppMessagesQuery, enabled = true) {
     return useQuery({
-        queryKey: whatsappKeys.messages(params as Record<string, unknown>),
+        queryKey: whatsappKeys.messages(params as unknown as Record<string, unknown>),
         queryFn: async () => {
             const { data } = await apiClient.get<unknown>('/whatsapp/messages', { params });
             return whatsappMessagesResponseSchema.parse(data);

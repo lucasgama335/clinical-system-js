@@ -59,7 +59,7 @@ function ProfessionalCommissionFormContent({
     const [defaultPctRaw, setDefaultPctRaw] = useState(
         commissionItem.rule
             ? bpsToPercentInput(commissionItem.rule.defaultPercentageBps)
-            : bpsToPercentInput(5000),
+            : bpsToPercentInput(7000),
     );
     const [commissionBase, setCommissionBase] = useState<CommissionBase>(
         commissionItem.rule?.commissionBase ?? 'net',

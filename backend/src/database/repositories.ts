@@ -10,6 +10,9 @@ import { DrizzleConsentsRepository } from '@/modules/consents/repositories/conse
 import { DrizzleDepartmentPermissionsRepository } from '@/modules/departments/repositories/department-permissions.repository';
 import { DrizzleDepartmentsRepository } from '@/modules/departments/repositories/departments.repository';
 import { DrizzleUserDepartmentsRepository } from '@/modules/departments/repositories/user-departments.repository';
+import { DrizzleDentalFollowupsRepository } from '@/modules/dental-followups/repositories/dental-followups.repository';
+import { DrizzleDentalLabelsRepository } from '@/modules/dental-followups/repositories/dental-labels.repository';
+import { DrizzleDentalLaboratoriesRepository } from '@/modules/dental-followups/repositories/dental-laboratories.repository';
 import { DrizzleAppointmentServicesRepository } from '@/modules/financial/repositories/appointment-services.repository';
 import { DrizzleClinicalServicesRepository } from '@/modules/financial/repositories/clinical-services.repository';
 import { DrizzleFinancialOrdersRepository } from '@/modules/financial/repositories/financial-orders.repository';
@@ -65,6 +68,9 @@ export const patientAccessGrantsRepository = new DrizzlePatientAccessGrantsRepos
 export const appointmentsRepository = new DrizzleAppointmentsRepository(databaseInstance);
 export const appointmentGrantsRepository = new DrizzleAppointmentGrantsRepository(databaseInstance);
 export const clinicalServicesRepository = new DrizzleClinicalServicesRepository(databaseInstance);
+export const dentalFollowupsRepository = new DrizzleDentalFollowupsRepository(databaseInstance);
+export const dentalLabelsRepository = new DrizzleDentalLabelsRepository(databaseInstance);
+export const dentalLaboratoriesRepository = new DrizzleDentalLaboratoriesRepository(databaseInstance);
 export const paymentMethodsRepository = new DrizzlePaymentMethodsRepository(databaseInstance);
 export const professionalCommissionsRepository = new DrizzleProfessionalCommissionsRepository(databaseInstance);
 export const appointmentServicesRepository = new DrizzleAppointmentServicesRepository(databaseInstance);

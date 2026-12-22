@@ -5,6 +5,7 @@ import {
     Building2,
     CalendarDays,
     ChartNoAxesCombined,
+    ClipboardList,
     HeartPulse,
     LayoutDashboard,
     MessageCircle,
@@ -78,6 +79,16 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
                     PERMISSIONS.APPOINTMENTS_SHOW,
                     PERMISSIONS.APPOINTMENTS_SHOW_ALL,
                     PERMISSIONS.APPOINTMENTS_GRANTS_MANAGE,
+                ],
+            },
+            {
+                to: APP_ROUTES.dentalFollowUp,
+                label: 'FollowUp Odontológico',
+                icon: ClipboardList,
+                end: false,
+                permissionsAny: [
+                    PERMISSIONS.DENTAL_FOLLOWUPS_SHOW,
+                    PERMISSIONS.DENTAL_FOLLOWUPS_MANAGE,
                 ],
             },
             {
@@ -344,6 +355,10 @@ const BREADCRUMB_RULES: readonly BreadcrumbRule[] = [
     {
         match: (p) => isInsideRoute(APP_ROUTES.appointments, p),
         segments: [{ label: 'Agenda' }],
+    },
+    {
+        match: (p) => isInsideRoute(APP_ROUTES.dentalFollowUp, p),
+        segments: [{ label: 'FollowUp Odontológico' }],
     },
     {
         match: (p) => isInsideRoute(APP_ROUTES.queuePanel, p),

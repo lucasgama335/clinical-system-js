@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import type { ApiAppointment, CreateAppointmentPayload, UpdateAppointmentPayload } from '../types';
+import type {
+    ApiAppointment,
+    AppointmentType,
+    CreateAppointmentPayload,
+    UpdateAppointmentPayload,
+} from '../types';
 import {
     addMinutesToTime,
     buildClinicIsoTimestamp,
@@ -61,7 +66,13 @@ export type AppointmentFormValues = z.infer<typeof appointmentFormSchema>;
 
 export function buildAppointmentFormValues(
     editing: ApiAppointment | null,
-    defaults: { date: string; startTime: string; professionalId: string },
+    defaults: {
+        date: string;
+        startTime: string;
+        professionalId: string;
+        patient?: { id: string; name: string } | null;
+        type?: AppointmentType;
+    },
 ): AppointmentFormValues {
     if (editing) {
         return {
@@ -78,13 +89,13 @@ export function buildAppointmentFormValues(
     }
     const start = defaults.startTime || '09:00';
     return {
-        patientId: '',
-        patientName: '',
+        patientId: defaults.patient?.id ?? '',
+        patientName: defaults.patient?.name ?? '',
         professionalId: defaults.professionalId,
         date: defaults.date,
         startTime: start,
         endTime: addMinutesToTime(start, DEFAULT_APPOINTMENT_DURATION_MINUTES),
-        type: 'consultation',
+        type: defaults.type ?? 'consultation',
         status: 'scheduled',
         notes: '',
     };

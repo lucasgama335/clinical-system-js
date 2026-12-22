@@ -8,6 +8,8 @@ export const PERMISSIONS = {
     APPOINTMENTS_UPDATE: 'appointments:update',
     AUDIT_LOGS_SHOW: 'audit-logs:show',
     DASHBOARD_ADMIN: 'dashboard:admin',
+    DENTAL_FOLLOWUPS_SHOW: 'dental-followups:show',
+    DENTAL_FOLLOWUPS_MANAGE: 'dental-followups:manage',
     CLINICAL_EVOLUTIONS_CREATE: 'clinical-evolutions:create',
     CLINICAL_EVOLUTIONS_CREATE_OUTSIDE_ATTENDANCE: 'clinical-evolutions:create-outside-attendance',
     CLINICAL_EVOLUTIONS_DELETE: 'clinical-evolutions:delete',

@@ -8,6 +8,7 @@ import type { AppointmentStatus } from '@/modules/appointments/types/appointment
 import type { IDepartmentsRepository } from '@/modules/departments/repositories/departments.repository';
 import type { IPatientsRepository } from '@/modules/patients/registration/patients.repository';
 import { isMinorBirthDate } from '../domain/appointment-reminder';
+import { findNextWindowStart, isWithinBusinessHours } from '../domain/business-hours';
 import { getPhoneLast4, normalizeBrazilianPhone } from '../domain/phone';
 import { composeMessage, pickVariantIndex, renderTemplate } from '../domain/template-renderer';
 import { buildTemplateVariables } from '../domain/template-variables';
@@ -47,6 +48,9 @@ export interface AppointmentWhatsappConfirmationPreview {
     phoneLast4: string | null;
     message: string;
     link: string;
+    waMeUrl: string;
+    withinBusinessHours: boolean;
+    nextWindowStartsAt: string | null;
     expiresAt: string;
     templateSlug: string | null;
 }
@@ -80,6 +84,9 @@ interface PreparedConfirmationRequest {
     normalizedPhone: string;
     message: string;
     link: string;
+    waMeUrl: string;
+    withinBusinessHours: boolean;
+    nextWindowStartsAt: Date | null;
     templateSlug: string | null;
 }
 
@@ -179,6 +186,10 @@ export class WhatsappAppointmentConfirmationService {
             body = `${body}\n\n${link}`;
         }
         const message = composeMessage({ body, footerText: session.footerText });
+        const now = this.now();
+        const withinBusinessHours = isWithinBusinessHours(session.businessHours, now);
+        const nextWindowStart = withinBusinessHours ? null : findNextWindowStart(session.businessHours, now);
+        const waMeUrl = `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(message)}`;
 
         return {
             patientId,
@@ -187,6 +198,9 @@ export class WhatsappAppointmentConfirmationService {
             normalizedPhone,
             message,
             link,
+            waMeUrl,
+            withinBusinessHours,
+            nextWindowStartsAt: nextWindowStart,
             templateSlug: template?.slug ?? null,
         };
     }
@@ -202,6 +216,9 @@ export class WhatsappAppointmentConfirmationService {
                 phoneLast4: getPhoneLast4(prepared.normalizedPhone),
                 message: prepared.message,
                 link: prepared.link,
+                waMeUrl: prepared.waMeUrl,
+                withinBusinessHours: prepared.withinBusinessHours,
+                nextWindowStartsAt: prepared.nextWindowStartsAt ? prepared.nextWindowStartsAt.toISOString() : null,
                 expiresAt: record.startsAt.toISOString(),
                 templateSlug: prepared.templateSlug,
             },

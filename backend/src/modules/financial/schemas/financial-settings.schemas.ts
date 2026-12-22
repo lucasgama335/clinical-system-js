@@ -1,6 +1,6 @@
 import { createPaginationSchema } from '@/common/schemas/common.schemas';
 import { capitalizeWords } from '@/common/utils/capitalize-words';
-import { clinicalServiceCategory, commissionBase, financialPricingMode } from '@/database/schemas/financial.schema';
+import { clinicalServiceCategory, clinicalServiceType, commissionBase, financialPricingMode } from '@/database/schemas/financial.schema';
 import { z } from 'zod';
 
 const optionalBooleanQuerySchema = z.preprocess(
@@ -51,6 +51,7 @@ export const clinicalServicesListQuerySchema = createPaginationSchema(20, 200, 2
         .optional()
         .transform((val) => (val === '' ? undefined : val)),
     category: z.enum(clinicalServiceCategory.enumValues, { message: 'Categoria de serviço inválida.' }).optional(),
+    serviceType: z.enum(clinicalServiceType.enumValues, { message: 'Tipo de serviço inválido.' }).optional(),
     departmentId: z.uuid('O ID do departamento não é um UUID válido.').optional(),
     professionalId: z.uuid('O ID do profissional não é um UUID válido.').optional(),
     forProfessionalId: z.uuid('O ID do profissional não é um UUID válido.').optional(),
@@ -61,16 +62,10 @@ export const clinicalServicesListQuerySchema = createPaginationSchema(20, 200, 2
 export const createClinicalServiceSchema = z.object({
     name: clinicalServiceNameSchema,
     category: z.enum(clinicalServiceCategory.enumValues, { message: 'Categoria de serviço inválida.' }),
+    serviceType: z.enum(clinicalServiceType.enumValues, { message: 'Tipo de serviço inválido.' }).nullable().optional(),
     departmentId: z.uuid('O ID do departamento não é um UUID válido.').nullable().optional(),
     departmentIds: uniqueUuidArraySchema('departamento').optional(),
     professionalIds: uniqueUuidArraySchema('profissional').optional(),
-    defaultDurationMinutes: z
-        .number({ message: 'A duração padrão deve ser um número inteiro.' })
-        .int('A duração padrão deve ser um número inteiro em minutos.')
-        .min(5, 'A duração mínima é de 5 minutos.')
-        .max(720, 'A duração máxima é de 720 minutos.')
-        .nullable()
-        .optional(),
     cashPriceCents: z
         .number({ message: 'O valor à vista é obrigatório.' })
         .int('O valor à vista deve ser um inteiro em centavos.')
@@ -96,16 +91,10 @@ export const updateClinicalServiceSchema = z
     .object({
         name: clinicalServiceNameSchema.optional(),
         category: z.enum(clinicalServiceCategory.enumValues, { message: 'Categoria de serviço inválida.' }).optional(),
+        serviceType: z.enum(clinicalServiceType.enumValues, { message: 'Tipo de serviço inválido.' }).nullable().optional(),
         departmentId: z.uuid('O ID do departamento não é um UUID válido.').nullable().optional(),
         departmentIds: uniqueUuidArraySchema('departamento').optional(),
         professionalIds: uniqueUuidArraySchema('profissional').optional(),
-        defaultDurationMinutes: z
-            .number({ message: 'A duração padrão deve ser um número inteiro.' })
-            .int('A duração padrão deve ser um número inteiro em minutos.')
-            .min(5, 'A duração mínima é de 5 minutos.')
-            .max(720, 'A duração máxima é de 720 minutos.')
-            .nullable()
-            .optional(),
         cashPriceCents: z
             .number({ message: 'O valor à vista deve ser um inteiro em centavos.' })
             .int('O valor à vista deve ser um inteiro em centavos.')
@@ -132,10 +121,10 @@ export const updateClinicalServiceSchema = z
         (data) =>
             data.name !== undefined ||
             data.category !== undefined ||
+            data.serviceType !== undefined ||
             data.departmentId !== undefined ||
             data.departmentIds !== undefined ||
             data.professionalIds !== undefined ||
-            data.defaultDurationMinutes !== undefined ||
             data.cashPriceCents !== undefined ||
             data.installmentPriceCents !== undefined ||
             data.defaultMaterialCostCents !== undefined ||

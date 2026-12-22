@@ -1,6 +1,24 @@
 import { z } from 'zod';
 
 const categorySchema = z.enum(['consultation', 'exam', 'procedure', 'session']);
+const serviceTypeSchema = z.enum([
+    'medicina',
+    'enfermagem',
+    'psicologia',
+    'nutricao',
+    'fisioterapia',
+    'farmacia',
+    'fonoaudiologia',
+    'biomedicina',
+    'educacao_fisica',
+    'servico_social',
+    'biologia',
+    'medicina_veterinaria',
+    'radiologia',
+    'quimica',
+    'odontologia',
+    'outro',
+]);
 const pricingModeSchema = z.enum(['cash', 'installment']);
 const commissionBaseSchema = z.enum(['net', 'gross']);
 const billingTypeSchema = z.enum(['private', 'insurance']);
@@ -26,11 +44,11 @@ export const clinicalServiceSchema = z.object({
     id: z.string(),
     name: z.string(),
     category: categorySchema,
+    serviceType: serviceTypeSchema.nullable().default(null),
     departmentId: z.string().nullable(),
     departmentName: z.string().nullable(),
     departments: z.array(scopedLinkItemSchema).default([]),
     professionals: z.array(scopedLinkItemSchema).default([]),
-    defaultDurationMinutes: z.number().nullable(),
     cashPriceCents: z.number(),
     installmentPriceCents: z.number(),
     defaultMaterialCostCents: z.number(),

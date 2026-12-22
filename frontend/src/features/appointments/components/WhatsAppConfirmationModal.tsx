@@ -1,9 +1,10 @@
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
+import { buttonVariants } from '@/shared/components/ui/buttonVariants';
 import { Modal } from '@/shared/components/ui/Modal';
 import { useAppStore } from '@/shared/stores/appStore';
 import { formatDateBr, formatDateTime } from '@/shared/utils/date';
-import { AlertTriangle, Check, Copy, Loader2, RefreshCw, Send } from 'lucide-react';
+import { AlertTriangle, Check, Copy, ExternalLink, Loader2, RefreshCw, Send } from 'lucide-react';
 import { useState } from 'react';
 import {
     useAppointmentWhatsappConfirmationPreview,
@@ -45,6 +46,7 @@ function WhatsAppConfirmationModalContent({
     const sendMutation = useSendAppointmentWhatsappConfirmation();
 
     const preview = previewQuery.data;
+    const isOutsideBusinessHours = preview ? !preview.withinBusinessHours : false;
 
     const handleClose = () => {
         if (sendMutation.isPending) return;
@@ -138,6 +140,30 @@ function WhatsAppConfirmationModalContent({
                         </span>
                     </div>
 
+                    {isOutsideBusinessHours && (
+                        <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                            <div className="space-y-1">
+                                <p className="font-semibold">
+                                    Fora do horário de funcionamento do bot
+                                </p>
+                                <p>
+                                    O envio automático pelo bot não será feito agora. Use o botão
+                                    abaixo para abrir o WhatsApp com a mensagem e o link de
+                                    confirmação já preenchidos.
+                                </p>
+                                {preview.nextWindowStartsAt && (
+                                    <p>
+                                        Próxima janela do bot:{' '}
+                                        <strong>
+                                            {formatDateTime(preview.nextWindowStartsAt)}
+                                        </strong>
+                                    </p>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
                     <div className="space-y-1.5">
                         <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                             Pré-visualização da mensagem
@@ -181,11 +207,19 @@ function WhatsAppConfirmationModalContent({
                         </p>
                     </div>
 
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                        A mensagem entra na fila do WhatsApp e é enviada pelo worker respeitando
-                        janela de horário e cota diária. O paciente precisa ter consentimento ativo
-                        registrado no prontuário.
-                    </p>
+                    {isOutsideBusinessHours ? (
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                            Como o bot está fora do horário de funcionamento, o envio será manual
+                            pelo link wa.me. A consulta passa para &quot;Confirmado&quot; quando o
+                            paciente clicar no link de confirmação.
+                        </p>
+                    ) : (
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                            A mensagem entra na fila do WhatsApp e é enviada pelo worker respeitando
+                            janela de horário e cota diária. O paciente precisa ter consentimento
+                            ativo registrado no prontuário.
+                        </p>
+                    )}
 
                     <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
                         <Button
@@ -196,14 +230,27 @@ function WhatsAppConfirmationModalContent({
                         >
                             Cancelar
                         </Button>
-                        <Button
-                            type="button"
-                            onClick={() => void handleSend()}
-                            loading={sendMutation.isPending}
-                            leftIcon={<Send className="h-3.5 w-3.5" aria-hidden="true" />}
-                        >
-                            Enviar pelo WhatsApp
-                        </Button>
+                        {isOutsideBusinessHours ? (
+                            <a
+                                href={preview.waMeUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={handleClose}
+                                className={buttonVariants({ variant: 'primary', size: 'md' })}
+                            >
+                                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                                Enviar pelo WhatsApp (wa.me)
+                            </a>
+                        ) : (
+                            <Button
+                                type="button"
+                                onClick={() => void handleSend()}
+                                loading={sendMutation.isPending}
+                                leftIcon={<Send className="h-3.5 w-3.5" aria-hidden="true" />}
+                            >
+                                Enviar pelo WhatsApp
+                            </Button>
+                        )}
                     </div>
                 </div>
             )}

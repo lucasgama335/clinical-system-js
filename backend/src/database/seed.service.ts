@@ -67,6 +67,8 @@ export const REQUIRED_PERMISSIONS: readonly RequiredPermissionDefinition[] = [
         description: 'Selecionar e buscar todos os serviços do catálogo clínico independentemente de vínculo com profissional ou departamento',
     },
     { code: 'services:manage', description: 'Cadastrar, editar e ativar ou desativar serviços no catálogo clínico' },
+    { code: 'dental-followups:show', description: 'Visualizar o quadro, os cards, as anotações e o histórico do FollowUp Odontológico' },
+    { code: 'dental-followups:manage', description: 'Criar e editar serviços, mover etapas, anotar e gerenciar rótulos e laboratórios do FollowUp Odontológico' },
     { code: 'financial:show', description: 'Visualizar apenas os próprios repasses e lançamentos financeiros como profissional' },
     { code: 'financial:show-all', description: 'Visualizar o caixa geral, lançamentos e relatórios financeiros de toda a clínica' },
     { code: 'financial:create', description: 'Criar lançamentos financeiros e registrar recebimentos no caixa ou a partir da agenda' },

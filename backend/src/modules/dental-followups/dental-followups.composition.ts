@@ -1,0 +1,26 @@
+import { auditLogsService, userPermissionsProvider } from '@/common/composition-root';
+import {
+    appointmentsRepository,
+    dentalFollowupsRepository,
+    dentalLabelsRepository,
+    dentalLaboratoriesRepository,
+    financialOrdersRepository,
+    patientsRepository,
+    userRepository,
+} from '@/database/repositories';
+import { DentalFollowupsController } from './dental-followups.controller';
+import { DentalFollowupsService } from './dental-followups.service';
+
+export const dentalFollowupsService = new DentalFollowupsService({
+    followupsRepository: dentalFollowupsRepository,
+    labelsRepository: dentalLabelsRepository,
+    laboratoriesRepository: dentalLaboratoriesRepository,
+    patientsRepository,
+    usersRepository: userRepository,
+    appointmentsRepository,
+    financialOrdersRepository,
+    userPermissionsProvider,
+    auditLogger: auditLogsService,
+});
+
+export const dentalFollowupsController = new DentalFollowupsController(dentalFollowupsService);

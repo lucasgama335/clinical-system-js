@@ -119,8 +119,8 @@ export function PatientCommunicationConsentCard({
 
                     {optedIn ? (
                         <p className="text-sm text-slate-600 dark:text-slate-300">
-                            Aceite registrado em {formatDateTime(patient.whatsappOptInAt)} · termo
-                            versão {patient.whatsappConsentVersion ?? '—'} · origem:{' '}
+                            Aceite registrado em {formatDateTime(patient.whatsappOptInAt ?? '')} ·
+                            termo versão {patient.whatsappConsentVersion ?? '—'} · origem:{' '}
                             {patient.whatsappOptInSource === 'reception'
                                 ? 'recepção'
                                 : (patient.whatsappOptInSource ?? '—')}

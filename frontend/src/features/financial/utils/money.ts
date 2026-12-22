@@ -1,5 +1,6 @@
 import type {
     ClinicalServiceCategory,
+    ClinicalServiceType,
     CommissionBase,
     FinancialOrderStatus,
     FinancialPricingMode,
@@ -20,6 +21,25 @@ export const CLINICAL_SERVICE_CATEGORY_BADGE_CLASSES: Record<ClinicalServiceCate
         'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200',
     session:
         'border-teal-200 bg-teal-50 text-teal-800 dark:border-teal-800/70 dark:bg-teal-950/50 dark:text-teal-200',
+};
+
+export const CLINICAL_SERVICE_TYPE_LABELS: Record<ClinicalServiceType, string> = {
+    medicina: 'Medicina',
+    enfermagem: 'Enfermagem',
+    psicologia: 'Psicologia',
+    nutricao: 'Nutrição',
+    fisioterapia: 'Fisioterapia',
+    farmacia: 'Farmácia',
+    fonoaudiologia: 'Fonoaudiologia',
+    biomedicina: 'Biomedicina',
+    educacao_fisica: 'Educação física',
+    servico_social: 'Serviço social',
+    biologia: 'Biologia',
+    medicina_veterinaria: 'Medicina veterinária',
+    radiologia: 'Radiologia',
+    quimica: 'Química',
+    odontologia: 'Odontologia',
+    outro: 'Outro',
 };
 
 export const PRICING_MODE_LABELS: Record<FinancialPricingMode, string> = {

@@ -98,6 +98,10 @@ interface AppointmentFormDrawerProps {
     canViewPatients: boolean;
     canCreatePatients: boolean;
     onSaved: (savedDate: string) => void;
+    initialPatient?: { id: string; name: string; subtitle?: string | null } | null;
+    initialPlannedServices?: PlannedServiceDraft[] | null;
+    initialType?: AppointmentType;
+    onSavedAppointment?: (appointment: ApiAppointment) => void;
 }
 
 type FormTab = 'schedule' | 'services' | 'status';
@@ -147,6 +151,10 @@ function AppointmentFormDrawerContent({
     canViewPatients,
     canCreatePatients,
     onSaved,
+    initialPatient = null,
+    initialPlannedServices = null,
+    initialType,
+    onSavedAppointment,
 }: Omit<AppointmentFormDrawerProps, 'open'>) {
     const titleId = useId();
     const navigate = useNavigate();
@@ -164,6 +172,8 @@ function AppointmentFormDrawerContent({
         Boolean(activeEditing?.id),
     );
     const [editedServices, setEditedServices] = useState<PlannedServiceDraft[] | null>(null);
+    const initialServices =
+        initialPlannedServices && initialPlannedServices.length > 0 ? initialPlannedServices : null;
     const serverPlannedServices: PlannedServiceDraft[] = (
         appointmentFinancialSummary?.services ?? []
     )
@@ -178,7 +188,8 @@ function AppointmentFormDrawerContent({
             installmentPriceCents: svc.installmentPriceCents,
             materialCostCents: svc.materialCostCents,
         }));
-    const currentPlannedServices = editedServices ?? serverPlannedServices;
+    const currentPlannedServices =
+        editedServices ?? (activeEditing ? serverPlannedServices : (initialServices ?? []));
     const isServicesLockedByPaidOrder = appointmentFinancialSummary?.order?.status === 'paid';
     const [staleVersionBanner, setStaleVersionBanner] = useState(false);
     const [isReloadingLatest, setIsReloadingLatest] = useState(false);
@@ -197,7 +208,13 @@ function AppointmentFormDrawerContent({
                       displayName: editingAppointment.patientName,
                       subtitle: 'Paciente cadastrado',
                   }
-                : null,
+                : initialPatient
+                  ? {
+                        id: initialPatient.id,
+                        displayName: initialPatient.name,
+                        subtitle: initialPatient.subtitle ?? 'Paciente cadastrado',
+                    }
+                  : null,
     );
     const debouncedPatientQuery = useDebounce(patientQuery.trim(), 250);
     const hasMinimumPatientSearch = debouncedPatientQuery.length >= 1;
@@ -205,6 +222,8 @@ function AppointmentFormDrawerContent({
         date: initialDate,
         startTime: initialStartTime,
         professionalId: initialProfessionalId || professionals[0]?.id || '',
+        patient: initialPatient ? { id: initialPatient.id, name: initialPatient.name } : undefined,
+        type: initialType,
     });
     const {
         register,
@@ -425,6 +444,7 @@ function AppointmentFormDrawerContent({
 
     const onSubmit = async (values: AppointmentFormValues) => {
         try {
+            let savedAppointment: ApiAppointment | null = null;
             if (activeEditing) {
                 const payload = toUpdateAppointmentPayload(values, activeEditing, true);
                 const updated = await updateMutation.mutateAsync({
@@ -432,6 +452,7 @@ function AppointmentFormDrawerContent({
                     payload,
                     previousPatientId: activeEditing.patientId,
                 });
+                savedAppointment = updated;
                 if (editedServices !== null && !isServicesLockedByPaidOrder) {
                     await setServicesMutation.mutateAsync({
                         appointmentId: updated.id,
@@ -450,10 +471,12 @@ function AppointmentFormDrawerContent({
             } else {
                 const payload = toCreateAppointmentPayload(values, true);
                 const created = await createMutation.mutateAsync(payload);
-                if (editedServices && editedServices.length > 0) {
+                savedAppointment = created;
+                const servicesToPersist = editedServices ?? initialServices;
+                if (servicesToPersist && servicesToPersist.length > 0) {
                     await setServicesMutation.mutateAsync({
                         appointmentId: created.id,
-                        services: editedServices.map((s) => ({
+                        services: servicesToPersist.map((s) => ({
                             serviceId: s.serviceId,
                             quantity: s.quantity,
                             materialCostCents: s.materialCostCents,
@@ -467,6 +490,9 @@ function AppointmentFormDrawerContent({
                 });
             }
             onSaved(values.date);
+            if (savedAppointment) {
+                onSavedAppointment?.(savedAppointment);
+            }
         } catch (err) {
             if (
                 getApiErrorStatus(err) === 409 &&
@@ -1273,7 +1299,7 @@ function AppointmentFormDrawerContent({
 
 export function AppointmentFormDrawer(props: AppointmentFormDrawerProps) {
     if (!props.open) return null;
-    const formKey = `${props.editingAppointment?.id ?? 'new'}:${props.initialDate}:${props.initialStartTime}:${props.initialProfessionalId}`;
+    const formKey = `${props.editingAppointment?.id ?? 'new'}:${props.initialDate}:${props.initialStartTime}:${props.initialProfessionalId}:${props.initialPatient?.id ?? ''}:${props.initialType ?? ''}`;
     return (
         <AppointmentFormDrawerContent
             key={formKey}
@@ -1287,6 +1313,10 @@ export function AppointmentFormDrawer(props: AppointmentFormDrawerProps) {
             canViewPatients={props.canViewPatients}
             canCreatePatients={props.canCreatePatients}
             onSaved={props.onSaved}
+            initialPatient={props.initialPatient}
+            initialPlannedServices={props.initialPlannedServices}
+            initialType={props.initialType}
+            onSavedAppointment={props.onSavedAppointment}
         />
     );
 }

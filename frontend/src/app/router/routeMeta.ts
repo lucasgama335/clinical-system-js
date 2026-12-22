@@ -17,6 +17,7 @@ export const APP_ROUTES = {
     // Dashboard
     dashboardAdmin: `${APP_ROUTE_ROOT}/dashboard-administrativa`,
     dashboardProfessional: `${APP_ROUTE_ROOT}/dashboard-profissional`,
+    dentalFollowUp: `${APP_ROUTE_ROOT}/followup-odontologico`,
     appointments: `${APP_ROUTE_ROOT}/agendamentos`,
     queuePanel: `${APP_ROUTE_ROOT}/painel-tv`,
     whatsapp: `${APP_ROUTE_ROOT}/whatsapp`,

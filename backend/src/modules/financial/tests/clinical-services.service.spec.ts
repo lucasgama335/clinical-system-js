@@ -57,7 +57,6 @@ describe('[UNIT TEST]: Módulo Financeiro - ClinicalServicesService', () => {
                 name: 'Restauração em Resina',
                 category: 'procedure',
                 departmentId: DEPT_ODONTO_ID,
-                defaultDurationMinutes: 45,
                 cashPriceCents: 25000,
                 installmentPriceCents: 28000,
                 defaultMaterialCostCents: 4500,

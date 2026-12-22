@@ -151,6 +151,7 @@ export function AppointmentDetailDrawer({
     const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
     const [checkoutModalOpen, setCheckoutModalOpen] = useState(false);
     const [quickServiceSearch, setQuickServiceSearch] = useState('');
+    const [nowMs] = useState(() => Date.now());
     const [tabState, setTabState] = useState<{ appointmentId: string | null; tab: DetailTab }>({
         appointmentId: null,
         tab: 'overview',
@@ -322,7 +323,8 @@ export function AppointmentDetailDrawer({
         (nextStep.nextStatus !== 'in_progress' || isScheduleOwner),
     );
     const isAwaitingWhatsappConfirmation =
-        appointment.status === 'scheduled' || appointment.status === 'rescheduled';
+        (appointment.status === 'scheduled' || appointment.status === 'rescheduled') &&
+        new Date(appointment.startsAt).getTime() > nowMs;
     const showWhatsappConfirmButton = canUpdate && isAwaitingWhatsappConfirmation;
 
     const plannedCashTotalCents = plannedServices.reduce(

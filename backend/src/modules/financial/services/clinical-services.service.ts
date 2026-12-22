@@ -112,6 +112,7 @@ export class ClinicalServicesService {
                     entityId: created.id,
                     metadata: {
                         category: created.category,
+                        serviceType: created.serviceType,
                         cashPriceCents: created.cashPriceCents,
                         installmentPriceCents: created.installmentPriceCents,
                         defaultMaterialCostCents: created.defaultMaterialCostCents,

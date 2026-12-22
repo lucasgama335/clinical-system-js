@@ -7,6 +7,7 @@ import type { ApiAppointment, AppointmentStatus } from '@/features/appointments/
 import { getTodayIsoDate } from '@/features/appointments/utils/scheduleUtils';
 import { useCurrentUser } from '@/features/auth/api/authQueries';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
+import { useDentalFollowupProfessionalSummary } from '@/features/dental-followups/api/dentalFollowupsApi';
 import { usePayoutStatement } from '@/features/financial/api/financialApi';
 import { buttonVariants } from '@/shared/components/ui/buttonVariants';
 import { PERMISSIONS } from '@/shared/constants/permissions';
@@ -18,6 +19,7 @@ import { Link } from 'react-router';
 import { BirthdaysCard } from '../components/BirthdaysCard';
 import { DashboardViewSwitcher } from '../components/DashboardViewSwitcher';
 import { ProfessionalAgendaCard } from '../components/ProfessionalAgendaCard';
+import { ProfessionalDentalFollowUpCard } from '../components/ProfessionalDentalFollowUpCard';
 import { ProfessionalFinancialCard } from '../components/ProfessionalFinancialCard';
 import { ProfessionalQuickLinksCard } from '../components/ProfessionalQuickLinksCard';
 import { WelcomeHeroCard } from '../components/welcome-card/WelcomeHeroCard';
@@ -113,6 +115,11 @@ export function ProfessionalDashboardPage() {
         PERMISSIONS.PATIENTS_SHOW_ALL,
         PERMISSIONS.PATIENTS_CREATE,
     ]);
+    const canViewDentalFollowUp = canAny([
+        PERMISSIONS.DENTAL_FOLLOWUPS_SHOW,
+        PERMISSIONS.DENTAL_FOLLOWUPS_MANAGE,
+    ]);
+    const isDentist = currentUser?.professionalCouncilType?.trim().toUpperCase() === 'CRO';
 
     const todayIso = getTodayIsoDate();
     const tomorrowIso = addDaysIso(todayIso, 1);
@@ -146,6 +153,9 @@ export function ProfessionalDashboardPage() {
         },
         financialEnabled,
     );
+    const showDentalFollowUpCard = !loadingMyPermissions && isDentist && canViewDentalFollowUp;
+    const dentalFollowUpEnabled = showDentalFollowUpCard && Boolean(currentUserId);
+    const dentalFollowUpSummaryQuery = useDentalFollowupProfessionalSummary(dentalFollowUpEnabled);
 
     const allAppointments = weekAppointmentsQuery.data?.appointments ?? [];
     const todayAppointments: ApiAppointment[] = allAppointments
@@ -325,6 +335,16 @@ export function ProfessionalDashboardPage() {
                                 ))}
                             </div>
                         </section>
+                    )}
+
+                    {showDentalFollowUpCard && (
+                        <ProfessionalDentalFollowUpCard
+                            summary={dentalFollowUpSummaryQuery.data}
+                            isLoading={dentalFollowUpSummaryQuery.isLoading}
+                            isError={dentalFollowUpSummaryQuery.isError}
+                            error={dentalFollowUpSummaryQuery.error}
+                            onRetry={() => void dentalFollowUpSummaryQuery.refetch()}
+                        />
                     )}
 
                     <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12">

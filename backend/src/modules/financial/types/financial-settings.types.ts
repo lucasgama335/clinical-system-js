@@ -1,6 +1,6 @@
-import type { ClinicalServiceCategory, CommissionBase, FinancialPricingMode } from '@/database/schemas/financial.schema';
+import type { ClinicalServiceCategory, ClinicalServiceType, CommissionBase, FinancialPricingMode } from '@/database/schemas/financial.schema';
 
-export type { ClinicalServiceCategory, CommissionBase, FinancialPricingMode };
+export type { ClinicalServiceCategory, ClinicalServiceType, CommissionBase, FinancialPricingMode };
 
 export interface ScopedLinkItem {
     id: string;
@@ -17,11 +17,11 @@ export interface ClinicalServiceView {
     id: string;
     name: string;
     category: ClinicalServiceCategory;
+    serviceType: ClinicalServiceType | null;
     departmentId: string | null;
     departmentName: string | null;
     departments: ScopedLinkItem[];
     professionals: ScopedLinkItem[];
-    defaultDurationMinutes: number | null;
     cashPriceCents: number;
     installmentPriceCents: number;
     defaultMaterialCostCents: number;
@@ -36,6 +36,7 @@ export interface ClinicalServicesListFilters {
     limit: number;
     search?: string;
     category?: ClinicalServiceCategory;
+    serviceType?: ClinicalServiceType;
     departmentId?: string;
     professionalId?: string;
     forProfessionalId?: string;
@@ -56,10 +57,10 @@ export interface ClinicalServicesListResult {
 export interface CreateClinicalServiceInput {
     name: string;
     category: ClinicalServiceCategory;
+    serviceType?: ClinicalServiceType | null;
     departmentId?: string | null;
     departmentIds?: string[];
     professionalIds?: string[];
-    defaultDurationMinutes?: number | null;
     cashPriceCents: number;
     installmentPriceCents: number;
     defaultMaterialCostCents?: number;
@@ -70,10 +71,10 @@ export interface CreateClinicalServiceInput {
 export interface UpdateClinicalServiceInput {
     name?: string;
     category?: ClinicalServiceCategory;
+    serviceType?: ClinicalServiceType | null;
     departmentId?: string | null;
     departmentIds?: string[];
     professionalIds?: string[];
-    defaultDurationMinutes?: number | null;
     cashPriceCents?: number;
     installmentPriceCents?: number;
     defaultMaterialCostCents?: number;

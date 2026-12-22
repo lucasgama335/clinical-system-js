@@ -36,9 +36,9 @@ const CLINICAL_SERVICE_BASE_SELECT = {
     id: clinicalServices.id,
     name: clinicalServices.name,
     category: clinicalServices.category,
+    serviceType: clinicalServices.serviceType,
     departmentId: clinicalServices.departmentId,
     departmentName: departments.name,
-    defaultDurationMinutes: clinicalServices.defaultDurationMinutes,
     cashPriceCents: clinicalServices.cashPriceCents,
     installmentPriceCents: clinicalServices.installmentPriceCents,
     defaultMaterialCostCents: clinicalServices.defaultMaterialCostCents,
@@ -52,9 +52,9 @@ type ClinicalServiceBaseRow = {
     id: string;
     name: string;
     category: ClinicalServiceView['category'];
+    serviceType: ClinicalServiceView['serviceType'];
     departmentId: string | null;
     departmentName: string | null;
-    defaultDurationMinutes: number | null;
     cashPriceCents: number;
     installmentPriceCents: number;
     defaultMaterialCostCents: number;
@@ -117,11 +117,11 @@ export class DrizzleClinicalServicesRepository implements IClinicalServicesRepos
                 id: row.id,
                 name: row.name,
                 category: row.category,
+                serviceType: row.serviceType,
                 departmentId: primaryDept ? primaryDept.id : row.departmentId,
                 departmentName: primaryDept ? primaryDept.name : row.departmentName,
                 departments: linkedDepartments,
                 professionals: profMap.get(row.id) ?? [],
-                defaultDurationMinutes: row.defaultDurationMinutes,
                 cashPriceCents: row.cashPriceCents,
                 installmentPriceCents: row.installmentPriceCents,
                 defaultMaterialCostCents: row.defaultMaterialCostCents,
@@ -141,6 +141,9 @@ export class DrizzleClinicalServicesRepository implements IClinicalServicesRepos
         }
         if (filters.category) {
             conditions.push(eq(clinicalServices.category, filters.category));
+        }
+        if (filters.serviceType) {
+            conditions.push(eq(clinicalServices.serviceType, filters.serviceType));
         }
         if (filters.departmentId) {
             conditions.push(
@@ -298,8 +301,8 @@ export class DrizzleClinicalServicesRepository implements IClinicalServicesRepos
             .values({
                 name: data.name,
                 category: data.category,
+                serviceType: data.serviceType ?? null,
                 departmentId: primaryDepartmentId,
-                defaultDurationMinutes: data.defaultDurationMinutes ?? null,
                 cashPriceCents: data.cashPriceCents,
                 installmentPriceCents: data.installmentPriceCents,
                 defaultMaterialCostCents: data.defaultMaterialCostCents ?? 0,
@@ -349,8 +352,8 @@ export class DrizzleClinicalServicesRepository implements IClinicalServicesRepos
             .set({
                 ...(data.name !== undefined ? { name: data.name } : {}),
                 ...(data.category !== undefined ? { category: data.category } : {}),
+                ...(data.serviceType !== undefined ? { serviceType: data.serviceType } : {}),
                 ...(data.departmentIds !== undefined ? { departmentId: data.departmentIds[0] ?? null } : {}),
-                ...(data.defaultDurationMinutes !== undefined ? { defaultDurationMinutes: data.defaultDurationMinutes } : {}),
                 ...(data.cashPriceCents !== undefined ? { cashPriceCents: data.cashPriceCents } : {}),
                 ...(data.installmentPriceCents !== undefined ? { installmentPriceCents: data.installmentPriceCents } : {}),
                 ...(data.defaultMaterialCostCents !== undefined ? { defaultMaterialCostCents: data.defaultMaterialCostCents } : {}),

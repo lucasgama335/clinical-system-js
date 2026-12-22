@@ -28,6 +28,14 @@ export const AUDIT_ENTITY_OPTIONS = [
     { value: 'queue_ticket', label: 'Senha de atendimento' },
     { value: 'upload', label: 'Upload / Arquivo' },
     { value: 'metrics', label: 'Métricas' },
+    { value: 'whatsapp_session', label: 'Sessão do WhatsApp' },
+    { value: 'whatsapp_template', label: 'Template do WhatsApp' },
+    { value: 'whatsapp_automation_rule', label: 'Automação do WhatsApp' },
+    { value: 'whatsapp_campaign', label: 'Campanha do WhatsApp' },
+    { value: 'whatsapp_message', label: 'Mensagem do WhatsApp' },
+    { value: 'dental_followup', label: 'Serviço do FollowUp Odontológico' },
+    { value: 'dental_label', label: 'Rótulo do FollowUp Odontológico' },
+    { value: 'dental_laboratory', label: 'Laboratório do FollowUp Odontológico' },
 ] as const;
 
 const ENTITY_LABEL_MAP: Record<string, string> = Object.fromEntries(
@@ -40,6 +48,7 @@ const ACTION_LABEL_MAP: Record<string, string> = {
     'appointment.updated': 'Agendamento atualizado',
     'appointment.status_changed': 'Situação do agendamento alterada',
     'appointment.deleted': 'Agendamento excluído',
+    'appointment.whatsapp_confirmation_sent': 'Confirmação de consulta enviada por WhatsApp',
     'appointment_grant.created': 'Autorização de agenda concedida',
     'appointment_grant.revoked': 'Autorização de agenda revogada',
     'patient.created': 'Paciente cadastrado',
@@ -76,6 +85,8 @@ const ACTION_LABEL_MAP: Record<string, string> = {
     'clinical_evolution_grant.revoked': 'Autorização de leitura clínica revogada',
     'patient.updated': 'Cadastro de paciente atualizado',
     'patient.deleted': 'Paciente excluído',
+    'patient.whatsapp_opt_in': 'Aceite de comunicações por WhatsApp registrado',
+    'patient.whatsapp_opt_out': 'Aceite de comunicações por WhatsApp revogado',
     'user.created': 'Usuário criado',
     'user.profile_updated': 'Perfil próprio atualizado',
     'user.updated': 'Usuário atualizado',
@@ -150,6 +161,37 @@ const ACTION_LABEL_MAP: Record<string, string> = {
     'metrics.inactive_patients_viewed': 'Pacientes inativos consultados',
     'metrics.exported': 'Relatório de métricas exportado',
     'access.denied': 'Tentativa de acesso negada',
+    'whatsapp.session_connect_requested': 'Conexão do WhatsApp solicitada',
+    'whatsapp.session_paused': 'Envios do WhatsApp pausados',
+    'whatsapp.session_resumed': 'Envios do WhatsApp retomados',
+    'whatsapp.session_logout_requested': 'Desconexão do WhatsApp solicitada',
+    'whatsapp.session_settings_updated': 'Configurações do WhatsApp atualizadas',
+    'whatsapp.template_created': 'Template de WhatsApp criado',
+    'whatsapp.template_updated': 'Template de WhatsApp atualizado',
+    'whatsapp.template_deleted': 'Template de WhatsApp excluído',
+    'whatsapp.rule_created': 'Automação de WhatsApp criada',
+    'whatsapp.rule_updated': 'Automação de WhatsApp atualizada',
+    'whatsapp.rule_deleted': 'Automação de WhatsApp excluída',
+    'whatsapp.campaign_created': 'Campanha de WhatsApp criada',
+    'whatsapp.campaign_updated': 'Campanha de WhatsApp atualizada',
+    'whatsapp.campaign_started': 'Campanha de WhatsApp iniciada',
+    'whatsapp.campaign_paused': 'Campanha de WhatsApp pausada',
+    'whatsapp.campaign_cancelled': 'Campanha de WhatsApp cancelada',
+    'whatsapp.message_sent': 'Mensagem de WhatsApp enviada',
+    'whatsapp.message_failed': 'Falha no envio de mensagem de WhatsApp',
+    'whatsapp.message_cancelled': 'Mensagem de WhatsApp cancelada',
+    'whatsapp.fallback_email_enqueued': 'E-mail de fallback enfileirado',
+    'dental_followup.created': 'Serviço do FollowUp Odontológico criado',
+    'dental_followup.updated': 'Serviço do FollowUp Odontológico atualizado',
+    'dental_followup.stage_changed': 'Etapa do serviço do FollowUp Odontológico alterada',
+    'dental_followup.note_added': 'Anotação adicionada ao serviço do FollowUp Odontológico',
+    'dental_followup.links_updated': 'Vínculos do serviço do FollowUp Odontológico atualizados',
+    'dental_label.created': 'Rótulo do FollowUp Odontológico criado',
+    'dental_label.updated': 'Rótulo do FollowUp Odontológico atualizado',
+    'dental_label.deleted': 'Rótulo do FollowUp Odontológico excluído',
+    'dental_laboratory.created': 'Laboratório do FollowUp Odontológico cadastrado',
+    'dental_laboratory.updated': 'Laboratório do FollowUp Odontológico atualizado',
+    'dental_laboratory.deleted': 'Laboratório do FollowUp Odontológico excluído',
 };
 
 interface AuditActionAreaDefinition {
@@ -159,7 +201,9 @@ interface AuditActionAreaDefinition {
 
 const ACTION_AREA_DEFINITIONS: readonly AuditActionAreaDefinition[] = [
     { key: 'patients', label: 'Pacientes e prontuário' },
+    { key: 'dental', label: 'FollowUp Odontológico' },
     { key: 'appointments', label: 'Agenda' },
+    { key: 'whatsapp', label: 'WhatsApp' },
     { key: 'access', label: 'Usuários e permissões' },
     { key: 'financial', label: 'Financeiro e repasses' },
     { key: 'services', label: 'Serviços, filas e painéis' },
@@ -174,7 +218,15 @@ function getAuditActionAreaKey(action: string): string {
     if (action.startsWith('patient') || action.startsWith('clinical_evolution_grant')) {
         return 'patients';
     }
+    if (
+        action.startsWith('dental_followup') ||
+        action.startsWith('dental_label') ||
+        action.startsWith('dental_laboratory')
+    ) {
+        return 'dental';
+    }
     if (action.startsWith('appointment')) return 'appointments';
+    if (action.startsWith('whatsapp.')) return 'whatsapp';
     if (
         action.startsWith('user') ||
         action.startsWith('auth.') ||

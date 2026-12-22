@@ -6,6 +6,24 @@ import { users } from './auth.schema';
 import { patients } from './patients.schema';
 
 export const clinicalServiceCategory = pgEnum('clinical_service_category', ['consultation', 'exam', 'procedure', 'session']);
+export const clinicalServiceType = pgEnum('clinical_service_type', [
+    'medicina',
+    'enfermagem',
+    'psicologia',
+    'nutricao',
+    'fisioterapia',
+    'farmacia',
+    'fonoaudiologia',
+    'biomedicina',
+    'educacao_fisica',
+    'servico_social',
+    'biologia',
+    'medicina_veterinaria',
+    'radiologia',
+    'quimica',
+    'odontologia',
+    'outro',
+]);
 export const financialPricingMode = pgEnum('financial_pricing_mode', ['cash', 'installment']);
 export const commissionBase = pgEnum('commission_base', ['net', 'gross']);
 export const financialBillingType = pgEnum('financial_billing_type', ['private', 'insurance']);
@@ -13,6 +31,7 @@ export const financialOrderStatus = pgEnum('financial_order_status', ['pending',
 export const professionalPayoutStatus = pgEnum('professional_payout_status', ['paid', 'cancelled']);
 
 export type ClinicalServiceCategory = (typeof clinicalServiceCategory.enumValues)[number];
+export type ClinicalServiceType = (typeof clinicalServiceType.enumValues)[number];
 export type FinancialPricingMode = (typeof financialPricingMode.enumValues)[number];
 export type CommissionBase = (typeof commissionBase.enumValues)[number];
 export type FinancialBillingType = (typeof financialBillingType.enumValues)[number];
@@ -44,8 +63,8 @@ export const clinicalServices = pgTable(
         id: uuid('id').defaultRandom().primaryKey(),
         name: varchar('name', { length: 180 }).notNull(),
         category: clinicalServiceCategory('category').notNull(),
+        serviceType: clinicalServiceType('service_type'),
         departmentId: uuid('department_id').references(() => departments.id, { onDelete: 'set null' }),
-        defaultDurationMinutes: integer('default_duration_minutes'),
         cashPriceCents: integer('cash_price_cents').notNull(),
         installmentPriceCents: integer('installment_price_cents').notNull(),
         defaultMaterialCostCents: integer('default_material_cost_cents').default(0).notNull(),
@@ -60,13 +79,10 @@ export const clinicalServices = pgTable(
         check('clinical_services_cash_price_non_neg_chk', sql`${table.cashPriceCents} >= 0`),
         check('clinical_services_inst_price_non_neg_chk', sql`${table.installmentPriceCents} >= 0`),
         check('clinical_services_material_cost_non_neg_chk', sql`${table.defaultMaterialCostCents} >= 0`),
-        check(
-            'clinical_services_duration_range_chk',
-            sql`${table.defaultDurationMinutes} IS NULL OR (${table.defaultDurationMinutes} >= 5 AND ${table.defaultDurationMinutes} <= 720)`,
-        ),
         uniqueIndex('clinical_services_name_lower_uidx').on(sql`lower(${table.name})`),
         index('clinical_services_name_trgm_idx').using('gin', table.name.op('gin_trgm_ops')),
         index('clinical_services_category_active_idx').on(table.category, table.isActive),
+        index('clinical_services_type_active_idx').on(table.serviceType, table.isActive),
         index('clinical_services_department_id_idx').on(table.departmentId),
     ],
 );

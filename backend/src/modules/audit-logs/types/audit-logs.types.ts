@@ -148,6 +148,17 @@ export const AUDIT_ACTIONS = {
     PATIENT_WHATSAPP_OPT_IN: 'patient.whatsapp_opt_in',
     PATIENT_WHATSAPP_OPT_OUT: 'patient.whatsapp_opt_out',
     ACCESS_DENIED: 'access.denied',
+    DENTAL_FOLLOWUP_CREATED: 'dental_followup.created',
+    DENTAL_FOLLOWUP_UPDATED: 'dental_followup.updated',
+    DENTAL_FOLLOWUP_STAGE_CHANGED: 'dental_followup.stage_changed',
+    DENTAL_FOLLOWUP_NOTE_ADDED: 'dental_followup.note_added',
+    DENTAL_FOLLOWUP_LINKS_UPDATED: 'dental_followup.links_updated',
+    DENTAL_LABEL_CREATED: 'dental_label.created',
+    DENTAL_LABEL_UPDATED: 'dental_label.updated',
+    DENTAL_LABEL_DELETED: 'dental_label.deleted',
+    DENTAL_LABORATORY_CREATED: 'dental_laboratory.created',
+    DENTAL_LABORATORY_UPDATED: 'dental_laboratory.updated',
+    DENTAL_LABORATORY_DELETED: 'dental_laboratory.deleted',
 } as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS] | (string & {});

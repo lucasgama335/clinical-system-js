@@ -22,6 +22,10 @@ import type {
     MetricsPayoutBasis,
 } from '../types';
 import { PERIOD_PRESET_OPTIONS } from '../utils/metricsPeriodPresets';
+import {
+    MetricsDepartmentSearchField,
+    MetricsProfessionalSearchField,
+} from './MetricsEntitySearchFields';
 
 export interface MetricsFilterBarProps {
     periodPreset: MetricsPeriodPreset;
@@ -94,14 +98,12 @@ export function MetricsFilterBar({
     onRefresh,
 }: MetricsFilterBarComponentProps) {
     const [filtersOpen, setFiltersOpen] = useState(false);
-    const { data: departments = [] } = useDepartmentOptions('', true);
-    const { data: professionals = [] } = useAppointmentProfessionals(true);
-
-    const departmentMissing =
-        Boolean(departmentId) && !departments.some((department) => department.id === departmentId);
-    const professionalMissing =
-        Boolean(professionalId) &&
-        !professionals.some((professional) => professional.id === professionalId);
+    const { data: departments = [], isLoading: isLoadingDepartments } = useDepartmentOptions(
+        '',
+        true,
+    );
+    const { data: professionals = [], isLoading: isLoadingProfessionals } =
+        useAppointmentProfessionals(true);
 
     const chips: FilterChip[] = [];
     if (departmentId) {
@@ -321,38 +323,19 @@ export function MetricsFilterBar({
                         </div>
                     )}
 
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <Select
-                            label="Departamento"
+                    <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+                        <MetricsDepartmentSearchField
+                            departments={departments}
                             value={departmentId}
-                            onChange={(event) => onDepartmentChange(event.target.value)}
-                        >
-                            <option value="">Todos os departamentos</option>
-                            {departmentMissing && (
-                                <option value={departmentId}>Departamento selecionado</option>
-                            )}
-                            {departments.map((department) => (
-                                <option key={department.id} value={department.id}>
-                                    {department.name}
-                                </option>
-                            ))}
-                        </Select>
-
-                        <Select
-                            label="Profissional"
+                            loading={isLoadingDepartments}
+                            onChange={onDepartmentChange}
+                        />
+                        <MetricsProfessionalSearchField
+                            professionals={professionals}
                             value={professionalId}
-                            onChange={(event) => onProfessionalChange(event.target.value)}
-                        >
-                            <option value="">Todos os profissionais</option>
-                            {professionalMissing && (
-                                <option value={professionalId}>Profissional selecionado</option>
-                            )}
-                            {professionals.map((professional) => (
-                                <option key={professional.id} value={professional.id}>
-                                    {professional.name}
-                                </option>
-                            ))}
-                        </Select>
+                            loading={isLoadingProfessionals}
+                            onChange={onProfessionalChange}
+                        />
                     </div>
 
                     {canViewFinancial && (

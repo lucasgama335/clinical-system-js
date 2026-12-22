@@ -25,6 +25,9 @@ export class InMemoryClinicalServicesRepository implements IClinicalServicesRepo
         if (filters.category) {
             rows = rows.filter((item) => item.category === filters.category);
         }
+        if (filters.serviceType) {
+            rows = rows.filter((item) => item.serviceType === filters.serviceType);
+        }
         if (filters.departmentId) {
             rows = rows.filter((item) => item.departmentId === filters.departmentId || item.departments.some((d) => d.id === filters.departmentId));
         }
@@ -109,11 +112,11 @@ export class InMemoryClinicalServicesRepository implements IClinicalServicesRepo
             id: crypto.randomUUID(),
             name: data.name,
             category: data.category,
+            serviceType: data.serviceType ?? null,
             departmentId: primaryDept?.id ?? null,
             departmentName: primaryDept?.name ?? null,
             departments: linkedDepartments,
             professionals: linkedProfessionals,
-            defaultDurationMinutes: data.defaultDurationMinutes ?? null,
             cashPriceCents: data.cashPriceCents,
             installmentPriceCents: data.installmentPriceCents,
             defaultMaterialCostCents: data.defaultMaterialCostCents ?? 0,
@@ -153,11 +156,11 @@ export class InMemoryClinicalServicesRepository implements IClinicalServicesRepo
             ...existing,
             name: data.name ?? existing.name,
             category: data.category ?? existing.category,
+            serviceType: data.serviceType !== undefined ? data.serviceType : existing.serviceType,
             departmentId: primaryDept?.id ?? null,
             departmentName: primaryDept?.name ?? null,
             departments: nextDepartments,
             professionals: nextProfessionals,
-            defaultDurationMinutes: data.defaultDurationMinutes !== undefined ? data.defaultDurationMinutes : existing.defaultDurationMinutes,
             cashPriceCents: data.cashPriceCents ?? existing.cashPriceCents,
             installmentPriceCents: data.installmentPriceCents ?? existing.installmentPriceCents,
             defaultMaterialCostCents: data.defaultMaterialCostCents ?? existing.defaultMaterialCostCents,

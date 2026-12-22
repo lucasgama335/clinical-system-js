@@ -2,7 +2,7 @@ import { Avatar } from '@/shared/components/ui/Avatar';
 import { cn } from '@/shared/utils/cn';
 import { Check, ChevronDown, Search, Star, Users, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import type { AppointmentProfessionalOption, AppointmentVisibilityScope } from '../types';
+import type { AppointmentProfessionalOption } from '../types';
 import { loadFavoriteProfessionalIds, saveFavoriteProfessionalIds } from '../utils/scheduleUtils';
 
 type PopoverFilterTab = 'with-appointments' | 'all' | 'favorites';
@@ -11,7 +11,6 @@ interface ProfessionalSelectorProps {
     professionals: readonly AppointmentProfessionalOption[];
     selectedProfessionalId: string;
     currentUserId: string;
-    visibilityScope: AppointmentVisibilityScope;
     countByProfessional: Readonly<Record<string, number>>;
     onSelectProfessionalId: (professionalId: string) => void;
     favoriteIds?: readonly string[];
@@ -30,7 +29,6 @@ export function ProfessionalSelector({
     professionals,
     selectedProfessionalId,
     currentUserId,
-    visibilityScope,
     countByProfessional,
     onSelectProfessionalId,
     favoriteIds: controlledFavoriteIds,
@@ -47,16 +45,12 @@ export function ProfessionalSelector({
     const containerRef = useRef<HTMLDivElement>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
 
-    const canSelectAll = visibilityScope === 'all';
-    const hasMultipleOptions = canSelectAll || professionals.length > 1;
+    const hasMultipleOptions = professionals.length > 1;
     const effectiveFavoriteIds = controlledFavoriteIds ?? internalFavoriteIds;
     const favoriteSet = useMemo(() => new Set(effectiveFavoriteIds), [effectiveFavoriteIds]);
 
     const selectedProfessional = useMemo(
-        () =>
-            selectedProfessionalId === 'all'
-                ? null
-                : (professionals.find((p) => p.id === selectedProfessionalId) ?? null),
+        () => professionals.find((p) => p.id === selectedProfessionalId) ?? null,
         [professionals, selectedProfessionalId],
     );
 
@@ -168,21 +162,33 @@ export function ProfessionalSelector({
         }
     };
 
-    const totalCount = countByProfessional.all ?? 0;
-    const activeCount =
-        selectedProfessionalId === 'all'
-            ? totalCount
-            : (countByProfessional[selectedProfessionalId] ?? 0);
+    const activeCount = selectedProfessionalId
+        ? (countByProfessional[selectedProfessionalId] ?? 0)
+        : 0;
     const isCurrentUserActive = selectedProfessionalId === currentUserId;
     const hasCurrentUserOption = professionals.some((p) => p.id === currentUserId);
 
     if (!hasMultipleOptions) {
         const selfProf = professionals.find((p) => p.id === currentUserId) ?? professionals[0];
+        if (!selfProf) {
+            return null;
+        }
+        const selected = selectedProfessionalId === selfProf.id;
         return (
-            <div className="inline-flex min-h-10 items-center gap-2.5 rounded-lg border border-brand-700/40 bg-brand-50/50 px-3 text-xs dark:border-brand-500/40 dark:bg-brand-500/15">
+            <button
+                type="button"
+                onClick={() => onSelectProfessionalId(selfProf.id)}
+                aria-pressed={selected}
+                className={cn(
+                    'inline-flex min-h-10 cursor-pointer items-center gap-2.5 rounded-lg border px-3 text-xs transition-colors',
+                    selected
+                        ? 'border-brand-700/40 bg-brand-50/50 dark:border-brand-500/40 dark:bg-brand-500/15'
+                        : 'border-slate-200 bg-white hover:border-brand-300 hover:bg-brand-50/40 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-brand-500/50 dark:hover:bg-brand-500/10',
+                )}
+            >
                 <Avatar
-                    name={selfProf?.name ?? 'Minha agenda'}
-                    src={selfProf?.avatarUrl}
+                    name={selfProf.name}
+                    src={selfProf.avatarUrl}
                     size="sm"
                     className="h-8 w-8 text-[11px]"
                 />
@@ -190,12 +196,14 @@ export function ProfessionalSelector({
                     Minha agenda:
                 </span>
                 <span className="font-semibold text-slate-950 dark:text-white truncate">
-                    {selfProf?.name ?? 'Profissional'}
+                    {selfProf.name}
                 </span>
-                <span className="font-mono text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
-                    {totalCount}
-                </span>
-            </div>
+                {selected && (
+                    <span className="font-mono text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
+                        {countByProfessional[selfProf.id] ?? 0}
+                    </span>
+                )}
+            </button>
         );
     }
 
@@ -248,15 +256,17 @@ export function ProfessionalSelector({
                                 <span className="font-semibold text-slate-950 dark:text-white truncate">
                                     {selectedProfessional
                                         ? selectedProfessional.name
-                                        : 'Todos os profissionais'}
+                                        : 'Selecione um profissional'}
                                 </span>
                             </span>
                         </span>
 
                         <span className="flex items-center gap-1.5 shrink-0">
-                            <span className="font-mono text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
-                                {activeCount}
-                            </span>
+                            {selectedProfessional && (
+                                <span className="font-mono text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
+                                    {activeCount}
+                                </span>
+                            )}
                             <ChevronDown
                                 className={cn(
                                     'h-4 w-4 text-slate-400 transition-transform',
@@ -266,18 +276,6 @@ export function ProfessionalSelector({
                             />
                         </span>
                     </button>
-
-                    {canSelectAll && selectedProfessional && (
-                        <button
-                            type="button"
-                            onClick={() => handleSelect('all')}
-                            aria-label="Voltar para todos os profissionais"
-                            title="Mostrar todos os profissionais"
-                            className="ml-1 inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-800 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100 transition-colors cursor-pointer shrink-0"
-                        >
-                            <X className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-                    )}
                 </div>
 
                 {open && (
@@ -364,48 +362,6 @@ export function ProfessionalSelector({
                                 })}
                             </div>
                         </div>
-
-                        {canSelectAll && (
-                            <div className="border-b border-slate-200/75 p-1.5 dark:border-slate-800">
-                                <button
-                                    type="button"
-                                    role="option"
-                                    aria-selected={selectedProfessionalId === 'all'}
-                                    onClick={() => handleSelect('all')}
-                                    className={cn(
-                                        'w-full flex items-center justify-between gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs transition-colors cursor-pointer',
-                                        selectedProfessionalId === 'all'
-                                            ? 'bg-brand-50/80 text-brand-950 dark:bg-brand-500/15 dark:text-brand-100'
-                                            : 'text-slate-800 hover:bg-slate-100/80 dark:text-slate-200 dark:hover:bg-slate-800/70',
-                                    )}
-                                >
-                                    <span className="flex items-center gap-2.5 min-w-0">
-                                        <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-slate-200/80 text-slate-700 dark:bg-slate-800 dark:text-slate-200 shrink-0">
-                                            <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                                        </span>
-                                        <span className="min-w-0">
-                                            <span className="block font-semibold truncate">
-                                                Todos os profissionais
-                                            </span>
-                                            <span className="block text-[11px] text-slate-500 dark:text-slate-400">
-                                                Visão consolidada do período
-                                            </span>
-                                        </span>
-                                    </span>
-                                    <span className="flex items-center gap-2 shrink-0">
-                                        <span className="font-mono text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
-                                            {totalCount}
-                                        </span>
-                                        {selectedProfessionalId === 'all' && (
-                                            <Check
-                                                className="h-4 w-4 text-brand-700 dark:text-brand-300"
-                                                aria-hidden="true"
-                                            />
-                                        )}
-                                    </span>
-                                </button>
-                            </div>
-                        )}
 
                         <div
                             role="listbox"
@@ -550,15 +506,7 @@ export function ProfessionalSelector({
             {hasCurrentUserOption && (
                 <button
                     type="button"
-                    onClick={() =>
-                        onSelectProfessionalId(
-                            isCurrentUserActive
-                                ? canSelectAll
-                                    ? 'all'
-                                    : currentUserId
-                                : currentUserId,
-                        )
-                    }
+                    onClick={() => onSelectProfessionalId(currentUserId)}
                     aria-pressed={isCurrentUserActive}
                     className={cn(
                         'hidden sm:inline-flex min-h-9.5 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap',

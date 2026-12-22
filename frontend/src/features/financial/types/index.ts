@@ -1,4 +1,21 @@
 export type ClinicalServiceCategory = 'consultation' | 'exam' | 'procedure' | 'session';
+export type ClinicalServiceType =
+    | 'medicina'
+    | 'enfermagem'
+    | 'psicologia'
+    | 'nutricao'
+    | 'fisioterapia'
+    | 'farmacia'
+    | 'fonoaudiologia'
+    | 'biomedicina'
+    | 'educacao_fisica'
+    | 'servico_social'
+    | 'biologia'
+    | 'medicina_veterinaria'
+    | 'radiologia'
+    | 'quimica'
+    | 'odontologia'
+    | 'outro';
 export type FinancialPricingMode = 'cash' | 'installment';
 export type CommissionBase = 'net' | 'gross';
 export type FinancialBillingType = 'private' | 'insurance';
@@ -20,11 +37,11 @@ export interface ApiClinicalService {
     id: string;
     name: string;
     category: ClinicalServiceCategory;
+    serviceType: ClinicalServiceType | null;
     departmentId: string | null;
     departmentName: string | null;
     departments: ApiScopedLinkItem[];
     professionals: ApiScopedLinkItem[];
-    defaultDurationMinutes: number | null;
     cashPriceCents: number;
     installmentPriceCents: number;
     defaultMaterialCostCents: number;
@@ -39,6 +56,7 @@ export interface ClinicalServicesListQueryParams {
     limit?: number;
     search?: string;
     category?: ClinicalServiceCategory;
+    serviceType?: ClinicalServiceType;
     departmentId?: string;
     professionalId?: string;
     forProfessionalId?: string;
@@ -49,10 +67,10 @@ export interface ClinicalServicesListQueryParams {
 export interface CreateClinicalServicePayload {
     name: string;
     category: ClinicalServiceCategory;
+    serviceType?: ClinicalServiceType | null;
     departmentId?: string | null;
     departmentIds?: string[];
     professionalIds?: string[];
-    defaultDurationMinutes?: number | null;
     cashPriceCents: number;
     installmentPriceCents: number;
     defaultMaterialCostCents?: number;
@@ -63,10 +81,10 @@ export interface CreateClinicalServicePayload {
 export interface UpdateClinicalServicePayload {
     name?: string;
     category?: ClinicalServiceCategory;
+    serviceType?: ClinicalServiceType | null;
     departmentId?: string | null;
     departmentIds?: string[];
     professionalIds?: string[];
-    defaultDurationMinutes?: number | null;
     cashPriceCents?: number;
     installmentPriceCents?: number;
     defaultMaterialCostCents?: number;

@@ -18,6 +18,8 @@ export const PERMISSIONS = {
     CLINICAL_EVOLUTIONS_UPDATE: 'clinical-evolutions:update',
     CLINICAL_EVOLUTIONS_UPDATE_ALL: 'clinical-evolutions:update-all',
     DASHBOARD_ADMIN: 'dashboard:admin',
+    DENTAL_FOLLOWUPS_SHOW: 'dental-followups:show',
+    DENTAL_FOLLOWUPS_MANAGE: 'dental-followups:manage',
     DEPARTMENTS_CREATE: 'departments:create',
     DEPARTMENTS_DELETE: 'departments:delete',
     DEPARTMENTS_SHOW: 'departments:show',

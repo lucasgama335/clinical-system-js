@@ -2,6 +2,7 @@ import { QUEUE_PRIORITY_BADGE_CLASSES } from '@/features/queue-panel/utils/queue
 import { Avatar } from '@/shared/components/ui/Avatar';
 import { cn } from '@/shared/utils/cn';
 import { CheckCircle2, ChevronRight, Clock, Loader2, MessageCircle, Play } from 'lucide-react';
+import { useState } from 'react';
 import type { ApiAppointment, AppointmentStatus } from '../types';
 import {
     APPOINTMENT_STATUS_LABELS,
@@ -50,11 +51,13 @@ export function AppointmentRow({
     onQuickStatusChange,
     onWhatsappConfirm,
 }: AppointmentRowProps) {
+    const [nowMs] = useState(() => Date.now());
     const duration = getDurationMinutes(appointment.startTime, appointment.endTime);
     const quickNext = QUICK_NEXT_ACTION[appointment.status];
     const QuickIcon = quickNext?.icon;
     const isAwaitingWhatsappConfirmation =
-        appointment.status === 'scheduled' || appointment.status === 'rescheduled';
+        (appointment.status === 'scheduled' || appointment.status === 'rescheduled') &&
+        new Date(appointment.startsAt).getTime() > nowMs;
     const isCancelled = appointment.status === 'cancelled';
     const isWaitlist = appointment.status === 'waitlist';
 

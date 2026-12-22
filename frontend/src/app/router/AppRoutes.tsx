@@ -56,6 +56,11 @@ const SchedulePage = lazy(() =>
         default: m.SchedulePage,
     })),
 );
+const DentalFollowUpPage = lazy(() =>
+    import('@/features/dental-followups/pages/DentalFollowUpPage').then((m) => ({
+        default: m.DentalFollowUpPage,
+    })),
+);
 const ProfilePage = lazy(() =>
     import('@/features/profile/pages/ProfilePage').then((m) => ({ default: m.ProfilePage })),
 );
@@ -256,6 +261,20 @@ const appRouter = createBrowserRouter([
                     {
                         path: APP_ROUTES.appointments,
                         element: <SchedulePage />,
+                    },
+                    {
+                        path: APP_ROUTES.dentalFollowUp,
+                        element: (
+                            <PermissionRoute
+                                mode="any"
+                                requiredPermissions={[
+                                    PERMISSIONS.DENTAL_FOLLOWUPS_SHOW,
+                                    PERMISSIONS.DENTAL_FOLLOWUPS_MANAGE,
+                                ]}
+                            >
+                                <DentalFollowUpPage />
+                            </PermissionRoute>
+                        ),
                     },
                     {
                         path: APP_ROUTES.queuePanel,

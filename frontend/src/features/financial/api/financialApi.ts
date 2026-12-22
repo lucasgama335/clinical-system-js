@@ -249,6 +249,19 @@ export function useFinancialCheckoutContext(enabled = true) {
     });
 }
 
+export function useFinancialOrder(orderId: string | null | undefined, enabled = true) {
+    const status = useAuthStore((s) => s.status);
+    return useQuery({
+        queryKey: financialKeys.orderDetail(orderId ?? ''),
+        queryFn: async () => {
+            const { data } = await apiClient.get<unknown>(`/financial/orders/${orderId}`);
+            return financialOrderResponseSchema.parse(data).order;
+        },
+        enabled: status === 'authenticated' && Boolean(orderId) && enabled,
+        staleTime: 5 * 1000,
+    });
+}
+
 export function useFinancialOrdersList(
     params: FinancialOrdersListQueryParams = {},
     enabled = true,
