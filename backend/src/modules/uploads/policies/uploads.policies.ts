@@ -9,13 +9,17 @@ export type UploadOwnerEntityType = 'user' | 'patient';
 export const ALLOWED_IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 export type AllowedImageMimeType = (typeof ALLOWED_IMAGE_MIME_TYPES)[number];
 
-export const MIME_TYPE_TO_EXTENSION: Readonly<Record<AllowedImageMimeType, string>> = {
+export const ALLOWED_SIGNATURE_FILE_MIME_TYPES = ['application/pdf', ...ALLOWED_IMAGE_MIME_TYPES] as const;
+
+export const MIME_TYPE_TO_EXTENSION: Readonly<Record<AllowedImageMimeType | 'application/pdf', string>> = {
     'image/jpeg': 'jpg',
     'image/png': 'png',
     'image/webp': 'webp',
+    'application/pdf': 'pdf',
 };
 
 export const AVATAR_MAX_SIZE_BYTES = 5 * 1024 * 1024; // 5 MiB (5.242.880 bytes)
+export const SIGNATURE_FILE_MAX_SIZE_BYTES = 20 * 1024 * 1024; // 20 MiB (limite do plano profissional Autentique)
 export const UPLOAD_ORIGINAL_FILENAME_MAX_LENGTH = 255;
 export const UPLOAD_STORAGE_KEY_MAX_LENGTH = 512;
 
@@ -60,6 +64,13 @@ export const UPLOAD_POLICIES: Readonly<Record<UploadPurpose, UploadPolicy>> = {
         allowedMimeTypes: ALLOWED_IMAGE_MIME_TYPES,
         imageProcessing: AVATAR_IMAGE_PROCESSING,
     },
+    document_signature_file: {
+        purpose: 'document_signature_file',
+        ownerEntityType: 'patient',
+        maxSizeBytes: SIGNATURE_FILE_MAX_SIZE_BYTES,
+        allowedMimeTypes: ALLOWED_SIGNATURE_FILE_MIME_TYPES,
+        imageProcessing: null,
+    },
 };
 
 export function getUploadPolicy(purpose: UploadPurpose): UploadPolicy {
@@ -75,7 +86,7 @@ export function getExtensionForMimeType(mimeType: string): string | null {
     const normalized = mimeType.trim().toLowerCase();
 
     if (Object.prototype.hasOwnProperty.call(MIME_TYPE_TO_EXTENSION, normalized)) {
-        return MIME_TYPE_TO_EXTENSION[normalized as AllowedImageMimeType];
+        return MIME_TYPE_TO_EXTENSION[normalized as keyof typeof MIME_TYPE_TO_EXTENSION];
     }
 
     return null;

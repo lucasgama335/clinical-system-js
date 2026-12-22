@@ -107,7 +107,7 @@ function encodeRfc5987ValueChars(value: string): string {
 }
 
 function buildContentDisposition(mimeType: string, originalFilename: string): string {
-    const dispositionType = (ALLOWED_IMAGE_MIME_TYPES as readonly string[]).includes(mimeType) ? 'inline' : 'attachment';
+    const dispositionType = mimeType === 'application/pdf' || (ALLOWED_IMAGE_MIME_TYPES as readonly string[]).includes(mimeType) ? 'inline' : 'attachment';
 
     const asciiFallback =
         originalFilename

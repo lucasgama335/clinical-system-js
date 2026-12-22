@@ -86,6 +86,20 @@ const controllerMocks = vi.hoisted(() => ({
         update: vi.fn((_req, res) => res.status(200).json({ document: {} })),
         delete: vi.fn((_req, res) => res.status(204).send()),
     },
+    documentSignatures: {
+        createForDocument: vi.fn((_req, res) => res.status(201).json({ signature: {} })),
+        uploadForDocument: vi.fn((_req, res) => res.status(201).json({ signature: {} })),
+        getForDocument: vi.fn((_req, res) => res.status(200).json({ signature: null })),
+        resendForDocument: vi.fn((_req, res) => res.status(200).json({ signature: {} })),
+        syncForDocument: vi.fn((_req, res) => res.status(200).json({ signature: {} })),
+        cancelForDocument: vi.fn((_req, res) => res.status(200).json({ signature: {} })),
+        createForEvolution: vi.fn((_req, res) => res.status(201).json({ signature: {} })),
+        uploadForEvolution: vi.fn((_req, res) => res.status(201).json({ signature: {} })),
+        getForEvolution: vi.fn((_req, res) => res.status(200).json({ signature: null })),
+        resendForEvolution: vi.fn((_req, res) => res.status(200).json({ signature: {} })),
+        syncForEvolution: vi.fn((_req, res) => res.status(200).json({ signature: {} })),
+        cancelForEvolution: vi.fn((_req, res) => res.status(200).json({ signature: {} })),
+    },
     odontogram: {
         list: vi.fn((_req, res) => res.status(200).json({ odontograms: [] })),
         show: vi.fn((_req, res) => res.status(200).json({ odontogram: {} })),
@@ -135,6 +149,7 @@ vi.mock('../patients.composition', () => ({
     patientClinicalProfileController: controllerMocks.clinicalProfile,
     patientClinicalEvolutionsController: controllerMocks.evolutions,
     patientDocumentsController: controllerMocks.documents,
+    documentSignaturesController: controllerMocks.documentSignatures,
     patientOdontogramController: controllerMocks.odontogram,
     patientAnthropometryController: controllerMocks.anthropometry,
 }));

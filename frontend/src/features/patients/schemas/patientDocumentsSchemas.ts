@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { apiDocumentSignatureSchema } from './documentSignatureSchemas';
 
 const patientDocumentTypeSchema = z.enum([
     'medical_certificate',
@@ -81,6 +82,10 @@ export const apiPatientDocumentSchema = z.object({
         .nullable(),
     createdAt: z.string(),
     updatedAt: z.string(),
+    signature: apiDocumentSignatureSchema
+        .nullable()
+        .optional()
+        .transform((value) => value ?? null),
 });
 
 export const patientDocumentsListResponseSchema = z.object({

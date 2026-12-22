@@ -6,7 +6,7 @@ export const uploadStatus = pgEnum('upload_status', ['pending', 'ready', 'claime
 
 export const uploadStorageDriver = pgEnum('upload_storage_driver', ['local', 's3']);
 
-export const uploadPurpose = pgEnum('upload_purpose', ['user_avatar', 'patient_avatar']);
+export const uploadPurpose = pgEnum('upload_purpose', ['user_avatar', 'patient_avatar', 'document_signature_file']);
 
 export const uploads = pgTable(
     'uploads',

@@ -1,4 +1,5 @@
 import type { CursorPaginationMeta } from '@/shared/types/pagination';
+import type { ApiDocumentSignature } from './documents';
 export type PatientConsultationType =
     | 'consultation'
     | 'follow_up'
@@ -58,6 +59,7 @@ export interface ApiPatientClinicalEvolution {
     updatedBy: ApiClinicalEvolutionActor | null;
     createdAt: string;
     updatedAt: string;
+    signature?: ApiDocumentSignature | null;
 }
 export interface PatientClinicalEvolutionsFilterParams {
     limit?: number;

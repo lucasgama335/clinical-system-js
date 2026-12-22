@@ -3,6 +3,7 @@ export const AUDIT_ENTITY_OPTIONS = [
     { value: 'patient_clinical_profile', label: 'Perfil clínico do paciente' },
     { value: 'patient_clinical_evolution', label: 'Evolução clínica do paciente' },
     { value: 'patient_document', label: 'Documento do paciente' },
+    { value: 'document_signature_request', label: 'Solicitação de assinatura digital' },
     { value: 'patient_odontogram', label: 'Odontograma do paciente' },
     { value: 'patient_anthropometry', label: 'Avaliação corporal do paciente' },
     { value: 'patient_access_grant', label: 'Permissão de acesso ao paciente' },
@@ -71,6 +72,13 @@ const ACTION_LABEL_MAP: Record<string, string> = {
     'patient.document_created': 'Documento do paciente adicionado',
     'patient.document_updated': 'Documento do paciente atualizado',
     'patient.document_deleted': 'Documento do paciente excluído',
+    'document_signature.requested': 'Assinatura digital solicitada',
+    'document_signature.sent': 'Links de assinatura reenviados',
+    'document_signature.signed': 'Documento assinado digitalmente',
+    'document_signature.rejected': 'Assinatura digital recusada',
+    'document_signature.uploaded': 'Documento assinado anexado',
+    'document_signature.cancelled': 'Solicitação de assinatura cancelada',
+    'document_signature.failed': 'Falha na assinatura digital',
     'patient.odontogram_viewed': 'Odontograma do paciente visualizado',
     'patient.odontogram_created': 'Odontograma do paciente registrado',
     'patient.odontogram_updated': 'Odontograma do paciente atualizado',
@@ -215,7 +223,11 @@ const ACTION_AREA_DEFINITIONS: readonly AuditActionAreaDefinition[] = [
 ];
 
 function getAuditActionAreaKey(action: string): string {
-    if (action.startsWith('patient') || action.startsWith('clinical_evolution_grant')) {
+    if (
+        action.startsWith('patient') ||
+        action.startsWith('clinical_evolution_grant') ||
+        action.startsWith('document_signature')
+    ) {
         return 'patients';
     }
     if (

@@ -8,6 +8,8 @@ import {
 } from '@/features/patients/api/patientDocumentsApi';
 import { PatientDocumentCard } from '@/features/patients/components/documents/PatientDocumentCard';
 import { PatientDocumentFormModal } from '@/features/patients/components/documents/PatientDocumentFormModal';
+import { DocumentSignatureModal } from '@/features/patients/components/signatures/DocumentSignatureModal';
+import { isDocumentEligibleForSignature } from '@/features/patients/utils/documentSignatures';
 import type { ApiPatientDocument } from '@/features/patients/types';
 import { getPatientDisplayName } from '@/features/patients/utils/clinical';
 import {
@@ -44,6 +46,7 @@ export function PatientDocumentsTab() {
     const [formOpen, setFormOpen] = useState(false);
     const [editingDocument, setEditingDocument] = useState<ApiPatientDocument | null>(null);
     const [deletingDocument, setDeletingDocument] = useState<ApiPatientDocument | null>(null);
+    const [signingDocument, setSigningDocument] = useState<ApiPatientDocument | null>(null);
     const [printingDocumentId, setPrintingDocumentId] = useState<string | null>(null);
 
     const { data: myDepartments = [] } = useMyDepartments(canUpdateClinical);
@@ -294,6 +297,7 @@ export function PatientDocumentsTab() {
                                 document={doc}
                                 canEdit={canMutate}
                                 canDelete={canMutate}
+                                canSign={canUpdateClinical && isDocumentEligibleForSignature(doc)}
                                 isPrinting={printingDocumentId === doc.id}
                                 disableActions={
                                     printingDocumentId !== null || deleteMutation.isPending
@@ -304,6 +308,7 @@ export function PatientDocumentsTab() {
                                     setFormOpen(true);
                                 }}
                                 onDelete={(target) => setDeletingDocument(target)}
+                                onSign={(target) => setSigningDocument(target)}
                             />
                         );
                     })}
@@ -322,6 +327,25 @@ export function PatientDocumentsTab() {
                     setEditingDocument(null);
                 }}
                 onSavedAndPrint={(saved) => handlePrintDocument(saved)}
+            />
+
+            <DocumentSignatureModal
+                key={signingDocument ? `signature:${signingDocument.id}` : 'signature:closed'}
+                open={signingDocument !== null}
+                onClose={() => setSigningDocument(null)}
+                target={
+                    signingDocument
+                        ? {
+                              patientId: patient.id,
+                              kind: 'document',
+                              targetId: signingDocument.id,
+                          }
+                        : null
+                }
+                title={signingDocument?.title ?? ''}
+                initialSignature={signingDocument?.signature ?? null}
+                canManage={canUpdateClinical}
+                variant="document"
             />
 
             <ConfirmDialog

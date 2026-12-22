@@ -13,6 +13,7 @@ import { DrizzleUserDepartmentsRepository } from '@/modules/departments/reposito
 import { DrizzleDentalFollowupsRepository } from '@/modules/dental-followups/repositories/dental-followups.repository';
 import { DrizzleDentalLabelsRepository } from '@/modules/dental-followups/repositories/dental-labels.repository';
 import { DrizzleDentalLaboratoriesRepository } from '@/modules/dental-followups/repositories/dental-laboratories.repository';
+import { DrizzleDocumentSignaturesRepository } from '@/modules/document-signatures/document-signatures.repository';
 import { DrizzleAppointmentServicesRepository } from '@/modules/financial/repositories/appointment-services.repository';
 import { DrizzleClinicalServicesRepository } from '@/modules/financial/repositories/clinical-services.repository';
 import { DrizzleFinancialOrdersRepository } from '@/modules/financial/repositories/financial-orders.repository';
@@ -71,6 +72,7 @@ export const clinicalServicesRepository = new DrizzleClinicalServicesRepository(
 export const dentalFollowupsRepository = new DrizzleDentalFollowupsRepository(databaseInstance);
 export const dentalLabelsRepository = new DrizzleDentalLabelsRepository(databaseInstance);
 export const dentalLaboratoriesRepository = new DrizzleDentalLaboratoriesRepository(databaseInstance);
+export const documentSignaturesRepository = new DrizzleDocumentSignaturesRepository(databaseInstance);
 export const paymentMethodsRepository = new DrizzlePaymentMethodsRepository(databaseInstance);
 export const professionalCommissionsRepository = new DrizzleProfessionalCommissionsRepository(databaseInstance);
 export const appointmentServicesRepository = new DrizzleAppointmentServicesRepository(databaseInstance);

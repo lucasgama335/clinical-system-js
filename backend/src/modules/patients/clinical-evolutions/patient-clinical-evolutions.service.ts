@@ -4,6 +4,7 @@ import { assertActorId } from '@/common/utils/assert-actor-id';
 import { TransactionClient } from '@/database';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
+import type { DocumentSignatureDeleteGuard, DocumentSignatureSummaryProvider } from '@/modules/document-signatures/document-signatures.types';
 import { DepartmentSummary, IDepartmentsRepository } from '@/modules/departments/repositories/departments.repository';
 import { IUserDepartmentsRepository } from '@/modules/departments/repositories/user-departments.repository';
 import { Department } from '@/modules/departments/types/departments.types';
@@ -86,6 +87,8 @@ export class PatientClinicalEvolutionsService {
         private readonly patientAccessPolicy?: PatientAccessPolicy,
         private readonly inProgressAttendanceChecker?: IInProgressAttendanceChecker,
         private readonly patientActivityTracker: IPatientActivityTracker = noopPatientActivityTracker,
+        private readonly signatureSummaryProvider?: DocumentSignatureSummaryProvider,
+        private readonly signatureDeleteGuard?: DocumentSignatureDeleteGuard,
     ) {
         this.grantsHandler =
             grantsService ??
@@ -239,7 +242,16 @@ export class PatientClinicalEvolutionsService {
                       id: lastRow.id,
                   })
                 : null;
-        const evolutions: PatientClinicalEvolutionView[] = rows.map(({ occurredAtRaw: _raw, ...evolution }) => evolution);
+        const baseEvolutions: PatientClinicalEvolutionView[] = rows.map(({ occurredAtRaw: _raw, ...evolution }) => evolution);
+        const signatures = await this.signatureSummaryProvider?.getLatestSummaries(
+            patient.id,
+            'clinical_evolution',
+            baseEvolutions.map((evolution) => evolution.id),
+        );
+        const evolutions: PatientClinicalEvolutionView[] = baseEvolutions.map((evolution) => ({
+            ...evolution,
+            signature: signatures?.get(evolution.id) ?? evolution.signature ?? null,
+        }));
         return {
             evolutions,
             meta: {
@@ -290,7 +302,8 @@ export class PatientClinicalEvolutionsService {
                 metadata: { visibilityScope: policy.scope, hasActiveGrants },
             });
         }
-        return evolution;
+        const signature = await this.signatureSummaryProvider?.getLatestSummary(patient.id, 'clinical_evolution', evolution.id);
+        return { ...evolution, signature: signature ?? evolution.signature ?? null };
     }
     async getForPrint(patientId: string, evolutionId: string, actorId: string): Promise<PatientClinicalEvolutionView> {
         assertActorId(actorId);
@@ -860,6 +873,7 @@ export class PatientClinicalEvolutionsService {
             if (expectedUpdatedAt && existing.updatedAt.getTime() !== expectedUpdatedAt.getTime()) {
                 return { status: 'conflict' };
             }
+            await this.signatureDeleteGuard?.assertCanDeleteTarget(patient.id, 'clinical_evolution', existing.id);
             const deleted = await this.evolutionsRepository.delete(existing.id, patient.id, tx);
             if (!deleted) {
                 return { status: 'evolution_not_found' };

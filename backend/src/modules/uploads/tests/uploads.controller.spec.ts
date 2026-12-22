@@ -4,7 +4,7 @@ import * as Sentry from '@sentry/node';
 import type { Request, Response } from 'express';
 import { PassThrough, Readable, Writable } from 'node:stream';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AVATAR_MAX_SIZE_BYTES } from '../policies/uploads.policies';
+import { SIGNATURE_FILE_MAX_SIZE_BYTES } from '../policies/uploads.policies';
 import type { UploadsService } from '../uploads.service';
 import { UploadsController } from '../uploads.controller';
 
@@ -176,7 +176,7 @@ describe('[UNIT TEST]: Módulo de Uploads - Controller', () => {
         });
 
         it('deve retornar 413 e Connection: close quando Content-Length exceder o limite máximo', async () => {
-            const req = makeReadableRequest({ 'content-type': 'image/png', 'content-length': String(AVATAR_MAX_SIZE_BYTES + 1) });
+            const req = makeReadableRequest({ 'content-type': 'image/png', 'content-length': String(SIGNATURE_FILE_MAX_SIZE_BYTES + 1) });
             const res = makeJsonResponse();
 
             await expect(controller.putLocalUploadContent(req, res as unknown as Response)).rejects.toMatchObject({
@@ -216,7 +216,7 @@ describe('[UNIT TEST]: Módulo de Uploads - Controller', () => {
         it('deve retornar 413 + Connection: close quando o corpo em streaming exceder o limite máximo', async () => {
             const req = makeReadableRequest({ 'content-type': 'image/png' });
             const res = makeJsonResponse();
-            const chunk = Buffer.alloc(3 * 1024 * 1024);
+            const chunk = Buffer.alloc(11 * 1024 * 1024);
 
             const promise = controller.putLocalUploadContent(req, res as unknown as Response);
             req.write(chunk);
@@ -302,7 +302,7 @@ describe('[UNIT TEST]: Módulo de Uploads - Controller', () => {
             expect(logger.error).not.toHaveBeenCalled();
         });
 
-        it('deve usar attachment para MIME não permitido e sanitizar fallback ASCII + RFC5987', async () => {
+        it('deve usar inline para PDF e sanitizar fallback ASCII + RFC5987', async () => {
             const req = makePlainRequest();
             const res = makeStreamingResponse();
             mockUploadsService.getUploadContent.mockResolvedValue({
@@ -315,7 +315,7 @@ describe('[UNIT TEST]: Módulo de Uploads - Controller', () => {
             await controller.getUploadContent(req as Request, res as unknown as Response);
 
             const disposition = res.headers['content-disposition'] as string;
-            expect(disposition.startsWith('attachment; filename="relat_rio _final__v1__.pdf"; filename*=UTF-8\'\'')).toBe(true);
+            expect(disposition.startsWith('inline; filename="relat_rio _final__v1__.pdf"; filename*=UTF-8\'\'')).toBe(true);
             expect(disposition).toContain('relat%C3%B3rio%20%22final%22%5Cv1%3B%C3%A7.pdf');
         });
 
@@ -331,7 +331,7 @@ describe('[UNIT TEST]: Módulo de Uploads - Controller', () => {
 
             await controller.getUploadContent(req as Request, res as unknown as Response);
 
-            expect(res.headers['content-disposition']).toBe('attachment; filename="arquivo"; filename*=UTF-8\'\'%20%20%20');
+            expect(res.headers['content-disposition']).toBe('inline; filename="arquivo"; filename*=UTF-8\'\'%20%20%20');
         });
 
         it('deve omitir Content-Length quando sizeBytes for null e transmitir mesmo assim', async () => {

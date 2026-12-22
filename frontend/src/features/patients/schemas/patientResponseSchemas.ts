@@ -1,5 +1,6 @@
 import { cursorPaginationMetaSchema, paginationMetaSchema } from '@/shared/validations/apiSchemas';
 import { z } from 'zod';
+import { apiDocumentSignatureSchema } from './documentSignatureSchemas';
 const biologicalSexSchema = z.enum(['male', 'female', 'intersex']);
 const genderIdentitySchema = z.enum([
     'cisgender_man',
@@ -268,6 +269,10 @@ export const apiPatientClinicalEvolutionSchema = z.object({
     updatedBy: z.object({ id: z.string().nullable(), name: z.string() }).nullable(),
     createdAt: z.string(),
     updatedAt: z.string(),
+    signature: apiDocumentSignatureSchema
+        .nullable()
+        .optional()
+        .transform((value) => value ?? null),
 });
 export const cursorPaginatedPatientClinicalEvolutionsResponseSchema = z.object({
     evolutions: z.array(apiPatientClinicalEvolutionSchema),

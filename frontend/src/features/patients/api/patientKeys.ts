@@ -40,4 +40,9 @@ export const patientKeys = {
         [...patientKeys.documents(id), 'list', params] as const,
     odontograms: (id: string) => [...patientKeys.all, 'odontograms', id] as const,
     anthropometry: (id: string) => [...patientKeys.all, 'anthropometry', id] as const,
+    documentSignature: (
+        patientId: string,
+        targetType: 'patient_document' | 'clinical_evolution',
+        targetId: string,
+    ) => [...patientKeys.all, 'document-signature', patientId, targetType, targetId] as const,
 };

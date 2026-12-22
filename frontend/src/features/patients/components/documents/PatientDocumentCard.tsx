@@ -10,6 +10,10 @@ import {
     MEDICAL_CERTIFICATE_PURPOSE_LABELS,
     PRESCRIPTION_KIND_LABELS,
 } from '@/features/patients/utils/patientDocuments';
+import {
+    DOCUMENT_SIGNATURE_STATUS_BADGE_CLASSES,
+    DOCUMENT_SIGNATURE_STATUS_LABELS,
+} from '@/features/patients/utils/documentSignatures';
 import { Button } from '@/shared/components/ui/Button';
 import { cn } from '@/shared/utils/cn';
 import { formatDateBr, formatDateTime } from '@/shared/utils/date';
@@ -18,7 +22,9 @@ import {
     Building2,
     Calendar,
     Clock,
+    Eye,
     FileCheck2,
+    PenLine,
     Pencil,
     Pill,
     Printer,
@@ -31,11 +37,13 @@ interface PatientDocumentCardProps {
     document: ApiPatientDocument;
     canEdit: boolean;
     canDelete: boolean;
+    canSign?: boolean;
     isPrinting?: boolean;
     disableActions?: boolean;
     onPrint: (document: ApiPatientDocument) => void;
     onEdit: (document: ApiPatientDocument) => void;
     onDelete: (document: ApiPatientDocument) => void;
+    onSign?: (document: ApiPatientDocument) => void;
 }
 
 const TYPE_BADGE_CLASSES: Record<ApiPatientDocument['type'], string> = {
@@ -226,14 +234,17 @@ export function PatientDocumentCard({
     document,
     canEdit,
     canDelete,
+    canSign = false,
     isPrinting = false,
     disableActions = false,
     onPrint,
     onEdit,
     onDelete,
+    onSign,
 }: PatientDocumentCardProps) {
     const meta = DOCUMENT_META_BY_TYPE[document.type];
     const wasEdited = Boolean(document.updatedBy) && document.updatedAt !== document.createdAt;
+    const isSigned = document.signature?.status === 'signed';
 
     return (
         <article className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900 space-y-3.5">
@@ -249,6 +260,18 @@ export function PatientDocumentCard({
                             <FileCheck2 className="h-3 w-3" aria-hidden="true" />
                             <span>{meta.singularLabel}</span>
                         </span>
+                        {document.signature && (
+                            <span
+                                className={cn(
+                                    'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold',
+                                    DOCUMENT_SIGNATURE_STATUS_BADGE_CLASSES[
+                                        document.signature.status
+                                    ],
+                                )}
+                            >
+                                {DOCUMENT_SIGNATURE_STATUS_LABELS[document.signature.status]}
+                            </span>
+                        )}
                         <span className="inline-flex items-center gap-1 text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
                             <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>
@@ -285,6 +308,24 @@ export function PatientDocumentCard({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {canSign && onSign && (
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            disabled={disableActions}
+                            leftIcon={
+                                isSigned ? (
+                                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                                ) : (
+                                    <PenLine className="h-3.5 w-3.5" aria-hidden="true" />
+                                )
+                            }
+                            onClick={() => onSign(document)}
+                        >
+                            {isSigned ? 'Ver assinatura' : 'Assinar documento'}
+                        </Button>
+                    )}
                     <Button
                         type="button"
                         variant="primary"

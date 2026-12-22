@@ -28,6 +28,7 @@ import {
     patientsController,
     patientTimelineController,
 } from './patients.composition';
+import { documentSignaturesRoutes } from '@/modules/document-signatures/document-signatures.routes';
 import { patientsLimiters } from './patients.limiters';
 import { createPatientSchema, patientsListQuerySchema, setPatientAvatarSchema, updatePatientSchema } from './registration/patients.schemas';
 import { patientTimelineListQuerySchema } from './timeline/patient-timeline.schemas';
@@ -36,6 +37,8 @@ const EVOLUTION_UPDATE_PERMISSIONS = [PERMISSIONS.CLINICAL_EVOLUTIONS_UPDATE, PE
 const EVOLUTION_DELETE_PERMISSIONS = [PERMISSIONS.CLINICAL_EVOLUTIONS_DELETE, PERMISSIONS.CLINICAL_EVOLUTIONS_DELETE_ALL];
 
 export const patientsRoutes = Router();
+
+patientsRoutes.use(documentSignaturesRoutes);
 
 patientsRoutes.get('/access', patientsLimiters.readListUser.middleware, patientsController.access);
 patientsRoutes.get('/communication-consent-policy', patientsLimiters.readDetailUser.middleware, patientsController.communicationConsentPolicy);

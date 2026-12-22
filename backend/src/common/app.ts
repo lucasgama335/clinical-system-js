@@ -22,10 +22,11 @@ export const app = express();
 
 const trustedOrigins = Array.from(new Set([env.FRONTEND_URL, ...env.CORS_EXTRA_ORIGINS]));
 const LOCAL_UPLOAD_CONTENT_PATH = /^\/uploads\/[^/]+\/content\/?$/i;
+const AUTENTIQUE_WEBHOOK_PATH = /^\/public\/webhooks\/autentique\/?$/i;
 const jsonBodyParser = express.json({ limit: '100kb' });
 
 function apiJsonBodyParser(req: Request, res: Response, next: NextFunction): void {
-    if (req.method === 'PUT' && LOCAL_UPLOAD_CONTENT_PATH.test(req.path)) {
+    if ((req.method === 'PUT' && LOCAL_UPLOAD_CONTENT_PATH.test(req.path)) || (req.method === 'POST' && AUTENTIQUE_WEBHOOK_PATH.test(req.path))) {
         next();
         return;
     }

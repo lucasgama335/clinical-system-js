@@ -42,8 +42,23 @@ export interface MarkPendingUploadDeletedParams {
     now?: Date;
 }
 
+export interface CreateStoredUploadRecordInput {
+    purpose: UploadPurpose;
+    storageDriver: UploadStorageDriver;
+    storageKey: string;
+    originalFilename: string;
+    mimeType: string;
+    sizeBytes: number;
+    sha256: string;
+    uploadedById: string | null;
+    ownerEntityType: 'patient';
+    ownerEntityId: string;
+    claimedAt: Date;
+}
+
 export interface IUploadsRepository {
     create(input: CreateUploadRecordInput, tx?: TransactionClient): Promise<UploadRecord>;
+    createStored(input: CreateStoredUploadRecordInput, tx?: TransactionClient): Promise<UploadRecord>;
     findById(id: string, tx?: TransactionClient): Promise<UploadRecord | null>;
     markReady(params: MarkUploadReadyParams, tx?: TransactionClient): Promise<UploadRecord | null>;
     markPendingDeleted(params: MarkPendingUploadDeletedParams, tx?: TransactionClient): Promise<UploadStorageRef | null>;
@@ -83,6 +98,32 @@ export class DrizzleUploadsRepository implements IUploadsRepository {
             throw new Error('Falha ao persistir registro de upload.');
         }
 
+        return created;
+    }
+
+    async createStored(input: CreateStoredUploadRecordInput, tx?: TransactionClient): Promise<UploadRecord> {
+        const executor = this.getExecutor(tx);
+        const [created] = await executor
+            .insert(uploads)
+            .values({
+                purpose: input.purpose,
+                status: 'claimed',
+                storageDriver: input.storageDriver,
+                storageKey: input.storageKey,
+                originalFilename: input.originalFilename,
+                mimeType: input.mimeType,
+                sizeBytes: input.sizeBytes,
+                sha256: input.sha256,
+                uploadedById: input.uploadedById,
+                ownerEntityType: input.ownerEntityType,
+                ownerEntityId: input.ownerEntityId,
+                claimedAt: input.claimedAt,
+                expiresAt: null,
+            })
+            .returning();
+        if (!created) {
+            throw new Error('Falha ao persistir arquivo gerado.');
+        }
         return created;
     }
 

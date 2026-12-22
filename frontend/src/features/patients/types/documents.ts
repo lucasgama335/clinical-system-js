@@ -58,6 +58,58 @@ export type PatientDocumentPayload =
     | AttendanceDeclarationPayload
     | CompanionDeclarationPayload;
 
+export type DocumentSignatureTargetType = 'clinical_evolution' | 'patient_document';
+export type DocumentSignatureMethod = 'autentique' | 'upload';
+export type DocumentSignatureStatus =
+    | 'creating'
+    | 'pending'
+    | 'partially_signed'
+    | 'signed'
+    | 'rejected'
+    | 'expired'
+    | 'failed'
+    | 'cancelled';
+export type DocumentSignatureSignerRole = 'patient' | 'guardian' | 'professional';
+export type DocumentSignatureSignerStatus = 'pending' | 'viewed' | 'signed' | 'rejected' | 'failed';
+
+export interface ApiDocumentSignatureSigner {
+    id: string;
+    role: DocumentSignatureSignerRole;
+    name: string;
+    phoneLast4: string | null;
+    status: DocumentSignatureSignerStatus;
+    signatureUrl: string | null;
+    waMeUrl: string | null;
+    sentAt: string | null;
+    viewedAt: string | null;
+    signedAt: string | null;
+    rejectedAt: string | null;
+    rejectionReason: string | null;
+}
+
+export interface ApiDocumentSignature {
+    id: string;
+    targetType: DocumentSignatureTargetType;
+    targetId: string;
+    documentType: string;
+    method: DocumentSignatureMethod;
+    status: DocumentSignatureStatus;
+    title: string;
+    originalFilename: string;
+    autentiqueSandbox: boolean;
+    whatsappDeliveryMode: 'system' | 'wa_me';
+    signedAt: string | null;
+    lastError: string | null;
+    createdAt: string;
+    updatedAt: string;
+    files: {
+        originalUrl: string | null;
+        signedUrl: string | null;
+        certificateUrl: string | null;
+    };
+    signers: ApiDocumentSignatureSigner[];
+}
+
 export interface ApiPatientDocument {
     id: string;
     patientId: string;
@@ -80,6 +132,7 @@ export interface ApiPatientDocument {
     } | null;
     createdAt: string;
     updatedAt: string;
+    signature?: ApiDocumentSignature | null;
 }
 
 export type PatientDocumentCountsByType = Record<PatientDocumentType, number>;

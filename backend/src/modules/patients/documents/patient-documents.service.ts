@@ -5,6 +5,7 @@ import { assertActorId } from '@/common/utils/assert-actor-id';
 import { TransactionClient } from '@/database';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
+import type { DocumentSignatureDeleteGuard, DocumentSignatureSummaryProvider } from '@/modules/document-signatures/document-signatures.types';
 import { IDepartmentsRepository } from '@/modules/departments/repositories/departments.repository';
 import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
 import { IUsersRepository } from '@/modules/users/repositories/users.repository';
@@ -149,6 +150,7 @@ function mapRecordToItem(record: PatientDocumentRecord, departmentName: string |
                 : null,
         createdAt: record.createdAt,
         updatedAt: record.updatedAt,
+        signature: null,
     };
 }
 
@@ -164,6 +166,8 @@ export class PatientDocumentsService {
         private readonly usersRepository?: Pick<IUsersRepository, 'findById'>,
         private readonly patientAccessPolicy?: PatientAccessPolicy,
         private readonly patientActivityTracker: IPatientActivityTracker = noopPatientActivityTracker,
+        private readonly signatureSummaryProvider?: DocumentSignatureSummaryProvider,
+        private readonly signatureDeleteGuard?: DocumentSignatureDeleteGuard,
     ) {}
 
     private async assertMedicalRecordPermissions(actorId: string, patientId: string, requiredPermissions: readonly string[]): Promise<readonly string[]> {
@@ -234,6 +238,15 @@ export class PatientDocumentsService {
         await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_documents_list');
         await this.assertPatientExists(patientId);
         const [documents, countsByType] = await Promise.all([this.documentsRepository.findMany(patientId, filters), this.documentsRepository.countByType(patientId)]);
+        const signatures = await this.signatureSummaryProvider?.getLatestSummaries(
+            patientId,
+            'patient_document',
+            documents.map((document) => document.id),
+        );
+        const enrichedDocuments = documents.map((document) => ({
+            ...document,
+            signature: signatures?.get(document.id) ?? document.signature ?? null,
+        }));
         const dedupeKey = `audit:patient-documents-listed:${actorId}:${patientId}:${filters.type ?? 'all'}`;
         const shouldAudit = await shouldAuditPatientView(this.viewDedupeCache, dedupeKey, PATIENT_VIEW_DEDUPE_TTL_SECONDS);
         if (shouldAudit) {
@@ -250,9 +263,9 @@ export class PatientDocumentsService {
             });
         }
         return {
-            documents,
+            documents: enrichedDocuments,
             meta: {
-                total: documents.length,
+                total: enrichedDocuments.length,
                 countsByType,
             },
         };
@@ -267,6 +280,8 @@ export class PatientDocumentsService {
         if (!document) {
             throw new AppError('Documento não encontrado.', 404);
         }
+        const signature = await this.signatureSummaryProvider?.getLatestSummary(patientId, 'patient_document', document.id);
+        const enrichedDocument = { ...document, signature: signature ?? document.signature ?? null };
         const shouldAudit = await shouldAuditPatientView(this.viewDedupeCache, `audit:patient-document-viewed:${actorId}:${document.id}`, PATIENT_VIEW_DEDUPE_TTL_SECONDS);
         if (shouldAudit) {
             await this.auditLogger.recordBestEffort({
@@ -278,7 +293,7 @@ export class PatientDocumentsService {
                 metadata: { type: document.type },
             });
         }
-        return document;
+        return enrichedDocument;
     }
 
     async printOne(patientId: string, documentId: string, actorId: string): Promise<PatientDocumentItem> {
@@ -475,6 +490,7 @@ export class PatientDocumentsService {
                 throw new AppError('Documento não encontrado.', 404);
             }
             await this.assertCanMutateDocument(actorId, actorPermissions, existing, 'delete');
+            await this.signatureDeleteGuard?.assertCanDeleteTarget(patientId, 'patient_document', existing.id);
             const deleted = await this.documentsRepository.delete(existing.id, patientId, tx);
             if (!deleted) {
                 throw new AppError('Documento não encontrado.', 404);

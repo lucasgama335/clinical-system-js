@@ -34,6 +34,15 @@ export interface InitUploadResult {
     target: UploadTarget;
 }
 
+export interface StoreGeneratedFileInput {
+    purpose: UploadPurpose;
+    patientId: string;
+    actorId: string | null;
+    originalFilename: string;
+    mimeType: string;
+    buffer: Buffer;
+}
+
 export interface PutLocalUploadContentInput {
     uploadId: string;
     actorId: string;

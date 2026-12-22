@@ -27,6 +27,7 @@ import { ClinicalEvolutionCard } from '../components/clinical-evolutions/Clinica
 import { ClinicalEvolutionForm } from '../components/clinical-evolutions/ClinicalEvolutionForm';
 import { ClinicalEvolutionsFilters } from '../components/clinical-evolutions/ClinicalEvolutionsFilters';
 import { EvolutionGrantsModal } from '../components/clinical-evolutions/EvolutionGrantsModal';
+import { DocumentSignatureModal } from '../components/signatures/DocumentSignatureModal';
 import { PrintEvolutionsByAuthorModal } from '../components/clinical-evolutions/PrintEvolutionsByAuthorModal';
 import { usePatientClinicalEvolutionsTab } from '../hooks/usePatientClinicalEvolutionsTab';
 import type { ApiPatientClinicalEvolution } from '../types';
@@ -37,6 +38,9 @@ import { usePatientRecordContext } from './patientRecordContext';
 export function PatientClinicalEvolutionsTab() {
     const addToast = useAppStore((s) => s.addToast);
     const [printingEvolutionId, setPrintingEvolutionId] = useState<string | null>(null);
+    const [signingEvolution, setSigningEvolution] = useState<ApiPatientClinicalEvolution | null>(
+        null,
+    );
     const [printByAuthorModalOpen, setPrintByAuthorModalOpen] = useState(false);
     const {
         patient,
@@ -48,6 +52,7 @@ export function PatientClinicalEvolutionsTab() {
         canDeleteOwnEvolution,
         canDeleteAllEvolutions,
         canManageEvolutionGrants,
+        canUpdateClinical,
         evolutionVisibilityScope,
     } = usePatientRecordContext();
     const { data: attendanceStatus, isLoading: loadingAttendanceStatus } =
@@ -461,9 +466,16 @@ export function PatientClinicalEvolutionsTab() {
                                         printingEvolutionId !== null &&
                                         printingEvolutionId !== evolution.id
                                     }
+                                    canSign={
+                                        canUpdateClinical ||
+                                        canUpdateAllEvolutions ||
+                                        canCreateEvolution ||
+                                        (canUpdateOwnEvolution && isOwn)
+                                    }
                                     onPrint={(ev) => void handlePrintEvolution(ev)}
                                     onEdit={(ev) => void handleStartEdit(ev)}
                                     onDelete={setDeletingEvolution}
+                                    onSign={setSigningEvolution}
                                 />
                             );
                         })}
@@ -515,6 +527,30 @@ export function PatientClinicalEvolutionsTab() {
                 emittedByName={emittedByName}
                 onClose={() => setPrintByAuthorModalOpen(false)}
             />
+            <DocumentSignatureModal
+                key={signingEvolution ? `signature:${signingEvolution.id}` : 'signature:closed'}
+                open={signingEvolution !== null}
+                onClose={() => setSigningEvolution(null)}
+                target={
+                    signingEvolution
+                        ? {
+                              patientId: patient.id,
+                              kind: 'evolution',
+                              targetId: signingEvolution.id,
+                          }
+                        : null
+                }
+                title={`Evolução clínica — ${signingEvolution ? formatDateTime(signingEvolution.occurredAt, { withSeconds: false }) : ''}`}
+                initialSignature={signingEvolution?.signature ?? null}
+                canManage={
+                    canUpdateClinical ||
+                    canUpdateAllEvolutions ||
+                    canCreateEvolution ||
+                    canUpdateOwnEvolution
+                }
+                variant="evolution"
+            />
+
             <EvolutionGrantsModal
                 open={grantsModalOpen}
                 patientId={patient.id}

@@ -150,6 +150,36 @@ const uploadReadAuthorizers: UploadReadAuthorizerRegistry = {
 
         await patientAccessPolicy.assertCanAccessPatient(actorId, upload.ownerEntityId, 'patient_avatar_read');
     },
+    document_signature_file: async ({ upload, actorId }) => {
+        if (upload.ownerEntityType !== 'patient' || !upload.ownerEntityId) {
+            throw new Error(`Upload de documento assinado "${upload.id}" está em estado inconsistente.`);
+        }
+
+        const actorPermissions = await userPermissionsProvider.getPermissions(actorId);
+        const canReadClinical =
+            actorPermissions.includes(PERMISSIONS.ALL) ||
+            actorPermissions.includes(PERMISSIONS.MEDICAL_RECORDS_SHOW) ||
+            actorPermissions.includes(PERMISSIONS.MEDICAL_RECORDS_UPDATE) ||
+            actorPermissions.includes(PERMISSIONS.CLINICAL_EVOLUTIONS_SHOW) ||
+            actorPermissions.includes(PERMISSIONS.CLINICAL_EVOLUTIONS_SHOW_DEPARTMENT) ||
+            actorPermissions.includes(PERMISSIONS.CLINICAL_EVOLUTIONS_SHOW_ALL) ||
+            actorPermissions.includes(PERMISSIONS.CLINICAL_EVOLUTIONS_UPDATE) ||
+            actorPermissions.includes(PERMISSIONS.CLINICAL_EVOLUTIONS_UPDATE_ALL);
+        if (!canReadClinical) {
+            await auditLogsService.recordBestEffort({
+                actorId,
+                action: AUDIT_ACTIONS.ACCESS_DENIED,
+                status: 'failure',
+                entityType: 'upload',
+                entityId: upload.id,
+                subjectId: upload.ownerEntityId,
+                metadata: { reason: 'document_signature_file_permission_denied', purpose: upload.purpose },
+            });
+            throw new AppError('Acesso negado. Você não possui permissão para acessar este arquivo.', 403);
+        }
+
+        await patientAccessPolicy.assertCanAccessPatient(actorId, upload.ownerEntityId, 'document_signature_file_read');
+    },
 };
 
 export const uploadsService = new UploadsService(

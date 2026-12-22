@@ -51,7 +51,7 @@ export class WhatsappEmailFallbackService {
     async tryEnqueueFallback(input: TryWhatsappEmailFallbackInput): Promise<boolean> {
         const { job, session, reason } = input;
         try {
-            if (job.recipientType === 'adhoc') {
+            if (job.recipientType === 'adhoc' || job.recipientType.startsWith('signature_')) {
                 return false;
             }
             if (job.category !== 'alert' && job.category !== 'recommendation') {

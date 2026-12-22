@@ -18,6 +18,7 @@ import type {
     InitUploadResult,
     PutLocalUploadContentInput,
     ReleaseUploadParams,
+    StoreGeneratedFileInput,
     UploadContentResult,
     UploadReadAuthorizerRegistry,
     UploadRecord,
@@ -301,6 +302,49 @@ export class UploadsService {
                     });
                 });
 
+            throw error;
+        }
+    }
+
+    /**
+     * Armazena um arquivo gerado pelo próprio backend (PDF original, PDF assinado, certificado)
+     * já vinculado ao paciente. Não passa pelo fluxo pendente/ready do navegador.
+     */
+    async storeGeneratedFile(input: StoreGeneratedFileInput): Promise<UploadRecord> {
+        if (input.purpose !== 'document_signature_file') {
+            throw new AppError('Finalidade de arquivo gerado não permitida.', 400, 'UPLOAD_INVALID_PURPOSE');
+        }
+        const policy = getUploadPolicy(input.purpose);
+        const normalizedMimeType = input.mimeType.trim().toLowerCase();
+        if (!isMimeTypeAllowed(policy, normalizedMimeType)) {
+            throw new AppError('Tipo de arquivo não permitido para esta finalidade.', 400, 'UPLOAD_INVALID_MIME_TYPE');
+        }
+        if (input.buffer.byteLength <= 0 || input.buffer.byteLength > policy.maxSizeBytes) {
+            throw new AppError('Arquivo gerado vazio ou acima do limite permitido.', 400, 'UPLOAD_INVALID_SIZE');
+        }
+        const extension = getExtensionForMimeType(normalizedMimeType);
+        if (!extension) {
+            throw new AppError('Tipo de arquivo não suportado.', 400, 'UPLOAD_UNSUPPORTED_FORMAT');
+        }
+        const storageKey = buildStorageKey(input.purpose, extension);
+        const originalFilename = sanitizeOriginalFilename(input.originalFilename);
+        await this.storageProvider.putObject(storageKey, input.buffer, normalizedMimeType);
+        try {
+            return await this.uploadsRepository.createStored({
+                purpose: input.purpose,
+                storageDriver: this.storageProvider.driver,
+                storageKey,
+                originalFilename,
+                mimeType: normalizedMimeType,
+                sizeBytes: input.buffer.byteLength,
+                sha256: computeSha256(input.buffer),
+                uploadedById: input.actorId,
+                ownerEntityType: 'patient',
+                ownerEntityId: input.patientId,
+                claimedAt: new Date(),
+            });
+        } catch (error) {
+            await this.safeDeleteObject({ id: 'generated-file', storageDriver: this.storageProvider.driver, storageKey });
             throw error;
         }
     }

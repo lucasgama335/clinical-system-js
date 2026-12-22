@@ -1,4 +1,5 @@
 import { patientClinicalEvolutions, patientConsultationType, PatientEvolutionDiagnosisJson, PatientVitalSignsJson } from '@/database/schema';
+import type { DocumentSignatureSummaryDTO } from '@/modules/document-signatures/document-signatures.types';
 export type PatientConsultationType = (typeof patientConsultationType.enumValues)[number];
 export type PatientEvolutionDiagnosis = PatientEvolutionDiagnosisJson;
 export type PatientVitalSigns = PatientVitalSignsJson;
@@ -34,6 +35,7 @@ export interface PatientClinicalEvolutionView {
     updatedBy: ClinicalEvolutionActorSummary | null;
     createdAt: Date;
     updatedAt: Date;
+    signature?: DocumentSignatureSummaryDTO | null;
 }
 export interface PatientClinicalEvolutionRow extends PatientClinicalEvolutionView {
     occurredAtRaw?: string;

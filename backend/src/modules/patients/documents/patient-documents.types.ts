@@ -1,3 +1,4 @@
+import type { DocumentSignatureSummaryDTO } from '@/modules/document-signatures/document-signatures.types';
 import {
     AttendanceDeclarationPayloadJson,
     CompanionDeclarationPayloadJson,
@@ -43,6 +44,7 @@ export interface PatientDocumentItem {
     } | null;
     createdAt: Date;
     updatedAt: Date;
+    signature?: DocumentSignatureSummaryDTO | null;
 }
 
 export type PatientDocumentCountsByType = Record<PatientDocumentType, number>;

@@ -1,6 +1,12 @@
 import { TransactionClient } from '@/database';
 import crypto from 'node:crypto';
-import type { CreateUploadRecordInput, IUploadsRepository, MarkPendingUploadDeletedParams, MarkUploadReadyParams } from '../../repositories/uploads.repository';
+import type {
+    CreateStoredUploadRecordInput,
+    CreateUploadRecordInput,
+    IUploadsRepository,
+    MarkPendingUploadDeletedParams,
+    MarkUploadReadyParams,
+} from '../../repositories/uploads.repository';
 import type { ClaimUploadParams, ReleaseUploadParams, UploadRecord, UploadStorageRef } from '../../types/uploads.types';
 
 export class InMemoryUploadsRepository implements IUploadsRepository {
@@ -28,6 +34,31 @@ export class InMemoryUploadsRepository implements IUploadsRepository {
             deletedAt: null,
         };
 
+        this.items.push(record);
+        return { ...record };
+    }
+
+    async createStored(input: CreateStoredUploadRecordInput, _tx?: TransactionClient): Promise<UploadRecord> {
+        const now = new Date();
+        const record: UploadRecord = {
+            id: crypto.randomUUID(),
+            purpose: input.purpose,
+            status: 'claimed',
+            storageDriver: input.storageDriver,
+            storageKey: input.storageKey,
+            originalFilename: input.originalFilename,
+            mimeType: input.mimeType,
+            sizeBytes: input.sizeBytes,
+            sha256: input.sha256,
+            uploadedById: input.uploadedById,
+            ownerEntityType: input.ownerEntityType,
+            ownerEntityId: input.ownerEntityId,
+            expiresAt: null,
+            claimedAt: input.claimedAt,
+            createdAt: now,
+            updatedAt: now,
+            deletedAt: null,
+        };
         this.items.push(record);
         return { ...record };
     }

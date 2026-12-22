@@ -4,6 +4,10 @@ import {
     CONSULTATION_TYPE_LABELS,
     formatVitalSignsSummary,
 } from '@/features/patients/utils/clinicalEvolutions';
+import {
+    DOCUMENT_SIGNATURE_STATUS_BADGE_CLASSES,
+    DOCUMENT_SIGNATURE_STATUS_LABELS,
+} from '@/features/patients/utils/documentSignatures';
 import { Button } from '@/shared/components/ui/Button';
 import { cn } from '@/shared/utils/cn';
 import { formatDateTime } from '@/shared/utils/date';
@@ -14,7 +18,9 @@ import {
     ChevronDown,
     ChevronUp,
     Clock,
+    Eye,
     Loader2,
+    PenLine,
     Pencil,
     Printer,
     Star,
@@ -33,9 +39,11 @@ interface ClinicalEvolutionCardProps {
     disableEdit?: boolean;
     isPrinting?: boolean;
     disablePrint?: boolean;
+    canSign?: boolean;
     onPrint: (evolution: ApiPatientClinicalEvolution) => void;
     onEdit: (evolution: ApiPatientClinicalEvolution) => void;
     onDelete: (evolution: ApiPatientClinicalEvolution) => void;
+    onSign?: (evolution: ApiPatientClinicalEvolution) => void;
 }
 
 const ICON_ACTION_CLASS =
@@ -131,15 +139,18 @@ export function ClinicalEvolutionCard({
     disableEdit = false,
     isPrinting = false,
     disablePrint = false,
+    canSign = false,
     onPrint,
     onEdit,
     onDelete,
+    onSign,
 }: ClinicalEvolutionCardProps) {
     const [expanded, setExpanded] = useState(defaultExpanded);
     const soapPanelId = useId();
     const occurredLabel = formatDateTime(evolution.occurredAt);
     const vitalItems = formatVitalSignsSummary(evolution.vitalSigns);
     const wasEdited = Boolean(evolution.updatedBy) && evolution.updatedAt !== evolution.createdAt;
+    const isSigned = evolution.signature?.status === 'signed';
     const sortedDiagnoses = [...evolution.diagnoses].sort(
         (a, b) => Number(b.isPrimary) - Number(a.isPrimary),
     );
@@ -169,6 +180,18 @@ export function ClinicalEvolutionCard({
                                     Sua evolução
                                 </span>
                             )}
+                            {evolution.signature && (
+                                <span
+                                    className={cn(
+                                        'inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-semibold whitespace-nowrap',
+                                        DOCUMENT_SIGNATURE_STATUS_BADGE_CLASSES[
+                                            evolution.signature.status
+                                        ],
+                                    )}
+                                >
+                                    {DOCUMENT_SIGNATURE_STATUS_LABELS[evolution.signature.status]}
+                                </span>
+                            )}
                         </div>
                         <h3 className="font-display text-base font-semibold leading-snug text-slate-900 dark:text-white sm:text-[17px] wrap-break-word">
                             {evolution.chiefComplaint ||
@@ -187,6 +210,27 @@ export function ClinicalEvolutionCard({
                     </div>
 
                     <div className="flex shrink-0 flex-wrap items-center gap-1.5 self-start">
+                        {canSign && onSign && (
+                            <button
+                                type="button"
+                                disabled={isPrinting}
+                                onClick={() => onSign(evolution)}
+                                aria-label={
+                                    isSigned
+                                        ? `Ver assinatura da evolução de ${occurredLabel}`
+                                        : `Assinar documento da evolução de ${occurredLabel}`
+                                }
+                                title={isSigned ? 'Ver assinatura' : 'Assinar documento'}
+                                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50/70 px-2.5 text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-brand-700/60 dark:bg-brand-500/15 dark:text-brand-300 dark:hover:bg-brand-500/20 cursor-pointer"
+                            >
+                                {isSigned ? (
+                                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                                ) : (
+                                    <PenLine className="h-3.5 w-3.5" aria-hidden="true" />
+                                )}
+                                {isSigned ? 'Ver assinatura' : 'Assinar'}
+                            </button>
+                        )}
                         <button
                             type="button"
                             disabled={disablePrint}

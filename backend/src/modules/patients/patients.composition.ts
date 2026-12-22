@@ -4,6 +4,7 @@ import { databaseInstance } from '@/database';
 import {
     appointmentsRepository,
     departmentsRepository,
+    documentSignaturesRepository,
     patientAccessGrantsRepository,
     patientAnthropometryRepository,
     patientClinicalEvolutionGrantsRepository,
@@ -15,7 +16,13 @@ import {
     patientTimelineRepository,
     userDepartmentsRepository,
     userRepository,
+    whatsappOutboxRepository,
+    whatsappSessionsRepository,
 } from '@/database/repositories';
+import { env } from '@/env';
+import { AutentiqueClient } from '@/modules/document-signatures/autentique/autentique.client';
+import { DocumentSignaturesController } from '@/modules/document-signatures/document-signatures.controller';
+import { DocumentSignatureService } from '@/modules/document-signatures/document-signatures.service';
 import { PatientActivityTracker } from './shared/patient-activity-tracker';
 import { PatientAnthropometryController } from './anthropometry/patient-anthropometry.controller';
 import { PatientAnthropometryService } from './anthropometry/patient-anthropometry.service';
@@ -48,6 +55,27 @@ export const patientTimelineService = new PatientTimelineService(
     patientClinicalEvolutionGrantsRepository,
     patientAccessPolicy,
 );
+const autentiqueClient = new AutentiqueClient({
+    token: env.AUTENTIQUE_API_TOKEN,
+    apiUrl: env.AUTENTIQUE_API_URL,
+    timeoutMs: env.AUTENTIQUE_REQUEST_TIMEOUT_MS,
+});
+const documentSignatureService = new DocumentSignatureService({
+    repository: documentSignaturesRepository,
+    documentsRepository: patientDocumentsRepository,
+    evolutionsRepository: patientClinicalEvolutionsRepository,
+    patientsRepository,
+    usersRepository: userRepository,
+    userPermissionsProvider,
+    patientAccessPolicy,
+    auditLogger: auditLogsService,
+    timelineRecorder: patientTimelineService,
+    uploadsService,
+    autentiqueClient,
+    outboxRepository: whatsappOutboxRepository,
+    sessionsRepository: whatsappSessionsRepository,
+    sandbox: env.AUTENTIQUE_SANDBOX === 'true',
+});
 const patientsService = new PatientsService(patientsRepository, auditLogsService, redisClient, patientTimelineService, patientAccessPolicy, uploadsService);
 const patientClinicalProfileService = new PatientClinicalProfileService(
     patientClinicalProfileRepository,
@@ -74,6 +102,8 @@ const patientClinicalEvolutionsService = new PatientClinicalEvolutionsService(
     patientAccessPolicy,
     appointmentsRepository,
     patientActivityTracker,
+    documentSignatureService,
+    documentSignatureService,
 );
 const patientAccessGrantsService = new PatientAccessGrantsService(patientAccessGrantsRepository, patientsRepository, userRepository, userPermissionsProvider, auditLogsService);
 const patientDocumentsService = new PatientDocumentsService(
@@ -87,6 +117,8 @@ const patientDocumentsService = new PatientDocumentsService(
     userRepository,
     patientAccessPolicy,
     patientActivityTracker,
+    documentSignatureService,
+    documentSignatureService,
 );
 const patientOdontogramService = new PatientOdontogramService(
     patientOdontogramRepository,
@@ -117,5 +149,6 @@ export const patientClinicalProfileController = new PatientClinicalProfileContro
 export const patientClinicalEvolutionsController = new PatientClinicalEvolutionsController(patientClinicalEvolutionsService);
 export const patientAccessGrantsController = new PatientAccessGrantsController(patientAccessGrantsService);
 export const patientDocumentsController = new PatientDocumentsController(patientDocumentsService);
+export const documentSignaturesController = new DocumentSignaturesController(documentSignatureService);
 export const patientOdontogramController = new PatientOdontogramController(patientOdontogramService);
 export const patientAnthropometryController = new PatientAnthropometryController(patientAnthropometryService);

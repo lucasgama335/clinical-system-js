@@ -22,13 +22,21 @@ describe('[UNIT TEST]: Módulo de Uploads - Policies', () => {
             expect(policy.imageProcessing).toEqual(AVATAR_IMAGE_PROCESSING);
         }
 
-        expect(Object.keys(UPLOAD_POLICIES)).toEqual(['user_avatar', 'patient_avatar']);
+        expect(Object.keys(UPLOAD_POLICIES)).toEqual(['user_avatar', 'patient_avatar', 'document_signature_file']);
         expect(AVATAR_IMAGE_PROCESSING).toMatchObject({
             maxWidth: 512,
             maxHeight: 512,
             outputMimeType: 'image/webp',
             outputExtension: 'webp',
         });
+    });
+
+    it('deve definir política de arquivo de assinatura com PDF/imagens, limite de 20 MB e sem processamento de imagem', () => {
+        const policy = getUploadPolicy('document_signature_file');
+        expect(policy.ownerEntityType).toBe('patient');
+        expect(policy.maxSizeBytes).toBe(20 * 1024 * 1024);
+        expect(policy.allowedMimeTypes).toEqual(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
+        expect(policy.imageProcessing).toBeNull();
     });
 
     it('deve validar MIME type permitido normalizando espaços e maiúsculas', () => {
@@ -43,10 +51,12 @@ describe('[UNIT TEST]: Módulo de Uploads - Policies', () => {
 
     it('deve mapear MIME types permitidos para extensões e retornar null para desconhecidos', () => {
         expect(MIME_TYPE_TO_EXTENSION).toEqual({
+            'application/pdf': 'pdf',
             'image/jpeg': 'jpg',
             'image/png': 'png',
             'image/webp': 'webp',
         });
+        expect(getExtensionForMimeType('application/pdf')).toBe('pdf');
         expect(getExtensionForMimeType('image/jpeg')).toBe('jpg');
         expect(getExtensionForMimeType(' IMAGE/PNG ')).toBe('png');
         expect(getExtensionForMimeType('image/webp')).toBe('webp');

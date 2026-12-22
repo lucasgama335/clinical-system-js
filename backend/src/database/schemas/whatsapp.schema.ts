@@ -204,7 +204,7 @@ export const whatsappOutbox = pgTable(
         priority: smallint('priority').default(1).notNull(),
         idempotencyKey: varchar('idempotency_key', { length: 160 }),
         status: whatsappOutboxStatus('status').default('pending').notNull(),
-        recipientType: varchar('recipient_type', { length: 20 }).default('patient').notNull(),
+        recipientType: varchar('recipient_type', { length: 50 }).default('patient').notNull(),
         recipientPhoneLast4: varchar('recipient_phone_last4', { length: 4 }),
         // Usado apenas em mensagens avulsas/teste; apagado após o envio
         encryptedPayload: text('encrypted_payload'),

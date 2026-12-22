@@ -84,7 +84,15 @@ interface PreparedAdhocMessage {
     text: string;
 }
 
-type PreparedMessage = PreparedPatientMessage | PreparedAdhocMessage;
+interface PreparedSignatureMessage {
+    kind: 'signature';
+    job: WhatsappOutboxRecord;
+    normalizedPhone: string;
+    text: string;
+    recipientType: string;
+}
+
+type PreparedMessage = PreparedPatientMessage | PreparedAdhocMessage | PreparedSignatureMessage;
 
 function buildDefaultWorkerId(): string {
     const suffix = `${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
@@ -262,6 +270,21 @@ export function startWhatsappOutboxWorker(deps: WhatsappOutboxWorkerDeps): Whats
         return { kind: 'adhoc', job, normalizedPhone, text: payload.text };
     };
 
+    /**
+     * Link de assinatura digital: mensagem transacional, entregue sem exigir opt-in do paciente
+     * e sem passar pelas travas de fadiga/categoria das automações.
+     */
+    const prepareSignature = async (job: WhatsappOutboxRecord): Promise<PreparedSignatureMessage | 'handled'> => {
+        const payload = job.encryptedPayload ? decryptWhatsappPayload(job.encryptedPayload) : null;
+        if (!payload || !payload.text.trim()) {
+            await outboxRepository.markDefinitiveFailure(job.id, workerId, { error: 'Payload de assinatura ausente ou ilegível.' });
+            logger.error({ jobId: job.id }, '[WhatsappOutboxWorker] Payload de assinatura inválido; item falhou.');
+            return 'handled';
+        }
+        const normalizedPhone = normalizeBrazilianPhone(payload.phone) ?? payload.phone.replace(/\D/g, '');
+        return { kind: 'signature', job, normalizedPhone, text: payload.text, recipientType: job.recipientType };
+    };
+
     const preparePatient = async (job: WhatsappOutboxRecord, session: WhatsappSession): Promise<PreparedPatientMessage | 'handled'> => {
         if (!job.patientId) {
             await markSkipped(job, session, 'patient_deleted');
@@ -435,6 +458,8 @@ export function startWhatsappOutboxWorker(deps: WhatsappOutboxWorkerDeps): Whats
         let prepared: PreparedMessage | 'handled';
         if (job.recipientType === 'adhoc') {
             prepared = await prepareAdhoc(job);
+        } else if (job.recipientType.startsWith('signature_')) {
+            prepared = await prepareSignature(job);
         } else {
             prepared = await preparePatient(job, session);
         }
@@ -479,7 +504,7 @@ export function startWhatsappOutboxWorker(deps: WhatsappOutboxWorkerDeps): Whats
         const sentAt = new Date();
         await markSentWithRetry(job, {
             waMessageId,
-            recipientType: prepared.kind === 'patient' ? prepared.recipientType : 'adhoc',
+            recipientType: prepared.kind === 'patient' ? prepared.recipientType : prepared.kind === 'signature' ? prepared.recipientType : 'adhoc',
             recipientPhoneLast4: getPhoneLast4(prepared.normalizedPhone),
             templateVariantIndex: prepared.kind === 'patient' ? prepared.variantIndex : null,
             sentAt,
@@ -533,6 +558,30 @@ export function startWhatsappOutboxWorker(deps: WhatsappOutboxWorkerDeps): Whats
                 patientId: prepared.patient.id,
                 metadata: { recipientType: prepared.recipientType, templateSlug },
             });
+        } else if (prepared.kind === 'signature') {
+            if (job.patientId) {
+                try {
+                    await timelineRecorder.record({
+                        patientId: job.patientId,
+                        actorId: null,
+                        actorName: 'Sistema',
+                        category: 'communication',
+                        visibility: 'administrative',
+                        action: PATIENT_TIMELINE_ACTIONS.WHATSAPP_MESSAGE_SENT,
+                        title: 'Link de assinatura enviado por WhatsApp',
+                        entityType: 'whatsapp_message',
+                        entityId: job.id,
+                        metadata: { category: job.category, recipientType: prepared.recipientType, purpose: 'document_signature' },
+                        occurredAt: sentAt,
+                    });
+                } catch (error) {
+                    logger.error({ err: error, jobId: job.id }, '[WhatsappOutboxWorker] Falha ao gravar evento de assinatura na timeline do paciente.');
+                }
+            }
+            await auditMessageResult(job, AUDIT_ACTIONS.WHATSAPP_MESSAGE_SENT, {
+                patientId: job.patientId,
+                metadata: { recipientType: prepared.recipientType, purpose: 'document_signature' },
+            });
         } else {
             await auditMessageResult(job, AUDIT_ACTIONS.WHATSAPP_MESSAGE_SENT, {
                 patientId: null,
@@ -544,7 +593,11 @@ export function startWhatsappOutboxWorker(deps: WhatsappOutboxWorkerDeps): Whats
             await sessionsRepository.updateBySessionKey(sessionKey, { consecutiveFailures: 0 });
         }
         logger.info(
-            { jobId: job.id, category: job.category, recipientType: prepared.kind === 'patient' ? prepared.recipientType : 'adhoc' },
+            {
+                jobId: job.id,
+                category: job.category,
+                recipientType: prepared.kind === 'patient' ? prepared.recipientType : prepared.kind === 'signature' ? prepared.recipientType : 'adhoc',
+            },
             '[WhatsappOutboxWorker] Mensagem enviada.',
         );
         return 'continue';

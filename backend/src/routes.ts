@@ -8,6 +8,7 @@ import { auditLogsRoutes } from './modules/audit-logs/audit-logs.routes';
 import { consentsRoutes } from './modules/consents/consents.routes';
 import { dashboardRoutes } from './modules/dashboard/dashboard.routes';
 import { dentalFollowupsRoutes } from './modules/dental-followups/dental-followups.routes';
+import { documentSignaturesWebhookRoutes } from './modules/document-signatures/document-signatures.webhook.routes';
 import { departmentsRoutes } from './modules/departments/departments.routes';
 import { financialRoutes } from './modules/financial/financial.routes';
 import { metricsRoutes } from './modules/metrics/metrics.routes';
@@ -25,6 +26,8 @@ const authRouteSubPath = env.AUTH_ROUTE_PREFIX.slice('/api'.length);
 
 // Rotas públicas: confirmação de consulta pelo link enviado no WhatsApp (sem autenticação)
 routes.use('/public/appointments/confirm', appointmentConfirmationPublicRoutes);
+// Webhook público da Autentique (validação HMAC com corpo bruto)
+routes.use('/public/webhooks/autentique', documentSignaturesWebhookRoutes);
 
 routes.use(authRouteSubPath, authRoutes);
 routes.use('/users', usersRoutes);

@@ -316,6 +316,20 @@
       "when": 1797895398064,
       "tag": "0044_add_dental_followup_dates",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797903514683,
+      "tag": "0045_add_document_signatures",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797904590729,
+      "tag": "0046_widen_whatsapp_recipient_type",
+      "breakpoints": true
     }
   ]
 }

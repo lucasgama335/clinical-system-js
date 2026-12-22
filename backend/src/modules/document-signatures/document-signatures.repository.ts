@@ -1,0 +1,288 @@
+import { DatabaseType, TransactionClient } from '@/database';
+import { documentSignatureRequests, documentSignatureSigners, documentSignatureWebhookEvents } from '@/database/schema';
+import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
+import type {
+    CreateSignatureRequestPersistenceInput,
+    CreateSignatureSignerPersistenceInput,
+    CreateWebhookEventInput,
+    DocumentSignatureRequestRecord,
+    DocumentSignatureRequestWithSigners,
+    DocumentSignatureSignerRecord,
+    DocumentSignatureStatus,
+    DocumentSignatureTargetType,
+    DocumentSignatureWebhookEventRecord,
+} from './document-signatures.types';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const ACTIVE_STATUSES: DocumentSignatureStatus[] = ['creating', 'pending', 'partially_signed'];
+const BLOCKING_STATUSES: DocumentSignatureStatus[] = ['creating', 'pending', 'partially_signed', 'signed'];
+
+export interface UpdateSignatureRequestPatch {
+    status?: DocumentSignatureStatus;
+    autentiqueDocumentId?: string | null;
+    originalPdfUploadId?: string | null;
+    signedFileUploadId?: string | null;
+    certificateFileUploadId?: string | null;
+    signedAt?: Date | null;
+    lastError?: string | null;
+}
+
+export interface UpdateSignatureSignerPatch {
+    autentiqueSignaturePublicId?: string | null;
+    signatureUrl?: string | null;
+    status?: DocumentSignatureSignerRecord['status'];
+    sentAt?: Date | null;
+    viewedAt?: Date | null;
+    signedAt?: Date | null;
+    rejectedAt?: Date | null;
+    rejectionReason?: string | null;
+}
+
+export interface IDocumentSignaturesRepository {
+    createRequest(input: CreateSignatureRequestPersistenceInput, signers: CreateSignatureSignerPersistenceInput[]): Promise<DocumentSignatureRequestWithSigners>;
+    findById(requestId: string): Promise<DocumentSignatureRequestWithSigners | null>;
+    findLatestByTarget(targetType: DocumentSignatureTargetType, targetId: string): Promise<DocumentSignatureRequestWithSigners | null>;
+    findLatestByTargets(targetType: DocumentSignatureTargetType, targetIds: readonly string[]): Promise<DocumentSignatureRequestWithSigners[]>;
+    findActiveByTarget(targetType: DocumentSignatureTargetType, targetId: string): Promise<DocumentSignatureRequestWithSigners | null>;
+    findByAutentiqueDocumentId(autentiqueDocumentId: string): Promise<DocumentSignatureRequestWithSigners | null>;
+    hasBlockingSignature(targetType: DocumentSignatureTargetType, targetId: string): Promise<boolean>;
+    updateRequest(requestId: string, patch: UpdateSignatureRequestPatch, tx?: TransactionClient): Promise<DocumentSignatureRequestRecord | null>;
+    updateSigner(signerId: string, patch: UpdateSignatureSignerPatch, tx?: TransactionClient): Promise<DocumentSignatureSignerRecord | null>;
+    insertWebhookEvent(input: CreateWebhookEventInput): Promise<DocumentSignatureWebhookEventRecord | null>;
+    markWebhookProcessed(eventRecordId: string, input: { requestId: string | null; error: string | null }): Promise<void>;
+}
+
+function targetColumn(targetType: DocumentSignatureTargetType) {
+    return targetType === 'clinical_evolution' ? documentSignatureRequests.clinicalEvolutionId : documentSignatureRequests.patientDocumentId;
+}
+
+export class DrizzleDocumentSignaturesRepository implements IDocumentSignaturesRepository {
+    constructor(private readonly db: DatabaseType) {}
+
+    private async loadSigners(requestIds: string[], tx?: TransactionClient): Promise<DocumentSignatureSignerRecord[]> {
+        if (requestIds.length === 0) {
+            return [];
+        }
+        const executor = tx ?? this.db;
+        return executor
+            .select()
+            .from(documentSignatureSigners)
+            .where(inArray(documentSignatureSigners.requestId, requestIds))
+            .orderBy(documentSignatureSigners.createdAt, documentSignatureSigners.id);
+    }
+
+    private async hydrate(requests: DocumentSignatureRequestRecord[], tx?: TransactionClient): Promise<DocumentSignatureRequestWithSigners[]> {
+        const signers = await this.loadSigners(
+            requests.map((request) => request.id),
+            tx,
+        );
+        const byRequest = new Map<string, DocumentSignatureSignerRecord[]>();
+        for (const signer of signers) {
+            const list = byRequest.get(signer.requestId);
+            if (list) {
+                list.push(signer);
+            } else {
+                byRequest.set(signer.requestId, [signer]);
+            }
+        }
+        return requests.map((request) => ({ request, signers: byRequest.get(request.id) ?? [] }));
+    }
+
+    async createRequest(input: CreateSignatureRequestPersistenceInput, signers: CreateSignatureSignerPersistenceInput[]): Promise<DocumentSignatureRequestWithSigners> {
+        return this.db.transaction(async (tx) => {
+            const now = new Date();
+            const [created] = await tx
+                .insert(documentSignatureRequests)
+                .values({
+                    patientId: input.patientId,
+                    targetType: input.targetType,
+                    clinicalEvolutionId: input.clinicalEvolutionId,
+                    patientDocumentId: input.patientDocumentId,
+                    documentType: input.documentType,
+                    method: input.method,
+                    status: input.status,
+                    title: input.title,
+                    originalFilename: input.originalFilename,
+                    autentiqueSandbox: input.autentiqueSandbox,
+                    signedFileUploadId: input.signedFileUploadId ?? null,
+                    signedAt: input.signedAt ?? null,
+                    createdById: input.createdById,
+                    createdAt: now,
+                    updatedAt: now,
+                })
+                .returning();
+            if (!created) {
+                throw new Error('Falha ao criar solicitação de assinatura.');
+            }
+            const insertedSigners: DocumentSignatureSignerRecord[] = [];
+            for (const signer of signers) {
+                const [inserted] = await tx
+                    .insert(documentSignatureSigners)
+                    .values({
+                        requestId: created.id,
+                        role: signer.role,
+                        name: signer.name,
+                        phone: signer.phone,
+                        phoneLast4: signer.phoneLast4,
+                        professionalUserId: signer.professionalUserId,
+                        status: 'pending',
+                        createdAt: now,
+                        updatedAt: now,
+                    })
+                    .returning();
+                if (inserted) {
+                    insertedSigners.push(inserted);
+                }
+            }
+            return { request: created, signers: insertedSigners };
+        });
+    }
+
+    async findById(requestId: string): Promise<DocumentSignatureRequestWithSigners | null> {
+        if (!UUID_REGEX.test(requestId)) {
+            return null;
+        }
+        const [request] = await this.db.select().from(documentSignatureRequests).where(eq(documentSignatureRequests.id, requestId)).limit(1);
+        if (!request) {
+            return null;
+        }
+        const [hydrated] = await this.hydrate([request]);
+        return hydrated ?? null;
+    }
+
+    async findLatestByTarget(targetType: DocumentSignatureTargetType, targetId: string): Promise<DocumentSignatureRequestWithSigners | null> {
+        if (!UUID_REGEX.test(targetId)) {
+            return null;
+        }
+        const [request] = await this.db
+            .select()
+            .from(documentSignatureRequests)
+            .where(and(eq(documentSignatureRequests.targetType, targetType), eq(targetColumn(targetType), targetId)))
+            .orderBy(desc(documentSignatureRequests.createdAt), desc(documentSignatureRequests.id))
+            .limit(1);
+        if (!request) {
+            return null;
+        }
+        const [hydrated] = await this.hydrate([request]);
+        return hydrated ?? null;
+    }
+
+    async findLatestByTargets(targetType: DocumentSignatureTargetType, targetIds: readonly string[]): Promise<DocumentSignatureRequestWithSigners[]> {
+        const ids = [...new Set(targetIds.filter((id) => UUID_REGEX.test(id)))];
+        if (ids.length === 0) {
+            return [];
+        }
+        const requests = await this.db
+            .select()
+            .from(documentSignatureRequests)
+            .where(and(eq(documentSignatureRequests.targetType, targetType), inArray(targetColumn(targetType), ids)))
+            .orderBy(desc(documentSignatureRequests.createdAt), desc(documentSignatureRequests.id));
+        const latestByTarget = new Map<string, DocumentSignatureRequestRecord>();
+        for (const request of requests) {
+            const targetId = targetType === 'clinical_evolution' ? request.clinicalEvolutionId : request.patientDocumentId;
+            if (targetId && !latestByTarget.has(targetId)) {
+                latestByTarget.set(targetId, request);
+            }
+        }
+        const hydrated = await this.hydrate([...latestByTarget.values()]);
+        // Mantém apenas solicitações cujo alvo ainda está na lista (já garantido pela query)
+        return hydrated;
+    }
+
+    async findActiveByTarget(targetType: DocumentSignatureTargetType, targetId: string): Promise<DocumentSignatureRequestWithSigners | null> {
+        if (!UUID_REGEX.test(targetId)) {
+            return null;
+        }
+        const [request] = await this.db
+            .select()
+            .from(documentSignatureRequests)
+            .where(and(eq(documentSignatureRequests.targetType, targetType), eq(targetColumn(targetType), targetId), inArray(documentSignatureRequests.status, ACTIVE_STATUSES)))
+            .orderBy(desc(documentSignatureRequests.createdAt))
+            .limit(1);
+        if (!request) {
+            return null;
+        }
+        const [hydrated] = await this.hydrate([request]);
+        return hydrated ?? null;
+    }
+
+    async findByAutentiqueDocumentId(autentiqueDocumentId: string): Promise<DocumentSignatureRequestWithSigners | null> {
+        if (!autentiqueDocumentId.trim()) {
+            return null;
+        }
+        const [request] = await this.db.select().from(documentSignatureRequests).where(eq(documentSignatureRequests.autentiqueDocumentId, autentiqueDocumentId)).limit(1);
+        if (!request) {
+            return null;
+        }
+        const [hydrated] = await this.hydrate([request]);
+        return hydrated ?? null;
+    }
+
+    async hasBlockingSignature(targetType: DocumentSignatureTargetType, targetId: string): Promise<boolean> {
+        if (!UUID_REGEX.test(targetId)) {
+            return false;
+        }
+        const [row] = await this.db
+            .select({ id: documentSignatureRequests.id })
+            .from(documentSignatureRequests)
+            .where(and(eq(documentSignatureRequests.targetType, targetType), eq(targetColumn(targetType), targetId), inArray(documentSignatureRequests.status, BLOCKING_STATUSES)))
+            .limit(1);
+        return Boolean(row);
+    }
+
+    async updateRequest(requestId: string, patch: UpdateSignatureRequestPatch, tx?: TransactionClient): Promise<DocumentSignatureRequestRecord | null> {
+        if (!UUID_REGEX.test(requestId)) {
+            return null;
+        }
+        const executor = tx ?? this.db;
+        const [updated] = await executor
+            .update(documentSignatureRequests)
+            .set({ ...patch, updatedAt: new Date() })
+            .where(eq(documentSignatureRequests.id, requestId))
+            .returning();
+        return updated ?? null;
+    }
+
+    async updateSigner(signerId: string, patch: UpdateSignatureSignerPatch, tx?: TransactionClient): Promise<DocumentSignatureSignerRecord | null> {
+        if (!UUID_REGEX.test(signerId)) {
+            return null;
+        }
+        const executor = tx ?? this.db;
+        const [updated] = await executor
+            .update(documentSignatureSigners)
+            .set({ ...patch, updatedAt: new Date() })
+            .where(eq(documentSignatureSigners.id, signerId))
+            .returning();
+        return updated ?? null;
+    }
+
+    async insertWebhookEvent(input: CreateWebhookEventInput): Promise<DocumentSignatureWebhookEventRecord | null> {
+        const [created] = await this.db
+            .insert(documentSignatureWebhookEvents)
+            .values({
+                eventId: input.eventId,
+                eventType: input.eventType,
+                autentiqueDocumentId: input.autentiqueDocumentId,
+                requestId: input.requestId,
+                payload: input.payload,
+            })
+            .onConflictDoNothing({ target: documentSignatureWebhookEvents.eventId })
+            .returning();
+        return created ?? null;
+    }
+
+    async markWebhookProcessed(eventRecordId: string, input: { requestId: string | null; error: string | null }): Promise<void> {
+        if (!UUID_REGEX.test(eventRecordId)) {
+            return;
+        }
+        await this.db
+            .update(documentSignatureWebhookEvents)
+            .set({
+                requestId: input.requestId,
+                processedAt: new Date(),
+                processingError: input.error ? input.error.slice(0, 1000) : null,
+            })
+            .where(and(eq(documentSignatureWebhookEvents.id, eventRecordId), isNull(documentSignatureWebhookEvents.processedAt)));
+    }
+}
