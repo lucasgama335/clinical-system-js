@@ -80,7 +80,7 @@ Boas práticas:
 
 ## 5. Consentimento e conteúdo
 
-- Só recebem mensagens pacientes com consentimento ativo registrado no prontuário (aba Cadastro → **Comunicações**). Abra o termo vigente na tela e registre o aceite com o paciente/responsável presente. Para menores/incapazes, o envio vai para o telefone do responsável legal.
+- Só recebem mensagens pacientes com consentimento ativo registrado no prontuário (aba Cadastro → **Comunicações**). Todo paciente recém-cadastrado já inicia com o consentimento de comunicações (WhatsApp + e-mail de fallback) ativado na versão vigente do termo, registrado com o usuário e o horário do cadastro. A recepção pode revogar ou registrar novamente o aceite a qualquer momento na aba **Comunicações**; para menores/incapazes, o envio vai para o telefone do responsável legal.
 - Nunca inclua diagnóstico, resultado de exame ou medicação nas mensagens; use apenas nome, data/hora, profissional, e nome da clínica. Departamentos sensíveis podem ser marcados em **Departamentos → Ocultar nome em mensagens externas** (a variável `{{departamento}}` passa a exibir o nome da clínica).
 - **Automações padrão** (criadas pelo `npm run db:seed`, visíveis em **WhatsApp → Automações**; não podem ser excluídas, mas podem ser desativadas e ter antecedência, template e filtros editados):
   - **Aviso de agendamento** (`appointment_created`): enviado imediatamente após a consulta ser criada, com data, horário e profissional.

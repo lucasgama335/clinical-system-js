@@ -118,14 +118,17 @@ export function assertPatientDomainInvariants(state: PatientDomainInvariantState
 export function buildPatientCreatePersistenceInput(data: CreatePatientDTO, actorId: string): CreatePatientPersistenceInput {
     const isParticular = data.coverageType === 'particular';
     const genderIdentity = data.genderIdentity ?? null;
-    const whatsappOptIn = data.whatsappOptIn === true;
-    const whatsappConsentVersion = whatsappOptIn ? assertValidWhatsappConsentVersion(data.whatsappConsentVersion) : null;
+    // Todo paciente recém-cadastrado inicia com o consentimento de comunicações ativo
+    // (WhatsApp como canal principal e e-mail como fallback). O aceite pode ser revogado depois no prontuário.
+    const whatsappConsentVersion = data.whatsappConsentVersion
+        ? assertValidWhatsappConsentVersion(data.whatsappConsentVersion)
+        : getCurrentPatientCommunicationConsentPolicy().version;
 
     return {
-        whatsappOptIn,
-        whatsappOptInAt: whatsappOptIn ? new Date() : null,
-        whatsappOptInById: whatsappOptIn ? actorId : null,
-        whatsappOptInSource: whatsappOptIn ? PATIENT_WHATSAPP_OPT_IN_SOURCE : null,
+        whatsappOptIn: true,
+        whatsappOptInAt: new Date(),
+        whatsappOptInById: actorId,
+        whatsappOptInSource: PATIENT_WHATSAPP_OPT_IN_SOURCE,
         whatsappConsentVersion,
         fullName: data.fullName,
         socialName: data.socialName ?? null,

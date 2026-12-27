@@ -310,7 +310,12 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
             expect(created.insurancePlan).toBeNull();
             expect(created.genderIdentityOther).toBeNull();
 
-            expect(timelineRepository.items).toHaveLength(1);
+            expect(created.whatsappOptIn).toBe(true);
+            expect(created.whatsappConsentVersion).toBe('1.0');
+            expect(created.whatsappOptInById).toBe(ACTOR_ID);
+            expect(created.whatsappOptInSource).toBe('reception');
+
+            expect(timelineRepository.items).toHaveLength(2);
             expect(timelineRepository.items[0]).toMatchObject({
                 patientId: created.id,
                 actorId: ACTOR_ID,
@@ -327,8 +332,20 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
                     hasSpouse: true,
                 },
             });
+            expect(timelineRepository.items[1]).toMatchObject({
+                patientId: created.id,
+                actorId: ACTOR_ID,
+                category: 'communication',
+                visibility: 'administrative',
+                action: PATIENT_TIMELINE_ACTIONS.WHATSAPP_OPT_IN,
+                title: 'Consentimento para comunicações registrado',
+                summary: 'Aceite registrado na recepção (termo versão 1.0).',
+                entityType: 'patient',
+                entityId: created.id,
+                metadata: { consentVersion: '1.0' },
+            });
 
-            expect(auditLogsRepository.items).toHaveLength(1);
+            expect(auditLogsRepository.items).toHaveLength(2);
             expect(auditLogsRepository.items[0]).toMatchObject({
                 actorId: ACTOR_ID,
                 action: AUDIT_ACTIONS.PATIENT_CREATED,
@@ -340,6 +357,14 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
                     hasLegalGuardian: false,
                     hasSpouse: true,
                 },
+            });
+            expect(auditLogsRepository.items[1]).toMatchObject({
+                actorId: ACTOR_ID,
+                action: AUDIT_ACTIONS.PATIENT_WHATSAPP_OPT_IN,
+                entityType: 'patient',
+                entityId: created.id,
+                subjectId: created.id,
+                metadata: { consentVersion: '1.0', source: 'reception' },
             });
         });
 
@@ -409,7 +434,9 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
             expect(created.insuranceName).toBe('SUS');
             expect(created.insuranceCardNumber).toBe('700000000000000');
             expect(created.insurancePlan).toBe('Nacional');
-            expect(timelineRepository.items.at(-1)?.summary).toBe('Ficha aberta com atendimento por convênio (SUS).');
+            expect(timelineRepository.items.find((item) => item.action === PATIENT_TIMELINE_ACTIONS.PATIENT_CREATED)?.summary).toBe(
+                'Ficha aberta com atendimento por convênio (SUS).',
+            );
         });
 
         it('deve exigir responsável legal para menor de 18 anos ou paciente incapaz e registrar indicador na timeline e na auditoria', async () => {
@@ -446,8 +473,10 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
             );
 
             expect(createdMinor.legalGuardianName).toBe('Fernanda Souza');
-            expect(timelineRepository.items.at(-1)?.summary).toBe('Ficha aberta com atendimento particular · com responsável legal.');
-            expect(auditLogsRepository.items.at(-1)?.metadata).toEqual({
+            expect(timelineRepository.items.find((item) => item.action === PATIENT_TIMELINE_ACTIONS.PATIENT_CREATED)?.summary).toBe(
+                'Ficha aberta com atendimento particular · com responsável legal.',
+            );
+            expect(auditLogsRepository.items.find((item) => item.action === AUDIT_ACTIONS.PATIENT_CREATED)?.metadata).toEqual({
                 coverageType: 'particular',
                 hasLegalGuardian: true,
                 hasSpouse: false,

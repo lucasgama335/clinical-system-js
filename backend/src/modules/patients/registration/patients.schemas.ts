@@ -333,7 +333,8 @@ const basePatientFields = {
     legalGuardianCpf: optionalNullableCpfField,
     legalGuardianBirthDate: optionalNullableBirthDateField,
     legalGuardianPhone: optionalNullablePhoneField,
-    // Consentimento digital para comunicações (WhatsApp + e-mail de fallback)
+    // Consentimento digital para comunicações (WhatsApp + e-mail de fallback).
+    // No cadastro o consentimento é ativado automaticamente com a versão vigente do termo.
     whatsappOptIn: z.boolean().optional(),
     whatsappConsentVersion: z.string().trim().min(1, 'Informe a versão do termo de consentimento.').max(20, 'Versão do termo inválida.').optional(),
 };
@@ -355,11 +356,11 @@ export const createPatientSchema = z.object(basePatientFields).superRefine((data
             });
         }
     }
-    if (data.whatsappOptIn === true && !data.whatsappConsentVersion) {
+    if (data.whatsappOptIn === false) {
         ctx.addIssue({
             code: 'custom',
-            path: ['whatsappConsentVersion'],
-            message: 'Informe a versão do termo de consentimento exibida ao paciente para registrar o aceite de comunicações.',
+            path: ['whatsappOptIn'],
+            message: 'Todo paciente recém-cadastrado inicia com o consentimento de comunicações ativado.',
         });
     }
     const requiresGuardian = isMinorFromIsoDate(data.birthDate) || data.isIncapable;
