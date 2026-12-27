@@ -3,6 +3,7 @@ import { AppError } from '@/common/exceptions/AppError';
 import { assertActorId } from '@/common/utils/assert-actor-id';
 import { logger } from '@/common/utils/logger';
 import { env } from '@/env';
+import type { TransactionClient } from '@/database';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import type { IPatientClinicalEvolutionsRepository } from '@/modules/patients/clinical-evolutions/patient-clinical-evolutions.repository';
@@ -14,6 +15,7 @@ import type { Patient } from '@/modules/patients/registration/patients.types';
 import { PatientAccessPolicy } from '@/modules/patients/shared/patient-access-policy';
 import { IPatientTimelineRecorder, noopPatientTimelineRecorder } from '@/modules/patients/timeline/patient-timeline.service';
 import { PATIENT_TIMELINE_ACTIONS } from '@/modules/patients/timeline/patient-timeline.types';
+import type { UploadStorageRef } from '@/modules/uploads/types/uploads.types';
 import type { UploadsService } from '@/modules/uploads/uploads.service';
 import { buildUploadContentUrl } from '@/modules/uploads/utils/uploads.helpers';
 import type { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
@@ -51,7 +53,7 @@ export interface DocumentSignatureServiceDeps {
     patientAccessPolicy?: PatientAccessPolicy;
     auditLogger?: IAuditLogger;
     timelineRecorder?: IPatientTimelineRecorder;
-    uploadsService: Pick<UploadsService, 'storeGeneratedFile' | 'claimUpload'>;
+    uploadsService: Pick<UploadsService, 'storeGeneratedFile' | 'claimUpload' | 'releaseUpload' | 'deleteObjectAfterCommit'>;
     autentiqueClient: IAutentiqueClient;
     outboxRepository: Pick<IWhatsappOutboxRepository, 'enqueue'>;
     sessionsRepository: Pick<IWhatsappSessionsRepository, 'getOrCreateDefault'>;
@@ -369,12 +371,31 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
         return result;
     }
 
-    async assertCanDeleteTarget(patientId: string, targetType: DocumentSignatureTargetType, targetId: string): Promise<void> {
+    async assertCanDeleteTarget(
+        patientId: string,
+        targetType: DocumentSignatureTargetType,
+        targetId: string,
+        options?: { allowSigned?: boolean; actorId?: string },
+    ): Promise<void> {
         const blocked = await this.deps.repository.hasBlockingSignature(targetType, targetId);
         if (!blocked) return;
+        if (options?.allowSigned) {
+            const active = await this.deps.repository.findActiveByTarget(targetType, targetId);
+            if (active?.request.autentiqueDocumentId) {
+                try {
+                    await this.deps.autentiqueClient.deleteDocument(active.request.autentiqueDocumentId);
+                } catch (error) {
+                    logger.warn(
+                        { err: error, requestId: active.request.id },
+                        '[DocumentSignatures] Falha ao remover documento na Autentique durante exclusão do alvo.',
+                    );
+                }
+            }
+            return;
+        }
         const label = targetType === 'clinical_evolution' ? 'evolução clínica' : 'documento';
         await this.auditLogger.recordBestEffort({
-            actorId: null,
+            actorId: options?.actorId ?? null,
             action: AUDIT_ACTIONS.ACCESS_DENIED,
             status: 'failure',
             entityType: targetType === 'clinical_evolution' ? 'patient_clinical_evolution' : 'patient_document',
@@ -382,7 +403,41 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
             subjectId: patientId,
             metadata: { reason: 'document_signature_locked' },
         });
-        throw new AppError(`Este ${label} possui assinatura digital registrada ou pendente e não pode ser excluído.`, 409, 'DOCUMENT_SIGNATURE_LOCKED');
+        throw new AppError(
+            `Este ${label} possui assinatura digital registrada ou pendente e não pode ser excluído sem a permissão específica para exclusão de documentos assinados.`,
+            409,
+            'DOCUMENT_SIGNATURE_LOCKED',
+        );
+    }
+
+    async releaseUploadsForDeletedTarget(
+        patientId: string,
+        targetType: DocumentSignatureTargetType,
+        targetId: string,
+        tx: TransactionClient,
+    ): Promise<UploadStorageRef[]> {
+        const uploadIds = await this.deps.repository.findUploadIdsByTarget(targetType, targetId, tx);
+        const releasedRefs: UploadStorageRef[] = [];
+        for (const uploadId of uploadIds) {
+            const released = await this.deps.uploadsService.releaseUpload(
+                {
+                    uploadId,
+                    expectedOwnerEntityType: 'patient',
+                    expectedOwnerEntityId: patientId,
+                },
+                tx,
+            );
+            if (released) {
+                releasedRefs.push(released);
+            }
+        }
+        return releasedRefs;
+    }
+
+    async deleteReleasedUploads(refs: readonly UploadStorageRef[]): Promise<void> {
+        for (const ref of refs) {
+            await this.deps.uploadsService.deleteObjectAfterCommit(ref);
+        }
     }
 
     private async getPermissions(actorId: string): Promise<readonly string[]> {

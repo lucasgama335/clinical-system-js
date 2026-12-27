@@ -15,6 +15,7 @@ import {
 } from './clinical-evolutions/patient-clinical-evolutions.schemas';
 import { upsertPatientClinicalProfileSchema } from './clinical-profile/patient-clinical-profile.schemas';
 import { createPatientDocumentSchema, patientDocumentParamsSchema, patientDocumentsListQuerySchema, updatePatientDocumentSchema } from './documents/patient-documents.schemas';
+import { createPatientFileSchema, patientFileParamsSchema, patientFilesListQuerySchema } from './files/patient-files.schemas';
 import { createPatientAccessGrantSchema, listPatientAccessGrantsQuerySchema, patientAccessGrantIdParamSchema } from './grants/patient-access-grants.schemas';
 import { createClinicalEvolutionGrantSchema, grantIdParamSchema, listClinicalEvolutionGrantsQuerySchema } from './grants/patient-clinical-evolution-grants.schemas';
 import { createPatientOdontogramSchema, patientOdontogramParamsSchema, updatePatientOdontogramSchema } from './odontogram/patient-odontogram.schemas';
@@ -33,6 +34,7 @@ import {
     patientClinicalEvolutionsController,
     patientClinicalProfileController,
     patientDocumentsController,
+    patientFilesController,
     patientOdontogramController,
     patientTomographiesController,
     patientsController,
@@ -194,6 +196,29 @@ patientsRoutes.delete(
     patientsLimiters.deleteUser.middleware,
     validateParamsMiddleware(patientClinicalEvolutionParamsSchema),
     patientClinicalEvolutionsController.delete,
+);
+patientsRoutes.get(
+    '/:id/files',
+    authorize([PERMISSIONS.PATIENT_FILES_SHOW]),
+    patientsLimiters.readPatientFilesUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    validateQueryMiddleware(patientFilesListQuerySchema),
+    patientFilesController.list,
+);
+patientsRoutes.post(
+    '/:id/files',
+    authorize([PERMISSIONS.PATIENT_FILES_SHOW, PERMISSIONS.PATIENT_FILES_UPLOAD]),
+    patientsLimiters.writePatientFilesUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    validateDataMiddleware(createPatientFileSchema),
+    patientFilesController.create,
+);
+patientsRoutes.delete(
+    '/:id/files/:fileId',
+    authorize([PERMISSIONS.PATIENT_FILES_SHOW, PERMISSIONS.PATIENT_FILES_DELETE]),
+    patientsLimiters.writePatientFilesUser.middleware,
+    validateParamsMiddleware(patientFileParamsSchema),
+    patientFilesController.delete,
 );
 patientsRoutes.get(
     '/:id/documents',

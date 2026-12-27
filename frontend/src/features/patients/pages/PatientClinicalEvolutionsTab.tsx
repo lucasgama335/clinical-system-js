@@ -1,5 +1,7 @@
 import { APP_ROUTES } from '@/app/router/routeMeta';
+import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
+import { PERMISSIONS } from '@/shared/constants/permissions';
 import { Button } from '@/shared/components/ui/Button';
 import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
@@ -33,10 +35,16 @@ import { usePatientClinicalEvolutionsTab } from '../hooks/usePatientClinicalEvol
 import type { ApiPatientClinicalEvolution } from '../types';
 import { getPatientDisplayName } from '../utils/clinical';
 import { CONSULTATION_TYPE_LABELS, VISIBILITY_SCOPE_LABELS } from '../utils/clinicalEvolutions';
+import {
+    DOCUMENT_SIGNATURE_STATUS_LABELS,
+    isSignatureBlockingDeletion,
+} from '../utils/documentSignatures';
 import { printClinicalEvolutions } from '../utils/printClinicalEvolutions';
 import { usePatientRecordContext } from './patientRecordContext';
 export function PatientClinicalEvolutionsTab() {
     const addToast = useAppStore((s) => s.addToast);
+    const { can } = useMyPermissions();
+    const canDeleteSigned = can(PERMISSIONS.MEDICAL_RECORDS_DELETE_SIGNED);
     const [printingEvolutionId, setPrintingEvolutionId] = useState<string | null>(null);
     const [signingEvolution, setSigningEvolution] = useState<ApiPatientClinicalEvolution | null>(
         null,
@@ -456,6 +464,7 @@ export function PatientClinicalEvolutionsTab() {
                                     isOwn={isOwn}
                                     canEdit={canEdit}
                                     canDelete={canDelete}
+                                    canDeleteSigned={canDeleteSigned}
                                     defaultExpanded={index === 0}
                                     isPreparingEdit={preparingEditId === evolution.id}
                                     disableEdit={
@@ -587,6 +596,19 @@ export function PatientClinicalEvolutionsTab() {
                                 <strong>{deletingEvolution.author?.name}</strong>.
                             </p>
                         )}
+                        {deletingEvolution.signature &&
+                            isSignatureBlockingDeletion(deletingEvolution.signature.status) && (
+                                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+                                    Esta evolução possui assinatura digital (
+                                    {
+                                        DOCUMENT_SIGNATURE_STATUS_LABELS[
+                                            deletingEvolution.signature.status
+                                        ]
+                                    }
+                                    ). A exclusão removerá a evolução, a solicitação de assinatura e
+                                    os arquivos assinados vinculados.
+                                </p>
+                            )}
                     </div>
                 )}
             </ConfirmDialog>

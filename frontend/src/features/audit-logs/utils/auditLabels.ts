@@ -101,6 +101,8 @@ const ACTION_LABEL_MAP: Record<string, string> = {
     'patient.tomography_import_failed': 'Falha na importação de tomografia',
     'patient.tomography_updated': 'Tomografia atualizada',
     'patient.tomography_deleted': 'Tomografia excluída',
+    'patient.file_uploaded': 'Arquivo do paciente enviado',
+    'patient.file_deleted': 'Arquivo do paciente excluído',
     'patient.whatsapp_opt_out': 'Aceite de comunicações por WhatsApp revogado',
     'user.created': 'Usuário criado',
     'user.profile_updated': 'Perfil próprio atualizado',

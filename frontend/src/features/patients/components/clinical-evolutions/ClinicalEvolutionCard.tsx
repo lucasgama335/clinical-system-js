@@ -7,6 +7,7 @@ import {
 import {
     DOCUMENT_SIGNATURE_STATUS_BADGE_CLASSES,
     DOCUMENT_SIGNATURE_STATUS_LABELS,
+    isSignatureBlockingDeletion,
 } from '@/features/patients/utils/documentSignatures';
 import { Button } from '@/shared/components/ui/Button';
 import { cn } from '@/shared/utils/cn';
@@ -34,6 +35,7 @@ interface ClinicalEvolutionCardProps {
     isOwn: boolean;
     canEdit: boolean;
     canDelete: boolean;
+    canDeleteSigned?: boolean;
     defaultExpanded?: boolean;
     isPreparingEdit?: boolean;
     disableEdit?: boolean;
@@ -134,6 +136,7 @@ export function ClinicalEvolutionCard({
     isOwn,
     canEdit,
     canDelete,
+    canDeleteSigned = false,
     defaultExpanded = false,
     isPreparingEdit = false,
     disableEdit = false,
@@ -151,6 +154,8 @@ export function ClinicalEvolutionCard({
     const vitalItems = formatVitalSignsSummary(evolution.vitalSigns);
     const wasEdited = Boolean(evolution.updatedBy) && evolution.updatedAt !== evolution.createdAt;
     const isSigned = evolution.signature?.status === 'signed';
+    const signatureBlocksDeletion = isSignatureBlockingDeletion(evolution.signature?.status);
+    const deleteBlockedByPermission = signatureBlocksDeletion && !canDeleteSigned;
     const sortedDiagnoses = [...evolution.diagnoses].sort(
         (a, b) => Number(b.isPrimary) - Number(a.isPrimary),
     );
@@ -262,15 +267,24 @@ export function ClinicalEvolutionCard({
                             </button>
                         )}
                         {canDelete && (
-                            <button
-                                type="button"
-                                onClick={() => onDelete(evolution)}
-                                aria-label={`Excluir evolução de ${occurredLabel}`}
-                                title="Excluir evolução"
-                                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-transparent text-slate-400 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-700 dark:text-slate-500 dark:hover:border-red-900/60 dark:hover:bg-red-950/40 dark:hover:text-red-300"
+                            <span
+                                className="inline-flex"
+                                title={
+                                    deleteBlockedByPermission
+                                        ? 'Evolução com assinatura registrada ou pendente. É necessária a permissão específica para excluir documentos assinados.'
+                                        : 'Excluir evolução'
+                                }
                             >
-                                <Trash2 className="h-4 w-4" aria-hidden="true" />
-                            </button>
+                                <button
+                                    type="button"
+                                    disabled={deleteBlockedByPermission}
+                                    onClick={() => onDelete(evolution)}
+                                    aria-label={`Excluir evolução de ${occurredLabel}`}
+                                    className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-transparent text-slate-400 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-transparent disabled:hover:bg-transparent disabled:hover:text-slate-400 dark:text-slate-500 dark:hover:border-red-900/60 dark:hover:bg-red-950/40 dark:hover:text-red-300 dark:disabled:hover:text-slate-500"
+                                >
+                                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                </button>
+                            </span>
                         )}
                         <Button
                             type="button"
@@ -410,6 +424,14 @@ export function ClinicalEvolutionCard({
                             toneClass="bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-200"
                         />
                     </div>
+                )}
+
+                {signatureBlocksDeletion && (
+                    <p className="rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-[11px] leading-relaxed text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/25 dark:text-amber-200">
+                        {canDeleteSigned
+                            ? 'Ao excluir, a evolução, a solicitação de assinatura e os arquivos assinados vinculados também serão removidos.'
+                            : 'Evolução com assinatura registrada ou pendente: a exclusão exige a permissão específica para excluir documentos assinados.'}
+                    </p>
                 )}
             </div>
 

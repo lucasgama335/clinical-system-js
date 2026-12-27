@@ -180,6 +180,27 @@ const uploadReadAuthorizers: UploadReadAuthorizerRegistry = {
 
         await patientAccessPolicy.assertCanAccessPatient(actorId, upload.ownerEntityId, 'document_signature_file_read');
     },
+    patient_file: async ({ upload, actorId }) => {
+        if (upload.ownerEntityType !== 'patient' || !upload.ownerEntityId) {
+            throw new Error(`Upload de arquivo do paciente "${upload.id}" está em estado inconsistente.`);
+        }
+
+        const actorPermissions = await userPermissionsProvider.getPermissions(actorId);
+        if (!actorPermissions.includes(PERMISSIONS.ALL) && !actorPermissions.includes(PERMISSIONS.PATIENT_FILES_SHOW)) {
+            await auditLogsService.recordBestEffort({
+                actorId,
+                action: AUDIT_ACTIONS.ACCESS_DENIED,
+                status: 'failure',
+                entityType: 'upload',
+                entityId: upload.id,
+                subjectId: upload.ownerEntityId,
+                metadata: { reason: 'patient_file_permission_denied', purpose: upload.purpose },
+            });
+            throw new AppError('Acesso negado. Você não possui permissão para acessar este arquivo.', 403);
+        }
+
+        await patientAccessPolicy.assertCanAccessPatient(actorId, upload.ownerEntityId, 'patient_file_read');
+    },
 };
 
 export const uploadsService = new UploadsService(

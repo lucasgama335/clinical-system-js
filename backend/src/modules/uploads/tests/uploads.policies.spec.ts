@@ -22,7 +22,7 @@ describe('[UNIT TEST]: Módulo de Uploads - Policies', () => {
             expect(policy.imageProcessing).toEqual(AVATAR_IMAGE_PROCESSING);
         }
 
-        expect(Object.keys(UPLOAD_POLICIES)).toEqual(['user_avatar', 'patient_avatar', 'document_signature_file']);
+        expect(Object.keys(UPLOAD_POLICIES)).toEqual(['user_avatar', 'patient_avatar', 'document_signature_file', 'patient_file']);
         expect(AVATAR_IMAGE_PROCESSING).toMatchObject({
             maxWidth: 512,
             maxHeight: 512,
@@ -52,6 +52,7 @@ describe('[UNIT TEST]: Módulo de Uploads - Policies', () => {
     it('deve mapear MIME types permitidos para extensões e retornar null para desconhecidos', () => {
         expect(MIME_TYPE_TO_EXTENSION).toEqual({
             'application/pdf': 'pdf',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
             'image/jpeg': 'jpg',
             'image/png': 'png',
             'image/webp': 'webp',

@@ -34,6 +34,8 @@ export const PATIENT_TIMELINE_ACTIONS = {
     PATIENT_TOMOGRAPHY_IMPORTED: 'patient_tomography.imported',
     PATIENT_TOMOGRAPHY_UPDATED: 'patient_tomography.updated',
     PATIENT_TOMOGRAPHY_DELETED: 'patient_tomography.deleted',
+    PATIENT_FILE_UPLOADED: 'patient_file.uploaded',
+    PATIENT_FILE_DELETED: 'patient_file.deleted',
     FINANCIAL_ORDER_CREATED: 'financial_order.created',
     FINANCIAL_ORDER_PAID: 'financial_order.paid',
     FINANCIAL_ORDER_UPDATED: 'financial_order.updated',

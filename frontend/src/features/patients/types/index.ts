@@ -4,5 +4,6 @@ export * from './clinicalProfile';
 export * from './documents';
 export * from './odontogram';
 export * from './patient';
+export * from './patientFiles';
 export * from './timeline';
 export * from './tomography';

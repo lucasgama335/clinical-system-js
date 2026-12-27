@@ -9,7 +9,11 @@ import {
 import { PatientDocumentCard } from '@/features/patients/components/documents/PatientDocumentCard';
 import { PatientDocumentFormModal } from '@/features/patients/components/documents/PatientDocumentFormModal';
 import { DocumentSignatureModal } from '@/features/patients/components/signatures/DocumentSignatureModal';
-import { isDocumentEligibleForSignature } from '@/features/patients/utils/documentSignatures';
+import {
+    DOCUMENT_SIGNATURE_STATUS_LABELS,
+    isDocumentEligibleForSignature,
+    isSignatureBlockingDeletion,
+} from '@/features/patients/utils/documentSignatures';
 import type { ApiPatientDocument } from '@/features/patients/types';
 import { getPatientDisplayName } from '@/features/patients/utils/clinical';
 import {
@@ -38,6 +42,7 @@ export function PatientDocumentsTab() {
     const { data: currentUser } = useCurrentUser();
     const { can } = useMyPermissions();
     const isSuperAdmin = can(PERMISSIONS.ALL);
+    const canDeleteSigned = isSuperAdmin || can(PERMISSIONS.MEDICAL_RECORDS_DELETE_SIGNED);
 
     const activeMeta = resolveDocumentMetaFromSlug(documentSlug);
     const [searchQuery, setSearchQuery] = useState('');
@@ -297,6 +302,7 @@ export function PatientDocumentsTab() {
                                 document={doc}
                                 canEdit={canMutate}
                                 canDelete={canMutate}
+                                canDeleteSigned={canDeleteSigned}
                                 canSign={canUpdateClinical && isDocumentEligibleForSignature(doc)}
                                 isPrinting={printingDocumentId === doc.id}
                                 disableActions={
@@ -361,7 +367,17 @@ export function PatientDocumentsTab() {
                 confirmLabel="Excluir documento"
                 variant="danger"
                 loading={deleteMutation.isPending}
-            />
+            >
+                {deletingDocument?.signature &&
+                    isSignatureBlockingDeletion(deletingDocument.signature.status) && (
+                        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+                            Este documento possui assinatura digital (
+                            {DOCUMENT_SIGNATURE_STATUS_LABELS[deletingDocument.signature.status]}).
+                            A exclusão removerá o documento, a solicitação de assinatura e os
+                            arquivos assinados vinculados.
+                        </p>
+                    )}
+            </ConfirmDialog>
         </div>
     );
 }

@@ -11,6 +11,7 @@ import {
     patientClinicalEvolutionsRepository,
     patientClinicalProfileRepository,
     patientDocumentsRepository,
+    patientFilesRepository,
     patientOdontogramRepository,
     patientsRepository,
     patientTimelineRepository,
@@ -33,6 +34,8 @@ import { PatientClinicalProfileController } from './clinical-profile/patient-cli
 import { PatientClinicalProfileService } from './clinical-profile/patient-clinical-profile.service';
 import { PatientDocumentsController } from './documents/patient-documents.controller';
 import { PatientDocumentsService } from './documents/patient-documents.service';
+import { PatientFilesController } from './files/patient-files.controller';
+import { PatientFilesService } from './files/patient-files.service';
 import { PatientAccessGrantsController } from './grants/patient-access-grants.controller';
 import { PatientAccessGrantsService } from './grants/patient-access-grants.service';
 import { PatientOdontogramController } from './odontogram/patient-odontogram.controller';
@@ -79,7 +82,18 @@ const documentSignatureService = new DocumentSignatureService({
     sessionsRepository: whatsappSessionsRepository,
     sandbox: env.AUTENTIQUE_SANDBOX === 'true',
 });
-const patientsService = new PatientsService(patientsRepository, auditLogsService, redisClient, patientTimelineService, patientAccessPolicy, uploadsService);
+const patientsService = new PatientsService(patientsRepository, auditLogsService, redisClient, patientTimelineService, patientAccessPolicy, uploadsService, patientFilesRepository);
+const patientFilesService = new PatientFilesService(
+    patientFilesRepository,
+    patientsRepository,
+    uploadsService,
+    userPermissionsProvider,
+    auditLogsService,
+    patientTimelineService,
+    userRepository,
+    patientAccessPolicy,
+);
+export const patientFilesController = new PatientFilesController(patientFilesService);
 const patientClinicalProfileService = new PatientClinicalProfileService(
     patientClinicalProfileRepository,
     patientsRepository,

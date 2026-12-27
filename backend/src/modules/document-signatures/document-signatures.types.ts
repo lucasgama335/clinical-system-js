@@ -1,3 +1,4 @@
+import type { TransactionClient } from '@/database';
 import type {
     documentSignatureMethod,
     documentSignatureRequests,
@@ -8,6 +9,7 @@ import type {
     documentSignatureTargetType,
     documentSignatureWebhookEvents,
 } from '@/database/schema';
+import type { UploadStorageRef } from '@/modules/uploads/types/uploads.types';
 
 export type DocumentSignatureTargetType = (typeof documentSignatureTargetType.enumValues)[number];
 export type DocumentSignatureMethod = (typeof documentSignatureMethod.enumValues)[number];
@@ -103,8 +105,25 @@ export interface DocumentSignatureSummaryProvider {
     getLatestSummaries(patientId: string, targetType: DocumentSignatureTargetType, targetIds: readonly string[]): Promise<Map<string, DocumentSignatureSummaryDTO>>;
 }
 
+export interface DocumentSignatureDeleteOptions {
+    allowSigned?: boolean;
+    actorId?: string;
+}
+
 export interface DocumentSignatureDeleteGuard {
-    assertCanDeleteTarget(patientId: string, targetType: DocumentSignatureTargetType, targetId: string): Promise<void>;
+    assertCanDeleteTarget(
+        patientId: string,
+        targetType: DocumentSignatureTargetType,
+        targetId: string,
+        options?: DocumentSignatureDeleteOptions,
+    ): Promise<void>;
+    releaseUploadsForDeletedTarget(
+        patientId: string,
+        targetType: DocumentSignatureTargetType,
+        targetId: string,
+        tx: TransactionClient,
+    ): Promise<UploadStorageRef[]>;
+    deleteReleasedUploads(refs: readonly UploadStorageRef[]): Promise<void>;
 }
 
 export interface AutentiqueSignaturePayload {

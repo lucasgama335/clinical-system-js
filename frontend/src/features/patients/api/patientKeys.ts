@@ -3,6 +3,7 @@ import type {
     ListPatientAccessGrantsParams,
     PatientClinicalEvolutionsFilterParams,
     PatientDocumentsFilterParams,
+    PatientFilesFilterParams,
     PatientsListParams,
     PatientTimelineFilterParams,
 } from '../types';
@@ -38,6 +39,10 @@ export const patientKeys = {
     documents: (id: string) => [...patientKeys.documentsAll(), id] as const,
     documentList: (id: string, params: PatientDocumentsFilterParams) =>
         [...patientKeys.documents(id), 'list', params] as const,
+    filesAll: () => [...patientKeys.all, 'files'] as const,
+    files: (id: string) => [...patientKeys.filesAll(), id] as const,
+    fileList: (id: string, params: PatientFilesFilterParams) =>
+        [...patientKeys.files(id), 'list', params] as const,
     odontograms: (id: string) => [...patientKeys.all, 'odontograms', id] as const,
     anthropometry: (id: string) => [...patientKeys.all, 'anthropometry', id] as const,
     tomographiesAll: () => [...patientKeys.all, 'tomographies'] as const,

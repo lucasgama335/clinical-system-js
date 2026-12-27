@@ -25,6 +25,7 @@ import type {
     UploadStorageRef,
     UploadSummaryDTO,
 } from './types/uploads.types';
+import { validatePatientFileContent } from './utils/patient-file-validation';
 import { buildStorageKey, buildUploadContentUrl, computeSha256, sanitizeOriginalFilename } from './utils/uploads.helpers';
 
 const SECONDS_PER_MINUTE = 60;
@@ -461,6 +462,15 @@ export class UploadsService {
         if (rawBuffer.byteLength !== upload.sizeBytes) {
             await this.discardPendingUpload(upload, input.actorId, 'size_mismatch');
             throw new AppError('O tamanho do arquivo enviado não corresponde ao informado na inicialização.', 400, 'UPLOAD_SIZE_MISMATCH');
+        }
+
+        if (upload.purpose === 'patient_file') {
+            try {
+                await validatePatientFileContent(rawBuffer, upload.mimeType);
+            } catch (error) {
+                await this.discardPendingUpload(upload, input.actorId, 'invalid_patient_file_content');
+                throw error;
+            }
         }
 
         let finalBuffer = rawBuffer;

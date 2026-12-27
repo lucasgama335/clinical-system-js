@@ -37,6 +37,7 @@ import {
     Clock,
     Droplet,
     FileText,
+    FolderOpen,
     HeartPulse,
     IdCard,
     KeyRound,
@@ -135,6 +136,7 @@ export function PatientRecordLayout() {
     const canViewClinical = can(PERMISSIONS.MEDICAL_RECORDS_SHOW);
     const canUpdateClinical = can(PERMISSIONS.MEDICAL_RECORDS_UPDATE);
     const canViewTomographies = can(PERMISSIONS.TOMOGRAPHIES_SHOW);
+    const canViewPatientFiles = can(PERMISSIONS.PATIENT_FILES_SHOW);
     const canManageEvolutionGrants = can(PERMISSIONS.CLINICAL_EVOLUTIONS_GRANTS_MANAGE);
     const canViewEvolutions = canAny([
         PERMISSIONS.CLINICAL_EVOLUTIONS_SHOW,
@@ -358,6 +360,16 @@ export function PatientRecordLayout() {
                       to: buildRoute('patientRecordTomographies', { patientId: patient.id }),
                       label: 'Tomografias',
                       icon: ScanLine,
+                      end: false,
+                  },
+              ]
+            : []),
+        ...(canViewPatientFiles
+            ? [
+                  {
+                      to: buildRoute('patientRecordFiles', { patientId: patient.id }),
+                      label: 'Arquivos',
+                      icon: FolderOpen,
                       end: false,
                   },
               ]

@@ -149,6 +149,11 @@ const PatientTomographyViewerPage = lazy(() =>
         default: m.PatientTomographyViewerPage,
     })),
 );
+const PatientFilesTab = lazy(() =>
+    import('@/features/patients/pages/PatientFilesTab').then((m) => ({
+        default: m.PatientFilesTab,
+    })),
+);
 const FinancialLayout = lazy(() =>
     import('@/features/financial/pages/FinancialLayout').then((m) => ({
         default: m.FinancialLayout,
@@ -466,6 +471,16 @@ const appRouter = createBrowserRouter([
                                         requiredPermissions={[PERMISSIONS.TOMOGRAPHIES_SHOW]}
                                     >
                                         <PatientTomographyViewerPage />
+                                    </PermissionRoute>
+                                ),
+                            },
+                            {
+                                path: APP_ROUTES.patientRecordFiles,
+                                element: (
+                                    <PermissionRoute
+                                        requiredPermissions={[PERMISSIONS.PATIENT_FILES_SHOW]}
+                                    >
+                                        <PatientFilesTab />
                                     </PermissionRoute>
                                 ),
                             },

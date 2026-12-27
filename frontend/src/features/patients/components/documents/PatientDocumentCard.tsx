@@ -13,6 +13,7 @@ import {
 import {
     DOCUMENT_SIGNATURE_STATUS_BADGE_CLASSES,
     DOCUMENT_SIGNATURE_STATUS_LABELS,
+    isSignatureBlockingDeletion,
 } from '@/features/patients/utils/documentSignatures';
 import { Button } from '@/shared/components/ui/Button';
 import { cn } from '@/shared/utils/cn';
@@ -37,6 +38,7 @@ interface PatientDocumentCardProps {
     document: ApiPatientDocument;
     canEdit: boolean;
     canDelete: boolean;
+    canDeleteSigned?: boolean;
     canSign?: boolean;
     isPrinting?: boolean;
     disableActions?: boolean;
@@ -234,6 +236,7 @@ export function PatientDocumentCard({
     document,
     canEdit,
     canDelete,
+    canDeleteSigned = false,
     canSign = false,
     isPrinting = false,
     disableActions = false,
@@ -245,6 +248,8 @@ export function PatientDocumentCard({
     const meta = DOCUMENT_META_BY_TYPE[document.type];
     const wasEdited = Boolean(document.updatedBy) && document.updatedAt !== document.createdAt;
     const isSigned = document.signature?.status === 'signed';
+    const signatureBlocksDeletion = isSignatureBlockingDeletion(document.signature?.status);
+    const deleteBlockedByPermission = signatureBlocksDeletion && !canDeleteSigned;
 
     return (
         <article className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900 space-y-3.5">
@@ -350,27 +355,44 @@ export function PatientDocumentCard({
                         </Button>
                     )}
                     {canDelete && (
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            disabled={disableActions}
-                            leftIcon={
-                                <Trash2
-                                    className="h-3.5 w-3.5 text-red-600 dark:text-red-400"
-                                    aria-hidden="true"
-                                />
+                        <span
+                            className="inline-flex"
+                            title={
+                                deleteBlockedByPermission
+                                    ? 'Documento com assinatura registrada ou pendente. É necessária a permissão específica para excluir documentos assinados.'
+                                    : undefined
                             }
-                            className="text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/40"
-                            onClick={() => onDelete(document)}
                         >
-                            Excluir
-                        </Button>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                disabled={disableActions || deleteBlockedByPermission}
+                                leftIcon={
+                                    <Trash2
+                                        className="h-3.5 w-3.5 text-red-600 dark:text-red-400"
+                                        aria-hidden="true"
+                                    />
+                                }
+                                className="text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/40"
+                                onClick={() => onDelete(document)}
+                            >
+                                Excluir
+                            </Button>
+                        </span>
                     )}
                 </div>
             </div>
 
             {renderDocumentBody(document)}
+
+            {signatureBlocksDeletion && (
+                <p className="border-t border-slate-100 pt-2 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                    {canDeleteSigned
+                        ? 'Ao excluir, o documento, a solicitação de assinatura e os arquivos assinados vinculados também serão removidos.'
+                        : 'Documento com assinatura registrada ou pendente: a exclusão exige a permissão específica para excluir documentos assinados.'}
+                </p>
+            )}
 
             {wasEdited && (
                 <p className="border-t border-slate-100 pt-2 text-[11px] text-slate-400 dark:border-slate-800 dark:text-slate-500">

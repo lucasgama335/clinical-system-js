@@ -40,6 +40,7 @@ export const APP_ROUTES = {
     patientRecordEvolutions: `${APP_ROUTE_ROOT}/pacientes/:patientId/prontuario/evolucoes`,
     patientRecordTomographies: `${APP_ROUTE_ROOT}/pacientes/:patientId/prontuario/tomografias`,
     patientRecordTomography: `${APP_ROUTE_ROOT}/pacientes/:patientId/prontuario/tomografias/:tomographyId`,
+    patientRecordFiles: `${APP_ROUTE_ROOT}/pacientes/:patientId/prontuario/arquivos`,
     patientRecordDocumentsBase: `${APP_ROUTE_ROOT}/pacientes/:patientId/prontuario/documentos`,
     patientRecordDocuments: `${APP_ROUTE_ROOT}/pacientes/:patientId/prontuario/documentos/:documentSlug`,
     patientRecordToolsBase: `${APP_ROUTE_ROOT}/pacientes/:patientId/prontuario/ferramentas`,

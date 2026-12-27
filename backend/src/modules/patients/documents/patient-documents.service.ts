@@ -484,13 +484,21 @@ export class PatientDocumentsService {
         await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_document_delete');
         await this.assertPatientExists(patientId);
         const actorName = await resolveActorDisplayName(this.usersRepository, actorId);
-        await this.documentsRepository.transaction(async (tx: TransactionClient) => {
+        const canDeleteSigned =
+            actorPermissions.includes(PERMISSIONS.ALL) || actorPermissions.includes(PERMISSIONS.MEDICAL_RECORDS_DELETE_SIGNED);
+        const releasedUploads = await this.documentsRepository.transaction(async (tx: TransactionClient) => {
             const existing = await this.documentsRepository.findRecordByIdForUpdate(patientId, documentId, tx);
             if (!existing) {
                 throw new AppError('Documento não encontrado.', 404);
             }
             await this.assertCanMutateDocument(actorId, actorPermissions, existing, 'delete');
-            await this.signatureDeleteGuard?.assertCanDeleteTarget(patientId, 'patient_document', existing.id);
+            await this.signatureDeleteGuard?.assertCanDeleteTarget(patientId, 'patient_document', existing.id, {
+                allowSigned: canDeleteSigned,
+                actorId,
+            });
+            const releasedUploadRefs = this.signatureDeleteGuard
+                ? await this.signatureDeleteGuard.releaseUploadsForDeletedTarget(patientId, 'patient_document', existing.id, tx)
+                : [];
             const deleted = await this.documentsRepository.delete(existing.id, patientId, tx);
             if (!deleted) {
                 throw new AppError('Documento não encontrado.', 404);
@@ -530,6 +538,8 @@ export class PatientDocumentsService {
                 tx,
             );
             await this.patientActivityTracker.recalculate(patientId, tx);
+            return releasedUploadRefs;
         });
+        await this.signatureDeleteGuard?.deleteReleasedUploads(releasedUploads);
     }
 }

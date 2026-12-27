@@ -4,6 +4,7 @@ import { maskCpfForList } from '@/common/utils/cpf';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import type { UploadsService } from '@/modules/uploads/uploads.service';
+import type { IPatientFilesRepository } from '../files/patient-files.repository';
 import { PatientAccessPolicy, PatientAccessSummary } from '../shared/patient-access-policy';
 import { IPatientViewDedupeCache, PATIENT_VIEW_DEDUPE_TTL_SECONDS, shouldAuditPatientView } from '../shared/view-dedupe';
 import { IPatientTimelineRecorder, noopPatientTimelineRecorder } from '../timeline/patient-timeline.service';
@@ -26,6 +27,7 @@ export class PatientsService {
         private readonly timelineRecorder: IPatientTimelineRecorder = noopPatientTimelineRecorder,
         private readonly patientAccessPolicy?: PatientAccessPolicy,
         private readonly uploadsService?: IPatientAvatarUploadManager,
+        private readonly patientFilesRepository?: Pick<IPatientFilesRepository, 'findUploadIdsByPatient'>,
     ) {}
 
     private requireUploadsService(): IPatientAvatarUploadManager {
@@ -474,7 +476,8 @@ export class PatientsService {
         assertActorId(actorId);
         await this.patientAccessPolicy?.assertCanAccessPatient(actorId, id, 'patient_delete');
 
-        const releasedAvatarRef = await this.patientsRepository.transaction(async (tx) => {
+        const releasedRefs: Array<Awaited<ReturnType<IPatientAvatarUploadManager['releaseUpload']>>> = [];
+        await this.patientsRepository.transaction(async (tx) => {
             const existing = await this.patientsRepository.findByIdForUpdate(id, tx);
             if (!existing) {
                 throw new AppError('Paciente não encontrado.', 404);
@@ -494,6 +497,25 @@ export class PatientsService {
                           tx,
                       )
                     : null;
+            if (released) {
+                releasedRefs.push(released);
+            }
+            if (this.uploadsService && this.patientFilesRepository) {
+                const fileUploadIds = await this.patientFilesRepository.findUploadIdsByPatient(id, tx);
+                for (const uploadId of fileUploadIds) {
+                    const releasedFile = await this.uploadsService.releaseUpload(
+                        {
+                            uploadId,
+                            expectedOwnerEntityType: 'patient',
+                            expectedOwnerEntityId: existing.id,
+                        },
+                        tx,
+                    );
+                    if (releasedFile) {
+                        releasedRefs.push(releasedFile);
+                    }
+                }
+            }
             const deleted = await this.patientsRepository.delete(id, tx);
             if (!deleted) {
                 throw new AppError('Paciente não encontrado.', 404);
@@ -508,11 +530,16 @@ export class PatientsService {
                 },
                 tx,
             );
-            return released;
         });
 
         if (this.uploadsService) {
-            await this.uploadsService.deleteObjectAfterCommit(releasedAvatarRef);
+            if (releasedRefs.length === 0) {
+                await this.uploadsService.deleteObjectAfterCommit(null);
+            } else {
+                for (const releasedRef of releasedRefs) {
+                    await this.uploadsService.deleteObjectAfterCommit(releasedRef);
+                }
+            }
         }
     }
 }

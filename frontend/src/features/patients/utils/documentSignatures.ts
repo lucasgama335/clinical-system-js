@@ -67,8 +67,21 @@ export function isDocumentEligibleForSignature(document: ApiPatientDocument): bo
     return document.type === 'attendance_declaration' || document.type === 'companion_declaration';
 }
 
+export const BLOCKING_SIGNATURE_STATUSES: readonly DocumentSignatureStatus[] = [
+    'creating',
+    'pending',
+    'partially_signed',
+    'signed',
+];
+
 export function isSignatureActive(status: DocumentSignatureStatus | null | undefined): boolean {
     return status === 'creating' || status === 'pending' || status === 'partially_signed';
+}
+
+export function isSignatureBlockingDeletion(
+    status: DocumentSignatureStatus | null | undefined,
+): boolean {
+    return Boolean(status && BLOCKING_SIGNATURE_STATUSES.includes(status));
 }
 
 export function formatFileSize(sizeBytes: number): string {

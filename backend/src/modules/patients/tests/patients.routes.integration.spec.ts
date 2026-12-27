@@ -114,6 +114,11 @@ const controllerMocks = vi.hoisted(() => ({
         update: vi.fn((_req, res) => res.status(200).json({ assessment: {} })),
         delete: vi.fn((_req, res) => res.status(204).send()),
     },
+    files: {
+        list: vi.fn((_req, res) => res.status(200).json({ files: [], meta: {} })),
+        create: vi.fn((_req, res) => res.status(201).json({ file: {} })),
+        delete: vi.fn((_req, res) => res.status(204).send()),
+    },
     tomographies: {
         list: vi.fn((_req, res) => res.status(200).json({ tomographies: [], meta: {} })),
         show: vi.fn((_req, res) => res.status(200).json({ tomography: {} })),
@@ -164,6 +169,7 @@ vi.mock('../patients.composition', () => ({
     documentSignaturesController: controllerMocks.documentSignatures,
     patientOdontogramController: controllerMocks.odontogram,
     patientAnthropometryController: controllerMocks.anthropometry,
+    patientFilesController: controllerMocks.files,
     patientTomographiesController: controllerMocks.tomographies,
 }));
 

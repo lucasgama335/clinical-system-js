@@ -47,6 +47,7 @@ export interface IDocumentSignaturesRepository {
     findActiveByTarget(targetType: DocumentSignatureTargetType, targetId: string): Promise<DocumentSignatureRequestWithSigners | null>;
     findByAutentiqueDocumentId(autentiqueDocumentId: string): Promise<DocumentSignatureRequestWithSigners | null>;
     hasBlockingSignature(targetType: DocumentSignatureTargetType, targetId: string): Promise<boolean>;
+    findUploadIdsByTarget(targetType: DocumentSignatureTargetType, targetId: string, tx?: TransactionClient): Promise<string[]>;
     updateRequest(requestId: string, patch: UpdateSignatureRequestPatch, tx?: TransactionClient): Promise<DocumentSignatureRequestRecord | null>;
     updateSigner(signerId: string, patch: UpdateSignatureSignerPatch, tx?: TransactionClient): Promise<DocumentSignatureSignerRecord | null>;
     insertWebhookEvent(input: CreateWebhookEventInput): Promise<DocumentSignatureWebhookEventRecord | null>;
@@ -229,6 +230,28 @@ export class DrizzleDocumentSignaturesRepository implements IDocumentSignaturesR
             .where(and(eq(documentSignatureRequests.targetType, targetType), eq(targetColumn(targetType), targetId), inArray(documentSignatureRequests.status, BLOCKING_STATUSES)))
             .limit(1);
         return Boolean(row);
+    }
+
+    async findUploadIdsByTarget(targetType: DocumentSignatureTargetType, targetId: string, tx?: TransactionClient): Promise<string[]> {
+        if (!UUID_REGEX.test(targetId)) {
+            return [];
+        }
+        const executor = tx ?? this.db;
+        const rows = await executor
+            .select({
+                originalPdfUploadId: documentSignatureRequests.originalPdfUploadId,
+                signedFileUploadId: documentSignatureRequests.signedFileUploadId,
+                certificateFileUploadId: documentSignatureRequests.certificateFileUploadId,
+            })
+            .from(documentSignatureRequests)
+            .where(and(eq(documentSignatureRequests.targetType, targetType), eq(targetColumn(targetType), targetId)));
+        const uploadIds = new Set<string>();
+        for (const row of rows) {
+            if (row.originalPdfUploadId) uploadIds.add(row.originalPdfUploadId);
+            if (row.signedFileUploadId) uploadIds.add(row.signedFileUploadId);
+            if (row.certificateFileUploadId) uploadIds.add(row.certificateFileUploadId);
+        }
+        return [...uploadIds];
     }
 
     async updateRequest(requestId: string, patch: UpdateSignatureRequestPatch, tx?: TransactionClient): Promise<DocumentSignatureRequestRecord | null> {

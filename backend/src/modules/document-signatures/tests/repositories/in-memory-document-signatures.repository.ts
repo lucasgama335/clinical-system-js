@@ -117,6 +117,17 @@ export class InMemoryDocumentSignaturesRepository implements IDocumentSignatures
         );
     }
 
+    async findUploadIdsByTarget(targetType: DocumentSignatureTargetType, targetIdValue: string): Promise<string[]> {
+        const ids = new Set<string>();
+        for (const request of this.requests) {
+            if (request.targetType !== targetType || targetId(request) !== targetIdValue) continue;
+            if (request.originalPdfUploadId) ids.add(request.originalPdfUploadId);
+            if (request.signedFileUploadId) ids.add(request.signedFileUploadId);
+            if (request.certificateFileUploadId) ids.add(request.certificateFileUploadId);
+        }
+        return [...ids];
+    }
+
     async updateRequest(requestId: string, patch: UpdateSignatureRequestPatch): Promise<DocumentSignatureRequestRecord | null> {
         const request = this.requests.find((item) => item.id === requestId);
         if (!request) return null;

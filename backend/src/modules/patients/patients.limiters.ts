@@ -64,6 +64,18 @@ export const patientsLimiters = {
         max: 1800,
         prefix: 'rl:patients:user_id:tomographies:files:',
     }),
+    readPatientFilesUser: createRateLimiter({
+        scope: 'userId',
+        windowMs: READ_WINDOW_MS,
+        max: 120,
+        prefix: 'rl:patients:user_id:patient_files:read:',
+    }),
+    writePatientFilesUser: createRateLimiter({
+        scope: 'userId',
+        windowMs: WRITE_WINDOW_MS,
+        max: 120,
+        prefix: 'rl:patients:user_id:patient_files:write:',
+    }),
     writeUser: createRateLimiter({
         scope: 'userId',
         windowMs: WRITE_WINDOW_MS,

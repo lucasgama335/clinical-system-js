@@ -92,6 +92,8 @@ export const AUDIT_ACTIONS = {
     PATIENT_TOMOGRAPHY_IMPORT_FAILED: 'patient.tomography_import_failed',
     PATIENT_TOMOGRAPHY_UPDATED: 'patient.tomography_updated',
     PATIENT_TOMOGRAPHY_DELETED: 'patient.tomography_deleted',
+    PATIENT_FILE_UPLOADED: 'patient.file_uploaded',
+    PATIENT_FILE_DELETED: 'patient.file_deleted',
     CLINICAL_EVOLUTION_GRANT_CREATED: 'clinical_evolution_grant.created',
     CLINICAL_EVOLUTION_GRANT_REVOKED: 'clinical_evolution_grant.revoked',
     PATIENT_UPDATED: 'patient.updated',
