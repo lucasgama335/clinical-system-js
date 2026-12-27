@@ -13,6 +13,7 @@ import { departmentsRoutes } from './modules/departments/departments.routes';
 import { financialRoutes } from './modules/financial/financial.routes';
 import { metricsRoutes } from './modules/metrics/metrics.routes';
 import { patientsRoutes } from './modules/patients/patients.routes';
+import { patientTomographyFilesRoutes } from './modules/patients/tomographies/patient-tomography-files.routes';
 import { permissionsRoutes } from './modules/permissions/permissions.routes';
 import { queuePanelRoutes } from './modules/queue-panel/queue-panel.routes';
 import { uploadsRoutes } from './modules/uploads/uploads.routes';
@@ -36,7 +37,24 @@ routes.use('/departments', authMiddleware, authenticatedUserApiLimiter.middlewar
 routes.use('/permissions', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, permissionsRoutes);
 routes.use('/userAccess', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, userAccessRoutes);
 routes.use('/audit-logs', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, auditLogsRoutes);
-routes.use('/patients', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, patientsRoutes);
+// Streaming de instâncias DICOM e envio binário de arquivos grandes usam limitador próprio
+// e ficam antes do limitador geral de /patients para não bloquear o carregamento de centenas de cortes.
+const tomographyFilePathPattern = /\/patients\/[^/?#]+\/tomographies\/[^/?#]+\/instances\/[^/?#]+\/file(?:\?|$)/;
+routes.use(
+    '/patients',
+    authMiddleware,
+    emailConfirmationMiddleware,
+    consentsComplianceMiddleware,
+    (req, res, next) => {
+        if (tomographyFilePathPattern.test(req.originalUrl)) {
+            next();
+            return;
+        }
+        return authenticatedUserApiLimiter.middleware(req, res, next);
+    },
+    patientTomographyFilesRoutes,
+    patientsRoutes,
+);
 routes.use('/appointments', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, appointmentsRoutes);
 routes.use('/dental-followups', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, dentalFollowupsRoutes);
 routes.use('/dashboard', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, dashboardRoutes);

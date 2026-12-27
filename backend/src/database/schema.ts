@@ -7,5 +7,6 @@ export * from './schemas/document-signatures.schema';
 export * from './schemas/financial.schema';
 export * from './schemas/patients.schema';
 export * from './schemas/queue.schema';
+export * from './schemas/tomographies.schema';
 export * from './schemas/uploads.schema';
 export * from './schemas/whatsapp.schema';

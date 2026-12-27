@@ -114,6 +114,18 @@ const controllerMocks = vi.hoisted(() => ({
         update: vi.fn((_req, res) => res.status(200).json({ assessment: {} })),
         delete: vi.fn((_req, res) => res.status(204).send()),
     },
+    tomographies: {
+        list: vi.fn((_req, res) => res.status(200).json({ tomographies: [], meta: {} })),
+        show: vi.fn((_req, res) => res.status(200).json({ tomography: {} })),
+        instanceFile: vi.fn((_req, res) => res.status(200).send(Buffer.from(''))),
+        createImport: vi.fn((_req, res) => res.status(201).json({ import: {}, target: {} })),
+        putImportContent: vi.fn((_req, res) => res.status(204).send()),
+        completeImport: vi.fn((_req, res) => res.status(200).json({ import: {} })),
+        listImports: vi.fn((_req, res) => res.status(200).json({ imports: [] })),
+        update: vi.fn((_req, res) => res.status(200).json({ tomography: {} })),
+        saveAnnotations: vi.fn((_req, res) => res.status(200).json({ annotations: [] })),
+        delete: vi.fn((_req, res) => res.status(204).send()),
+    },
 }));
 
 vi.mock('@/common/composition-root', async () => {
@@ -152,6 +164,7 @@ vi.mock('../patients.composition', () => ({
     documentSignaturesController: controllerMocks.documentSignatures,
     patientOdontogramController: controllerMocks.odontogram,
     patientAnthropometryController: controllerMocks.anthropometry,
+    patientTomographiesController: controllerMocks.tomographies,
 }));
 
 import { errorHandler } from '@/common/http/middlewares/error-handler-middleware';

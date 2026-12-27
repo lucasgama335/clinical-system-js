@@ -40,6 +40,14 @@ export const patientKeys = {
         [...patientKeys.documents(id), 'list', params] as const,
     odontograms: (id: string) => [...patientKeys.all, 'odontograms', id] as const,
     anthropometry: (id: string) => [...patientKeys.all, 'anthropometry', id] as const,
+    tomographiesAll: () => [...patientKeys.all, 'tomographies'] as const,
+    tomographies: (id: string) => [...patientKeys.tomographiesAll(), id] as const,
+    tomographyList: (id: string, params: { page: number; limit: number }) =>
+        [...patientKeys.tomographies(id), 'list', params] as const,
+    tomographyDetail: (id: string, tomographyId: string) =>
+        [...patientKeys.tomographies(id), 'detail', tomographyId] as const,
+    tomographyImports: (id: string, activeOnly: boolean) =>
+        [...patientKeys.tomographies(id), 'imports', activeOnly] as const,
     documentSignature: (
         patientId: string,
         targetType: 'patient_document' | 'clinical_evolution',

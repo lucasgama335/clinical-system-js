@@ -19,12 +19,22 @@ import { createPatientAccessGrantSchema, listPatientAccessGrantsQuerySchema, pat
 import { createClinicalEvolutionGrantSchema, grantIdParamSchema, listClinicalEvolutionGrantsQuerySchema } from './grants/patient-clinical-evolution-grants.schemas';
 import { createPatientOdontogramSchema, patientOdontogramParamsSchema, updatePatientOdontogramSchema } from './odontogram/patient-odontogram.schemas';
 import {
+    createPatientTomographyImportSchema,
+    patientTomographiesListQuerySchema,
+    patientTomographyImportParamsSchema,
+    patientTomographyImportsListQuerySchema,
+    patientTomographyParamsSchema,
+    updatePatientTomographyAnnotationsSchema,
+    updatePatientTomographySchema,
+} from './tomographies/patient-tomographies.schemas';
+import {
     patientAccessGrantsController,
     patientAnthropometryController,
     patientClinicalEvolutionsController,
     patientClinicalProfileController,
     patientDocumentsController,
     patientOdontogramController,
+    patientTomographiesController,
     patientsController,
     patientTimelineController,
 } from './patients.composition';
@@ -303,6 +313,74 @@ patientsRoutes.delete(
     patientsLimiters.deleteUser.middleware,
     validateParamsMiddleware(patientAnthropometryParamsSchema),
     patientAnthropometryController.delete,
+);
+patientsRoutes.get(
+    '/:id/tomographies',
+    authorize([PERMISSIONS.TOMOGRAPHIES_SHOW]),
+    patientsLimiters.readTomographiesUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    validateQueryMiddleware(patientTomographiesListQuerySchema),
+    patientTomographiesController.list,
+);
+patientsRoutes.get(
+    '/:id/tomographies/imports',
+    authorize([PERMISSIONS.TOMOGRAPHIES_SHOW]),
+    patientsLimiters.readTomographiesUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    validateQueryMiddleware(patientTomographyImportsListQuerySchema),
+    patientTomographiesController.listImports,
+);
+patientsRoutes.post(
+    '/:id/tomographies/imports',
+    authorize([PERMISSIONS.TOMOGRAPHIES_UPLOAD]),
+    patientsLimiters.writeTomographiesUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    validateDataMiddleware(createPatientTomographyImportSchema),
+    patientTomographiesController.createImport,
+);
+patientsRoutes.put(
+    '/:id/tomographies/imports/:importId/content',
+    authorize([PERMISSIONS.TOMOGRAPHIES_UPLOAD]),
+    patientsLimiters.writeTomographiesUser.middleware,
+    validateParamsMiddleware(patientTomographyImportParamsSchema),
+    patientTomographiesController.putImportContent,
+);
+patientsRoutes.post(
+    '/:id/tomographies/imports/:importId/complete',
+    authorize([PERMISSIONS.TOMOGRAPHIES_UPLOAD]),
+    patientsLimiters.writeTomographiesUser.middleware,
+    validateParamsMiddleware(patientTomographyImportParamsSchema),
+    patientTomographiesController.completeImport,
+);
+patientsRoutes.get(
+    '/:id/tomographies/:tomographyId',
+    authorize([PERMISSIONS.TOMOGRAPHIES_SHOW]),
+    patientsLimiters.readTomographiesUser.middleware,
+    validateParamsMiddleware(patientTomographyParamsSchema),
+    patientTomographiesController.show,
+);
+patientsRoutes.patch(
+    '/:id/tomographies/:tomographyId',
+    authorize([PERMISSIONS.TOMOGRAPHIES_EDIT]),
+    patientsLimiters.writeTomographiesUser.middleware,
+    validateParamsMiddleware(patientTomographyParamsSchema),
+    validateDataMiddleware(updatePatientTomographySchema),
+    patientTomographiesController.update,
+);
+patientsRoutes.put(
+    '/:id/tomographies/:tomographyId/annotations',
+    authorize([PERMISSIONS.TOMOGRAPHIES_EDIT]),
+    patientsLimiters.writeTomographyAnnotationsUser.middleware,
+    validateParamsMiddleware(patientTomographyParamsSchema),
+    validateDataMiddleware(updatePatientTomographyAnnotationsSchema),
+    patientTomographiesController.saveAnnotations,
+);
+patientsRoutes.delete(
+    '/:id/tomographies/:tomographyId',
+    authorize([PERMISSIONS.TOMOGRAPHIES_DELETE]),
+    patientsLimiters.writeTomographiesUser.middleware,
+    validateParamsMiddleware(patientTomographyParamsSchema),
+    patientTomographiesController.delete,
 );
 patientsRoutes.get('/:id', patientsLimiters.readDetailUser.middleware, validateParamsMiddleware(idParamSchema), patientsController.show);
 patientsRoutes.post('/', authorize([PERMISSIONS.PATIENTS_CREATE]), patientsLimiters.writeUser.middleware, validateDataMiddleware(createPatientSchema), patientsController.create);

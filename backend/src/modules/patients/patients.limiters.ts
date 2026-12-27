@@ -40,6 +40,30 @@ export const patientsLimiters = {
         max: 90,
         prefix: 'rl:patients:user_id:documents:read:',
     }),
+    readTomographiesUser: createRateLimiter({
+        scope: 'userId',
+        windowMs: READ_WINDOW_MS,
+        max: 120,
+        prefix: 'rl:patients:user_id:tomographies:read:',
+    }),
+    writeTomographiesUser: createRateLimiter({
+        scope: 'userId',
+        windowMs: WRITE_WINDOW_MS,
+        max: 60,
+        prefix: 'rl:patients:user_id:tomographies:write:',
+    }),
+    writeTomographyAnnotationsUser: createRateLimiter({
+        scope: 'userId',
+        windowMs: WRITE_WINDOW_MS,
+        max: 300,
+        prefix: 'rl:patients:user_id:tomography_annotations:write:',
+    }),
+    readTomographyFilesUser: createRateLimiter({
+        scope: 'userId',
+        windowMs: READ_WINDOW_MS,
+        max: 1800,
+        prefix: 'rl:patients:user_id:tomographies:files:',
+    }),
     writeUser: createRateLimiter({
         scope: 'userId',
         windowMs: WRITE_WINDOW_MS,

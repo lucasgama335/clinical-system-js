@@ -44,6 +44,7 @@ import {
     MessageCircle,
     Phone,
     RefreshCw,
+    ScanLine,
     ShieldAlert,
     ShieldCheck,
     Stethoscope,
@@ -133,6 +134,7 @@ export function PatientRecordLayout() {
     const canManagePatientGrants = can(PERMISSIONS.PATIENTS_GRANTS_MANAGE);
     const canViewClinical = can(PERMISSIONS.MEDICAL_RECORDS_SHOW);
     const canUpdateClinical = can(PERMISSIONS.MEDICAL_RECORDS_UPDATE);
+    const canViewTomographies = can(PERMISSIONS.TOMOGRAPHIES_SHOW);
     const canManageEvolutionGrants = can(PERMISSIONS.CLINICAL_EVOLUTIONS_GRANTS_MANAGE);
     const canViewEvolutions = canAny([
         PERMISSIONS.CLINICAL_EVOLUTIONS_SHOW,
@@ -347,6 +349,16 @@ export function PatientRecordLayout() {
                       label: 'Evoluções',
                       icon: ClipboardPlus,
                       end: true,
+                  },
+              ]
+            : []),
+        ...(canViewTomographies
+            ? [
+                  {
+                      to: buildRoute('patientRecordTomographies', { patientId: patient.id }),
+                      label: 'Tomografias',
+                      icon: ScanLine,
+                      end: false,
                   },
               ]
             : []),

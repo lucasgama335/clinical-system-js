@@ -30,6 +30,22 @@ export class InMemoryStorageProvider implements IStorageProvider {
         this.objects.set(key, { body: Buffer.from(body), contentType });
     }
 
+    async putObjectStream(key: string, stream: Readable, contentType: string, expectedSizeBytes?: number): Promise<{ sizeBytes: number }> {
+        const chunks: Buffer[] = [];
+        let totalBytes = 0;
+        for await (const chunk of stream) {
+            const bufferChunk = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array | string);
+            totalBytes += bufferChunk.byteLength;
+            if (expectedSizeBytes !== undefined && totalBytes > expectedSizeBytes) {
+                throw new Error('O arquivo excede o tamanho máximo permitido.');
+            }
+            chunks.push(bufferChunk);
+        }
+        const body = Buffer.concat(chunks, totalBytes);
+        await this.putObject(key, body, contentType);
+        return { sizeBytes: totalBytes };
+    }
+
     async headObject(key: string): Promise<StorageObjectHead | null> {
         const object = this.objects.get(key);
         return object ? { sizeBytes: object.body.byteLength, contentType: object.contentType } : null;

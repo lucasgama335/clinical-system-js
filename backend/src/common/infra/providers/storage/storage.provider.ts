@@ -17,6 +17,7 @@ export interface IStorageProvider {
     readonly driver: StorageDriver;
     createUploadTarget(params: CreateUploadTargetParams): Promise<UploadTarget>;
     putObject(key: string, body: Buffer | Uint8Array, contentType: string): Promise<void>;
+    putObjectStream(key: string, stream: Readable, contentType: string, expectedSizeBytes?: number): Promise<{ sizeBytes: number }>;
     headObject(key: string): Promise<StorageObjectHead | null>;
     getObjectStream(key: string): Promise<StorageObjectStream | null>;
     deleteObject(key: string): Promise<void>;

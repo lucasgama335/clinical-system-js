@@ -1,0 +1,3 @@
+ALTER TABLE "patient_tomographies" ADD COLUMN "title" varchar(200) DEFAULT 'Tomografia' NOT NULL;--> statement-breakpoint
+ALTER TABLE "patient_tomography_imports" ADD COLUMN "title" varchar(200) DEFAULT 'Tomografia' NOT NULL;--> statement-breakpoint
+UPDATE "patient_tomographies" SET "title" = LEFT(COALESCE(NULLIF("description", ''), 'Tomografia'), 200) WHERE "title" = 'Tomografia' AND "description" IS NOT NULL AND "description" <> '';

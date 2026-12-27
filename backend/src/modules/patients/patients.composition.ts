@@ -1,4 +1,4 @@
-import { auditLogsService, metricsCacheService, patientAccessPolicy, uploadsService, userPermissionsProvider } from '@/common/composition-root';
+import { auditLogsService, metricsCacheService, patientAccessPolicy, storageProvider, uploadsService, userPermissionsProvider } from '@/common/composition-root';
 import { redisClient } from '@/common/infra/redis-client.provider';
 import { databaseInstance } from '@/database';
 import {
@@ -14,6 +14,7 @@ import {
     patientOdontogramRepository,
     patientsRepository,
     patientTimelineRepository,
+    patientTomographiesRepository,
     userDepartmentsRepository,
     userRepository,
     whatsappOutboxRepository,
@@ -37,6 +38,8 @@ import { PatientAccessGrantsService } from './grants/patient-access-grants.servi
 import { PatientOdontogramController } from './odontogram/patient-odontogram.controller';
 import { PatientOdontogramService } from './odontogram/patient-odontogram.service';
 import { PatientsController } from './registration/patients.controller';
+import { PatientTomographiesController } from './tomographies/patient-tomographies.controller';
+import { PatientTomographiesService } from './tomographies/patient-tomographies.service';
 import { PatientsService } from './registration/patients.service';
 import { PatientTimelineController } from './timeline/patient-timeline.controller';
 import { PatientTimelineService } from './timeline/patient-timeline.service';
@@ -142,6 +145,22 @@ const patientAnthropometryService = new PatientAnthropometryService(
     patientAccessPolicy,
     patientActivityTracker,
 );
+export const patientTomographiesService = new PatientTomographiesService(
+    patientTomographiesRepository,
+    patientsRepository,
+    userPermissionsProvider,
+    storageProvider,
+    {
+        maxArchiveBytes: env.TOMOGRAPHY_MAX_ARCHIVE_BYTES,
+        pendingTtlMinutes: env.TOMOGRAPHY_IMPORT_PENDING_TTL_MINUTES,
+    },
+    auditLogsService,
+    redisClient,
+    patientTimelineService,
+    userRepository,
+    patientAccessPolicy,
+    patientActivityTracker,
+);
 
 export const patientsController = new PatientsController(patientsService);
 export const patientTimelineController = new PatientTimelineController(patientTimelineService);
@@ -152,3 +171,4 @@ export const patientDocumentsController = new PatientDocumentsController(patient
 export const documentSignaturesController = new DocumentSignaturesController(documentSignatureService);
 export const patientOdontogramController = new PatientOdontogramController(patientOdontogramService);
 export const patientAnthropometryController = new PatientAnthropometryController(patientAnthropometryService);
+export const patientTomographiesController = new PatientTomographiesController(patientTomographiesService);

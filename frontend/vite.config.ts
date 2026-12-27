@@ -24,7 +24,23 @@ export default defineConfig(({ mode }) => {
         resolve: {
             alias: {
                 '@': path.resolve(import.meta.dirname, './src'),
+                // Polyfill do módulo Node `events` usado por dependências do visualizador DICOM (xmlbuilder2).
+                events: path.resolve(import.meta.dirname, './node_modules/events/events.js'),
             },
+        },
+        optimizeDeps: {
+            // Os codecs do dicom-image-loader são CommonJS/UMD e são importados de dentro do Worker.
+            // Sem pré-bundling, o Vite dev os serve como ESM sem export default e o Worker falha ao carregar.
+            include: [
+                '@cornerstonejs/metadata',
+                '@cornerstonejs/codec-charls/decodewasmjs',
+                '@cornerstonejs/codec-libjpeg-turbo-8bit/decodewasmjs',
+                '@cornerstonejs/codec-libjxl/decodewasmjs',
+                '@cornerstonejs/codec-openjpeg/decodewasmjs',
+                '@cornerstonejs/codec-openjph/wasmjs',
+                '@cornerstonejs/jpeg-lossless-decoder-js',
+                'comlink',
+            ],
         },
         server: {
             proxy: {

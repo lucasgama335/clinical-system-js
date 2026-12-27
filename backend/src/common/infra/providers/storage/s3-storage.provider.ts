@@ -141,6 +141,22 @@ export class S3StorageProvider implements IStorageProvider {
         );
     }
 
+    async putObjectStream(key: string, stream: Readable, contentType: string, expectedSizeBytes?: number): Promise<{ sizeBytes: number }> {
+        const chunks: Buffer[] = [];
+        let totalBytes = 0;
+        for await (const chunk of stream) {
+            const bufferChunk = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array | string);
+            totalBytes += bufferChunk.byteLength;
+            if (expectedSizeBytes !== undefined && totalBytes > expectedSizeBytes) {
+                throw new Error('O arquivo excede o tamanho máximo permitido.');
+            }
+            chunks.push(bufferChunk);
+        }
+        const body = Buffer.concat(chunks, totalBytes);
+        await this.putObject(key, body, contentType);
+        return { sizeBytes: totalBytes };
+    }
+
     async headObject(key: string): Promise<StorageObjectHead | null> {
         const safeKey = assertValidKey(key);
 

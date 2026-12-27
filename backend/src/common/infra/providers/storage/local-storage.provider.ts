@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { mkdir, open, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import type { Readable } from 'node:stream';
 import type { CreateUploadTargetParams, IStorageProvider, StorageDriver, StorageObjectHead, StorageObjectStream, UploadTarget } from './storage.provider';
 
 function isFileNotFoundError(error: unknown): boolean {
@@ -76,6 +77,39 @@ export class LocalStorageProvider implements IStorageProvider {
             await writeFile(tempPath, body, { flag: 'wx', mode: 0o600 });
             await rename(tempPath, targetPath);
         } catch (error) {
+            await unlink(tempPath).catch(() => undefined);
+            throw error;
+        }
+    }
+
+    async putObjectStream(key: string, stream: Readable, _contentType: string, expectedSizeBytes?: number): Promise<{ sizeBytes: number }> {
+        const targetPath = this.resolveSafePath(key);
+        const directory = path.dirname(targetPath);
+
+        await mkdir(directory, { recursive: true, mode: 0o700 });
+
+        const tempPath = path.join(directory, `.${path.basename(targetPath)}.${crypto.randomUUID()}.tmp`);
+        const handle = await open(tempPath, 'wx', 0o600);
+        let totalBytes = 0;
+
+        try {
+            for await (const chunk of stream) {
+                const bufferChunk = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array | string);
+                totalBytes += bufferChunk.byteLength;
+                if (expectedSizeBytes !== undefined && totalBytes > expectedSizeBytes) {
+                    const error = new Error('O arquivo excede o tamanho máximo permitido.');
+                    (error as Error & { code?: string }).code = 'STORAGE_SIZE_EXCEEDED';
+                    throw error;
+                }
+                if (bufferChunk.byteLength > 0) {
+                    await handle.write(bufferChunk);
+                }
+            }
+            await handle.close();
+            await rename(tempPath, targetPath);
+            return { sizeBytes: totalBytes };
+        } catch (error) {
+            await handle.close().catch(() => undefined);
             await unlink(tempPath).catch(() => undefined);
             throw error;
         }

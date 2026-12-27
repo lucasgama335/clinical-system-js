@@ -2,7 +2,7 @@ import { DatabaseType, TransactionClient } from '@/database';
 import type { IMetricsVersionInvalidator } from '@/modules/metrics/utils/metrics-cache';
 import { sql } from 'drizzle-orm';
 
-export type PatientActivityType = 'appointment' | 'clinical_evolution' | 'document' | 'odontogram' | 'anthropometry' | 'financial_order';
+export type PatientActivityType = 'appointment' | 'clinical_evolution' | 'document' | 'odontogram' | 'anthropometry' | 'tomography' | 'financial_order';
 
 export interface PatientActivityTouchInput {
     patientId: string | null | undefined;
@@ -106,6 +106,10 @@ export class PatientActivityTracker implements IPatientActivityTracker {
                 FROM patient_anthropometric_assessments ant
                 WHERE ant.patient_id = ${patientId}::uuid
                 UNION ALL
+                SELECT t.patient_id, 'tomography'::varchar(40), t.created_at, NULL::uuid, t.uploaded_by_id, NULL::timestamptz
+                FROM patient_tomographies t
+                WHERE t.patient_id = ${patientId}::uuid
+                UNION ALL
                 SELECT fo.patient_id, 'financial_order'::varchar(40), fo.occurred_at, NULL::uuid, NULL::uuid, NULL::timestamptz
                 FROM financial_orders fo
                 WHERE fo.patient_id = ${patientId}::uuid
@@ -122,7 +126,8 @@ export class PatientActivityTracker implements IPatientActivityTracker {
                         WHEN 'document' THEN 2
                         WHEN 'odontogram' THEN 3
                         WHEN 'anthropometry' THEN 4
-                        ELSE 5
+                        WHEN 'tomography' THEN 5
+                        ELSE 6
                     END
             ),
             completed_appointments AS (

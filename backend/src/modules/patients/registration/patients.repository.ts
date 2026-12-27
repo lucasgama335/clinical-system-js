@@ -1,7 +1,7 @@
 import { normalizeDigits } from '@/common/utils/cpf';
 import { escapeLikePattern } from '@/common/utils/escape-like';
 import { DatabaseType, TransactionClient } from '@/database';
-import { appointments, patientAccessGrants, patientClinicalEvolutions, patientClinicalProfiles, patients } from '@/database/schema';
+import { appointments, patientAccessGrants, patientClinicalEvolutions, patientClinicalProfiles, patients, patientTomographies } from '@/database/schema';
 import { and, count, desc, eq, exists, gt, gte, ilike, isNotNull, isNull, like, lte, ne, or, SQL, sql } from 'drizzle-orm';
 import { IPatientAccessLinkRepository } from '../shared/patient-access-policy';
 import { CreatePatientPersistenceInput, Patient, PatientListAccessScope, PatientsFilters, PatientsFindManyResponse, UpdatePatientPersistenceInput } from './patients.types';
@@ -162,7 +162,15 @@ export class DrizzlePatientsRepository implements IPatientsRepository, IPatientA
             .from(patientClinicalEvolutions)
             .where(eq(patientClinicalEvolutions.patientId, patientId))
             .limit(1);
-        return Boolean(evolution);
+        if (evolution) {
+            return true;
+        }
+        const [tomography] = await executor
+            .select({ id: patientTomographies.id })
+            .from(patientTomographies)
+            .where(eq(patientTomographies.patientId, patientId))
+            .limit(1);
+        return Boolean(tomography);
     }
 
     async hasDirectLinkToPatient(actorId: string, patientId: string): Promise<boolean> {

@@ -139,6 +139,16 @@ const PatientAnthropometryTab = lazy(() =>
         default: m.PatientAnthropometryTab,
     })),
 );
+const PatientTomographiesTab = lazy(() =>
+    import('@/features/patients/pages/PatientTomographiesTab').then((m) => ({
+        default: m.PatientTomographiesTab,
+    })),
+);
+const PatientTomographyViewerPage = lazy(() =>
+    import('@/features/patients/pages/PatientTomographyViewerPage').then((m) => ({
+        default: m.PatientTomographyViewerPage,
+    })),
+);
 const FinancialLayout = lazy(() =>
     import('@/features/financial/pages/FinancialLayout').then((m) => ({
         default: m.FinancialLayout,
@@ -438,6 +448,26 @@ const appRouter = createBrowserRouter([
                             {
                                 path: APP_ROUTES.patientRecordEvolutions,
                                 element: <PatientClinicalEvolutionsTab />,
+                            },
+                            {
+                                path: APP_ROUTES.patientRecordTomographies,
+                                element: (
+                                    <PermissionRoute
+                                        requiredPermissions={[PERMISSIONS.TOMOGRAPHIES_SHOW]}
+                                    >
+                                        <PatientTomographiesTab />
+                                    </PermissionRoute>
+                                ),
+                            },
+                            {
+                                path: APP_ROUTES.patientRecordTomography,
+                                element: (
+                                    <PermissionRoute
+                                        requiredPermissions={[PERMISSIONS.TOMOGRAPHIES_SHOW]}
+                                    >
+                                        <PatientTomographyViewerPage />
+                                    </PermissionRoute>
+                                ),
                             },
                             {
                                 path: APP_ROUTES.patientRecordDocumentsBase,

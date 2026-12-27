@@ -1,15 +1,27 @@
 import '@/instrument';
 
 import { app } from '@/common/app';
-import { mailProvider, smtpMailProvider, storageProvider } from '@/common/composition-root';
+import { auditLogsService, mailProvider, smtpMailProvider, storageProvider } from '@/common/composition-root';
 import { redisClient } from '@/common/infra/redis-client.provider';
 import { startSessionCleanupJob } from '@/common/jobs/session-cleanup.job';
 import { startUploadCleanupJob } from '@/common/jobs/upload-cleanup.job';
+import { startPatientTomographyImportWorker } from '@/modules/patients/tomographies/patient-tomography-import.worker';
+import { patientActivityTracker, patientTimelineService } from '@/modules/patients/patients.composition';
 import { startMailOutboxWorker } from '@/common/queues/mail-outbox.worker';
 import { logger } from '@/common/utils/logger';
 import { tvPanelBroker } from '@/modules/queue-panel/queue-panel.composition';
 import { closeDatabaseConnection, testDatabaseConnection } from '@/database';
-import { auditLogsRepository, loginAttemptRepository, mailOutboxRepository, refreshTokenRepository, trustedDevicesRepository, uploadsRepository } from '@/database/repositories';
+import {
+    auditLogsRepository,
+    loginAttemptRepository,
+    mailOutboxRepository,
+    patientTomographiesRepository,
+    patientsRepository,
+    refreshTokenRepository,
+    trustedDevicesRepository,
+    uploadsRepository,
+    userRepository,
+} from '@/database/repositories';
 import { env } from '@/env';
 import * as Sentry from '@sentry/node';
 
@@ -138,6 +150,24 @@ async function bootstrap() {
         storageProvider,
         lockClient: redisClient,
     });
+    const tomographyImportWorker =
+        env.NODE_ENV === 'test'
+            ? null
+            : startPatientTomographyImportWorker({
+                  repository: patientTomographiesRepository,
+                  storageProvider,
+                  patientsRepository,
+                  usersRepository: userRepository,
+                  auditLogger: auditLogsService,
+                  timelineRecorder: patientTimelineService,
+                  patientActivityTracker,
+                  config: {
+                      maxUncompressedBytes: env.TOMOGRAPHY_MAX_UNCOMPRESSED_BYTES,
+                      maxArchiveFiles: env.TOMOGRAPHY_MAX_ARCHIVE_FILES,
+                      maxEntryBytes: env.TOMOGRAPHY_MAX_ENTRY_BYTES,
+                      pollIntervalMs: env.TOMOGRAPHY_IMPORT_POLL_INTERVAL_MS,
+                  },
+              });
     const mailWorker =
         env.MAIL_WORKER_EMBEDDED === 'true'
             ? startMailOutboxWorker(mailOutboxRepository, smtpMailProvider, {
@@ -155,7 +185,8 @@ async function bootstrap() {
     });
     server.keepAliveTimeout = 65_000;
     server.headersTimeout = 66_000;
-    server.requestTimeout = 30_000;
+    // Uploads de tomografias podem ser grandes; conexões lentas seguem limitadas pelo timeout de socket.
+    server.requestTimeout = 10 * 60 * 1000;
     let isShuttingDown = false;
     const gracefulShutdown = (signal: string) => {
         if (isShuttingDown) return;
@@ -163,6 +194,7 @@ async function bootstrap() {
         logger.info({ signal }, 'Sinal de encerramento recebido. Fechando servidor...');
         cleanupJob.stop();
         uploadCleanupJob.stop();
+        tomographyImportWorker?.stop();
         tvPanelBroker.shutdown();
         let stopMailWorkerPromise: Promise<void> = Promise.resolve();
         if (mailWorker) {
@@ -174,6 +206,11 @@ async function bootstrap() {
         const stopUploadCleanupPromise = uploadCleanupJob.waitForCurrentRun().catch((error) => {
             logger.error({ err: error }, 'Erro ao aguardar encerramento do job de limpeza de uploads.');
         });
+        const stopTomographyWorkerPromise = tomographyImportWorker
+            ? tomographyImportWorker.waitForCurrentRun().catch((error) => {
+                  logger.error({ err: error }, 'Erro ao aguardar encerramento do worker de tomografias.');
+              })
+            : Promise.resolve();
         const forceExitTimer = setTimeout(async () => {
             logger.error('Tempo limite de encerramento atingido. Forçando saída.');
             await Promise.allSettled([Sentry.flush(2_000), flushLogger()]);
@@ -182,7 +219,7 @@ async function bootstrap() {
         forceExitTimer.unref();
         server.closeIdleConnections?.();
         server.close(async () => {
-            await Promise.all([stopMailWorkerPromise, stopUploadCleanupPromise]);
+            await Promise.all([stopMailWorkerPromise, stopUploadCleanupPromise, stopTomographyWorkerPromise]);
             mailProvider.close();
             try {
                 await redisClient.quit();

@@ -1,0 +1,1 @@
+ALTER TABLE "patient_tomographies" ADD COLUMN "annotations" jsonb DEFAULT '[]'::jsonb NOT NULL;
