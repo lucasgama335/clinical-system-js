@@ -302,3 +302,13 @@ export const patientEvolutionAttendanceStatusSchema = z.object({
     canCreateOutsideAttendance: z.boolean(),
     canCreateNow: z.boolean(),
 });
+export const improveClinicalEvolutionTextResponseSchema = z.object({
+    improvedText: z.string().trim().min(1).max(5000),
+});
+export const clinicalEvolutionAiLimitSchema = z.object({
+    limit: z.number().int().nonnegative(),
+    windowSeconds: z.number().int().nonnegative(),
+    used: z.number().int().nonnegative(),
+    remaining: z.number().int().nonnegative(),
+    resetAt: z.string().nullable(),
+});

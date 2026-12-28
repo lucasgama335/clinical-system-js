@@ -141,3 +141,23 @@ export interface PatientEvolutionAttendanceStatus {
     canCreateOutsideAttendance: boolean;
     canCreateNow: boolean;
 }
+export type ClinicalEvolutionImprovementField =
+    | 'chiefComplaint'
+    | 'subjective'
+    | 'objective'
+    | 'assessment'
+    | 'plan';
+export interface ImproveClinicalEvolutionTextPayload {
+    field: ClinicalEvolutionImprovementField;
+    text: string;
+}
+export interface ImproveClinicalEvolutionTextResult {
+    improvedText: string;
+}
+export interface ApiClinicalEvolutionAiLimit {
+    limit: number;
+    windowSeconds: number;
+    used: number;
+    remaining: number;
+    resetAt: string | null;
+}

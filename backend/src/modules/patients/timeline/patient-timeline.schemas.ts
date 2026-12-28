@@ -2,7 +2,7 @@ import z from 'zod';
 import { decodePatientTimelineCursor } from './patient-timeline-cursor';
 import { createQueryDateSchema } from '../registration/patients.schemas';
 
-export const PATIENT_TIMELINE_CATEGORY_VALUES = ['registration', 'appointment', 'clinical', 'document', 'financial'] as const;
+export const PATIENT_TIMELINE_CATEGORY_VALUES = ['registration', 'appointment', 'clinical', 'document', 'financial', 'communication'] as const;
 
 export const patientTimelineListQuerySchema = z
     .object({
@@ -23,7 +23,7 @@ export const patientTimelineListQuerySchema = z
             .optional(),
         category: z
             .enum(PATIENT_TIMELINE_CATEGORY_VALUES, {
-                message: 'Categoria inválida. Valores aceitos: registration, appointment, clinical, document, financial.',
+                message: 'Categoria inválida. Valores aceitos: registration, appointment, clinical, document, financial, communication.',
             })
             .optional(),
         startDate: createQueryDateSchema('start', 'startDate'),

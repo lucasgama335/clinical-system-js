@@ -34,6 +34,10 @@ import {
     usePatientTomographyImports,
     useUpdatePatientTomographyTitle,
 } from '../api/patientTomographyApi';
+import {
+    PatientRecordPageHeader,
+    PatientRecordSectionHeading,
+} from '../components/PatientRecordPageHeader';
 import { TomographyTitleModal } from '../components/tomographies/TomographyTitleModal';
 import { TomographyUploadModal } from '../components/tomographies/TomographyUploadModal';
 import type { PatientTomographyView } from '../types';
@@ -377,74 +381,68 @@ export function PatientTomographiesTab() {
     const meta = listQuery.data?.meta;
 
     return (
-        <div className="space-y-5">
-            <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="flex min-w-0 items-start gap-3">
-                        <span
-                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300"
-                            aria-hidden="true"
-                        >
-                            <ScanLine className="h-5 w-5" />
-                        </span>
-                        <div className="min-w-0 space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                                <h2 className="font-display text-lg font-semibold text-slate-950 dark:text-white">
-                                    Tomografias
-                                </h2>
-                                {meta && meta.total > 0 && (
-                                    <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                                        {meta.total} {meta.total === 1 ? 'exame' : 'exames'}
-                                    </span>
-                                )}
-                                {listQuery.isFetching && !listQuery.isLoading && (
-                                    <Loader2
-                                        className="h-4 w-4 animate-spin text-slate-400"
-                                        aria-hidden="true"
-                                    />
-                                )}
-                            </div>
-                            <p className="max-w-2xl text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                                Exames de imagem DICOM vinculados a {patientDisplayName}. Abra um
-                                exame para visualizar em 2D, MPR e 3D.
-                            </p>
-                        </div>
-                    </div>
-                    <div className="flex shrink-0 flex-wrap items-center gap-2">
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            disabled={listQuery.isFetching}
-                            onClick={() => void listQuery.refetch()}
-                            leftIcon={
-                                <RefreshCw
-                                    className={cn(
-                                        'h-3.5 w-3.5',
-                                        listQuery.isFetching && 'animate-spin',
-                                    )}
-                                    aria-hidden="true"
-                                />
-                            }
-                        >
-                            Atualizar
-                        </Button>
-                        {canUpload && (
+        <div className="space-y-6">
+            <section className="space-y-4" aria-labelledby="tomographies-title">
+                <PatientRecordPageHeader
+                    icon={ScanLine}
+                    title="Tomografias"
+                    titleId="tomographies-title"
+                    titleAdornment={
+                        listQuery.isFetching && !listQuery.isLoading ? (
+                            <Loader2
+                                className="h-4 w-4 animate-spin text-brand-500"
+                                aria-label="Atualizando tomografias"
+                            />
+                        ) : undefined
+                    }
+                    description={
+                        <>
+                            Exames de imagem DICOM vinculados a{' '}
+                            <strong className="font-semibold text-slate-700 dark:text-slate-200">
+                                {patientDisplayName}
+                            </strong>
+                            . Abra um exame para visualizar em 2D, MPR e 3D.
+                        </>
+                    }
+                    actions={
+                        <>
                             <Button
                                 type="button"
+                                variant="secondary"
                                 size="sm"
-                                onClick={() => setUploadOpen(true)}
-                                leftIcon={<Upload className="h-3.5 w-3.5" aria-hidden="true" />}
+                                disabled={listQuery.isFetching}
+                                onClick={() => void listQuery.refetch()}
+                                leftIcon={
+                                    <RefreshCw
+                                        className={cn(
+                                            'h-3.5 w-3.5',
+                                            listQuery.isFetching && 'animate-spin',
+                                        )}
+                                        aria-hidden="true"
+                                    />
+                                }
                             >
-                                Enviar tomografia
+                                Atualizar
                             </Button>
-                        )}
-                    </div>
-                </div>
+                            {canUpload && (
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    onClick={() => setUploadOpen(true)}
+                                    leftIcon={
+                                        <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                                    }
+                                >
+                                    Enviar tomografia
+                                </Button>
+                            )}
+                        </>
+                    }
+                />
 
                 {activeImports.length > 0 && (
                     <div
-                        className="rounded-xl border border-sky-200 bg-sky-50/70 p-3.5 dark:border-sky-900 dark:bg-sky-950/25"
+                        className="rounded-2xl border border-dashed border-sky-300 bg-sky-50/60 p-4 dark:border-sky-800 dark:bg-sky-950/25"
                         aria-live="polite"
                     >
                         <div className="flex items-center gap-2 text-xs font-semibold text-sky-900 dark:text-sky-100">
@@ -508,7 +506,17 @@ export function PatientTomographiesTab() {
                     }
                 />
             ) : (
-                <div className="space-y-4">
+                <section className="space-y-3" aria-labelledby="tomography-list-title">
+                    <PatientRecordSectionHeading
+                        title="Exames registrados"
+                        countLabel={
+                            meta && meta.total > 0
+                                ? `${meta.total} ${meta.total === 1 ? 'exame' : 'exames'}`
+                                : undefined
+                        }
+                        description="Selecione um exame abaixo para abrir o visualizador."
+                        titleId="tomography-list-title"
+                    />
                     <div className="space-y-3">
                         {tomographies.map((tomography) => (
                             <TomographyCard
@@ -531,7 +539,7 @@ export function PatientTomographiesTab() {
                             ariaLabel="Paginação de tomografias"
                         />
                     )}
-                </div>
+                </section>
             )}
 
             {canUpload && uploadOpen && (

@@ -1,3 +1,4 @@
+import { AppError } from '@/common/exceptions/AppError';
 import { getValidatedQuery } from '@/common/http/typed-request';
 import { Request, Response } from 'express';
 import { CreateClinicalEvolutionGrantDTO, ListClinicalEvolutionGrantsQuery } from '../grants/patient-clinical-evolution-grants.schemas';
@@ -8,8 +9,13 @@ import {
     UpdatePatientClinicalEvolutionDTO,
 } from './patient-clinical-evolutions.schemas';
 import { PatientClinicalEvolutionsService } from './patient-clinical-evolutions.service';
+import { ImproveClinicalEvolutionTextDTO } from './clinical-evolution-text-improvement.schemas';
+import { ClinicalEvolutionTextImprovementService } from './clinical-evolution-text-improvement.service';
 export class PatientClinicalEvolutionsController {
-    constructor(private readonly evolutionsService: PatientClinicalEvolutionsService) {}
+    constructor(
+        private readonly evolutionsService: PatientClinicalEvolutionsService,
+        private readonly textImprovementService?: ClinicalEvolutionTextImprovementService,
+    ) {}
     createGrant = async (req: Request, res: Response): Promise<Response> => {
         const payload = req.body as CreateClinicalEvolutionGrantDTO;
         const grant = await this.evolutionsService.createGrant(payload, req.user.id);
@@ -62,6 +68,32 @@ export class PatientClinicalEvolutionsController {
     attendanceStatus = async (req: Request, res: Response): Promise<Response> => {
         const { id } = req.params as { id: string };
         const result = await this.evolutionsService.getAttendanceStatus(id, req.user.id);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).json(result);
+    };
+    getImprovementLimit = async (req: Request, res: Response): Promise<Response> => {
+        if (!this.textImprovementService) {
+            throw new AppError(
+                'Limite de uso da IA indisponível.',
+                503,
+                'AI_LIMIT_UNAVAILABLE',
+            );
+        }
+        const limit = await this.textImprovementService.getImprovementLimit(req.user.id);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).json(limit);
+    };
+    improveText = async (req: Request, res: Response): Promise<Response> => {
+        const { id } = req.params as { id: string };
+        const payload = req.body as ImproveClinicalEvolutionTextDTO;
+        if (!this.textImprovementService) {
+            throw new AppError(
+                'Integração com IA não configurada. Defina GEMINI_API_KEY no servidor.',
+                503,
+                'AI_NOT_CONFIGURED',
+            );
+        }
+        const result = await this.textImprovementService.improveText(id, payload, req.user.id);
         res.setHeader('Cache-Control', 'no-store');
         return res.status(200).json(result);
     };

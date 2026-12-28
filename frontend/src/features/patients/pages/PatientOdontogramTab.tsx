@@ -6,7 +6,7 @@ import {
     usePatientOdontograms,
     useUpdatePatientOdontogram,
 } from '@/features/patients/api/patientOdontogramApi';
-import { ToothDetailPanel } from '@/features/patients/components/odontogram/ToothDetailPanel';
+import { ToothDetailModal } from '@/features/patients/components/odontogram/ToothDetailModal';
 import { ToothSvg } from '@/features/patients/components/odontogram/ToothSvg';
 import type {
     ApiPatientOdontogram,
@@ -54,10 +54,15 @@ import {
     RotateCcw,
     Save,
     ShieldAlert,
+    Smile,
     Trash2,
 } from 'lucide-react';
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { isWebGLAvailable } from '@/features/patients/components/odontogram/three/webglSupport';
+import {
+    PatientRecordPageHeader,
+    PatientRecordSectionHeading,
+} from '../components/PatientRecordPageHeader';
 import { usePatientRecordContext } from './patientRecordContext';
 
 const Odontogram3DViewport = lazy(() =>
@@ -151,6 +156,10 @@ export function PatientOdontogramTab() {
     const [viewMode, setViewMode] = useState<OdontogramViewMode>('2d');
     const supports3D = useMemo(() => isWebGLAvailable(), []);
     const [selectedToothCode, setSelectedToothCode] = useState<string>('11');
+    const [toothModal, setToothModal] = useState<{
+        code: string;
+        surface: OdontogramSurfaceKey | null;
+    } | null>(null);
     const [activeBrush, setActiveBrush] = useState<BrushTool>({ kind: 'inspect' });
     const [isPrinting, setIsPrinting] = useState(false);
     const [pendingAction, setPendingAction] = useState<
@@ -226,6 +235,7 @@ export function PatientOdontogramTab() {
     const handleDentitionSwitch = (mode: OdontogramDentitionMode) => {
         updateDraft((curr) => ({ ...curr, dentitionMode: mode }));
         setSelectedToothCode(mode === 'deciduous' ? '51' : '11');
+        setToothModal(null);
     };
 
     const applyToothUpdate = (
@@ -251,18 +261,25 @@ export function PatientOdontogramTab() {
         });
     };
 
+    const openToothDetails = (code: string, surface: OdontogramSurfaceKey | null = null) => {
+        setSelectedToothCode(code);
+        setToothModal({ code, surface });
+    };
+
     const handleSelectTooth = (code: string) => {
         setSelectedToothCode(code);
-        if (!canUpdateClinical) return;
-
-        if (activeBrush.kind === 'toothStatus') {
-            applyToothUpdate(code, (tooth) => ({
-                ...tooth,
-                status: tooth.status === activeBrush.status ? 'present' : activeBrush.status,
-            }));
-        } else if (activeBrush.kind === 'eraser') {
-            applyToothUpdate(code, () => createDefaultToothData());
+        if (canUpdateClinical && activeBrush.kind !== 'inspect') {
+            if (activeBrush.kind === 'toothStatus') {
+                applyToothUpdate(code, (tooth) => ({
+                    ...tooth,
+                    status: tooth.status === activeBrush.status ? 'present' : activeBrush.status,
+                }));
+            } else if (activeBrush.kind === 'eraser') {
+                applyToothUpdate(code, () => createDefaultToothData());
+            }
+            return;
         }
+        openToothDetails(code);
     };
 
     const handleIsolateTooth = (code: string) => {
@@ -271,7 +288,10 @@ export function PatientOdontogramTab() {
 
     const handleClickSurface = (code: string, surface: OdontogramSurfaceKey) => {
         setSelectedToothCode(code);
-        if (!canUpdateClinical) return;
+        if (!canUpdateClinical) {
+            openToothDetails(code, surface);
+            return;
+        }
 
         if (activeBrush.kind === 'surface') {
             applyToothUpdate(code, (tooth) => ({
@@ -297,10 +317,13 @@ export function PatientOdontogramTab() {
                 ...tooth,
                 status: tooth.status === activeBrush.status ? 'present' : activeBrush.status,
             }));
+        } else {
+            openToothDetails(code, surface);
         }
     };
 
     const executePendingSwitch = (action: NonNullable<typeof pendingAction>) => {
+        setToothModal(null);
         if (action.type === 'select') {
             setSelectedId(action.id);
             setDraft(null);
@@ -326,6 +349,7 @@ export function PatientOdontogramTab() {
     };
 
     const handleDiscardChanges = () => {
+        setToothModal(null);
         if (activeRecord) {
             setDraft(null);
             setSelectedToothCode(activeRecord.dentitionMode === 'deciduous' ? '51' : '11');
@@ -352,6 +376,7 @@ export function PatientOdontogramTab() {
                 const created = await createMutation.mutateAsync(payload);
                 setSelectedId(created.id);
                 setDraft(null);
+                setToothModal(null);
                 addToast({
                     variant: 'success',
                     title: 'Odontograma criado',
@@ -364,6 +389,7 @@ export function PatientOdontogramTab() {
                 });
                 setSelectedId(updated.id);
                 setDraft(null);
+                setToothModal(null);
                 addToast({
                     variant: 'success',
                     title: 'Odontograma atualizado',
@@ -386,6 +412,7 @@ export function PatientOdontogramTab() {
             setConfirmDeleteOpen(false);
             setSelectedId(null);
             setDraft(null);
+            setToothModal(null);
             addToast({
                 variant: 'info',
                 title: 'Odontograma excluído',
@@ -468,7 +495,8 @@ export function PatientOdontogramTab() {
         );
     }
 
-    const selectedToothData = getToothData(teeth, selectedToothCode);
+    const modalToothCode = toothModal?.code ?? selectedToothCode;
+    const modalToothData = getToothData(teeth, modalToothCode);
     const canDeleteSelected =
         Boolean(activeRecord && !isCreating && canUpdateClinical) &&
         (isSuperAdmin ||
@@ -487,21 +515,14 @@ export function PatientOdontogramTab() {
     };
 
     return (
-        <div className="space-y-5">
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                        <h2 className="font-display text-sm font-semibold text-slate-950 dark:text-white">
-                            Histórico de odontogramas ({odontograms.length})
-                        </h2>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
-                            Selecione um registro anterior para visualizar/editar ou crie um novo
-                            odontograma para acompanhar a evolução do tratamento.
-                        </p>
-                    </div>
-
-                    {canUpdateClinical && (
-                        <div className="flex flex-wrap items-center gap-2">
+        <div className="space-y-6">
+            <PatientRecordPageHeader
+                icon={Smile}
+                title="Odontograma"
+                description={`Mapa dental interativo no padrão FDI de ${getPatientDisplayName(patient)}, com marcação por faces e condições clínicas.`}
+                actions={
+                    canUpdateClinical ? (
+                        <>
                             {activeRecord && !isCreating && (
                                 <Button
                                     type="button"
@@ -524,9 +545,24 @@ export function PatientOdontogramTab() {
                             >
                                 Novo odontograma
                             </Button>
-                        </div>
-                    )}
-                </div>
+                        </>
+                    ) : undefined
+                }
+            />
+
+            <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900">
+                <PatientRecordSectionHeading
+                    title="Histórico de odontogramas"
+                    countLabel={`${odontograms.length} ${odontograms.length === 1 ? 'registro' : 'registros'}`}
+                    description="Selecione um registro anterior para visualizar/editar ou crie um novo odontograma para acompanhar a evolução do tratamento."
+                    className="px-0"
+                />
+
+                {odontograms.length === 0 && (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Nenhum odontograma salvo anteriormente.
+                    </p>
+                )}
 
                 {odontograms.length > 0 && (
                     <div className="flex gap-2 overflow-x-auto pb-1">
@@ -596,8 +632,9 @@ export function PatientOdontogramTab() {
                             )}
                         </div>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                            Clique em um dente ou diretamente em suas 5 faces anatômicas para
-                            registrar achados clínicos e procedimentos.
+                            Ajuste os dados do odontograma. Use a marcação rápida abaixo do mapa
+                            para registrar achados diretamente no dente ou na face, ou abra um dente
+                            para editar todos os detalhes.
                             {!isCreating && activeRecord?.updatedBy && (
                                 <span className="ml-1">
                                     · Atualizado por {activeRecord.updatedBy.name} em{' '}
@@ -733,103 +770,6 @@ export function PatientOdontogramTab() {
                     />
                 </div>
 
-                {canUpdateClinical && (
-                    <div className="space-y-2.5 border-t border-slate-100 pt-3.5 dark:border-slate-800">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-1">
-                                Marcação rápida:
-                            </span>
-                            <button
-                                type="button"
-                                onClick={() => setActiveBrush({ kind: 'inspect' })}
-                                className={cn(
-                                    'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
-                                    isBrushActive({ kind: 'inspect' })
-                                        ? 'border-brand-600 bg-brand-50 text-brand-900 dark:border-brand-400 dark:bg-brand-500/20 dark:text-brand-100'
-                                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300',
-                                )}
-                            >
-                                <MousePointer className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>Selecionar</span>
-                            </button>
-
-                            {SURFACE_BRUSHES.map((b) => {
-                                const meta = SURFACE_CONDITION_META[b.condition];
-                                const active = isBrushActive({
-                                    kind: 'surface',
-                                    condition: b.condition,
-                                });
-                                return (
-                                    <button
-                                        key={b.condition}
-                                        type="button"
-                                        onClick={() =>
-                                            setActiveBrush({
-                                                kind: 'surface',
-                                                condition: b.condition,
-                                            })
-                                        }
-                                        className={cn(
-                                            'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
-                                            active
-                                                ? cn(meta.chipClass, 'ring-2 ring-brand-500/40')
-                                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300',
-                                        )}
-                                    >
-                                        <span
-                                            className={cn('h-2.5 w-2.5 rounded-xs', meta.dotClass)}
-                                        />
-                                        <span>{b.label}</span>
-                                    </button>
-                                );
-                            })}
-
-                            <span className="mx-1 text-slate-300 dark:text-slate-700">|</span>
-
-                            {TOOTH_STATUS_BRUSHES.map((b) => {
-                                const meta = TOOTH_STATUS_META[b.status];
-                                const active = isBrushActive({
-                                    kind: 'toothStatus',
-                                    status: b.status,
-                                });
-                                return (
-                                    <button
-                                        key={b.status}
-                                        type="button"
-                                        onClick={() =>
-                                            setActiveBrush({
-                                                kind: 'toothStatus',
-                                                status: b.status,
-                                            })
-                                        }
-                                        className={cn(
-                                            'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
-                                            active
-                                                ? cn(meta.badgeClass, 'ring-2 ring-brand-500/40')
-                                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300',
-                                        )}
-                                    >
-                                        <span>{b.label}</span>
-                                    </button>
-                                );
-                            })}
-
-                            <button
-                                type="button"
-                                onClick={() => setActiveBrush({ kind: 'eraser' })}
-                                className={cn(
-                                    'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
-                                    isBrushActive({ kind: 'eraser' })
-                                        ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-950'
-                                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300',
-                                )}
-                            >
-                                <Eraser className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>Limpar</span>
-                            </button>
-                        </div>
-                    </div>
-                )}
             </section>
 
             <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 dark:border-slate-800 dark:bg-slate-900 space-y-4">
@@ -1021,26 +961,121 @@ export function PatientOdontogramTab() {
                 )}
             </section>
 
-            <ToothDetailPanel
-                code={selectedToothCode}
-                data={selectedToothData}
-                canEdit={canUpdateClinical}
-                onChangeStatus={(status) =>
-                    applyToothUpdate(selectedToothCode, (tooth) => ({ ...tooth, status }))
-                }
-                onChangeSurface={(surface, condition) =>
-                    applyToothUpdate(selectedToothCode, (tooth) => ({
-                        ...tooth,
-                        surfaces: { ...tooth.surfaces, [surface]: condition },
-                    }))
-                }
-                onChangeNotes={(notes) =>
-                    applyToothUpdate(selectedToothCode, (tooth) => ({ ...tooth, notes }))
-                }
-                onResetTooth={() =>
-                    applyToothUpdate(selectedToothCode, () => createDefaultToothData())
-                }
-            />
+            {canUpdateClinical && (
+                <section
+                    aria-label="Marcação rápida do odontograma"
+                    className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900 space-y-3"
+                >
+                    <div className="space-y-0.5">
+                        <h3 className="font-display text-sm font-semibold text-slate-950 dark:text-white">
+                            Marcação rápida
+                        </h3>
+                        <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                            Selecione uma condição e clique no dente ou na face para aplicar
+                            diretamente no mapa. Para editar todos os detalhes, escolha{' '}
+                            <strong className="font-semibold text-slate-700 dark:text-slate-300">
+                                Abrir dente
+                            </strong>{' '}
+                            e clique no dente.
+                        </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                            type="button"
+                            aria-pressed={isBrushActive({ kind: 'inspect' })}
+                            onClick={() => setActiveBrush({ kind: 'inspect' })}
+                            className={cn(
+                                'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
+                                isBrushActive({ kind: 'inspect' })
+                                    ? 'border-brand-600 bg-brand-50 text-brand-900 dark:border-brand-400 dark:bg-brand-500/20 dark:text-brand-100'
+                                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300',
+                            )}
+                        >
+                            <MousePointer className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Abrir dente</span>
+                        </button>
+
+                        {SURFACE_BRUSHES.map((b) => {
+                            const meta = SURFACE_CONDITION_META[b.condition];
+                            const active = isBrushActive({
+                                kind: 'surface',
+                                condition: b.condition,
+                            });
+                            return (
+                                <button
+                                    key={b.condition}
+                                    type="button"
+                                    aria-pressed={active}
+                                    onClick={() =>
+                                        setActiveBrush({
+                                            kind: 'surface',
+                                            condition: b.condition,
+                                        })
+                                    }
+                                    className={cn(
+                                        'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
+                                        active
+                                            ? cn(meta.chipClass, 'ring-2 ring-brand-500/40')
+                                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300',
+                                    )}
+                                >
+                                    <span
+                                        className={cn('h-2.5 w-2.5 rounded-xs', meta.dotClass)}
+                                    />
+                                    <span>{b.label}</span>
+                                </button>
+                            );
+                        })}
+
+                        <span className="mx-1 text-slate-300 dark:text-slate-700">|</span>
+
+                        {TOOTH_STATUS_BRUSHES.map((b) => {
+                            const meta = TOOTH_STATUS_META[b.status];
+                            const active = isBrushActive({
+                                kind: 'toothStatus',
+                                status: b.status,
+                            });
+                            return (
+                                <button
+                                    key={b.status}
+                                    type="button"
+                                    aria-pressed={active}
+                                    onClick={() =>
+                                        setActiveBrush({
+                                            kind: 'toothStatus',
+                                            status: b.status,
+                                        })
+                                    }
+                                    className={cn(
+                                        'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
+                                        active
+                                            ? cn(meta.badgeClass, 'ring-2 ring-brand-500/40')
+                                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300',
+                                    )}
+                                >
+                                    <span>{b.label}</span>
+                                </button>
+                            );
+                        })}
+
+                        <button
+                            type="button"
+                            aria-pressed={isBrushActive({ kind: 'eraser' })}
+                            onClick={() => setActiveBrush({ kind: 'eraser' })}
+                            className={cn(
+                                'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
+                                isBrushActive({ kind: 'eraser' })
+                                    ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-950'
+                                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300',
+                            )}
+                        >
+                            <Eraser className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Limpar</span>
+                        </button>
+                    </div>
+                </section>
+            )}
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                 <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 space-y-3">
@@ -1059,7 +1094,9 @@ export function PatientOdontogramTab() {
                                 <li key={item.code}>
                                     <button
                                         type="button"
-                                        onClick={() => setSelectedToothCode(item.code)}
+                                        onClick={() => openToothDetails(item.code)}
+                                        aria-label={`Abrir detalhes do dente ${item.code} — ${item.name}`}
+                                        title={`Abrir detalhes do dente ${item.code}`}
                                         className="flex w-full items-start justify-between gap-3 py-2.5 px-2 rounded-lg text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer"
                                     >
                                         <div className="min-w-0 space-y-1">
@@ -1134,6 +1171,30 @@ export function PatientOdontogramTab() {
                     />
                 </section>
             </div>
+
+            <ToothDetailModal
+                open={toothModal !== null}
+                code={modalToothCode}
+                data={modalToothData}
+                canEdit={canUpdateClinical}
+                initialSurface={toothModal?.surface ?? null}
+                onChangeStatus={(status) =>
+                    applyToothUpdate(modalToothCode, (tooth) => ({ ...tooth, status }))
+                }
+                onChangeSurface={(surface, condition) =>
+                    applyToothUpdate(modalToothCode, (tooth) => ({
+                        ...tooth,
+                        surfaces: { ...tooth.surfaces, [surface]: condition },
+                    }))
+                }
+                onChangeNotes={(notes) =>
+                    applyToothUpdate(modalToothCode, (tooth) => ({ ...tooth, notes }))
+                }
+                onResetTooth={() =>
+                    applyToothUpdate(modalToothCode, () => createDefaultToothData())
+                }
+                onClose={() => setToothModal(null)}
+            />
 
             <ConfirmDialog
                 open={pendingAction !== null}

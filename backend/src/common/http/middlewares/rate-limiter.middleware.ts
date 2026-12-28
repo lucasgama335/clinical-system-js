@@ -29,6 +29,7 @@ export interface RateLimiterPolicy {
 export interface FailOpenRateLimiter {
     middleware: RequestHandler;
     resetKey(key: string): Promise<void>;
+    getStatus(key: string): Promise<ClientRateLimitInfo | null>;
 }
 
 const DEFAULT_MAX_MEMORY_KEYS = 10_000;
@@ -113,6 +114,21 @@ export class BoundedMemoryStore implements Store {
         return {
             totalHits: 1,
             resetTime: new Date(resetTimeMs),
+        };
+    }
+
+    get(key: string): ClientRateLimitInfo | undefined {
+        const existing = this.entries.get(key);
+        if (!existing) {
+            return undefined;
+        }
+        if (existing.resetTimeMs <= Date.now()) {
+            this.entries.delete(key);
+            return undefined;
+        }
+        return {
+            totalHits: existing.totalHits,
+            resetTime: new Date(existing.resetTimeMs),
         };
     }
 
@@ -260,6 +276,13 @@ function createRedisSendCommand(client: IRedisCaller): SendCommandFn {
 export function createRateLimiterFactory(client: IRedisCaller) {
     const sendCommand = createRedisSendCommand(client);
 
+    const normalizeStatus = (info: ClientRateLimitInfo | undefined): ClientRateLimitInfo | null => {
+        if (!info || !Number.isFinite(info.totalHits) || info.totalHits <= 0) {
+            return null;
+        }
+        return info;
+    };
+
     return function createRateLimiter(policy: RateLimiterPolicy): FailOpenRateLimiter {
         const scopeConfig = SCOPE_CONFIG[policy.scope];
         const limiterName = policy.name ?? policy.prefix.replace(/^rl:/, '').replace(/:$/, '').replaceAll(':', '-');
@@ -300,6 +323,18 @@ export function createRateLimiterFactory(client: IRedisCaller) {
                     await memoryLimiter.resetKey(key);
                 } catch (error) {
                     logger.warn({ err: error, limiter: limiterName }, '[RateLimiter] Erro ao resetar chave no Fallback (silenciado)');
+                }
+            },
+            async getStatus(key: string): Promise<ClientRateLimitInfo | null> {
+                try {
+                    return normalizeStatus(await redisLimiter.getKey(key));
+                } catch {
+                    // Redis indisponível: reflete o contador do fallback em memória usado pelo fail-open.
+                }
+                try {
+                    return normalizeStatus(await memoryLimiter.getKey(key));
+                } catch {
+                    return null;
                 }
             },
         };

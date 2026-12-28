@@ -151,6 +151,9 @@ export const envSchema = z
         AUTENTIQUE_SANDBOX: emptyToUndefined(z.enum(['true', 'false']).default('false')),
         AUTENTIQUE_API_URL: emptyOrWhitespaceToUndefined(z.url().default('https://api.autentique.com.br/v2/graphql')),
         AUTENTIQUE_REQUEST_TIMEOUT_MS: emptyToUndefined(z.coerce.number().int().min(1000).max(60_000).default(20_000)),
+        GEMINI_API_KEY: emptyOrWhitespaceToUndefined(z.string().trim().min(10).optional()),
+        GEMINI_MODEL: emptyOrWhitespaceToUndefined(z.string().trim().min(1).default('gemini-3.5-flash-lite')),
+        GEMINI_REQUEST_TIMEOUT_MS: emptyToUndefined(z.coerce.number().int().min(1000).max(60_000).default(20_000)),
         WHATSAPP_ENABLED: emptyToUndefined(z.enum(['true', 'false']).default('false')),
         WHATSAPP_OUTBOX_ENCRYPTION_KEY: emptyToUndefined(z.string().min(32, 'A WHATSAPP_OUTBOX_ENCRYPTION_KEY deve ter no mínimo 32 caracteres para ser segura').optional()),
         WHATSAPP_OUTBOX_PREVIOUS_ENCRYPTION_KEY: emptyToUndefined(

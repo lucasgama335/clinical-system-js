@@ -8,6 +8,10 @@ import {
 } from '@/features/patients/api/patientDocumentsApi';
 import { PatientDocumentCard } from '@/features/patients/components/documents/PatientDocumentCard';
 import { PatientDocumentFormModal } from '@/features/patients/components/documents/PatientDocumentFormModal';
+import {
+    PatientRecordPageHeader,
+    PatientRecordSectionHeading,
+} from '@/features/patients/components/PatientRecordPageHeader';
 import { DocumentSignatureModal } from '@/features/patients/components/signatures/DocumentSignatureModal';
 import {
     DOCUMENT_SIGNATURE_STATUS_LABELS,
@@ -110,27 +114,21 @@ export function PatientDocumentsTab() {
     };
 
     return (
-        <div className="space-y-5">
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900 space-y-4">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="min-w-0 space-y-1">
-                        <div className="flex items-center gap-2">
-                            <h2 className="font-display text-lg font-semibold text-slate-950 dark:text-white">
-                                {activeMeta.pluralLabel}
-                            </h2>
-                            {isFetching && !isLoading && (
-                                <Loader2
-                                    className="h-4 w-4 animate-spin text-slate-400"
-                                    aria-hidden="true"
-                                />
-                            )}
-                        </div>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
-                            {activeMeta.description}
-                        </p>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="space-y-6">
+            <PatientRecordPageHeader
+                icon={FileText}
+                title={activeMeta.pluralLabel}
+                description={activeMeta.description}
+                titleAdornment={
+                    isFetching && !isLoading ? (
+                        <Loader2
+                            className="h-4 w-4 animate-spin text-brand-500"
+                            aria-label="Atualizando documentos"
+                        />
+                    ) : undefined
+                }
+                actions={
+                    <>
                         <Button
                             type="button"
                             variant="secondary"
@@ -160,10 +158,11 @@ export function PatientDocumentsTab() {
                                 {activeMeta.createLabel}
                             </Button>
                         )}
-                    </div>
-                </div>
+                    </>
+                }
+            />
 
-                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between pt-1">
+            <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/70 bg-slate-50/70 p-3 lg:flex-row lg:items-center lg:justify-between dark:border-slate-800 dark:bg-slate-900/40">
                     <div
                         role="tablist"
                         aria-label="Tipo de documento"
@@ -234,7 +233,6 @@ export function PatientDocumentsTab() {
                         )}
                     </div>
                 </div>
-            </section>
 
             {isLoading ? (
                 <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-16 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
@@ -290,7 +288,16 @@ export function PatientDocumentsTab() {
                     }
                 />
             ) : (
-                <div className="space-y-4">
+                <div className="space-y-3">
+                    <PatientRecordSectionHeading
+                        title="Documentos registrados"
+                        countLabel={
+                            data?.meta.total && data.meta.total > 0
+                                ? `${data.meta.total} ${data.meta.total === 1 ? 'documento' : 'documentos'}`
+                                : undefined
+                        }
+                        description="Visualize, imprima, assine ou gerencie os documentos emitidos."
+                    />
                     {documents.map((doc) => {
                         const isOwner = Boolean(
                             currentUser?.id && doc.professional.id === currentUser.id,

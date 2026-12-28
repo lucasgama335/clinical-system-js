@@ -23,10 +23,16 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import {
     fetchPatientClinicalEvolutionForPrint,
+    useClinicalEvolutionAiLimit,
     usePatientEvolutionAttendanceStatus,
 } from '../api/clinicalEvolutionsApi';
 import { ClinicalEvolutionCard } from '../components/clinical-evolutions/ClinicalEvolutionCard';
 import { ClinicalEvolutionForm } from '../components/clinical-evolutions/ClinicalEvolutionForm';
+import { EvolutionAiUsageIndicator } from '../components/clinical-evolutions/EvolutionAiUsageIndicator';
+import {
+    PatientRecordPageHeader,
+    PatientRecordSectionHeading,
+} from '../components/PatientRecordPageHeader';
 import { ClinicalEvolutionsFilters } from '../components/clinical-evolutions/ClinicalEvolutionsFilters';
 import { EvolutionGrantsModal } from '../components/clinical-evolutions/EvolutionGrantsModal';
 import { DocumentSignatureModal } from '../components/signatures/DocumentSignatureModal';
@@ -63,6 +69,9 @@ export function PatientClinicalEvolutionsTab() {
         canUpdateClinical,
         evolutionVisibilityScope,
     } = usePatientRecordContext();
+    const canUseAiImprovement =
+        canCreateEvolution || canUpdateOwnEvolution || canUpdateAllEvolutions;
+    const aiLimitQuery = useClinicalEvolutionAiLimit(canUseAiImprovement);
     const { data: attendanceStatus, isLoading: loadingAttendanceStatus } =
         usePatientEvolutionAttendanceStatus(
             patient.id,
@@ -224,31 +233,18 @@ export function PatientClinicalEvolutionsTab() {
         deletingEvolution.author.id !== currentUser.id,
     );
     return (
-        <div className="space-y-5">
-            <header className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-6 dark:border-slate-800 dark:bg-slate-900">
-                <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 bg-linear-to-r from-brand-50/90 via-sky-50/50 to-transparent dark:from-brand-500/10 dark:via-sky-500/5"
-                />
-                <div className="relative flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                    <div className="flex min-w-0 items-start gap-3.5">
-                        <span
-                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-sm dark:bg-brand-500"
-                            aria-hidden="true"
-                        >
-                            <ClipboardPlus className="h-5 w-5" />
-                        </span>
-                        <div className="min-w-0">
-                            <h2 className="font-display text-xl font-bold tracking-tight text-slate-950 dark:text-white">
-                                Evoluções clínicas (SOAP)
-                            </h2>
-                            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                                Histórico de consultas, diagnósticos CID-10, sinais vitais e
-                                condutas sob sigilo clínico.
-                            </p>
-                        </div>
-                    </div>
-                    <div className="flex shrink-0 flex-wrap items-center gap-2 lg:justify-end">
+        <div className="space-y-6">
+            <PatientRecordPageHeader
+                icon={ClipboardPlus}
+                title="Evoluções clínicas (SOAP)"
+                description="Histórico de consultas, diagnósticos CID-10, sinais vitais e condutas sob sigilo clínico."
+                actions={
+                    <>
+                        <EvolutionAiUsageIndicator
+                            variant="compact"
+                            limit={aiLimitQuery.data}
+                            isLoading={aiLimitQuery.isLoading}
+                        />
                         <Button
                             type="button"
                             variant="secondary"
@@ -256,7 +252,6 @@ export function PatientClinicalEvolutionsTab() {
                             loading={isFetching && !isLoading && !isFetchingNextPage}
                             onClick={() => void refetch()}
                             leftIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
-                            className="rounded-xl"
                         >
                             Atualizar
                         </Button>
@@ -268,7 +263,6 @@ export function PatientClinicalEvolutionsTab() {
                                 disabled={printingEvolutionId !== null}
                                 onClick={() => setPrintByAuthorModalOpen(true)}
                                 leftIcon={<Printer className="h-3.5 w-3.5" aria-hidden="true" />}
-                                className="rounded-xl"
                             >
                                 Imprimir por profissional
                             </Button>
@@ -280,7 +274,6 @@ export function PatientClinicalEvolutionsTab() {
                                 size="sm"
                                 onClick={() => setGrantsModalOpen(true)}
                                 leftIcon={<KeyRound className="h-3.5 w-3.5" aria-hidden="true" />}
-                                className="rounded-xl"
                             >
                                 Autorizações de leitura
                             </Button>
@@ -298,14 +291,13 @@ export function PatientClinicalEvolutionsTab() {
                                 title={createBlockedTooltip}
                                 onClick={() => setViewMode('create')}
                                 leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-                                className="rounded-xl"
                             >
                                 Nova evolução
                             </Button>
                         )}
-                    </div>
-                </div>
-            </header>
+                    </>
+                }
+            />
             {blockedOutsideAttendance && (
                 <div
                     role="status"
@@ -437,6 +429,10 @@ export function PatientClinicalEvolutionsTab() {
                 />
             ) : (
                 <>
+                    <PatientRecordSectionHeading
+                        title="Evoluções registradas"
+                        description="Consulte os registros abaixo ou utilize as ações de cada evolução."
+                    />
                     <div className="space-y-4">
                         {evolutions.map((evolution, index) => {
                             const isOwn = Boolean(

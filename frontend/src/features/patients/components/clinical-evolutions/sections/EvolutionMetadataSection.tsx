@@ -1,8 +1,13 @@
 import type { ClinicalEvolutionFormValues } from '@/features/patients/schemas/clinicalEvolutionSchemas';
 import type { ApiClinicalEvolutionDepartmentOption } from '@/features/patients/types';
+import type { EvolutionAiImprovementController } from '@/features/patients/hooks/useEvolutionAiImprovement';
 import type { EvolutionDictationController } from '@/features/patients/hooks/useEvolutionDictation';
 import { CONSULTATION_TYPE_OPTIONS } from '@/features/patients/utils/clinicalEvolutions';
 import { DictationButton, DictationInterimPreview } from '@/shared/components/ui/DictationButton';
+import {
+    EvolutionAiImprovementNotice,
+    ImproveTextButton,
+} from '../EvolutionAiControls';
 import {
     AsyncSearchCombobox,
     type AsyncSearchComboboxOption,
@@ -27,6 +32,7 @@ interface EvolutionMetadataSectionProps {
     departmentOptions: readonly ApiClinicalEvolutionDepartmentOption[];
     onDepartmentSelect: (departmentId: string) => void;
     dictation: EvolutionDictationController;
+    aiImprovement: EvolutionAiImprovementController;
 }
 
 export function EvolutionMetadataSection({
@@ -36,9 +42,20 @@ export function EvolutionMetadataSection({
     departmentOptions,
     onDepartmentSelect,
     dictation,
+    aiImprovement,
 }: EvolutionMetadataSectionProps) {
     const [deptSearch, setDeptSearch] = useState('');
     const watchedDepartmentId = useWatch({ control, name: 'departmentId' }) ?? '';
+    const chiefComplaintValue = useWatch({ control, name: 'chiefComplaint' }) ?? '';
+    const chiefComplaintAi = aiImprovement.fields.chiefComplaint;
+    const chiefComplaintAiEmpty = chiefComplaintValue.trim().length === 0;
+    const chiefComplaintAiState =
+        chiefComplaintAiEmpty && chiefComplaintAi.button.state === 'idle'
+            ? 'disabled'
+            : chiefComplaintAi.button.state;
+    const chiefComplaintAiDisabledReason = chiefComplaintAiEmpty
+        ? 'Digite o texto do campo para melhorar com IA.'
+        : chiefComplaintAi.button.disabledReason;
     const { ref: registerChiefComplaintRef, ...chiefComplaintRegistration } =
         register('chiefComplaint');
     const chiefComplaintControl = dictation.fields.chiefComplaint.button;
@@ -127,9 +144,22 @@ export function EvolutionMetadataSection({
                     placeholder="Ex.: Cefaleia pulsátil há 3 dias, retorno para avaliação de exames..."
                     maxLength={200}
                     error={errors.chiefComplaint?.message}
-                    labelAction={<DictationButton {...chiefComplaintControl} />}
+                    labelAction={
+                        <div className="flex flex-wrap items-center justify-end gap-1.5">
+                            <DictationButton {...chiefComplaintControl} />
+                            <ImproveTextButton
+                                label={chiefComplaintAi.button.label}
+                                state={chiefComplaintAiState}
+                                disabledReason={chiefComplaintAiDisabledReason}
+                                onClick={chiefComplaintAi.button.onClick}
+                            />
+                        </div>
+                    }
                 />
                 <DictationInterimPreview text={chiefComplaintInterimText} />
+                {chiefComplaintAi.undo && (
+                    <EvolutionAiImprovementNotice onUndo={chiefComplaintAi.onUndo} />
+                )}
             </div>
         </section>
     );

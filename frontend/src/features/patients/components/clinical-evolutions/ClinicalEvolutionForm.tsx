@@ -6,6 +6,7 @@ import type {
 import { Button } from '@/shared/components/ui/Button';
 import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
 import { AlertTriangle, Check, RefreshCw, X } from 'lucide-react';
+import { EvolutionAiUsageIndicator } from './EvolutionAiUsageIndicator';
 import { EvolutionMetadataSection } from './sections/EvolutionMetadataSection';
 import { EvolutionSoapSection } from './sections/EvolutionSoapSection';
 import { EvolutionVitalSignsSection } from './sections/EvolutionVitalSignsSection';
@@ -44,6 +45,9 @@ export function ClinicalEvolutionForm({
         isDirty,
         isSubmitting,
         dictation,
+        aiImprovement,
+        aiLimit,
+        isAiLimitLoading,
         diagnosesArray,
         departmentOptions,
         blocker,
@@ -191,12 +195,14 @@ export function ClinicalEvolutionForm({
                         </Button>
                     </div>
                 )}
+                <EvolutionAiUsageIndicator limit={aiLimit} isLoading={isAiLimitLoading} />
                 <EvolutionMetadataSection
                     control={control}
                     register={register}
                     errors={errors}
                     departmentOptions={departmentOptions}
                     dictation={dictation}
+                    aiImprovement={aiImprovement}
                     onDepartmentSelect={(departmentId) =>
                         setValue('departmentId', departmentId, {
                             shouldDirty: true,
@@ -218,6 +224,7 @@ export function ClinicalEvolutionForm({
                     diagnosesArray={diagnosesArray}
                     onMarkPrimaryDiagnosis={handleMarkPrimaryDiagnosis}
                     dictation={dictation}
+                    aiImprovement={aiImprovement}
                 />
                 <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-slate-200 bg-white px-5 py-4 dark:border-slate-800 dark:bg-slate-900">
                     <p className="text-xs text-slate-500 dark:text-slate-400">

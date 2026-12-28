@@ -68,6 +68,7 @@ interface UseEvolutionDictationParams {
     setValue: UseFormSetValue<ClinicalEvolutionFormValues>;
     trigger: UseFormTrigger<ClinicalEvolutionFormValues>;
     disabled?: boolean;
+    disabledReason?: string;
 }
 
 function describeSpeechError(code: LocalSpeechErrorCode): { title: string; description: string } {
@@ -129,6 +130,7 @@ export function useEvolutionDictation({
     setValue,
     trigger,
     disabled = false,
+    disabledReason: disabledReasonOverride,
 }: UseEvolutionDictationParams): EvolutionDictationController {
     const addToast = useAppStore((state) => state.addToast);
     const [activeField, setActiveField] = useState<EvolutionDictationField | null>(null);
@@ -346,7 +348,9 @@ export function useEvolutionDictation({
                 disabledReason = 'Ditado por voz não disponível neste navegador ou dispositivo.';
             } else if (disabled) {
                 state = 'disabled';
-                disabledReason = 'Ditado indisponível enquanto a evolução está sendo salva.';
+                disabledReason =
+                    disabledReasonOverride ??
+                    'Ditado indisponível enquanto a evolução está sendo salva.';
             } else if (isActive) {
                 if (speechStatus === 'preparing') state = 'preparing';
                 else if (speechStatus === 'listening') state = 'recording';
@@ -383,6 +387,7 @@ export function useEvolutionDictation({
     }, [
         activeField,
         disabled,
+        disabledReasonOverride,
         elapsedMs,
         interimText,
         speechCapability,

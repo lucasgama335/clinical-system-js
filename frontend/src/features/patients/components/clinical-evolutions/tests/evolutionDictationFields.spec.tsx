@@ -2,7 +2,12 @@ import {
     buildClinicalEvolutionFormValues,
     type ClinicalEvolutionFormValues,
 } from '@/features/patients/schemas/clinicalEvolutionSchemas';
-import { useEvolutionDictation } from '@/features/patients/hooks/useEvolutionDictation';
+import type { EvolutionAiImprovementController } from '@/features/patients/hooks/useEvolutionAiImprovement';
+import {
+    EVOLUTION_DICTATION_FIELDS,
+    EVOLUTION_DICTATION_FIELDS_CONFIG,
+    useEvolutionDictation,
+} from '@/features/patients/hooks/useEvolutionDictation';
 import { EvolutionMetadataSection } from '../sections/EvolutionMetadataSection';
 import { EvolutionSoapSection } from '../sections/EvolutionSoapSection';
 import {
@@ -12,6 +17,22 @@ import {
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { afterEach, describe, expect, it } from 'vitest';
+
+function buildAiImprovementStub(): EvolutionAiImprovementController {
+    const fields = {} as EvolutionAiImprovementController['fields'];
+    for (const field of EVOLUTION_DICTATION_FIELDS) {
+        fields[field] = {
+            button: {
+                label: EVOLUTION_DICTATION_FIELDS_CONFIG[field].label,
+                state: 'idle',
+                onClick: () => undefined,
+            },
+            undo: null,
+            onUndo: () => undefined,
+        };
+    }
+    return { activeField: null, fields };
+}
 
 function DictationHarness() {
     const form = useForm<ClinicalEvolutionFormValues>({
@@ -26,6 +47,7 @@ function DictationHarness() {
         trigger: form.trigger,
     });
     const diagnosesArray = useFieldArray({ control: form.control, name: 'diagnoses' });
+    const aiImprovement = buildAiImprovementStub();
 
     return (
         <form>
@@ -36,6 +58,7 @@ function DictationHarness() {
                 departmentOptions={[]}
                 onDepartmentSelect={() => undefined}
                 dictation={dictation}
+                aiImprovement={aiImprovement}
             />
             <EvolutionSoapSection
                 control={form.control}
@@ -44,6 +67,7 @@ function DictationHarness() {
                 diagnosesArray={diagnosesArray}
                 onMarkPrimaryDiagnosis={() => undefined}
                 dictation={dictation}
+                aiImprovement={aiImprovement}
             />
         </form>
     );

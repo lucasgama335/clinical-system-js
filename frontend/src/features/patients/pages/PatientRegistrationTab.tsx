@@ -5,6 +5,7 @@ import { formatCpfDisplay, formatPhoneMask } from '@/shared/utils/masks';
 import {
     Briefcase,
     HeartHandshake,
+    IdCard,
     MapPin,
     Pencil,
     Phone,
@@ -21,6 +22,7 @@ import {
     MARITAL_STATUS_LABELS,
 } from '../utils/clinical';
 import { PatientCommunicationConsentCard } from '@/features/whatsapp/components/PatientCommunicationConsentCard';
+import { PatientRecordPageHeader } from '../components/PatientRecordPageHeader';
 import { usePatientRecordContext } from './patientRecordContext';
 
 function DetailRow({
@@ -80,37 +82,31 @@ export function PatientRegistrationTab() {
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-                        Resumo dos dados cadastrais
-                    </h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                        Informações pessoais, contato, endereço, convênio e vínculos familiares do
-                        paciente.
-                    </p>
-                </div>
-
-                {canUpdate && (
-                    <Button
-                        type="button"
-                        size="sm"
-                        onClick={() =>
-                            navigate(buildRoute('patientEdit', { patientId: patient.id }), {
-                                state: {
-                                    returnTo: buildRoute('patientRecordRegistration', {
-                                        patientId: patient.id,
-                                    }),
-                                },
-                            })
-                        }
-                        leftIcon={<Pencil className="h-3.5 w-3.5" aria-hidden="true" />}
-                        className="self-start sm:self-auto"
-                    >
-                        Editar cadastro
-                    </Button>
-                )}
-            </div>
+            <PatientRecordPageHeader
+                icon={IdCard}
+                title="Dados cadastrais"
+                description="Informações pessoais, contato, endereço, convênio e vínculos familiares do paciente."
+                actions={
+                    canUpdate ? (
+                        <Button
+                            type="button"
+                            size="sm"
+                            onClick={() =>
+                                navigate(buildRoute('patientEdit', { patientId: patient.id }), {
+                                    state: {
+                                        returnTo: buildRoute('patientRecordRegistration', {
+                                            patientId: patient.id,
+                                        }),
+                                    },
+                                })
+                            }
+                            leftIcon={<Pencil className="h-3.5 w-3.5" aria-hidden="true" />}
+                        >
+                            Editar cadastro
+                        </Button>
+                    ) : undefined
+                }
+            />
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                 {/* Identificação e dados pessoais */}

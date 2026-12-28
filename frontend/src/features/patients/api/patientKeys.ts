@@ -22,6 +22,7 @@ export const patientKeys = {
         [...patientKeys.timelines(id), params] as const,
     clinicalProfile: (id: string) => [...patientKeys.all, 'clinical-profile', id] as const,
     evolutionDepartments: () => [...patientKeys.all, 'evolution-departments'] as const,
+    evolutionAiLimit: () => [...patientKeys.all, 'evolution-ai-limit'] as const,
     evolutionGrantsAll: () => [...patientKeys.all, 'evolution-grants'] as const,
     evolutionGrants: (params: ListClinicalEvolutionGrantsParams) =>
         [...patientKeys.evolutionGrantsAll(), params] as const,

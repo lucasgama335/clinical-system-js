@@ -70,6 +70,8 @@ const controllerMocks = vi.hoisted(() => ({
         revokeGrant: vi.fn((_req, res) => res.status(204).send()),
         list: vi.fn((_req, res) => res.status(200).json({ evolutions: [], meta: {} })),
         listAuthors: vi.fn((_req, res) => res.status(200).json({ authors: [] })),
+        getImprovementLimit: vi.fn((_req, res) => res.status(200).json({ limit: 30, windowSeconds: 900, used: 0, remaining: 30, resetAt: null })),
+        improveText: vi.fn((_req, res) => res.status(200).json({ improvedText: 'texto melhorado' })),
         printByAuthor: vi.fn((_req, res) => res.status(200).json({ author: null, evolutions: [] })),
         attendanceStatus: vi.fn((_req, res) => res.status(200).json({ isInProgress: true, canCreateOutsideAttendance: false, canCreateNow: true })),
         printOne: vi.fn((_req, res) => res.status(200).json({ evolution: {} })),

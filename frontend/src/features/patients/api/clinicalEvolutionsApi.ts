@@ -2,10 +2,12 @@ import { apiClient } from '@/shared/api/httpClient';
 import { useAuthStore } from '@/shared/stores/authStore';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+    clinicalEvolutionAiLimitSchema,
     clinicalEvolutionDepartmentsResponseSchema,
     clinicalEvolutionGrantResponseSchema,
     clinicalEvolutionGrantsListResponseSchema,
     cursorPaginatedPatientClinicalEvolutionsResponseSchema,
+    improveClinicalEvolutionTextResponseSchema,
     patientClinicalEvolutionAuthorsResponseSchema,
     patientClinicalEvolutionResponseSchema,
     patientClinicalEvolutionsPrintResponseSchema,
@@ -14,6 +16,7 @@ import {
 import type {
     CreateClinicalEvolutionGrantPayload,
     CreatePatientClinicalEvolutionPayload,
+    ImproveClinicalEvolutionTextPayload,
     ListClinicalEvolutionGrantsParams,
     PatientClinicalEvolutionsFilterParams,
     UpdatePatientClinicalEvolutionPayload,
@@ -238,6 +241,41 @@ export function usePatientEvolutionAttendanceStatus(patientId: string | undefine
         enabled: status === 'authenticated' && Boolean(patientId) && enabled,
         staleTime: 10 * 1000,
         refetchOnWindowFocus: true,
+    });
+}
+export function useClinicalEvolutionAiLimit(enabled = true) {
+    const status = useAuthStore((s) => s.status);
+    return useQuery({
+        queryKey: patientKeys.evolutionAiLimit(),
+        queryFn: async () => {
+            const { data } = await apiClient.get<unknown>(
+                '/patients/evolutions/improve-text/limit',
+            );
+            return clinicalEvolutionAiLimitSchema.parse(data);
+        },
+        enabled: status === 'authenticated' && enabled,
+        staleTime: 10 * 1000,
+        refetchInterval: 30 * 1000,
+        refetchOnWindowFocus: true,
+    });
+}
+export function useImproveClinicalEvolutionText() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async ({
+            patientId,
+            field,
+            text,
+        }: ImproveClinicalEvolutionTextPayload & { patientId: string }) => {
+            const { data } = await apiClient.post<unknown>(
+                `/patients/${patientId}/evolutions/improve-text`,
+                { field, text },
+            );
+            return improveClinicalEvolutionTextResponseSchema.parse(data);
+        },
+        onSettled: () => {
+            void queryClient.invalidateQueries({ queryKey: patientKeys.evolutionAiLimit() });
+        },
     });
 }
 export function useCreatePatientClinicalEvolution() {

@@ -3,6 +3,11 @@ import { createRateLimiter } from '@/common/composition-root';
 const WRITE_WINDOW_MS = 15 * 60 * 1000;
 const READ_WINDOW_MS = 60 * 1000;
 
+export const EVOLUTION_TEXT_IMPROVEMENT_RATE_LIMIT = {
+    windowMs: WRITE_WINDOW_MS,
+    max: 30,
+} as const;
+
 export const patientsLimiters = {
     readListUser: createRateLimiter({
         scope: 'userId',
@@ -81,6 +86,12 @@ export const patientsLimiters = {
         windowMs: WRITE_WINDOW_MS,
         max: 60,
         prefix: 'rl:patients:user_id:write:',
+    }),
+    improveEvolutionTextUser: createRateLimiter({
+        scope: 'userId',
+        windowMs: EVOLUTION_TEXT_IMPROVEMENT_RATE_LIMIT.windowMs,
+        max: EVOLUTION_TEXT_IMPROVEMENT_RATE_LIMIT.max,
+        prefix: 'rl:patients:user_id:clinical_evolutions:ai_improve:',
     }),
     updateAvatarUser: createRateLimiter({
         scope: 'userId',

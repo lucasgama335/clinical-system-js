@@ -16,6 +16,7 @@ import {
 import { useEffect, useState } from 'react';
 import { useClinicalProfileForm } from '@/features/patients/hooks/useClinicalProfileForm';
 import type { ApiPatientClinicalProfile } from '@/features/patients/types';
+import { PatientRecordPageHeader } from '../PatientRecordPageHeader';
 import { AllergiesAndAlertsSection } from './sections/AllergiesAndAlertsSection';
 import { ChronicConditionsSection } from './sections/ChronicConditionsSection';
 import { ContinuousMedicationsSection } from './sections/ContinuousMedicationsSection';
@@ -114,54 +115,36 @@ export function ClinicalProfileEditForm({
     };
 
     return (
-        <form onSubmit={submitHandler} noValidate className="space-y-5">
-            <header className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-6 dark:border-slate-800 dark:bg-slate-900">
-                <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 bg-linear-to-r from-brand-50/90 via-sky-50/50 to-transparent dark:from-brand-500/10 dark:via-sky-500/5"
-                />
-                <div className="relative flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                    <div className="flex min-w-0 items-start gap-3.5">
+        <form onSubmit={submitHandler} noValidate className="space-y-6">
+            <PatientRecordPageHeader
+                icon={Stethoscope}
+                title={
+                    existingProfile.exists
+                        ? 'Editar perfil clínico'
+                        : 'Preencher perfil clínico'
+                }
+                description="Informações de segurança e antecedentes do paciente. Alergias e alertas críticos aparecem automaticamente no cabeçalho do prontuário."
+                titleAdornment={
+                    <span
+                        className={cn(
+                            'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold',
+                            isDirty
+                                ? 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/30 dark:text-amber-200'
+                                : 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/25 dark:text-emerald-200',
+                        )}
+                    >
                         <span
-                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-600 text-white shadow-sm dark:bg-brand-500"
+                            className={cn(
+                                'h-1.5 w-1.5 rounded-full',
+                                isDirty ? 'bg-amber-500' : 'bg-emerald-500',
+                            )}
                             aria-hidden="true"
-                        >
-                            <Stethoscope className="h-5 w-5" />
-                        </span>
-                        <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                                <h2 className="font-display text-xl font-bold tracking-tight text-slate-950 dark:text-white">
-                                    {existingProfile.exists
-                                        ? 'Editar perfil clínico fixo'
-                                        : 'Preencher perfil clínico fixo'}
-                                </h2>
-                                <span
-                                    className={cn(
-                                        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold',
-                                        isDirty
-                                            ? 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/30 dark:text-amber-200'
-                                            : 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/25 dark:text-emerald-200',
-                                    )}
-                                >
-                                    <span
-                                        className={cn(
-                                            'h-1.5 w-1.5 rounded-full',
-                                            isDirty ? 'bg-amber-500' : 'bg-emerald-500',
-                                        )}
-                                        aria-hidden="true"
-                                    />
-                                    {isDirty ? 'Alterações não salvas' : 'Sem alterações pendentes'}
-                                </span>
-                            </div>
-                            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                                Informações de segurança e antecedentes do paciente. Alergias e
-                                alertas críticos aparecem automaticamente no cabeçalho do
-                                prontuário.
-                            </p>
-                        </div>
-                    </div>
-
-                    <div className="flex shrink-0 flex-wrap items-center gap-2 lg:justify-end">
+                        />
+                        {isDirty ? 'Alterações não salvas' : 'Sem alterações pendentes'}
+                    </span>
+                }
+                actions={
+                    <>
                         <Button
                             type="button"
                             variant="secondary"
@@ -169,7 +152,6 @@ export function ClinicalProfileEditForm({
                             disabled={isPending}
                             onClick={handleRequestCancel}
                             leftIcon={<X className="h-3.5 w-3.5" aria-hidden="true" />}
-                            className="rounded-xl"
                         >
                             Cancelar
                         </Button>
@@ -178,13 +160,12 @@ export function ClinicalProfileEditForm({
                             size="sm"
                             loading={isPending}
                             leftIcon={<Check className="h-3.5 w-3.5" aria-hidden="true" />}
-                            className="rounded-xl"
                         >
                             Salvar perfil clínico
                         </Button>
-                    </div>
-                </div>
-            </header>
+                    </>
+                }
+            />
 
             {confirmingDiscard && (
                 <div

@@ -1,12 +1,13 @@
 import type { ClinicalEvolutionFormValues } from '@/features/patients/schemas/clinicalEvolutionSchemas';
+import type { EvolutionAiImprovementController } from '@/features/patients/hooks/useEvolutionAiImprovement';
 import type {
     EvolutionDictationController,
     EvolutionDictationField,
 } from '@/features/patients/hooks/useEvolutionDictation';
 import { DictationButton, DictationInterimPreview } from '@/shared/components/ui/DictationButton';
 import { Textarea } from '@/shared/components/ui/FormFields';
-import { EvolutionDiagnosesSection } from './EvolutionDiagnosesSection';
 import { useCallback } from 'react';
+import { useWatch } from 'react-hook-form';
 import type {
     Control,
     FieldErrors,
@@ -14,6 +15,11 @@ import type {
     UseFormRegister,
     UseFormRegisterReturn,
 } from 'react-hook-form';
+import {
+    EvolutionAiImprovementNotice,
+    ImproveTextButton,
+} from '../EvolutionAiControls';
+import { EvolutionDiagnosesSection } from './EvolutionDiagnosesSection';
 
 interface EvolutionSoapSectionProps {
     control: Control<ClinicalEvolutionFormValues>;
@@ -22,6 +28,7 @@ interface EvolutionSoapSectionProps {
     diagnosesArray: UseFieldArrayReturn<ClinicalEvolutionFormValues, 'diagnoses'>;
     onMarkPrimaryDiagnosis: (index: number) => void;
     dictation: EvolutionDictationController;
+    aiImprovement: EvolutionAiImprovementController;
 }
 
 interface DictatableSoapTextareaProps {
@@ -34,18 +41,29 @@ interface DictatableSoapTextareaProps {
     error?: string;
     registration: UseFormRegisterReturn<EvolutionDictationField>;
     dictation: EvolutionDictationController;
+    control: Control<ClinicalEvolutionFormValues>;
+    aiImprovement: EvolutionAiImprovementController;
 }
 
 function DictatableSoapTextarea({
     field,
     registration,
     dictation,
+    control,
+    aiImprovement,
     ...textareaProps
 }: DictatableSoapTextareaProps) {
     const { ref: registerRef, ...registerProps } = registration;
     const dictationControl = dictation.fields[field].button;
     const bindFieldRef = dictation.fields[field].bindRef;
     const interimText = dictation.fields[field].interimText;
+    const fieldValue = useWatch({ control, name: field }) ?? '';
+    const aiControl = aiImprovement.fields[field];
+    const aiEmpty = fieldValue.trim().length === 0;
+    const aiState = aiEmpty && aiControl.button.state === 'idle' ? 'disabled' : aiControl.button.state;
+    const aiDisabledReason = aiEmpty
+        ? 'Digite o texto do campo para melhorar com IA.'
+        : aiControl.button.disabledReason;
     const mergedRef = useCallback(
         (element: HTMLTextAreaElement | null) => {
             registerRef(element);
@@ -60,9 +78,20 @@ function DictatableSoapTextarea({
                 {...registerProps}
                 {...textareaProps}
                 ref={mergedRef}
-                labelAction={<DictationButton {...dictationControl} />}
+                labelAction={
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        <DictationButton {...dictationControl} />
+                        <ImproveTextButton
+                            label={aiControl.button.label}
+                            state={aiState}
+                            disabledReason={aiDisabledReason}
+                            onClick={aiControl.button.onClick}
+                        />
+                    </div>
+                }
             />
             <DictationInterimPreview text={interimText} />
+            {aiControl.undo && <EvolutionAiImprovementNotice onUndo={aiControl.onUndo} />}
         </div>
     );
 }
@@ -74,6 +103,7 @@ export function EvolutionSoapSection({
     diagnosesArray,
     onMarkPrimaryDiagnosis,
     dictation,
+    aiImprovement,
 }: EvolutionSoapSectionProps) {
     return (
         <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900 space-y-5">
@@ -97,6 +127,8 @@ export function EvolutionSoapSection({
                 error={errors.subjective?.message}
                 registration={register('subjective')}
                 dictation={dictation}
+                control={control}
+                aiImprovement={aiImprovement}
             />
 
             <DictatableSoapTextarea
@@ -108,6 +140,8 @@ export function EvolutionSoapSection({
                 error={errors.objective?.message}
                 registration={register('objective')}
                 dictation={dictation}
+                control={control}
+                aiImprovement={aiImprovement}
             />
 
             <DictatableSoapTextarea
@@ -120,6 +154,8 @@ export function EvolutionSoapSection({
                 error={errors.assessment?.message}
                 registration={register('assessment')}
                 dictation={dictation}
+                control={control}
+                aiImprovement={aiImprovement}
             />
 
             <EvolutionDiagnosesSection
@@ -140,6 +176,8 @@ export function EvolutionSoapSection({
                 error={errors.plan?.message}
                 registration={register('plan')}
                 dictation={dictation}
+                control={control}
+                aiImprovement={aiImprovement}
             />
         </section>
     );

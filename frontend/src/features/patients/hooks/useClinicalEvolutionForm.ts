@@ -1,4 +1,5 @@
 import {
+    useClinicalEvolutionAiLimit,
     useCreatePatientClinicalEvolution,
     useUpdatePatientClinicalEvolution,
 } from '@/features/patients/api/clinicalEvolutionsApi';
@@ -19,6 +20,7 @@ import {
     toUpdateClinicalEvolutionPayload,
     type ClinicalEvolutionFormValues,
 } from '../schemas/clinicalEvolutionSchemas';
+import { useEvolutionAiImprovement } from './useEvolutionAiImprovement';
 import { useEvolutionDictation } from './useEvolutionDictation';
 import type {
     ApiClinicalEvolutionDepartment,
@@ -84,10 +86,12 @@ export function useClinicalEvolutionForm({
     const addToast = useAppStore((s) => s.addToast);
     const createMutation = useCreatePatientClinicalEvolution();
     const updateMutation = useUpdatePatientClinicalEvolution();
+    const aiLimitQuery = useClinicalEvolutionAiLimit();
     const [initialOccurredAt] = useState<string>(() => toDateTimeLocalInputValue(new Date()));
     const [conflictMessage, setConflictMessage] = useState<string | null>(null);
     const [confirmingDiscard, setConfirmingDiscard] = useState(false);
     const [confirmingReload, setConfirmingReload] = useState(false);
+    const [isImprovingAi, setIsImprovingAi] = useState(false);
     const [showVitals, setShowVitals] = useState<boolean>(() =>
         Boolean(existingEvolution?.vitalSigns),
     );
@@ -108,7 +112,7 @@ export function useClinicalEvolutionForm({
             keepErrors: true,
         },
     });
-    const { getFieldState, getValues, setValue } = form;
+    const { getFieldState, getValues, setValue, trigger, watch } = form;
     useEffect(() => {
         if (isEditing || !defaultDepartmentId) return;
         if (!getFieldState('departmentId').isDirty && getValues('departmentId') === '') {
@@ -126,10 +130,25 @@ export function useClinicalEvolutionForm({
     const { errors, isDirty } = form.formState;
     const isSubmitting = createMutation.isPending || updateMutation.isPending;
     const dictation = useEvolutionDictation({
-        getValues: form.getValues,
-        setValue: form.setValue,
-        trigger: form.trigger,
+        getValues,
+        setValue,
+        trigger,
+        disabled: isSubmitting || isImprovingAi,
+        disabledReason: isImprovingAi
+            ? 'Aguarde a melhoria de texto com IA terminar para usar o ditado.'
+            : undefined,
+    });
+    const aiImprovement = useEvolutionAiImprovement({
+        patientId,
+        getValues,
+        setValue,
+        trigger,
+        watch,
         disabled: isSubmitting,
+        dictationActive: dictation.activeField !== null,
+        limitReached: (aiLimitQuery.data?.remaining ?? 1) <= 0,
+        limitResetAt: aiLimitQuery.data?.resetAt ?? null,
+        onProcessingChange: setIsImprovingAi,
     });
     const isEditingThirdParty = Boolean(
         existingEvolution &&
@@ -284,6 +303,9 @@ export function useClinicalEvolutionForm({
         isDirty,
         isSubmitting,
         dictation,
+        aiImprovement,
+        aiLimit: aiLimitQuery.data,
+        isAiLimitLoading: aiLimitQuery.isLoading,
         diagnosesArray,
         departmentOptions,
         blocker,

@@ -16,6 +16,7 @@ import {
     Users,
 } from 'lucide-react';
 import type { ApiPatientClinicalProfile } from '@/features/patients/types';
+import { PatientRecordPageHeader } from '../PatientRecordPageHeader';
 import {
     ALCOHOL_USE_LABELS,
     ALLERGY_CATEGORY_LABELS,
@@ -61,24 +62,31 @@ export function ClinicalProfileView({
 }: ClinicalProfileViewProps) {
     if (!profile.exists) {
         return (
-            <EmptyState
-                icon={<Stethoscope className="h-6 w-6" aria-hidden="true" />}
-                title="Perfil clínico ainda não preenchido"
-                description="Registre alergias, tipo sanguíneo, alertas críticos, comorbidades, medicamentos de uso contínuo e hábitos de vida para apoiar todos os atendimentos."
-                action={
-                    canUpdateClinical ? (
-                        <Button
-                            type="button"
-                            size="sm"
-                            loading={isPreparingEdit}
-                            onClick={onStartEdit}
-                            leftIcon={<Pencil className="h-3.5 w-3.5" aria-hidden="true" />}
-                        >
-                            Preencher perfil clínico
-                        </Button>
-                    ) : undefined
-                }
-            />
+            <div className="space-y-6">
+                <PatientRecordPageHeader
+                    icon={Stethoscope}
+                    title="Perfil clínico"
+                    description="Informações de segurança do paciente, antecedentes relevantes e hábitos de vida sob sigilo clínico."
+                />
+                <EmptyState
+                    icon={<Stethoscope className="h-6 w-6" aria-hidden="true" />}
+                    title="Perfil clínico ainda não preenchido"
+                    description="Registre alergias, tipo sanguíneo, alertas críticos, comorbidades, medicamentos de uso contínuo e hábitos de vida para apoiar todos os atendimentos."
+                    action={
+                        canUpdateClinical ? (
+                            <Button
+                                type="button"
+                                size="sm"
+                                loading={isPreparingEdit}
+                                onClick={onStartEdit}
+                                leftIcon={<Pencil className="h-3.5 w-3.5" aria-hidden="true" />}
+                            >
+                                Preencher perfil clínico
+                            </Button>
+                        ) : undefined
+                    }
+                />
+            </div>
         );
     }
 
@@ -87,30 +95,24 @@ export function ClinicalProfileView({
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-                        Perfil clínico fixo
-                    </h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                        Informações de segurança do paciente, antecedentes relevantes e hábitos de
-                        vida sob sigilo clínico.
-                    </p>
-                </div>
-
-                {canUpdateClinical && (
-                    <Button
-                        type="button"
-                        size="sm"
-                        loading={isPreparingEdit}
-                        onClick={onStartEdit}
-                        leftIcon={<Pencil className="h-3.5 w-3.5" aria-hidden="true" />}
-                        className="self-start sm:self-auto"
-                    >
-                        Editar perfil clínico
-                    </Button>
-                )}
-            </div>
+            <PatientRecordPageHeader
+                icon={Stethoscope}
+                title="Perfil clínico"
+                description="Informações de segurança do paciente, antecedentes relevantes e hábitos de vida sob sigilo clínico."
+                actions={
+                    canUpdateClinical ? (
+                        <Button
+                            type="button"
+                            size="sm"
+                            loading={isPreparingEdit}
+                            onClick={onStartEdit}
+                            leftIcon={<Pencil className="h-3.5 w-3.5" aria-hidden="true" />}
+                        >
+                            Editar perfil clínico
+                        </Button>
+                    ) : undefined
+                }
+            />
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                 {/* Alergias e segurança crítica */}

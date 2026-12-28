@@ -13,6 +13,7 @@ import {
     patientClinicalEvolutionsPrintQuerySchema,
     updatePatientClinicalEvolutionSchema,
 } from './clinical-evolutions/patient-clinical-evolutions.schemas';
+import { improveClinicalEvolutionTextSchema } from './clinical-evolutions/clinical-evolution-text-improvement.schemas';
 import { upsertPatientClinicalProfileSchema } from './clinical-profile/patient-clinical-profile.schemas';
 import { createPatientDocumentSchema, patientDocumentParamsSchema, patientDocumentsListQuerySchema, updatePatientDocumentSchema } from './documents/patient-documents.schemas';
 import { createPatientFileSchema, patientFileParamsSchema, patientFilesListQuerySchema } from './files/patient-files.schemas';
@@ -47,6 +48,11 @@ import { patientTimelineListQuerySchema } from './timeline/patient-timeline.sche
 
 const EVOLUTION_UPDATE_PERMISSIONS = [PERMISSIONS.CLINICAL_EVOLUTIONS_UPDATE, PERMISSIONS.CLINICAL_EVOLUTIONS_UPDATE_ALL];
 const EVOLUTION_DELETE_PERMISSIONS = [PERMISSIONS.CLINICAL_EVOLUTIONS_DELETE, PERMISSIONS.CLINICAL_EVOLUTIONS_DELETE_ALL];
+const EVOLUTION_AI_IMPROVE_PERMISSIONS = [
+    PERMISSIONS.CLINICAL_EVOLUTIONS_CREATE,
+    PERMISSIONS.CLINICAL_EVOLUTIONS_UPDATE,
+    PERMISSIONS.CLINICAL_EVOLUTIONS_UPDATE_ALL,
+];
 
 export const patientsRoutes = Router();
 
@@ -77,6 +83,12 @@ patientsRoutes.delete(
 );
 patientsRoutes.get('/', patientsLimiters.readListUser.middleware, validateQueryMiddleware(patientsListQuerySchema), patientsController.list);
 patientsRoutes.get('/evolutions/departments', patientsLimiters.readClinicalEvolutionsUser.middleware, patientClinicalEvolutionsController.listDepartments);
+patientsRoutes.get(
+    '/evolutions/improve-text/limit',
+    authorizeAny(EVOLUTION_AI_IMPROVE_PERMISSIONS),
+    patientsLimiters.readClinicalEvolutionsUser.middleware,
+    patientClinicalEvolutionsController.getImprovementLimit,
+);
 patientsRoutes.get(
     '/evolutions/grants',
     authorize([PERMISSIONS.CLINICAL_EVOLUTIONS_GRANTS_MANAGE]),
@@ -161,6 +173,14 @@ patientsRoutes.get(
     patientsLimiters.readClinicalEvolutionsUser.middleware,
     validateParamsMiddleware(idParamSchema),
     patientClinicalEvolutionsController.attendanceStatus,
+);
+patientsRoutes.post(
+    '/:id/evolutions/improve-text',
+    authorizeAny(EVOLUTION_AI_IMPROVE_PERMISSIONS),
+    patientsLimiters.improveEvolutionTextUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    validateDataMiddleware(improveClinicalEvolutionTextSchema),
+    patientClinicalEvolutionsController.improveText,
 );
 patientsRoutes.get(
     '/:id/evolutions/:evolutionId/print',

@@ -24,6 +24,10 @@ import {
     PATIENT_TIMELINE_DEFAULT_LIMIT,
     usePatientTimelineInfinite,
 } from '@/features/patients/api/patientTimelineApi';
+import {
+    PatientRecordPageHeader,
+    PatientRecordSectionHeading,
+} from '../components/PatientRecordPageHeader';
 import type { ApiPatientTimelineEvent, PatientTimelineCategory } from '../types';
 import { usePatientRecordContext } from './patientRecordContext';
 
@@ -204,42 +208,46 @@ export function PatientTimelineTab() {
     }, [canSeeClinicalTimeline]);
 
     return (
-        <div className="space-y-4">
-            <section className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div
-                    role="group"
-                    aria-label="Filtrar timeline por categoria"
-                    className="flex gap-1 overflow-x-auto rounded-xl bg-slate-200/70 p-1 dark:bg-slate-800"
-                >
-                    {filterTabs.map((tab) => (
-                        <button
-                            key={tab.id}
-                            type="button"
-                            aria-pressed={categoryFilter === tab.id}
-                            onClick={() => setCategoryFilter(tab.id)}
-                            className={cn(
-                                'min-h-9.5 rounded-lg px-3.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0',
-                                categoryFilter === tab.id
-                                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white'
-                                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white',
-                            )}
-                        >
-                            {tab.label}
-                        </button>
-                    ))}
-                </div>
-                <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    loading={isFetching && !isLoading && !isFetchingNextPage}
-                    onClick={() => void refetch()}
-                    leftIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
-                    className="self-start sm:self-auto"
-                >
-                    Atualizar
-                </Button>
-            </section>
+        <div className="space-y-6">
+            <PatientRecordPageHeader
+                icon={Clock}
+                title="Timeline"
+                description="Acompanhe cadastro, agendamentos, documentos, financeiro e comunicações do paciente em ordem cronológica."
+                actions={
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        loading={isFetching && !isLoading && !isFetchingNextPage}
+                        onClick={() => void refetch()}
+                        leftIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
+                    >
+                        Atualizar
+                    </Button>
+                }
+            />
+            <div
+                role="group"
+                aria-label="Filtrar timeline por categoria"
+                className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl bg-slate-200/70 p-1 dark:bg-slate-800"
+            >
+                {filterTabs.map((tab) => (
+                    <button
+                        key={tab.id}
+                        type="button"
+                        aria-pressed={categoryFilter === tab.id}
+                        onClick={() => setCategoryFilter(tab.id)}
+                        className={cn(
+                            'min-h-9.5 rounded-lg px-3.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0',
+                            categoryFilter === tab.id
+                                ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-white'
+                                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white',
+                        )}
+                    >
+                        {tab.label}
+                    </button>
+                ))}
+            </div>
             {isLoading ? (
                 <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-16 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
                     <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
@@ -288,6 +296,10 @@ export function PatientTimelineTab() {
                 />
             ) : (
                 <>
+                    <PatientRecordSectionHeading
+                        title="Atividades registradas"
+                        description="Eventos agrupados por dia, do mais recente para o mais antigo."
+                    />
                     <section
                         aria-label="Linha do tempo de atividades do paciente"
                         className="space-y-5"

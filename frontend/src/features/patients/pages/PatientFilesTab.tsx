@@ -27,6 +27,10 @@ import {
 import { PatientFileCard } from '../components/files/PatientFileCard';
 import { PatientFilePreviewModal } from '../components/files/PatientFilePreviewModal';
 import { PatientFileUploadModal } from '../components/files/PatientFileUploadModal';
+import {
+    PatientRecordPageHeader,
+    PatientRecordSectionHeading,
+} from '../components/PatientRecordPageHeader';
 import type { ApiPatientFile, PatientFileKind } from '../types';
 import { getPatientDisplayName } from '../utils/clinical';
 import {
@@ -150,27 +154,29 @@ export function PatientFilesTab() {
     };
 
     return (
-        <div className="space-y-5">
-            <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="min-w-0 space-y-1">
-                        <div className="flex items-center gap-2">
-                            <h2 className="font-display text-lg font-semibold text-slate-950 dark:text-white">
-                                Arquivos
-                            </h2>
-                            {listQuery.isFetching && !listQuery.isLoading && (
-                                <Loader2
-                                    className="h-4 w-4 animate-spin text-slate-400"
-                                    aria-hidden="true"
-                                />
-                            )}
-                        </div>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
-                            Imagens, PDFs e documentos DOCX enviados para o prontuário de{' '}
-                            {patientDisplayName}.
-                        </p>
-                    </div>
-                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="space-y-6">
+            <PatientRecordPageHeader
+                icon={FolderOpen}
+                title="Arquivos"
+                titleAdornment={
+                    listQuery.isFetching && !listQuery.isLoading ? (
+                        <Loader2
+                            className="h-4 w-4 animate-spin text-brand-500"
+                            aria-label="Atualizando arquivos"
+                        />
+                    ) : undefined
+                }
+                description={
+                    <>
+                        Imagens, PDFs e documentos DOCX enviados para o prontuário de{' '}
+                        <strong className="font-semibold text-slate-700 dark:text-slate-200">
+                            {patientDisplayName}
+                        </strong>
+                        .
+                    </>
+                }
+                actions={
+                    <>
                         <Button
                             type="button"
                             variant="secondary"
@@ -199,10 +205,11 @@ export function PatientFilesTab() {
                                 Enviar arquivos
                             </Button>
                         )}
-                    </div>
-                </div>
+                    </>
+                }
+            />
 
-                <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center dark:border-slate-800">
+            <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/70 bg-slate-50/70 p-3 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-slate-900/40">
                     <div className="relative min-w-0 flex-1">
                         <Search
                             className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
@@ -255,7 +262,6 @@ export function PatientFilesTab() {
                         </Button>
                     )}
                 </div>
-            </section>
 
             {listQuery.isLoading ? (
                 <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-16 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
@@ -308,7 +314,16 @@ export function PatientFilesTab() {
                     />
                 )
             ) : (
-                <div className="space-y-4">
+                <div className="space-y-3">
+                    <PatientRecordSectionHeading
+                        title="Arquivos enviados"
+                        countLabel={
+                            meta && meta.total > 0
+                                ? `${meta.total} ${meta.total === 1 ? 'arquivo' : 'arquivos'}`
+                                : undefined
+                        }
+                        description="Visualize, baixe ou exclua os arquivos anexados ao prontuário."
+                    />
                     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                         {files.map((file) => (
                             <PatientFileCard
