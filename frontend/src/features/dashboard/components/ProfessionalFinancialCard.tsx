@@ -57,11 +57,19 @@ export function ProfessionalFinancialCard({
         <section className="flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900">
             <header className="flex items-start justify-between gap-3">
                 <div>
-                    <h2 className="font-display text-base font-bold text-slate-950 dark:text-white">
-                        Meus repasses
-                    </h2>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="font-display text-base font-bold text-slate-950 dark:text-white">
+                            Meus repasses
+                        </h2>
+                        <span
+                            title="Considera pedidos com data de ocorrência nos últimos 90 dias."
+                            className="inline-flex items-center rounded-full border border-brand-200/80 bg-brand-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-200"
+                        >
+                            Últimos 90 dias
+                        </span>
+                    </div>
                     <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                        Resumo dos seus valores financeiros.
+                        Resumo dos seus valores financeiros no período.
                     </p>
                 </div>
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
