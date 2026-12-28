@@ -73,6 +73,33 @@ describe('[UNIT TEST]: BoundedMemoryStore (Proteção anti-OOM no fallback em me
             store.shutdown();
         }
     });
+
+    it('deve consultar o contador com get sem incrementar e retornar undefined após expirar ou resetar', () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-12-01T12:00:00.000Z'));
+
+        const store = new BoundedMemoryStore(100);
+        store.init({ windowMs: 10_000 } as Options);
+
+        try {
+            expect(store.get('key-get')).toBeUndefined();
+
+            expect(store.increment('key-get').totalHits).toBe(1);
+            expect(store.increment('key-get').totalHits).toBe(2);
+            expect(store.get('key-get')?.totalHits).toBe(2);
+            // Consultar não deve incrementar o contador
+            expect(store.get('key-get')?.totalHits).toBe(2);
+
+            store.resetKey('key-get');
+            expect(store.get('key-get')).toBeUndefined();
+
+            store.increment('key-get');
+            vi.advanceTimersByTime(10_001);
+            expect(store.get('key-get')).toBeUndefined();
+        } finally {
+            store.shutdown();
+        }
+    });
 });
 
 describe('[UNIT TEST]: RateLimiterFactory & AuthRateLimiterAdapter', () => {
@@ -414,6 +441,105 @@ describe('[UNIT TEST]: RateLimiterFactory & AuthRateLimiterAdapter', () => {
             expect((await request(server).post('/login').send({ ok: false })).status).toBe(401);
             expect((await request(server).post('/login').send({ ok: false })).status).toBe(401);
             expect((await request(server).post('/login').send({ ok: false })).status).toBe(429);
+        } finally {
+            await new Promise<void>((resolve) => server.close(() => resolve()));
+        }
+    });
+
+    it('getStatus consulta o contador no Redis sem incrementar e normaliza chave inexistente como null', async () => {
+        const loadedScripts = new Map<string, string>();
+        const hitsByKey = new Map<string, number>();
+        const statefulRedis: IRedisCaller = {
+            call: vi.fn(async (command: string, ...args: string[]) => {
+                const cmd = command.toUpperCase();
+                if (cmd === 'SCRIPT' && args[0]?.toUpperCase() === 'LOAD') {
+                    const scriptBody = args[1];
+                    const sha = crypto.createHash('sha1').update(scriptBody).digest('hex');
+                    loadedScripts.set(sha, scriptBody);
+                    return sha;
+                }
+                if (cmd === 'EVALSHA') {
+                    const scriptBody = loadedScripts.get(args[0]?.toLowerCase() ?? '') ?? '';
+                    const key = args[2];
+                    if (scriptBody.includes('redis.call("INCR"')) {
+                        const nextHits = (hitsByKey.get(key) ?? 0) + 1;
+                        hitsByKey.set(key, nextHits);
+                        return [nextHits, 60_000];
+                    }
+                    if (scriptBody.includes('redis.call("GET"')) {
+                        const totalHits = hitsByKey.get(key);
+                        return [totalHits ?? null, totalHits ? 60_000 : -2];
+                    }
+                    throw new Error(`Script inesperado: ${scriptBody}`);
+                }
+                return 'OK';
+            }),
+        };
+
+        const createRateLimiter = createRateLimiterFactory(statefulRedis);
+        const limiter = createRateLimiter({
+            scope: 'userId',
+            windowMs: 60_000,
+            max: 3,
+            prefix: 'rl:test:status:',
+            name: 'status-redis-test',
+        });
+
+        const miniApp = express();
+        miniApp.use((req, _res, next) => {
+            req.user = { id: 'user-status' } as express.Request['user'];
+            next();
+        });
+        miniApp.get('/ping', limiter.middleware, (_req, res) => res.status(200).json({ ok: true }));
+        miniApp.use(errorHandler);
+        const server = miniApp.listen(0);
+
+        try {
+            expect(await limiter.getStatus('user-status')).toBeNull();
+
+            expect((await request(server).get('/ping')).status).toBe(200);
+            const firstStatus = await limiter.getStatus('user-status');
+            expect(firstStatus?.totalHits).toBe(1);
+            expect(firstStatus?.resetTime).toBeInstanceOf(Date);
+
+            // Consultar o status não deve incrementar o contador
+            expect((await limiter.getStatus('user-status'))?.totalHits).toBe(1);
+            expect(await limiter.getStatus('outro-usuario')).toBeNull();
+        } finally {
+            await new Promise<void>((resolve) => server.close(() => resolve()));
+        }
+    });
+
+    it('getStatus usa o contador em memória quando o Redis está indisponível', async () => {
+        const offlineRedis: IRedisCaller = {
+            call: vi.fn().mockRejectedValue(new Error('Redis offline (simulado)')),
+        };
+        const createRateLimiter = createRateLimiterFactory(offlineRedis);
+        const limiter = createRateLimiter({
+            scope: 'userId',
+            windowMs: 60_000,
+            max: 5,
+            prefix: 'rl:test:status-fallback:',
+            name: 'status-fallback-test',
+        });
+
+        const miniApp = express();
+        miniApp.use((req, _res, next) => {
+            req.user = { id: 'user-fallback' } as express.Request['user'];
+            next();
+        });
+        miniApp.get('/ping', limiter.middleware, (_req, res) => res.status(200).json({ ok: true }));
+        miniApp.use(errorHandler);
+        const server = miniApp.listen(0);
+
+        try {
+            expect(await limiter.getStatus('user-fallback')).toBeNull();
+
+            expect((await request(server).get('/ping')).status).toBe(200);
+            expect((await limiter.getStatus('user-fallback'))?.totalHits).toBe(1);
+
+            expect((await request(server).get('/ping')).status).toBe(200);
+            expect((await limiter.getStatus('user-fallback'))?.totalHits).toBe(2);
         } finally {
             await new Promise<void>((resolve) => server.close(() => resolve()));
         }

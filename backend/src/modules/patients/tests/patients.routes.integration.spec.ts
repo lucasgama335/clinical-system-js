@@ -338,6 +338,59 @@ describe('[INTEGRATION TEST]: Patients Routes - Ordenação de Rotas, RBAC, Vali
         expect((await request(server).get('/api/patients/evolutions/grants?limit=999')).status).toBe(400);
     });
 
+    it('IA EM EVOLUÇÕES: deve proteger os endpoints de IA por permissão, validar entrada e não capturar rotas estáticas como parâmetro', async () => {
+        authState.permissions = ['patients:show'];
+        expect((await request(server).get('/api/patients/evolutions/improve-text/limit')).status).toBe(403);
+        expect(
+            (
+                await request(server)
+                    .post(`/api/patients/${PATIENT_UUID}/evolutions/improve-text`)
+                    .send({ field: 'subjective', text: 'Paciente relata dor.' })
+            ).status,
+        ).toBe(403);
+        expect(controllerMocks.evolutions.getImprovementLimit).not.toHaveBeenCalled();
+        expect(controllerMocks.evolutions.improveText).not.toHaveBeenCalled();
+
+        authState.permissions = ['clinical-evolutions:update'];
+        const limitRes = await request(server).get('/api/patients/evolutions/improve-text/limit');
+        expect(limitRes.status).toBe(200);
+        expect(limitRes.body).toEqual({
+            limit: 30,
+            windowSeconds: 900,
+            used: 0,
+            remaining: 30,
+            resetAt: null,
+        });
+        expect(controllerMocks.evolutions.getImprovementLimit).toHaveBeenCalledOnce();
+        expect(controllerMocks.patients.show).not.toHaveBeenCalled();
+        expect(controllerMocks.evolutions.show).not.toHaveBeenCalled();
+
+        const payload = { field: 'subjective', text: 'Paciente relata cefaleia há três dias.' };
+        const improveRes = await request(server)
+            .post(`/api/patients/${PATIENT_UUID}/evolutions/improve-text`)
+            .send(payload);
+        expect(improveRes.status).toBe(200);
+        expect(improveRes.body).toEqual({ improvedText: 'texto melhorado' });
+        expect(controllerMocks.evolutions.improveText).toHaveBeenCalledOnce();
+        expect(controllerMocks.evolutions.improveText.mock.calls[0]?.[0]?.params).toEqual({ id: PATIENT_UUID });
+        expect(controllerMocks.evolutions.improveText.mock.calls[0]?.[0]?.body).toEqual(payload);
+        expect(controllerMocks.evolutions.create).not.toHaveBeenCalled();
+
+        controllerMocks.evolutions.improveText.mockClear();
+        const invalidRequests = [
+            { url: '/api/patients/nao-uuid/evolutions/improve-text', body: payload },
+            { url: `/api/patients/${PATIENT_UUID}/evolutions/improve-text`, body: { field: 'invalid', text: 'texto' } },
+            { url: `/api/patients/${PATIENT_UUID}/evolutions/improve-text`, body: { field: 'subjective', text: '   ' } },
+            { url: `/api/patients/${PATIENT_UUID}/evolutions/improve-text`, body: { field: 'plan', text: 'a'.repeat(5001) } },
+            { url: `/api/patients/${PATIENT_UUID}/evolutions/improve-text`, body: { field: 'chiefComplaint', text: 'a'.repeat(201) } },
+        ];
+        for (const invalid of invalidRequests) {
+            const response = await request(server).post(invalid.url).send(invalid.body);
+            expect(response.status).toBe(400);
+        }
+        expect(controllerMocks.evolutions.improveText).not.toHaveBeenCalled();
+    });
+
     it('RATE LIMIT (readDetailUser): GET /api/patients/:id deve limitar a 60 req/min por userId e retornar 429 na 61ª', async () => {
         authState.permissions = ['patients:show'];
         const rlUserId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';

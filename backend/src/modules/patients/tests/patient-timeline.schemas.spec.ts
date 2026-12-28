@@ -69,7 +69,7 @@ describe('[UNIT TEST]: Timeline do Prontuário - Cursor e Schemas', () => {
             expect(parsed.endDate).toBeInstanceOf(Date);
         });
 
-        it.each(['registration', 'appointment', 'clinical', 'document', 'financial'] as const)('deve aceitar todas as categorias suportadas (%s)', (category) => {
+        it.each(['registration', 'appointment', 'clinical', 'document', 'financial', 'communication'] as const)('deve aceitar todas as categorias suportadas (%s)', (category) => {
             const parsed = patientTimelineListQuerySchema.safeParse({ category });
             expect(parsed.success).toBe(true);
         });

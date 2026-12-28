@@ -2,9 +2,14 @@ import { Request, Response } from 'express';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PatientClinicalEvolutionsController } from '../clinical-evolutions/patient-clinical-evolutions.controller';
 import { PatientClinicalEvolutionsService } from '../clinical-evolutions/patient-clinical-evolutions.service';
+import { ClinicalEvolutionTextImprovementService } from '../clinical-evolutions/clinical-evolution-text-improvement.service';
 
 describe('[UNIT TEST]: Módulo de Pacientes - Evoluções Clínicas (Controller)', () => {
     let controller: PatientClinicalEvolutionsController;
+    let mockTextImprovementService: {
+        improveText: ReturnType<typeof vi.fn>;
+        getImprovementLimit: ReturnType<typeof vi.fn>;
+    };
     let mockService: {
         createGrant: ReturnType<typeof vi.fn>;
         listGrants: ReturnType<typeof vi.fn>;
@@ -37,7 +42,14 @@ describe('[UNIT TEST]: Módulo de Pacientes - Evoluções Clínicas (Controller)
             update: vi.fn(),
             delete: vi.fn(),
         };
-        controller = new PatientClinicalEvolutionsController(mockService as unknown as PatientClinicalEvolutionsService);
+        mockTextImprovementService = {
+            improveText: vi.fn(),
+            getImprovementLimit: vi.fn(),
+        };
+        controller = new PatientClinicalEvolutionsController(
+            mockService as unknown as PatientClinicalEvolutionsService,
+            mockTextImprovementService as unknown as ClinicalEvolutionTextImprovementService,
+        );
         mockRes = {
             setHeader: vi.fn(),
             status: vi.fn().mockReturnThis(),
@@ -228,5 +240,60 @@ describe('[UNIT TEST]: Módulo de Pacientes - Evoluções Clínicas (Controller)
         expect(mockService.delete).toHaveBeenCalledWith('patient-1', 'ev-1', 'actor-1');
         expect(mockRes.status).toHaveBeenCalledWith(204);
         expect(mockRes.send).toHaveBeenCalledOnce();
+    });
+
+    it('improveText: deve delegar patientId, payload e actorId, definir no-store e retornar 200', async () => {
+        const result = { improvedText: 'Paciente relata cefaleia há três dias.' };
+        const body = { field: 'subjective', text: 'dor de cabeça há três dias' };
+        mockTextImprovementService.improveText.mockResolvedValue(result);
+        const req = {
+            params: { id: 'patient-1' },
+            body,
+            user: { id: 'actor-1' },
+        } as unknown as Request;
+
+        await controller.improveText(req, mockRes as unknown as Response);
+
+        expect(mockTextImprovementService.improveText).toHaveBeenCalledWith(
+            'patient-1',
+            body,
+            'actor-1',
+        );
+        expect(mockRes.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+        expect(mockRes.status).toHaveBeenCalledWith(200);
+        expect(mockRes.json).toHaveBeenCalledWith(result);
+    });
+
+    it('getImprovementLimit: deve consultar o limite do usuário autenticado, definir no-store e retornar 200', async () => {
+        const limit = {
+            limit: 30,
+            windowSeconds: 900,
+            used: 3,
+            remaining: 27,
+            resetAt: '2026-12-27T21:45:00.000Z',
+        };
+        mockTextImprovementService.getImprovementLimit.mockResolvedValue(limit);
+        const req = { user: { id: 'actor-1' } } as unknown as Request;
+
+        await controller.getImprovementLimit(req, mockRes as unknown as Response);
+
+        expect(mockTextImprovementService.getImprovementLimit).toHaveBeenCalledWith('actor-1');
+        expect(mockRes.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+        expect(mockRes.status).toHaveBeenCalledWith(200);
+        expect(mockRes.json).toHaveBeenCalledWith(limit);
+    });
+
+    it('improveText e getImprovementLimit retornam 503 quando o serviço de IA não foi injetado', async () => {
+        const controllerWithoutAi = new PatientClinicalEvolutionsController(
+            mockService as unknown as PatientClinicalEvolutionsService,
+        );
+        const req = { params: { id: 'patient-1' }, user: { id: 'actor-1' } } as unknown as Request;
+
+        await expect(
+            controllerWithoutAi.improveText(req, mockRes as unknown as Response),
+        ).rejects.toMatchObject({ statusCode: 503, code: 'AI_NOT_CONFIGURED' });
+        await expect(
+            controllerWithoutAi.getImprovementLimit(req, mockRes as unknown as Response),
+        ).rejects.toMatchObject({ statusCode: 503, code: 'AI_LIMIT_UNAVAILABLE' });
     });
 });
