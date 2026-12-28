@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const documentSignatureTargetTypeSchema = z.enum(['clinical_evolution', 'patient_document']);
+export const documentSignatureTargetTypeSchema = z.enum(['clinical_evolution', 'patient_document', 'budget_contract']);
 export const documentSignatureMethodSchema = z.enum(['autentique', 'upload']);
 export const documentSignatureStatusSchema = z.enum([
     'creating',

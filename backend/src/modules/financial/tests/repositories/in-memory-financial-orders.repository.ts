@@ -23,6 +23,15 @@ export class InMemoryFinancialOrdersRepository implements IFinancialOrdersReposi
         return null;
     }
 
+    async findByBudgetId(budgetId: string): Promise<FinancialOrderView | null> {
+        for (const order of this.orders.values()) {
+            if (order.budgetId === budgetId) {
+                return order;
+            }
+        }
+        return null;
+    }
+
     async findManyAndSummarize(
         filters: FinancialOrdersListFilters,
         scope: 'all' | 'own',
@@ -113,6 +122,7 @@ export class InMemoryFinancialOrdersRepository implements IFinancialOrdersReposi
             patientId: data.patientId,
             patientName: data.patientName,
             appointmentId: data.appointmentId,
+            budgetId: data.budgetId ?? null,
             billingType: data.billingType,
             pricingMode: data.pricingMode,
             status: calculated.status,

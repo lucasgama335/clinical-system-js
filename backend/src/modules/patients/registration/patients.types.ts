@@ -24,7 +24,8 @@ type PatientWhatsappColumn =
     | 'whatsappLastRecommendationAt'
     | 'whatsappLastReviewRequestAt'
     | 'whatsappConsecutiveIgnoredRecalls';
-export type Patient = Omit<PatientRow, PatientActivityColumn | PatientWhatsappColumn> & Partial<Pick<PatientRow, PatientActivityColumn | PatientWhatsappColumn>>;
+export type Patient = Omit<PatientRow, PatientActivityColumn | PatientWhatsappColumn | 'rg'> &
+    Partial<Pick<PatientRow, PatientActivityColumn | PatientWhatsappColumn | 'rg'>>;
 export type PatientWithAvatarUrl = Patient & {
     avatarUrl: string | null;
 };

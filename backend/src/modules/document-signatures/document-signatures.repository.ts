@@ -71,7 +71,15 @@ export interface IDocumentSignaturesRepository {
 }
 
 function targetColumn(targetType: DocumentSignatureTargetType) {
-    return targetType === 'clinical_evolution' ? documentSignatureRequests.clinicalEvolutionId : documentSignatureRequests.patientDocumentId;
+    if (targetType === 'clinical_evolution') return documentSignatureRequests.clinicalEvolutionId;
+    if (targetType === 'patient_document') return documentSignatureRequests.patientDocumentId;
+    return documentSignatureRequests.budgetContractId;
+}
+
+function targetIdFromRequest(request: DocumentSignatureRequestRecord): string | null {
+    if (request.targetType === 'clinical_evolution') return request.clinicalEvolutionId;
+    if (request.targetType === 'patient_document') return request.patientDocumentId;
+    return request.budgetContractId;
 }
 
 export class DrizzleDocumentSignaturesRepository implements IDocumentSignaturesRepository {
@@ -116,6 +124,7 @@ export class DrizzleDocumentSignaturesRepository implements IDocumentSignaturesR
                     targetType: input.targetType,
                     clinicalEvolutionId: input.clinicalEvolutionId,
                     patientDocumentId: input.patientDocumentId,
+                    budgetContractId: input.budgetContractId ?? null,
                     documentType: input.documentType,
                     method: input.method,
                     status: input.status,
@@ -198,7 +207,7 @@ export class DrizzleDocumentSignaturesRepository implements IDocumentSignaturesR
             .orderBy(desc(documentSignatureRequests.createdAt), desc(documentSignatureRequests.id));
         const latestByTarget = new Map<string, DocumentSignatureRequestRecord>();
         for (const request of requests) {
-            const targetId = targetType === 'clinical_evolution' ? request.clinicalEvolutionId : request.patientDocumentId;
+            const targetId = targetIdFromRequest(request);
             if (targetId && !latestByTarget.has(targetId)) {
                 latestByTarget.set(targetId, request);
             }

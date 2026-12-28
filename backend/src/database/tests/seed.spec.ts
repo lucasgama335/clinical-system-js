@@ -194,11 +194,11 @@ describe('[UNIT TEST]: Database Seed Service', () => {
         const medical = REQUIRED_PERMISSION_TEMPLATES.find((template) => template.name === 'Médico');
         const dental = REQUIRED_PERMISSION_TEMPLATES.find((template) => template.name === 'Dentista');
         const reception = REQUIRED_PERMISSION_TEMPLATES.find((template) => template.name === 'Recepção');
-        expect(medical?.permissionCodes).toHaveLength(18);
+        expect(medical?.permissionCodes).toHaveLength(20);
         expect(dental?.permissionCodes).toEqual(
             expect.arrayContaining([...medical!.permissionCodes, 'dental-followups:show', 'dental-followups:manage']),
         );
-        expect(reception?.permissionCodes).toHaveLength(17);
+        expect(reception?.permissionCodes).toHaveLength(20);
         expect(reception?.permissionCodes).toEqual(
             expect.arrayContaining([
                 'appointments:show-all',

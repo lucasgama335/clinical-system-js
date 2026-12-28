@@ -3,11 +3,12 @@ import { getApiErrorMessage, getApiErrorStatus } from '@/shared/api/httpClient';
 import { AuthLayout } from '@/shared/components/layout/AuthLayout';
 import { Button } from '@/shared/components/ui/Button';
 import { Input } from '@/shared/components/ui/FormFields';
+import { OtpCodeInput } from '@/shared/components/ui/OtpCodeInput';
 import { useAppStore } from '@/shared/stores/appStore';
 import { cn } from '@/shared/utils/cn';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, ArrowLeft, KeyRound, Smartphone } from 'lucide-react';
-import { useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react';
+import { ArrowLeft, KeyRound, Smartphone } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, Navigate, useLocation, useNavigate, type Location } from 'react-router';
 import { useVerifyTwoFactor } from '../api/authQueries';
@@ -35,10 +36,9 @@ export function TwoFactorPage() {
     const verifyMutation = useVerifyTwoFactor();
 
     const [method, setMethod] = useState<TwoFactorMethod>('authenticator');
-    const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
+    const [otpCode, setOtpCode] = useState('');
     const [trustDevice, setTrustDevice] = useState(true);
     const [otpError, setOtpError] = useState<string | null>(null);
-    const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
 
     const backupForm = useForm<TwoFactorBackupValues>({
         resolver: zodResolver(twoFactorBackupSchema),
@@ -48,55 +48,6 @@ export function TwoFactorPage() {
     if (!challengeToken) {
         return <Navigate to={APP_ROUTES.login} replace />;
     }
-
-    const handleDigitChange = (index: number, rawValue: string) => {
-        const numeric = rawValue.replace(/\D/g, '');
-        setOtpError(null);
-
-        if (numeric.length > 1) {
-            const next = [...digits];
-            for (let i = 0; i < numeric.length && index + i < 6; i += 1) {
-                next[index + i] = numeric[i];
-            }
-            setDigits(next);
-            const focusIdx = Math.min(index + numeric.length, 5);
-            inputRefs.current[focusIdx]?.focus();
-            return;
-        }
-
-        const next = [...digits];
-        next[index] = numeric;
-        setDigits(next);
-
-        if (numeric && index < 5) {
-            inputRefs.current[index + 1]?.focus();
-        }
-    };
-
-    const handleDigitKeyDown = (index: number, event: KeyboardEvent<HTMLInputElement>) => {
-        if (event.key === 'Backspace' && !digits[index] && index > 0) {
-            inputRefs.current[index - 1]?.focus();
-        } else if (event.key === 'ArrowLeft' && index > 0) {
-            event.preventDefault();
-            inputRefs.current[index - 1]?.focus();
-        } else if (event.key === 'ArrowRight' && index < 5) {
-            event.preventDefault();
-            inputRefs.current[index + 1]?.focus();
-        }
-    };
-
-    const handlePaste = (event: ClipboardEvent<HTMLInputElement>) => {
-        const pasted = event.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
-        if (!pasted) return;
-        event.preventDefault();
-        const next = ['', '', '', '', '', ''];
-        for (let i = 0; i < pasted.length; i += 1) {
-            next[i] = pasted[i];
-        }
-        setDigits(next);
-        setOtpError(null);
-        inputRefs.current[Math.min(pasted.length, 5)]?.focus();
-    };
 
     const submitVerification = async (
         payload:
@@ -150,7 +101,7 @@ export function TwoFactorPage() {
 
     const handleOtpSubmit = async (event: FormEvent) => {
         event.preventDefault();
-        const code = digits.join('');
+        const code = otpCode.replace(/\D/g, '');
         const parsed = twoFactorOtpSchema.safeParse({ code, trustDevice });
         if (!parsed.success) {
             setOtpError(parsed.error.issues[0]?.message || 'Código inválido.');
@@ -211,50 +162,15 @@ export function TwoFactorPage() {
 
                 {method === 'authenticator' ? (
                     <form onSubmit={handleOtpSubmit} noValidate className="space-y-5">
-                        <fieldset className="space-y-2">
-                            <legend className="text-sm font-medium text-slate-800 dark:text-slate-200">
-                                Código de 6 dígitos
-                            </legend>
-                            <div className="grid grid-cols-6 gap-2 sm:gap-2.5">
-                                {digits.map((digit, index) => (
-                                    <input
-                                        key={index}
-                                        ref={(el) => {
-                                            inputRefs.current[index] = el;
-                                        }}
-                                        type="text"
-                                        inputMode="numeric"
-                                        pattern="[0-9]*"
-                                        maxLength={6}
-                                        autoComplete={index === 0 ? 'one-time-code' : 'off'}
-                                        aria-label={`Dígito ${index + 1} de 6`}
-                                        aria-invalid={Boolean(otpError) || undefined}
-                                        value={digit}
-                                        onChange={(e) => handleDigitChange(index, e.target.value)}
-                                        onKeyDown={(e) => handleDigitKeyDown(index, e)}
-                                        onPaste={handlePaste}
-                                        className={cn(
-                                            'h-12 sm:h-14 w-full rounded-xl border bg-white text-center font-mono text-lg font-semibold tabular-nums text-slate-900 transition-colors dark:bg-slate-900 dark:text-white',
-                                            otpError
-                                                ? 'border-red-500 dark:border-red-500'
-                                                : 'border-slate-300 focus:border-brand-600 dark:border-slate-700 dark:focus:border-brand-500',
-                                        )}
-                                    />
-                                ))}
-                            </div>
-                            {otpError && (
-                                <p
-                                    role="alert"
-                                    className="flex items-start gap-1.5 text-xs font-medium text-red-600 dark:text-red-400"
-                                >
-                                    <AlertCircle
-                                        className="h-3.5 w-3.5 mt-0.5 shrink-0"
-                                        aria-hidden="true"
-                                    />
-                                    <span>{otpError}</span>
-                                </p>
-                            )}
-                        </fieldset>
+                        <OtpCodeInput
+                            label="Código de 6 dígitos"
+                            value={otpCode}
+                            onChange={(nextCode) => {
+                                setOtpCode(nextCode);
+                                setOtpError(null);
+                            }}
+                            error={otpError ?? undefined}
+                        />
 
                         <label className="inline-flex min-h-11 items-center gap-2.5 text-sm text-slate-700 dark:text-slate-300 cursor-pointer select-none">
                             <input

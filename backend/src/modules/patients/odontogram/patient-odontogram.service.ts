@@ -13,6 +13,9 @@ import { IPatientActivityTracker, noopPatientActivityTracker } from '../shared/p
 import { IPatientViewDedupeCache, PATIENT_VIEW_DEDUPE_TTL_SECONDS, shouldAuditPatientView } from '../shared/view-dedupe';
 import { IPatientTimelineRecorder, noopPatientTimelineRecorder } from '../timeline/patient-timeline.service';
 import { PATIENT_TIMELINE_ACTIONS } from '../timeline/patient-timeline.types';
+import { resolveBudgetCapabilities } from '../budgets/patient-budgets.domain';
+import type { IPatientBudgetsRepository } from '../budgets/patient-budgets.repository';
+import type { PatientBudgetListRecord } from '../budgets/patient-budgets.types';
 import { IPatientOdontogramRepository } from './patient-odontogram.repository';
 import { CreatePatientOdontogramDTO, normalizeOdontogramTeethMap, UpdatePatientOdontogramDTO } from './patient-odontogram.schemas';
 import { OdontogramDentitionMode, PatientOdontogramRecord, PatientOdontogramView } from './patient-odontogram.types';
@@ -21,6 +24,20 @@ const DEFAULT_ACTOR_NAME = 'Profissional da equipe';
 
 function buildDefaultTitle(mode: OdontogramDentitionMode): string {
     return mode === 'deciduous' ? 'Odontograma — Decídua' : 'Odontograma — Permanente';
+}
+
+function inferBudgetDentitionMode(items: PatientBudgetListRecord['items']): OdontogramDentitionMode {
+    let hasDeciduous = false;
+    let hasPermanent = false;
+    for (const item of items) {
+        if (item.serviceType !== 'odontologia') continue;
+        for (const region of item.regions ?? []) {
+            if (region.kind !== 'tooth') continue;
+            if (/^[5-8]/.test(region.code)) hasDeciduous = true;
+            else if (/^[1-4]/.test(region.code)) hasPermanent = true;
+        }
+    }
+    return hasDeciduous && !hasPermanent ? 'deciduous' : 'permanent';
 }
 
 function toOdontogramView(record: PatientOdontogramRecord, fallbackActorName: string | null): PatientOdontogramView {
@@ -65,6 +82,7 @@ export class PatientOdontogramService {
         private readonly usersRepository?: Pick<IUsersRepository, 'findById'>,
         private readonly patientAccessPolicy?: PatientAccessPolicy,
         private readonly patientActivityTracker: IPatientActivityTracker = noopPatientActivityTracker,
+        private readonly budgetsRepository?: Pick<IPatientBudgetsRepository, 'findById' | 'linkOdontogram'>,
     ) {}
 
     private async assertPermissions(actorId: string, patientId: string, requiredPermissions: readonly string[]): Promise<readonly string[]> {
@@ -132,11 +150,63 @@ export class PatientOdontogramService {
 
     async create(patientId: string, data: CreatePatientOdontogramDTO, actorId: string): Promise<PatientOdontogramView> {
         assertActorId(actorId);
-        await this.assertPermissions(actorId, patientId, [PERMISSIONS.MEDICAL_RECORDS_SHOW, PERMISSIONS.MEDICAL_RECORDS_UPDATE]);
+        const actorPermissions = await this.assertPermissions(actorId, patientId, [PERMISSIONS.MEDICAL_RECORDS_SHOW, PERMISSIONS.MEDICAL_RECORDS_UPDATE]);
         await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_odontogram_create');
         const normalizedTeeth = normalizeOdontogramTeethMap(data.teeth);
         const actorName = (await resolveActorDisplayName(this.usersRepository, actorId)) ?? DEFAULT_ACTOR_NAME;
-        const title = data.title ?? buildDefaultTitle(data.dentitionMode);
+
+        let budgetRecord: PatientBudgetListRecord | null = null;
+        if (data.budgetId) {
+            if (!this.budgetsRepository) {
+                throw new AppError('Serviço de orçamentos não configurado para vincular o odontograma.', 500);
+            }
+            budgetRecord = await this.budgetsRepository.findById(patientId, data.budgetId);
+            if (!budgetRecord) {
+                throw new AppError('Orçamento não encontrado.', 404);
+            }
+            const realizanteIds = budgetRecord.items
+                .map((item) => item.professionalId)
+                .filter((id): id is string => Boolean(id));
+            const capabilities = resolveBudgetCapabilities(
+                {
+                    createdById: budgetRecord.budget.createdById,
+                    responsibleProfessionalId: budgetRecord.budget.responsibleProfessionalId,
+                    realizanteProfessionalIds: realizanteIds,
+                },
+                actorId,
+                actorPermissions,
+            );
+            if (!capabilities.canView) {
+                await this.auditLogger.recordBestEffort({
+                    actorId,
+                    action: AUDIT_ACTIONS.ACCESS_DENIED,
+                    status: 'failure',
+                    entityType: 'patient_budget',
+                    entityId: budgetRecord.budget.id,
+                    subjectId: patientId,
+                    metadata: {
+                        reason: 'budget_view_scope_denied',
+                        attemptedOperation: 'patient_odontogram_create_from_budget',
+                    },
+                });
+                throw new AppError('Acesso negado. Você não possui permissão ou vínculo para acessar este orçamento.', 403);
+            }
+            if (budgetRecord.budget.status !== 'approved') {
+                throw new AppError('O odontograma só pode ser criado para orçamentos aprovados.', 409, 'BUDGET_NOT_APPROVED');
+            }
+            if (!budgetRecord.items.some((item) => item.serviceType === 'odontologia')) {
+                throw new AppError('Este orçamento não possui procedimentos odontológicos.', 400, 'BUDGET_WITHOUT_DENTAL_ITEMS');
+            }
+            if (budgetRecord.budget.odontogramId) {
+                throw new AppError('Este orçamento já possui um odontograma vinculado.', 409, 'BUDGET_ODONTOGRAM_ALREADY_LINKED');
+            }
+        }
+
+        const dentitionMode: OdontogramDentitionMode =
+            data.dentitionMode ?? (budgetRecord ? inferBudgetDentitionMode(budgetRecord.items) : 'permanent');
+        const title =
+            data.title ??
+            (budgetRecord ? `Odontograma — Orçamento nº ${budgetRecord.budget.number}` : buildDefaultTitle(dentitionMode));
         const recordedAt = data.recordedAt ?? new Date();
         return this.odontogramRepository.transaction(async (tx: TransactionClient) => {
             const patient = await this.patientsRepository.findByIdForUpdate(patientId, tx);
@@ -148,7 +218,7 @@ export class PatientOdontogramService {
                     patientId: patient.id,
                     title,
                     recordedAt,
-                    dentitionMode: data.dentitionMode,
+                    dentitionMode,
                     teeth: normalizedTeeth,
                     generalNotes: data.generalNotes,
                     createdById: actorId,
@@ -158,12 +228,21 @@ export class PatientOdontogramService {
                 },
                 tx,
             );
+            if (budgetRecord && this.budgetsRepository) {
+                const linked = await this.budgetsRepository.linkOdontogram(patientId, budgetRecord.budget.id, created.id, tx);
+                if (!linked) {
+                    throw new AppError('Este orçamento já possui um odontograma vinculado.', 409, 'BUDGET_ODONTOGRAM_ALREADY_LINKED');
+                }
+            }
             const affectedTeethCount = Object.keys(normalizedTeeth).length;
-            const dentitionLabel = data.dentitionMode === 'deciduous' ? 'decídua' : 'permanente';
+            const dentitionLabel = dentitionMode === 'deciduous' ? 'decídua' : 'permanente';
             const summary =
                 affectedTeethCount > 0
                     ? `${created.title} (dentição ${dentitionLabel}) registrado com ${affectedTeethCount} ${affectedTeethCount === 1 ? 'dente alterado' : 'dentes alterados'}.`
                     : `${created.title} (dentição ${dentitionLabel}) registrado.`;
+            const budgetMetadata = budgetRecord
+                ? { budgetId: budgetRecord.budget.id, budgetNumber: budgetRecord.budget.number }
+                : {};
             await this.timelineRecorder.record(
                 {
                     patientId: patient.id,
@@ -178,8 +257,9 @@ export class PatientOdontogramService {
                     entityId: created.id,
                     metadata: {
                         title: created.title,
-                        dentitionMode: data.dentitionMode,
+                        dentitionMode,
                         affectedTeethCount,
+                        ...budgetMetadata,
                     },
                     occurredAt: created.recordedAt,
                 },
@@ -194,8 +274,9 @@ export class PatientOdontogramService {
                     subjectId: patient.id,
                     metadata: {
                         title: created.title,
-                        dentitionMode: data.dentitionMode,
+                        dentitionMode,
                         affectedTeethCount,
+                        ...budgetMetadata,
                     },
                 },
                 tx,
@@ -231,7 +312,9 @@ export class PatientOdontogramService {
             if (data.expectedUpdatedAt && existing.updatedAt.getTime() !== new Date(data.expectedUpdatedAt).getTime()) {
                 throw new AppError('Este registro foi alterado por outro usuário. Recarregue antes de salvar.', 409, 'STALE_VERSION');
             }
-            const title = data.title ?? buildDefaultTitle(data.dentitionMode);
+            const dentitionMode: OdontogramDentitionMode =
+                data.dentitionMode ?? (existing.dentitionMode === 'deciduous' ? 'deciduous' : 'permanent');
+            const title = data.title ?? buildDefaultTitle(dentitionMode);
             const recordedAt = data.recordedAt ?? existing.recordedAt;
             const updated = await this.odontogramRepository.update(
                 existing.id,
@@ -239,7 +322,7 @@ export class PatientOdontogramService {
                 {
                     title,
                     recordedAt,
-                    dentitionMode: data.dentitionMode,
+                    dentitionMode,
                     teeth: normalizedTeeth,
                     generalNotes: data.generalNotes,
                     updatedById: actorId,
@@ -251,7 +334,7 @@ export class PatientOdontogramService {
                 throw new AppError('Odontograma não encontrado.', 404);
             }
             const affectedTeethCount = Object.keys(normalizedTeeth).length;
-            const dentitionLabel = data.dentitionMode === 'deciduous' ? 'decídua' : 'permanente';
+            const dentitionLabel = dentitionMode === 'deciduous' ? 'decídua' : 'permanente';
             const summary =
                 affectedTeethCount > 0
                     ? `${updated.title} (dentição ${dentitionLabel}) atualizado com ${affectedTeethCount} ${affectedTeethCount === 1 ? 'dente alterado' : 'dentes alterados'}.`
@@ -270,7 +353,7 @@ export class PatientOdontogramService {
                     entityId: updated.id,
                     metadata: {
                         title: updated.title,
-                        dentitionMode: data.dentitionMode,
+                        dentitionMode,
                         affectedTeethCount,
                     },
                     occurredAt: updated.updatedAt,
@@ -286,7 +369,7 @@ export class PatientOdontogramService {
                     subjectId: patient.id,
                     metadata: {
                         title: updated.title,
-                        dentitionMode: data.dentitionMode,
+                        dentitionMode,
                         affectedTeethCount,
                     },
                 },

@@ -24,3 +24,8 @@ export const uploadDocumentSignatureSchema = z
 
 export type CreateDocumentSignatureDTO = z.infer<typeof createDocumentSignatureSchema>;
 export type UploadDocumentSignatureDTO = z.infer<typeof uploadDocumentSignatureSchema>;
+
+export const documentSignatureBudgetContractParamsSchema = z.object({
+    id: z.string().uuid('ID de paciente inválido.'),
+    budgetId: z.string().uuid('ID de orçamento inválido.'),
+});

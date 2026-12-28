@@ -44,6 +44,11 @@ const PATIENT_SUBJECT_ENTITY_TYPES = new Set([
     'patient_document',
     'patient_odontogram',
     'patient_anthropometry',
+    'patient_budget',
+    'patient_budget_contract',
+    'patient_file',
+    'patient_tomography',
+    'patient_tomography_import',
 ]);
 
 const COPY_TEXT_BUTTON_CLASS =

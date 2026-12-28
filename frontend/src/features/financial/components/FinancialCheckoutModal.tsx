@@ -64,7 +64,7 @@ import {
 } from '../utils/money';
 import { matchesProfessionalOrDepartmentScope } from '../utils/scopeFilter';
 
-interface FinancialCheckoutModalProps {
+interface FinancialCheckoutModalProps extends FinancialCheckoutModalExtraProps {
     open: boolean;
     onClose: () => void;
     appointment?: ApiAppointment | null;
@@ -82,6 +82,10 @@ interface FinancialCheckoutModalProps {
 }
 
 type CheckoutTab = 'items' | 'payments' | 'summary';
+
+interface FinancialCheckoutModalExtraProps {
+    initialTab?: CheckoutTab;
+}
 
 interface DraftItemRow {
     rowKey: string;
@@ -251,6 +255,7 @@ function FinancialCheckoutContent({
     initialPatient = null,
     initialProfessionalId = null,
     initialServices = null,
+    initialTab,
     onCreated,
 }: Omit<FinancialCheckoutModalProps, 'open'>) {
     const addToast = useAppStore((s) => s.addToast);
@@ -271,7 +276,7 @@ function FinancialCheckoutContent({
         canCreate &&
         (existingOrder?.status === 'pending' || existingOrder?.status === 'partial');
     const [activeTab, setActiveTab] = useState<CheckoutTab>(() =>
-        isSettlePartialOnly ? 'payments' : 'items',
+        initialTab ?? (isSettlePartialOnly ? 'payments' : 'items'),
     );
     const { data: catalogData } = useClinicalServicesList({ page: 1, limit: 200, isActive: true });
     const { data: paymentMethods = [] } = usePaymentMethodsList(true);
@@ -1986,6 +1991,7 @@ export function FinancialCheckoutModal(props: FinancialCheckoutModalProps) {
                     initialPatient={props.initialPatient}
                     initialProfessionalId={props.initialProfessionalId}
                     initialServices={props.initialServices}
+                    initialTab={props.initialTab}
                     onCreated={props.onCreated}
                 />
             )}

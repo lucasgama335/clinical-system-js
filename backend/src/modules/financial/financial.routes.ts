@@ -46,6 +46,9 @@ financialRoutes.get(
         PERMISSIONS.FINANCIAL_CREATE,
         PERMISSIONS.APPOINTMENTS_CREATE,
         PERMISSIONS.APPOINTMENTS_UPDATE,
+        PERMISSIONS.BUDGETS_SHOW,
+        PERMISSIONS.BUDGETS_MANAGE,
+        PERMISSIONS.BUDGETS_MANAGE_ALL,
     ]),
     financialLimiters.readUser.middleware,
     validateQueryMiddleware(clinicalServicesListQuerySchema),
@@ -61,7 +64,15 @@ financialRoutes.get(
 
 financialRoutes.get(
     '/services/professionals',
-    authorizeAny([PERMISSIONS.SERVICES_SHOW, PERMISSIONS.SERVICES_MANAGE, PERMISSIONS.FINANCIAL_SETTINGS_MANAGE, PERMISSIONS.FINANCIAL_SHOW_ALL]),
+    authorizeAny([
+        PERMISSIONS.SERVICES_SHOW,
+        PERMISSIONS.SERVICES_MANAGE,
+        PERMISSIONS.FINANCIAL_SETTINGS_MANAGE,
+        PERMISSIONS.FINANCIAL_SHOW_ALL,
+        PERMISSIONS.BUDGETS_SHOW,
+        PERMISSIONS.BUDGETS_MANAGE,
+        PERMISSIONS.BUDGETS_MANAGE_ALL,
+    ]),
     financialLimiters.readUser.middleware,
     financialSettingsController.listLinkableProfessionals,
 );

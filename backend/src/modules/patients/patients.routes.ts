@@ -16,6 +16,14 @@ import {
 import { improveClinicalEvolutionTextSchema } from './clinical-evolutions/clinical-evolution-text-improvement.schemas';
 import { upsertPatientClinicalProfileSchema } from './clinical-profile/patient-clinical-profile.schemas';
 import { createPatientDocumentSchema, patientDocumentParamsSchema, patientDocumentsListQuerySchema, updatePatientDocumentSchema } from './documents/patient-documents.schemas';
+import {
+    createPatientBudgetSchema,
+    patientBudgetParamsSchema,
+    rejectPatientBudgetSchema,
+    savePatientBudgetContractSchema,
+    updatePatientBudgetSchema,
+} from './budgets/patient-budgets.schemas';
+import { patientBudgetsController } from './budgets/patient-budgets.composition';
 import { createPatientFileSchema, patientFileParamsSchema, patientFilesListQuerySchema } from './files/patient-files.schemas';
 import { createPatientAccessGrantSchema, listPatientAccessGrantsQuerySchema, patientAccessGrantIdParamSchema } from './grants/patient-access-grants.schemas';
 import { createClinicalEvolutionGrantSchema, grantIdParamSchema, listClinicalEvolutionGrantsQuerySchema } from './grants/patient-clinical-evolution-grants.schemas';
@@ -53,6 +61,7 @@ const EVOLUTION_AI_IMPROVE_PERMISSIONS = [
     PERMISSIONS.CLINICAL_EVOLUTIONS_UPDATE,
     PERMISSIONS.CLINICAL_EVOLUTIONS_UPDATE_ALL,
 ];
+const BUDGET_ACCESS_PERMISSIONS = [PERMISSIONS.BUDGETS_SHOW, PERMISSIONS.BUDGETS_MANAGE, PERMISSIONS.BUDGETS_MANAGE_ALL];
 
 export const patientsRoutes = Router();
 
@@ -284,6 +293,87 @@ patientsRoutes.delete(
     patientsLimiters.deleteUser.middleware,
     validateParamsMiddleware(patientDocumentParamsSchema),
     patientDocumentsController.delete,
+);
+patientsRoutes.get(
+    '/:id/budgets',
+    authorizeAny(BUDGET_ACCESS_PERMISSIONS),
+    patientsLimiters.readDocumentsUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    patientBudgetsController.list,
+);
+patientsRoutes.post(
+    '/:id/budgets',
+    authorizeAny(BUDGET_ACCESS_PERMISSIONS),
+    patientsLimiters.writeUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    validateDataMiddleware(createPatientBudgetSchema),
+    patientBudgetsController.create,
+);
+patientsRoutes.get(
+    '/:id/budgets/:budgetId/contract',
+    authorizeAny(BUDGET_ACCESS_PERMISSIONS),
+    patientsLimiters.readDocumentsUser.middleware,
+    validateParamsMiddleware(patientBudgetParamsSchema),
+    patientBudgetsController.getContract,
+);
+patientsRoutes.put(
+    '/:id/budgets/:budgetId/contract',
+    authorizeAny(BUDGET_ACCESS_PERMISSIONS),
+    patientsLimiters.writeUser.middleware,
+    validateParamsMiddleware(patientBudgetParamsSchema),
+    validateDataMiddleware(savePatientBudgetContractSchema),
+    patientBudgetsController.saveContract,
+);
+patientsRoutes.post(
+    '/:id/budgets/:budgetId/duplicate',
+    authorizeAny(BUDGET_ACCESS_PERMISSIONS),
+    patientsLimiters.writeUser.middleware,
+    validateParamsMiddleware(patientBudgetParamsSchema),
+    patientBudgetsController.duplicate,
+);
+patientsRoutes.post(
+    '/:id/budgets/:budgetId/approve',
+    authorizeAny(BUDGET_ACCESS_PERMISSIONS),
+    patientsLimiters.writeUser.middleware,
+    validateParamsMiddleware(patientBudgetParamsSchema),
+    patientBudgetsController.approve,
+);
+patientsRoutes.post(
+    '/:id/budgets/:budgetId/reject',
+    authorizeAny(BUDGET_ACCESS_PERMISSIONS),
+    patientsLimiters.writeUser.middleware,
+    validateParamsMiddleware(patientBudgetParamsSchema),
+    validateDataMiddleware(rejectPatientBudgetSchema),
+    patientBudgetsController.reject,
+);
+patientsRoutes.post(
+    '/:id/budgets/:budgetId/restore',
+    authorizeAny(BUDGET_ACCESS_PERMISSIONS),
+    patientsLimiters.writeUser.middleware,
+    validateParamsMiddleware(patientBudgetParamsSchema),
+    patientBudgetsController.restore,
+);
+patientsRoutes.get(
+    '/:id/budgets/:budgetId',
+    authorizeAny(BUDGET_ACCESS_PERMISSIONS),
+    patientsLimiters.readDocumentsUser.middleware,
+    validateParamsMiddleware(patientBudgetParamsSchema),
+    patientBudgetsController.show,
+);
+patientsRoutes.patch(
+    '/:id/budgets/:budgetId',
+    authorizeAny(BUDGET_ACCESS_PERMISSIONS),
+    patientsLimiters.writeUser.middleware,
+    validateParamsMiddleware(patientBudgetParamsSchema),
+    validateDataMiddleware(updatePatientBudgetSchema),
+    patientBudgetsController.update,
+);
+patientsRoutes.delete(
+    '/:id/budgets/:budgetId',
+    authorizeAny(BUDGET_ACCESS_PERMISSIONS),
+    patientsLimiters.deleteUser.middleware,
+    validateParamsMiddleware(patientBudgetParamsSchema),
+    patientBudgetsController.delete,
 );
 patientsRoutes.get(
     '/:id/odontograms',

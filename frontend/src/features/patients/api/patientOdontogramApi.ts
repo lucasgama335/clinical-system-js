@@ -36,6 +36,7 @@ export function useCreatePatientOdontogram(patientId: string) {
         onSuccess: () => {
             void queryClient.invalidateQueries({ queryKey: patientKeys.odontograms(patientId) });
             void queryClient.invalidateQueries({ queryKey: patientKeys.timelines(patientId) });
+            void queryClient.invalidateQueries({ queryKey: [...patientKeys.all, 'budgets', patientId] });
         },
     });
 }
@@ -59,6 +60,7 @@ export function useUpdatePatientOdontogram(patientId: string) {
         onSuccess: () => {
             void queryClient.invalidateQueries({ queryKey: patientKeys.odontograms(patientId) });
             void queryClient.invalidateQueries({ queryKey: patientKeys.timelines(patientId) });
+            void queryClient.invalidateQueries({ queryKey: [...patientKeys.all, 'budgets', patientId] });
         },
     });
 }
@@ -72,6 +74,7 @@ export function useDeletePatientOdontogram(patientId: string) {
         onSuccess: () => {
             void queryClient.invalidateQueries({ queryKey: patientKeys.odontograms(patientId) });
             void queryClient.invalidateQueries({ queryKey: patientKeys.timelines(patientId) });
+            void queryClient.invalidateQueries({ queryKey: [...patientKeys.all, 'budgets', patientId] });
         },
     });
 }

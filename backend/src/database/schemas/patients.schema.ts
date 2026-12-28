@@ -194,6 +194,7 @@ export const patients = pgTable(
         fullName: varchar('full_name', { length: 180 }).notNull(),
         socialName: varchar('social_name', { length: 180 }),
         cpf: varchar('cpf', { length: 11 }).notNull(),
+        rg: varchar('rg', { length: 20 }),
         birthDate: date('birth_date').notNull(),
         biologicalSex: patientBiologicalSex('biological_sex').notNull(),
         genderIdentity: patientGenderIdentity('gender_identity'),

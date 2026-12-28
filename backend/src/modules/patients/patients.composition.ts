@@ -6,6 +6,8 @@ import {
     departmentsRepository,
     documentSignaturesRepository,
     patientAccessGrantsRepository,
+    patientBudgetContractsRepository,
+    patientBudgetsRepository,
     patientAnthropometryRepository,
     patientClinicalEvolutionGrantsRepository,
     patientClinicalEvolutionsRepository,
@@ -85,10 +87,11 @@ const clinicalEvolutionTextImprovementService = new ClinicalEvolutionTextImprove
         getStatus: (actorId: string) => patientsLimiters.improveEvolutionTextUser.getStatus(actorId),
     },
 );
-const documentSignatureService = new DocumentSignatureService({
+export const documentSignatureService = new DocumentSignatureService({
     repository: documentSignaturesRepository,
     documentsRepository: patientDocumentsRepository,
     evolutionsRepository: patientClinicalEvolutionsRepository,
+    budgetContractsRepository: patientBudgetContractsRepository,
     patientsRepository,
     usersRepository: userRepository,
     userPermissionsProvider,
@@ -178,6 +181,7 @@ const patientOdontogramService = new PatientOdontogramService(
     userRepository,
     patientAccessPolicy,
     patientActivityTracker,
+    patientBudgetsRepository,
 );
 const patientAnthropometryService = new PatientAnthropometryService(
     patientAnthropometryRepository,

@@ -73,6 +73,7 @@ export interface CreateSignatureRequestPersistenceInput {
     targetType: DocumentSignatureTargetType;
     clinicalEvolutionId: string | null;
     patientDocumentId: string | null;
+    budgetContractId?: string | null;
     documentType: string;
     method: DocumentSignatureMethod;
     status: DocumentSignatureStatus;

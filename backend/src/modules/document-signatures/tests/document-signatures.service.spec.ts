@@ -179,7 +179,7 @@ describe('[UNIT TEST]: DocumentSignatureService', () => {
         timelineRecord = vi.fn(async () => undefined);
 
         const permissions: Record<string, string[]> = {
-            [DOCTOR_ID]: ['medical-records:show', 'medical-records:update', 'clinical-evolutions:show', 'clinical-evolutions:update', 'people:show'],
+            [DOCTOR_ID]: ['medical-records:show', 'medical-records:update', 'clinical-evolutions:show', 'clinical-evolutions:update', 'people:show', 'budgets:show', 'budgets:manage'],
         };
         const userPermissionsProvider = {
             getPermissions: async (actorId: string) => permissions[actorId] ?? [],
@@ -426,5 +426,98 @@ describe('[UNIT TEST]: DocumentSignatureService', () => {
             code: 'DOCUMENT_SIGNATURE_LOCKED',
         });
         await expect(service.assertCanDeleteTarget(PATIENT_ID, 'patient_document', '99999999-9999-4999-8999-999999999999')).resolves.toBeUndefined();
+    });
+
+    it('cria solicitação de assinatura do contrato do orçamento com signatários configurados e vínculo budgetContractId', async () => {
+        const BUDGET_ID = '66666666-6666-4666-8666-666666666666';
+        const CONTRACT_ID = '77777777-7777-4777-8777-777777777777';
+        const contractRow = {
+            id: CONTRACT_ID,
+            budgetId: BUDGET_ID,
+            patientId: PATIENT_ID,
+            title: 'Contrato de adesão',
+            content: {
+                type: 'doc',
+                content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Paciente %paciente% — total %orcamento-total%.' }] }],
+            },
+            snapshot: {
+                patient: { name: 'Maria Silva', cpf: '123.456.789-09', rg: '12.345.678-9', birthDate: '1990-05-15', age: 36, email: 'maria@example.com', phone: '11999999999', address: 'Rua A, 10' },
+                guardian: { name: '', cpf: '', phone: '' },
+                professional: { name: 'Dra. Ana Cardoso', cpf: '123.456.789-09', councilRegistration: 'CRM-SP 12345' },
+                clinic: { name: 'Clínica Vértice', cnpj: '12.345.678/0001-90', phone: '1133334444', address: 'Av. B, 20' },
+                budget: {
+                    number: 1,
+                    description: 'Tratamento',
+                    issueDate: '2026-12-21',
+                    dueDate: null,
+                    subtotalCents: 10000,
+                    discountCents: 0,
+                    totalCents: 10000,
+                    treatments: [{ serviceName: 'Consulta', professionalName: 'Dra. Ana Cardoso', regionsLabel: '—', totalPriceCents: 10000 }],
+                    generatedAt: '2026-12-21T12:00:00.000Z',
+                },
+            },
+            allowPatientSignature: true,
+            allowProfessionalSignature: true,
+            pdfUploadId: null,
+            generatedById: DOCTOR_ID,
+            generatedAt: new Date('2026-12-21T12:00:00.000Z'),
+            createdById: DOCTOR_ID,
+            updatedById: DOCTOR_ID,
+            createdAt: new Date('2026-12-21T12:00:00.000Z'),
+            updatedAt: new Date('2026-12-21T12:00:00.000Z'),
+        };
+        const accessContext = {
+            contractId: CONTRACT_ID,
+            budgetId: BUDGET_ID,
+            patientId: PATIENT_ID,
+            budget: { createdById: DOCTOR_ID, responsibleProfessionalId: DOCTOR_ID, realizanteProfessionalIds: [] },
+            contract: contractRow,
+        };
+        autentique.createDocument.mockResolvedValue({
+            id: 'autentique-contract-1',
+            signatures: [
+                { publicId: 'sig-patient', name: 'Maria Silva', email: null, shortLink: 'https://assina.ae/p', signedAt: null, rejectedAt: null, viewedAt: null, rejectionReason: null },
+                { publicId: 'sig-prof', name: 'Ana Cardoso', email: null, shortLink: 'https://assina.ae/d', signedAt: null, rejectedAt: null, viewedAt: null, rejectionReason: null },
+            ],
+        });
+        const budgetService = new DocumentSignatureService({
+            repository,
+            documentsRepository: { findById: async () => null },
+            evolutionsRepository: { findByIdAndPatientId: async () => null },
+            budgetContractsRepository: {
+                findAccessContextById: async () => accessContext as never,
+                findAccessContextByBudgetId: async () => accessContext as never,
+                findById: async () => contractRow as never,
+            },
+            patientsRepository: { findById: async (id) => (id === PATIENT_ID ? patient : null) },
+            usersRepository: {
+                findById: async (id) =>
+                    id === DOCTOR_ID
+                        ? ({ id: DOCTOR_ID, firstName: 'Ana', lastName: 'Cardoso', phone: '11988887777' } as never)
+                        : null,
+            },
+            userPermissionsProvider: { getPermissions: async () => ['budgets:show', 'budgets:manage'] } as unknown as IUserPermissionsProvider,
+            auditLogger: { recordBestEffort: auditRecord, record: vi.fn(async () => undefined) } as IAuditLogger,
+            timelineRecorder: { record: timelineRecord } as unknown as IPatientTimelineRecorder,
+            uploadsService: { storeGeneratedFile, claimUpload } as never,
+            autentiqueClient: autentique as unknown as IAutentiqueClient,
+            outboxRepository: { enqueue } as unknown as Pick<IWhatsappOutboxRepository, 'enqueue'>,
+            sessionsRepository: { getOrCreateDefault: getSession } as never,
+            sandbox: true,
+            webhookSecret: WEBHOOK_SECRET,
+            now: () => new Date('2026-12-21T12:00:00Z'),
+        });
+
+        const summary = await budgetService.createForBudgetContract(PATIENT_ID, BUDGET_ID, DOCTOR_ID);
+        expect(summary.targetType).toBe('budget_contract');
+        expect(summary.signers.map((signer) => signer.role)).toEqual(['patient', 'professional']);
+        expect(summary.signers[0]?.name).toBe('Maria Silva');
+        expect(summary.signers[1]?.name).toBe('Dra. Ana Cardoso');
+        const stored = repository.requests.find((request) => request.id === summary.id);
+        expect(stored?.budgetContractId).toBe(CONTRACT_ID);
+        expect(stored?.targetType).toBe('budget_contract');
+        expect(storeGeneratedFile).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'document_signature_file', mimeType: 'application/pdf' }));
+        expect(timelineRecord).toHaveBeenCalledWith(expect.objectContaining({ action: PATIENT_TIMELINE_ACTIONS.DOCUMENT_SIGNATURE_REQUESTED }));
     });
 });

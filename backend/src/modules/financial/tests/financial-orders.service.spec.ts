@@ -238,6 +238,34 @@ describe('[UNIT TEST]: Módulo Financeiro - FinancialOrdersService', () => {
         expect(auditRepo.items.some((i) => i.action === AUDIT_ACTIONS.FINANCIAL_ORDER_DELETED)).toBe(true);
     });
 
+    it('deve bloquear por padrão e permitir forçar a exclusão de comanda de orçamento com pagamentos e repasse fechado', async () => {
+        const BUDGET_ID = '55555555-5555-4555-8555-555555555555';
+        const paid = await service.create(
+            {
+                patientId: PATIENT_ID,
+                items: [{ serviceId, professionalId: PROF_ID, quantity: 1 }],
+                payments: [{ paymentMethodId: pixId, installments: 1, grossAmountCents: 20000 }],
+            },
+            OPERATOR_ID,
+        );
+        const stored = ordersRepo.orders.get(paid.id);
+        if (!stored) throw new Error('Comanda não encontrada no repositório em memória.');
+        stored.budgetId = BUDGET_ID;
+        stored.items[0]!.payoutId = '66666666-6666-4666-8666-666666666666';
+
+        await ordersRepo.transaction(async (tx) => {
+            await expect(
+                service.deleteForBudgetInTransaction(tx, BUDGET_ID, OPERATOR_ID),
+            ).rejects.toMatchObject({ statusCode: 409, code: 'BUDGET_FINANCIAL_ORDER_IN_USE' });
+            expect(await ordersRepo.findById(paid.id)).not.toBeNull();
+
+            await service.deleteForBudgetInTransaction(tx, BUDGET_ID, OPERATOR_ID, { force: true });
+        });
+
+        expect(await ordersRepo.findById(paid.id)).toBeNull();
+        expect(auditRepo.items.some((item) => item.action === AUDIT_ACTIONS.FINANCIAL_ORDER_DELETED)).toBe(true);
+    });
+
     it('deve listar comandas com KPIs agregados, filtros e restringir scope own para financial:show', async () => {
         const OTHER_PROF_ID = '22222222-2222-4222-8222-222222222299';
         commissionsRepo.professionals.set(OTHER_PROF_ID, {

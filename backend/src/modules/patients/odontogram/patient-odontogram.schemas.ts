@@ -148,10 +148,16 @@ export const savePatientOdontogramSchema = z
             .preprocess(emptyStringToNull, z.union([z.string().trim().max(200, 'O título deve ter no máximo 200 caracteres.'), z.null()]).optional())
             .transform((val) => val ?? null),
         recordedAt: optionalRecordedAtSchema,
-        dentitionMode: z.enum(ODONTOGRAM_DENTITION_MODES, { error: 'Tipo de dentição inválido.' }).default('permanent'),
+        dentitionMode: z.enum(ODONTOGRAM_DENTITION_MODES, { error: 'Tipo de dentição inválido.' }).optional(),
         teeth: z.record(z.string(), toothSchema).default({}),
         generalNotes: z
             .preprocess(emptyStringToNull, z.union([z.string().trim().max(2000, 'As observações gerais devem ter no máximo 2000 caracteres.'), z.null()]).optional())
+            .transform((val) => val ?? null),
+        budgetId: z
+            .preprocess(
+                emptyStringToNull,
+                z.union([z.string().trim().uuid('ID de orçamento inválido.'), z.null()]).optional(),
+            )
             .transform((val) => val ?? null),
     })
     .superRefine((data, ctx) => {

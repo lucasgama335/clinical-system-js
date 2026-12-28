@@ -42,6 +42,7 @@ export interface ApiPatientListItem {
 }
 
 export interface ApiPatient extends ApiPatientListItem {
+    rg?: string | null;
     genderIdentity: ApiGenderIdentity | null;
     genderIdentityOther: string | null;
     maritalStatus: ApiMaritalStatus | null;
@@ -122,6 +123,7 @@ export interface CreatePatientPayload {
     fullName: string;
     socialName: string | null;
     cpf: string;
+    rg?: string | null;
     birthDate: string;
     biologicalSex: BiologicalSex;
     genderIdentity: ApiGenderIdentity | null;

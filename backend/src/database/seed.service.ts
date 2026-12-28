@@ -82,6 +82,9 @@ export const REQUIRED_PERMISSIONS: readonly RequiredPermissionDefinition[] = [
         description: 'Selecionar e buscar todos os serviços do catálogo clínico independentemente de vínculo com profissional ou departamento',
     },
     { code: 'services:manage', description: 'Cadastrar, editar e ativar ou desativar serviços no catálogo clínico' },
+    { code: 'budgets:show', description: 'Visualizar, imprimir e baixar PDF de orçamentos vinculados ao usuário, ao profissional responsável, aos profissionais realizantes ou criados por ele' },
+    { code: 'budgets:manage', description: 'Criar orçamentos e gerenciar orçamentos dos quais é o profissional responsável ou criador, incluindo contrato e assinatura digital' },
+    { code: 'budgets:manage-all', description: 'Visualizar e gerenciar todos os orçamentos do paciente independentemente de vínculo de serviço' },
     { code: 'dental-followups:show', description: 'Visualizar o quadro, os cards, as anotações e o histórico do FollowUp Odontológico' },
     { code: 'dental-followups:manage', description: 'Criar e editar serviços, mover etapas, anotar e gerenciar rótulos e laboratórios do FollowUp Odontológico' },
     { code: 'financial:show', description: 'Visualizar apenas os próprios repasses e lançamentos financeiros como profissional' },
@@ -120,6 +123,9 @@ const RECEPTION_PERMISSION_TEMPLATE_CODES = [
     'appointments:delete',
     'appointments:show-all',
     'appointments:update',
+    'budgets:manage',
+    'budgets:manage-all',
+    'budgets:show',
     'financial:create',
     'financial:delete',
     'financial:discount',
@@ -140,6 +146,8 @@ const MEDICAL_PERMISSION_TEMPLATE_CODES = [
     'appointments:delete',
     'appointments:show',
     'appointments:update',
+    'budgets:manage',
+    'budgets:show',
     'clinical-evolutions:create',
     'clinical-evolutions:delete',
     'clinical-evolutions:show',
@@ -193,7 +201,7 @@ export const REQUIRED_PERMISSION_TEMPLATES: readonly RequiredPermissionTemplateD
         permissionCodes: DENTAL_PERMISSION_TEMPLATE_CODES,
     },
     ...HEALTH_COUNCIL_CODES.map((code) => ({
-        name: `${COUNCIL_PROFESSION_LABELS[code]}`,
+        name: `${code} - ${COUNCIL_PROFESSION_LABELS[code]}`,
         description: null,
         permissionCodes: MEDICAL_PERMISSION_TEMPLATE_CODES,
     })),
@@ -327,8 +335,8 @@ export class DrizzleSeedStore implements ISeedStore {
             return [];
         }
         return this.db.transaction(async (tx) => {
-            const existingRows = await tx.select({ name: permissionTemplates.name }).from(permissionTemplates);
-            const existingNames = new Set(existingRows.map((row) => row.name.trim().toLowerCase()));
+            const existingRows = await tx.select({ id: permissionTemplates.id, name: permissionTemplates.name }).from(permissionTemplates);
+            const existingByName = new Map(existingRows.map((row) => [row.name.trim().toLowerCase(), row.id]));
             const allCodes = [...new Set(items.flatMap((item) => item.permissionCodes))];
             const permissionRows =
                 allCodes.length > 0 ? await tx.select({ id: permissions.id, code: permissions.code }).from(permissions).where(inArray(permissions.code, allCodes)) : [];
@@ -337,13 +345,26 @@ export class DrizzleSeedStore implements ISeedStore {
 
             for (const item of items) {
                 const normalizedName = item.name.trim().toLowerCase();
-                if (existingNames.has(normalizedName)) {
-                    continue;
-                }
                 const uniqueCodes = [...new Set(item.permissionCodes)];
                 const missingCodes = uniqueCodes.filter((code) => !permissionIdByCode.has(code));
                 if (missingCodes.length > 0) {
                     throw new Error(`Modelo de permissões "${item.name}" referencia permissões inexistentes no seed: ${missingCodes.join(', ')}.`);
+                }
+
+                const existingTemplateId = existingByName.get(normalizedName);
+                if (existingTemplateId) {
+                    if (uniqueCodes.length > 0) {
+                        await tx
+                            .insert(permissionTemplatePermissions)
+                            .values(
+                                uniqueCodes.map((code) => ({
+                                    templateId: existingTemplateId,
+                                    permissionId: permissionIdByCode.get(code)!,
+                                })),
+                            )
+                            .onConflictDoNothing();
+                    }
+                    continue;
                 }
 
                 const [created] = await tx
@@ -372,7 +393,7 @@ export class DrizzleSeedStore implements ISeedStore {
                         .onConflictDoNothing();
                 }
 
-                existingNames.add(normalizedName);
+                existingByName.set(normalizedName, created.id);
                 insertedNames.push(created.name);
             }
 

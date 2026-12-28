@@ -98,6 +98,7 @@ export const patientSchema = z
             .string()
             .trim()
             .refine((val) => isValidCpf(val), 'Informe um CPF válido.'),
+        rg: z.string().trim().max(20, 'O RG deve ter no máximo 20 caracteres.'),
         birthDate: z
             .string()
             .trim()
@@ -267,6 +268,7 @@ export function buildPatientFormValues(existingPatient?: ApiPatient | null): Pat
             fullName: '',
             socialName: '',
             cpf: '',
+            rg: '',
             birthDate: '',
             biologicalSex: '',
             genderIdentity: '',
@@ -306,6 +308,7 @@ export function buildPatientFormValues(existingPatient?: ApiPatient | null): Pat
         fullName: existingPatient.fullName,
         socialName: existingPatient.socialName ?? '',
         cpf: formatCpfMask(existingPatient.cpf),
+        rg: existingPatient.rg ?? '',
         birthDate: existingPatient.birthDate,
         biologicalSex: existingPatient.biologicalSex,
         genderIdentity: existingPatient.genderIdentity ?? '',
@@ -368,6 +371,7 @@ export function toPatientApiPayload(values: PatientFormValues): CreatePatientPay
         fullName: values.fullName,
         socialName: toNullableString(values.socialName),
         cpf: normalizeDigits(values.cpf),
+        rg: toNullableString(values.rg),
         birthDate: values.birthDate.trim(),
         biologicalSex: values.biologicalSex as BiologicalSex,
         genderIdentity,

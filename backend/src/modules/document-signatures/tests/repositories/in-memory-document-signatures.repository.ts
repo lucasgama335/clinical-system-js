@@ -12,7 +12,9 @@ import type {
 import type { IDocumentSignaturesRepository, UpdateSignatureRequestPatch, UpdateSignatureSignerPatch } from '../../document-signatures.repository';
 
 function targetId(request: DocumentSignatureRequestRecord): string | null {
-    return request.targetType === 'clinical_evolution' ? request.clinicalEvolutionId : request.patientDocumentId;
+    if (request.targetType === 'clinical_evolution') return request.clinicalEvolutionId;
+    if (request.targetType === 'patient_document') return request.patientDocumentId;
+    return request.budgetContractId;
 }
 
 export class InMemoryDocumentSignaturesRepository implements IDocumentSignaturesRepository {
@@ -28,6 +30,7 @@ export class InMemoryDocumentSignaturesRepository implements IDocumentSignatures
             targetType: input.targetType,
             clinicalEvolutionId: input.clinicalEvolutionId,
             patientDocumentId: input.patientDocumentId,
+            budgetContractId: input.budgetContractId ?? null,
             documentType: input.documentType,
             method: input.method,
             status: input.status,

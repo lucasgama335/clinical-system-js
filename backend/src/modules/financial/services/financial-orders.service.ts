@@ -1,10 +1,12 @@
 import { PERMISSIONS } from '@/common/constants/permissions';
 import { AppError } from '@/common/exceptions/AppError';
 import { assertActorId } from '@/common/utils/assert-actor-id';
+import type { TransactionClient } from '@/database';
 import type { IAppointmentsRepository } from '@/modules/appointments/repositories/appointments.repository';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import type { IDepartmentsRepository } from '@/modules/departments/repositories/departments.repository';
+import type { CreateFinancialOrderFromBudgetInput, IBudgetFinancialOrderGateway } from '@/modules/patients/budgets/patient-budgets.gateway';
 import type { IPatientsRepository } from '@/modules/patients/registration/patients.repository';
 import { IPatientActivityTracker, noopPatientActivityTracker } from '@/modules/patients/shared/patient-activity-tracker';
 import { IPatientTimelineRecorder, noopPatientTimelineRecorder } from '@/modules/patients/timeline/patient-timeline.service';
@@ -64,7 +66,7 @@ function redactOrderForOwnScope(order: FinancialOrderView, actorId: string): Fin
     };
 }
 
-export class FinancialOrdersService {
+export class FinancialOrdersService implements IBudgetFinancialOrderGateway {
     constructor(
         private readonly financialOrdersRepository: IFinancialOrdersRepository,
         private readonly clinicalServicesRepository: IClinicalServicesRepository,
@@ -437,6 +439,143 @@ export class FinancialOrdersService {
         });
         this.metricsVersionInvalidator.invalidateFinancial();
         return createdOrder;
+    }
+
+    async createFromBudget(tx: TransactionClient, input: CreateFinancialOrderFromBudgetInput): Promise<{ id: string }> {
+        await this.assertDiscountPermission(input.discountCents, input.actorId);
+        const resolvedItems = await this.resolveItems(
+            input.items.map((item) => ({
+                serviceId: item.serviceId,
+                serviceName: item.serviceName,
+                category: item.category,
+                professionalId: item.professionalId,
+                quantity: 1,
+                unitPriceCents: item.unitPriceCents,
+            })),
+            'cash',
+            input.actorId,
+        );
+        const calculated = calculateFinancialOrder({
+            items: resolvedItems,
+            payments: [],
+            discountCents: input.discountCents,
+            settleZeroOrder: false,
+        });
+        const created = await this.financialOrdersRepository.create(
+            {
+                patientId: input.patientId,
+                patientName: input.patientName,
+                appointmentId: null,
+                budgetId: input.budgetId,
+                billingType: input.billingType,
+                pricingMode: 'cash',
+                notes: input.notes,
+                occurredAt: input.occurredAt,
+                actorId: input.actorId,
+                calculated,
+            },
+            tx,
+        );
+
+        await this.auditLogger.record(
+            {
+                actorId: input.actorId,
+                action: AUDIT_ACTIONS.FINANCIAL_ORDER_CREATED,
+                entityType: 'financial_order',
+                entityId: created.id,
+                subjectId: created.patientId,
+                metadata: {
+                    budgetId: input.budgetId,
+                    status: created.status,
+                    grossTotalCents: created.grossTotalCents,
+                    discountCents: created.discountCents,
+                },
+            },
+            tx,
+        );
+        await this.patientTimelineRecorder.record(
+            {
+                patientId: input.patientId,
+                actorId: input.actorId,
+                category: 'financial',
+                visibility: 'administrative',
+                action: PATIENT_TIMELINE_ACTIONS.FINANCIAL_ORDER_CREATED,
+                title: 'Lançamento financeiro criado pelo orçamento',
+                summary: `Total ${formatCentsPtBr(created.grossTotalCents)}`,
+                entityType: 'financial_order',
+                entityId: created.id,
+                metadata: { budgetId: input.budgetId },
+                occurredAt: created.occurredAt,
+            },
+            tx,
+        );
+        this.metricsVersionInvalidator.invalidateFinancial();
+        return { id: created.id };
+    }
+
+    async deleteForBudgetInTransaction(
+        tx: TransactionClient,
+        budgetId: string,
+        actorId: string,
+        options?: { force?: boolean },
+    ): Promise<void> {
+        const order = await this.financialOrdersRepository.findByBudgetId(budgetId, tx);
+        if (!order) return;
+        const force = options?.force === true;
+        if (!force) {
+            if (order.payments.length > 0 || order.totalPaidCents > 0 || order.status === 'paid') {
+                throw new AppError(
+                    'Este orçamento possui lançamento financeiro com pagamentos registrados e não pode ser excluído. Cancele ou ajuste o lançamento no Financeiro primeiro.',
+                    409,
+                    'BUDGET_FINANCIAL_ORDER_IN_USE',
+                );
+            }
+            if (order.items.some((item) => item.payoutId !== null)) {
+                throw new AppError(
+                    'Este orçamento possui lançamento financeiro vinculado a um lote de repasse fechado e não pode ser excluído.',
+                    409,
+                    'BUDGET_FINANCIAL_ORDER_IN_USE',
+                );
+            }
+        }
+        await this.financialOrdersRepository.delete(order.id, tx, { force });
+        await this.auditLogger.record(
+            {
+                actorId,
+                action: AUDIT_ACTIONS.FINANCIAL_ORDER_DELETED,
+                entityType: 'financial_order',
+                entityId: order.id,
+                subjectId: order.patientId,
+                metadata: {
+                    budgetId,
+                    cascadeFromBudget: true,
+                    forced: force,
+                    status: order.status,
+                    paymentsCount: order.payments.length,
+                    totalPaidCents: order.totalPaidCents,
+                },
+            },
+            tx,
+        );
+        if (order.patientId) {
+            await this.patientTimelineRecorder.record(
+                {
+                    patientId: order.patientId,
+                    actorId,
+                    category: 'financial',
+                    visibility: 'administrative',
+                    action: PATIENT_TIMELINE_ACTIONS.FINANCIAL_ORDER_DELETED,
+                    title: 'Lançamento financeiro excluído',
+                    summary: 'Lançamento removido junto com o orçamento de origem.',
+                    entityType: 'financial_order',
+                    entityId: order.id,
+                    metadata: { budgetId },
+                    occurredAt: new Date(),
+                },
+                tx,
+            );
+        }
+        this.metricsVersionInvalidator.invalidateFinancial();
     }
 
     async recordPayments(orderId: string, input: AddFinancialOrderPaymentsInput, actorId: string): Promise<FinancialOrderView> {

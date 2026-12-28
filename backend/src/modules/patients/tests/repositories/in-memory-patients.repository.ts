@@ -122,6 +122,7 @@ export class InMemoryPatientsRepository implements IPatientsRepository {
             fullName: data.fullName,
             socialName: data.socialName ?? null,
             cpf: data.cpf,
+            rg: data.rg ?? null,
             birthDate: data.birthDate,
             biologicalSex: data.biologicalSex,
             genderIdentity: data.genderIdentity ?? null,

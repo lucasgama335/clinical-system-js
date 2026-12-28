@@ -3,6 +3,7 @@ export const UPLOAD_PURPOSES = {
     PATIENT_AVATAR: 'patient_avatar',
     DOCUMENT_SIGNATURE_FILE: 'document_signature_file',
     PATIENT_FILE: 'patient_file',
+    BUDGET_CONTRACT_FILE: 'budget_contract_file',
 } as const;
 
 export type UploadPurpose = (typeof UPLOAD_PURPOSES)[keyof typeof UPLOAD_PURPOSES];

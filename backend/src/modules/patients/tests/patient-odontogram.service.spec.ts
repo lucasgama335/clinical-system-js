@@ -11,9 +11,63 @@ import { IPatientViewDedupeCache } from '../registration/patients.service';
 import { Patient } from '../registration/patients.types';
 import { IPatientTimelineRecorder } from '../timeline/patient-timeline.service';
 import { PATIENT_TIMELINE_ACTIONS } from '../timeline/patient-timeline.types';
+import type { PatientBudgetListRecord } from '../budgets/patient-budgets.types';
 import { InMemoryPatientOdontogramRepository } from './repositories/in-memory-patient-odontogram.repository';
 
 const PATIENT_A_ID = '11111111-1111-4111-8111-111111111111';
+const BUDGET_A_ID = '33333333-3333-4333-8333-333333333333';
+
+function makeBudgetRecord(serviceType: string | null = 'odontologia', toothCode = '55'): PatientBudgetListRecord {
+    const now = new Date();
+    return {
+        budget: {
+            id: BUDGET_A_ID,
+            patientId: PATIENT_A_ID,
+            number: 7,
+            description: 'Plano odontol��gico',
+            issueDate: '2026-12-28',
+            dueDate: null,
+            notes: null,
+            status: 'approved',
+            responsibleProfessionalId: DENTIST_A_ID,
+            responsibleProfessionalName: 'Dra. Carla Lima',
+            subtotalCents: 10000,
+            discountCents: 0,
+            totalCents: 10000,
+            rejectionReason: null,
+            rejectedAt: null,
+            rejectedById: null,
+            approvedAt: now,
+            approvedById: DENTIST_A_ID,
+            sourceBudgetId: null,
+            odontogramId: null,
+            createdById: DENTIST_A_ID,
+            updatedById: DENTIST_A_ID,
+            createdAt: now,
+            updatedAt: now,
+        },
+        items: [
+            {
+                id: '44444444-4444-4444-8444-444444444444',
+                budgetId: BUDGET_A_ID,
+                sortOrder: 0,
+                serviceId: null,
+                serviceName: 'Restauração',
+                category: 'procedure',
+                serviceType: serviceType as never,
+                professionalId: DENTIST_A_ID,
+                professionalName: 'Dra. Carla Lima',
+                singleValueForRegions: true,
+                totalPriceCents: 10000,
+                regions: toothCode ? [{ kind: 'tooth', code: toothCode, priceCents: null }] : [],
+                createdAt: now,
+                updatedAt: now,
+            },
+        ],
+        financialOrder: null,
+        contract: null,
+    };
+}
 const DENTIST_A_ID = '22222222-2222-4222-8222-222222222221';
 const DENTIST_B_ID = '22222222-2222-4222-8222-222222222223';
 const READONLY_ID = '22222222-2222-4222-8222-222222222222';
@@ -29,6 +83,11 @@ describe('[UNIT TEST]: Módulo de Pacientes - PatientOdontogramService (1:N)', (
     let timelineRecorder: { record: ReturnType<typeof vi.fn> };
     let viewDedupeCache: IPatientViewDedupeCache;
     let service: PatientOdontogramService;
+    let budgetRecord: PatientBudgetListRecord | null;
+    let budgetsRepo: {
+        findById: ReturnType<typeof vi.fn>;
+        linkOdontogram: ReturnType<typeof vi.fn>;
+    };
 
     beforeEach(() => {
         odontogramRepo = new InMemoryPatientOdontogramRepository();
@@ -111,6 +170,23 @@ describe('[UNIT TEST]: Módulo de Pacientes - PatientOdontogramService (1:N)', (
             findById: async (id: string) => (usersById.get(id) ?? null) as never,
         };
 
+        budgetRecord = null;
+        budgetsRepo = {
+            findById: vi.fn(async (_patientId: string, budgetId: string) =>
+                budgetRecord?.budget.id === budgetId ? budgetRecord : null,
+            ),
+            linkOdontogram: vi.fn(async (_patientId: string, budgetId: string, odontogramId: string) => {
+                if (!budgetRecord || budgetRecord.budget.id !== budgetId || budgetRecord.budget.odontogramId) {
+                    return false;
+                }
+                budgetRecord = {
+                    ...budgetRecord,
+                    budget: { ...budgetRecord.budget, odontogramId },
+                };
+                return true;
+            }),
+        };
+
         service = new PatientOdontogramService(
             odontogramRepo,
             patientsRepo,
@@ -119,6 +195,9 @@ describe('[UNIT TEST]: Módulo de Pacientes - PatientOdontogramService (1:N)', (
             viewDedupeCache,
             timelineRecorder as unknown as IPatientTimelineRecorder,
             usersRepo,
+            undefined,
+            undefined,
+            budgetsRepo as never,
         );
     });
 
@@ -250,6 +329,7 @@ describe('[UNIT TEST]: Módulo de Pacientes - PatientOdontogramService (1:N)', (
             },
         });
         expect(invalid.success).toBe(false);
+        expect(createPatientOdontogramSchema.safeParse({ budgetId: 'nao-e-uuid' }).success).toBe(false);
     });
 
     it('deve usar nome padrão do profissional quando o usuário ator não é encontrado no cadastro', async () => {
@@ -279,5 +359,87 @@ describe('[UNIT TEST]: Módulo de Pacientes - PatientOdontogramService (1:N)', (
         );
 
         expect(updated.updatedBy?.name).toBe('Profissional da equipe');
+    });
+
+    it('cria odontograma vinculado ao orçamento com procedimentos odontológicos e infere dentição decídua', async () => {
+        permissionsByUser.set(DENTIST_A_ID, [
+            'patients:show',
+            'medical-records:show',
+            'medical-records:update',
+            'budgets:show',
+        ]);
+        budgetRecord = makeBudgetRecord('odontologia', '55');
+
+        const created = await service.create(
+            PATIENT_A_ID,
+            createPatientOdontogramSchema.parse({ budgetId: BUDGET_A_ID, teeth: {}, generalNotes: null }),
+            DENTIST_A_ID,
+        );
+
+        expect(created.title).toBe('Odontograma — Orçamento nº 7');
+        expect(created.dentitionMode).toBe('deciduous');
+        expect(budgetsRepo.linkOdontogram).toHaveBeenCalledWith(
+            PATIENT_A_ID,
+            BUDGET_A_ID,
+            created.id,
+            expect.anything(),
+        );
+        expect(budgetRecord?.budget.odontogramId).toBe(created.id);
+        expect(auditLogsRepo.items.find((l) => l.action === AUDIT_ACTIONS.PATIENT_ODONTOGRAM_CREATED)?.metadata).toMatchObject({
+            budgetId: BUDGET_A_ID,
+            budgetNumber: 7,
+        });
+    });
+
+    it('bloqueia vínculo com orçamento sem procedimentos odontológicos, já vinculado ou fora da visibilidade', async () => {
+        permissionsByUser.set(DENTIST_A_ID, [
+            'patients:show',
+            'medical-records:show',
+            'medical-records:update',
+            'budgets:show',
+        ]);
+        budgetRecord = makeBudgetRecord();
+        budgetRecord.budget.status = 'pending';
+        await expect(
+            service.create(
+                PATIENT_A_ID,
+                createPatientOdontogramSchema.parse({ budgetId: BUDGET_A_ID, teeth: {} }),
+                DENTIST_A_ID,
+            ),
+        ).rejects.toMatchObject({ statusCode: 409, code: 'BUDGET_NOT_APPROVED' });
+
+        budgetRecord = makeBudgetRecord(null, '');
+        await expect(
+            service.create(
+                PATIENT_A_ID,
+                createPatientOdontogramSchema.parse({ budgetId: BUDGET_A_ID, teeth: {} }),
+                DENTIST_A_ID,
+            ),
+        ).rejects.toMatchObject({ statusCode: 400, code: 'BUDGET_WITHOUT_DENTAL_ITEMS' });
+
+        budgetRecord = makeBudgetRecord();
+        budgetRecord.budget.odontogramId = 'already-linked';
+        await expect(
+            service.create(
+                PATIENT_A_ID,
+                createPatientOdontogramSchema.parse({ budgetId: BUDGET_A_ID, teeth: {} }),
+                DENTIST_A_ID,
+            ),
+        ).rejects.toMatchObject({ statusCode: 409, code: 'BUDGET_ODONTOGRAM_ALREADY_LINKED' });
+
+        budgetRecord = makeBudgetRecord();
+        permissionsByUser.set(DENTIST_B_ID, [
+            'patients:show',
+            'medical-records:show',
+            'medical-records:update',
+        ]);
+        await expect(
+            service.create(
+                PATIENT_A_ID,
+                createPatientOdontogramSchema.parse({ budgetId: BUDGET_A_ID, teeth: {} }),
+                DENTIST_B_ID,
+            ),
+        ).rejects.toMatchObject({ statusCode: 403 });
+        expect(budgetsRepo.linkOdontogram).not.toHaveBeenCalled();
     });
 });

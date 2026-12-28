@@ -4,6 +4,7 @@ import { Router } from 'express';
 import { patientsLimiters } from '@/modules/patients/patients.limiters';
 import {
     createDocumentSignatureSchema,
+    documentSignatureBudgetContractParamsSchema,
     documentSignatureDocumentParamsSchema,
     documentSignatureEvolutionParamsSchema,
     uploadDocumentSignatureSchema,
@@ -12,6 +13,7 @@ import { documentSignaturesController } from './document-signatures.composition'
 
 const DOCUMENT_SIGNATURE_BASE = '/:id/documents/:documentId/signature';
 const EVOLUTION_SIGNATURE_BASE = '/:id/evolutions/:evolutionId/signature';
+const BUDGET_CONTRACT_SIGNATURE_BASE = '/:id/budgets/:budgetId/contract/signature';
 
 export const documentSignaturesRoutes = Router();
 
@@ -91,4 +93,42 @@ documentSignaturesRoutes.delete(
     patientsLimiters.writeUser.middleware,
     validateParamsMiddleware(documentSignatureEvolutionParamsSchema),
     documentSignaturesController.cancelForEvolution,
+);
+
+documentSignaturesRoutes.post(
+    BUDGET_CONTRACT_SIGNATURE_BASE,
+    patientsLimiters.writeUser.middleware,
+    validateParamsMiddleware(documentSignatureBudgetContractParamsSchema),
+    documentSignaturesController.createForBudgetContract,
+);
+documentSignaturesRoutes.post(
+    `${BUDGET_CONTRACT_SIGNATURE_BASE}/upload`,
+    patientsLimiters.writeUser.middleware,
+    validateParamsMiddleware(documentSignatureBudgetContractParamsSchema),
+    validateDataMiddleware(uploadDocumentSignatureSchema),
+    documentSignaturesController.uploadForBudgetContract,
+);
+documentSignaturesRoutes.get(
+    BUDGET_CONTRACT_SIGNATURE_BASE,
+    patientsLimiters.readDocumentsUser.middleware,
+    validateParamsMiddleware(documentSignatureBudgetContractParamsSchema),
+    documentSignaturesController.getForBudgetContract,
+);
+documentSignaturesRoutes.post(
+    `${BUDGET_CONTRACT_SIGNATURE_BASE}/resend`,
+    patientsLimiters.writeUser.middleware,
+    validateParamsMiddleware(documentSignatureBudgetContractParamsSchema),
+    documentSignaturesController.resendForBudgetContract,
+);
+documentSignaturesRoutes.post(
+    `${BUDGET_CONTRACT_SIGNATURE_BASE}/sync`,
+    patientsLimiters.writeUser.middleware,
+    validateParamsMiddleware(documentSignatureBudgetContractParamsSchema),
+    documentSignaturesController.syncForBudgetContract,
+);
+documentSignaturesRoutes.delete(
+    BUDGET_CONTRACT_SIGNATURE_BASE,
+    patientsLimiters.writeUser.middleware,
+    validateParamsMiddleware(documentSignatureBudgetContractParamsSchema),
+    documentSignaturesController.cancelForBudgetContract,
 );

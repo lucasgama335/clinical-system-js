@@ -53,7 +53,8 @@ export interface ApiPatientOdontogram {
 export interface SavePatientOdontogramPayload {
     title?: string | null;
     recordedAt?: string;
-    dentitionMode: OdontogramDentitionMode;
+    dentitionMode?: OdontogramDentitionMode;
     teeth: OdontogramTeethMap;
     generalNotes: string | null;
+    budgetId?: string | null;
 }

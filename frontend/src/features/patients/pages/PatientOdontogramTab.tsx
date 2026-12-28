@@ -58,6 +58,7 @@ import {
     Trash2,
 } from 'lucide-react';
 import { lazy, Suspense, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { isWebGLAvailable } from '@/features/patients/components/odontogram/three/webglSupport';
 import {
     PatientRecordPageHeader,
@@ -151,7 +152,9 @@ export function PatientOdontogramTab() {
     const updateMutation = useUpdatePatientOdontogram(patient.id);
     const deleteMutation = useDeletePatientOdontogram(patient.id);
 
-    const [selectedId, setSelectedId] = useState<string | null>(null);
+    const [searchParams] = useSearchParams();
+    const requestedOdontogramId = searchParams.get('odontogramId');
+    const [selectedId, setSelectedId] = useState<string | null>(requestedOdontogramId);
     const [draft, setDraft] = useState<EditorDraft | null>(null);
     const [viewMode, setViewMode] = useState<OdontogramViewMode>('2d');
     const supports3D = useMemo(() => isWebGLAvailable(), []);

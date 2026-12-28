@@ -312,7 +312,7 @@ export class UploadsService {
      * já vinculado ao paciente. Não passa pelo fluxo pendente/ready do navegador.
      */
     async storeGeneratedFile(input: StoreGeneratedFileInput): Promise<UploadRecord> {
-        if (input.purpose !== 'document_signature_file') {
+        if (input.purpose !== 'document_signature_file' && input.purpose !== 'budget_contract_file') {
             throw new AppError('Finalidade de arquivo gerado não permitida.', 400, 'UPLOAD_INVALID_PURPOSE');
         }
         const policy = getUploadPolicy(input.purpose);
@@ -503,14 +503,18 @@ export class UploadsService {
             throw new AppError('O tamanho do arquivo enviado não corresponde ao informado na inicialização.', 400, 'UPLOAD_SIZE_MISMATCH');
         }
 
-        if (upload.purpose === 'patient_file' || upload.purpose === 'document_signature_file') {
+        if (upload.purpose === 'patient_file' || upload.purpose === 'document_signature_file' || upload.purpose === 'budget_contract_file') {
             try {
                 await validatePatientFileContent(rawBuffer, upload.mimeType);
             } catch (error) {
                 await this.discardPendingUpload(
                     upload,
                     input.actorId,
-                    upload.purpose === 'document_signature_file' ? 'invalid_document_signature_file_content' : 'invalid_patient_file_content',
+                    upload.purpose === 'document_signature_file'
+                        ? 'invalid_document_signature_file_content'
+                        : upload.purpose === 'budget_contract_file'
+                          ? 'invalid_budget_contract_file_content'
+                          : 'invalid_patient_file_content',
                 );
                 throw error;
             }
@@ -544,7 +548,7 @@ export class UploadsService {
 
             await this.storageProvider.putObject(finalStorageKey, finalBuffer, finalMimeType);
             wroteNewObject = true;
-        } else if (upload.purpose === 'patient_file' || upload.purpose === 'document_signature_file') {
+        } else if (upload.purpose === 'patient_file' || upload.purpose === 'document_signature_file' || upload.purpose === 'budget_contract_file') {
             // Grava em uma chave nova desvinculada da URL pré-assinada de staging para impedir sobrescrita pós-validação
             const extension = getExtensionForMimeType(finalMimeType);
             if (!extension) {

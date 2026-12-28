@@ -93,6 +93,49 @@ export class DocumentSignaturesController {
         return res.status(200).json({ signature });
     };
 
+    createForBudgetContract = async (req: Request, res: Response): Promise<Response> => {
+        const { id, budgetId } = req.params as { id: string; budgetId: string };
+        const signature = await this.service.createForBudgetContract(id, budgetId, req.user.id);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(201).json({ signature });
+    };
+
+    uploadForBudgetContract = async (req: Request, res: Response): Promise<Response> => {
+        const { id, budgetId } = req.params as { id: string; budgetId: string };
+        const { uploadId } = req.body as UploadDocumentSignatureDTO;
+        const signature = await this.service.uploadSignedForBudgetContract(id, budgetId, uploadId, req.user.id);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(201).json({ signature });
+    };
+
+    getForBudgetContract = async (req: Request, res: Response): Promise<Response> => {
+        const { id, budgetId } = req.params as { id: string; budgetId: string };
+        const signature = await this.service.getForBudgetContract(id, budgetId, req.user.id);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).json({ signature });
+    };
+
+    resendForBudgetContract = async (req: Request, res: Response): Promise<Response> => {
+        const { id, budgetId } = req.params as { id: string; budgetId: string };
+        const signature = await this.service.resendForTarget('budget_contract', id, budgetId, req.user.id);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).json({ signature });
+    };
+
+    syncForBudgetContract = async (req: Request, res: Response): Promise<Response> => {
+        const { id, budgetId } = req.params as { id: string; budgetId: string };
+        const signature = await this.service.syncForTarget('budget_contract', id, budgetId, req.user.id);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).json({ signature });
+    };
+
+    cancelForBudgetContract = async (req: Request, res: Response): Promise<Response> => {
+        const { id, budgetId } = req.params as { id: string; budgetId: string };
+        const signature = await this.service.cancelForTarget('budget_contract', id, budgetId, req.user.id);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).json({ signature });
+    };
+
     handleWebhook = async (req: Request, res: Response): Promise<Response> => {
         const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from('');
         const rawSignature = req.headers['x-autentique-signature'];

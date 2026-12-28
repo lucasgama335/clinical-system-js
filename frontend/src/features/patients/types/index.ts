@@ -1,4 +1,5 @@
 export * from './anthropometry';
+export * from './budgets';
 export * from './clinicalEvolutions';
 export * from './clinicalProfile';
 export * from './documents';

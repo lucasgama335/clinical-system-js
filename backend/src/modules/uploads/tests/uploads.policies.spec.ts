@@ -22,7 +22,7 @@ describe('[UNIT TEST]: Módulo de Uploads - Policies', () => {
             expect(policy.imageProcessing).toEqual(AVATAR_IMAGE_PROCESSING);
         }
 
-        expect(Object.keys(UPLOAD_POLICIES)).toEqual(['user_avatar', 'patient_avatar', 'document_signature_file', 'patient_file']);
+        expect(Object.keys(UPLOAD_POLICIES)).toEqual(['user_avatar', 'patient_avatar', 'document_signature_file', 'patient_file', 'budget_contract_file']);
         expect(AVATAR_IMAGE_PROCESSING).toMatchObject({
             maxWidth: 512,
             maxHeight: 512,

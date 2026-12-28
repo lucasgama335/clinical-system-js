@@ -9,7 +9,7 @@ export interface ModalProps {
     title: string;
     description?: string;
     children: ReactNode;
-    size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
+    size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | 'full';
     dismissible?: boolean;
 }
 const SIZE_CLASSES: Record<NonNullable<ModalProps['size']>, string> = {
@@ -18,6 +18,7 @@ const SIZE_CLASSES: Record<NonNullable<ModalProps['size']>, string> = {
     lg: 'sm:max-w-2xl',
     xl: 'sm:max-w-3xl',
     '2xl': 'sm:max-w-4xl',
+    full: 'sm:max-w-[96vw] sm:h-[94dvh] max-h-[94dvh]',
 };
 const openModalStack: string[] = [];
 let savedBodyOverflow: string | null = null;

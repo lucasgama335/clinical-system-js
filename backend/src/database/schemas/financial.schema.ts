@@ -204,6 +204,7 @@ export const financialOrders = pgTable(
         patientId: uuid('patient_id').references(() => patients.id, { onDelete: 'set null' }),
         patientName: varchar('patient_name', { length: 180 }).notNull(),
         appointmentId: uuid('appointment_id').references(() => appointments.id, { onDelete: 'set null' }),
+        budgetId: uuid('budget_id'),
         billingType: financialBillingType('billing_type').default('private').notNull(),
         pricingMode: financialPricingMode('pricing_mode').default('cash').notNull(),
         status: financialOrderStatus('status').default('pending').notNull(),
@@ -231,6 +232,10 @@ export const financialOrders = pgTable(
         uniqueIndex('financial_orders_active_appointment_uidx')
             .on(table.appointmentId)
             .where(sql`${table.appointmentId} IS NOT NULL AND ${table.status} <> 'cancelled'`),
+        uniqueIndex('financial_orders_budget_uidx')
+            .on(table.budgetId)
+            .where(sql`${table.budgetId} IS NOT NULL`),
+        index('financial_orders_budget_id_idx').on(table.budgetId),
         index('financial_orders_occurred_at_idx').on(table.occurredAt, table.id),
         index('financial_orders_status_occurred_at_idx').on(table.status, table.occurredAt),
         index('financial_orders_patient_id_idx').on(table.patientId, table.occurredAt),

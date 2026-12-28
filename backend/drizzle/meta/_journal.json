@@ -379,6 +379,20 @@
       "when": 1798432528645,
       "tag": "0053_add_permission_templates",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1798475299639,
+      "tag": "0054_add_patient_budgets",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1798481172654,
+      "tag": "0055_add_budget_odontogram_link",
+      "breakpoints": true
     }
   ]
 }

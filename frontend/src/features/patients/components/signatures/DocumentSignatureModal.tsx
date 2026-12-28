@@ -55,7 +55,7 @@ export interface DocumentSignatureModalProps {
     title: string;
     initialSignature?: ApiDocumentSignature | null;
     canManage: boolean;
-    variant: 'document' | 'evolution';
+    variant: 'document' | 'evolution' | 'budget_contract';
     defaultIncludeProfessionalSignature?: boolean;
 }
 
@@ -535,6 +535,11 @@ export function DocumentSignatureModal({
                             </span>
                         </label>
                     </>
+                ) : variant === 'budget_contract' ? (
+                    <p>
+                        A solicitação será enviada aos signatários habilitados no contrato
+                        (paciente/responsável e/ou profissional responsável pelo orçamento).
+                    </p>
                 ) : (
                     <p>
                         A solicitação será enviada para assinatura do{' '}

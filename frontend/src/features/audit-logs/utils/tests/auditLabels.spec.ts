@@ -22,7 +22,21 @@ describe('[UNIT TEST]: rótulos de auditoria', () => {
         expect(getAuditActionLabel('user.avatar_removed')).toBe('Foto de usuário removida');
         expect(getAuditActionLabel('upload.completed')).toBe('Upload de arquivo concluído');
         expect(getAuditActionLabel('upload.discarded')).toBe('Upload de arquivo descartado');
+        expect(getAuditActionLabel('patient.budget_viewed')).toBe('Orçamento visualizado');
+        expect(getAuditActionLabel('patient.budget_contract_saved')).toBe('Contrato do orçamento salvo');
+        expect(getAuditActionLabel('patient.budgets_listed')).toBe('Orçamentos do paciente consultados');
+        expect(getAuditActionLabel('patient.budget_approved')).toBe('Orçamento aprovado');
+        expect(getAuditActionLabel('permission_template.created')).toBe('Modelo de permissões criado');
         expect(getAuditActionLabel('acao.desconhecida')).toBe('acao.desconhecida');
+    });
+
+    it('traduz entidades de orçamento, arquivos, tomografias e modelos de permissões', () => {
+        expect(getAuditEntityLabel('patient_budget')).toBe('Orçamento do paciente');
+        expect(getAuditEntityLabel('patient_budget_contract')).toBe('Contrato do orçamento');
+        expect(getAuditEntityLabel('patient_file')).toBe('Arquivo do paciente');
+        expect(getAuditEntityLabel('patient_tomography')).toBe('Tomografia do paciente');
+        expect(getAuditEntityLabel('patient_tomography_import')).toBe('Importação de tomografia');
+        expect(getAuditEntityLabel('permission_template')).toBe('Modelo de permissões');
     });
 
     it('traduz entidades de upload', () => {

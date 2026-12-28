@@ -6,7 +6,7 @@ import { documentSignatureResponseSchema } from '../schemas/documentSignatureSch
 import type { ApiDocumentSignature } from '../types';
 import { patientKeys } from './patientKeys';
 
-export type DocumentSignatureTargetKind = 'document' | 'evolution';
+export type DocumentSignatureTargetKind = 'document' | 'evolution' | 'budget_contract';
 
 export interface DocumentSignatureTarget {
     patientId: string;
@@ -14,14 +14,20 @@ export interface DocumentSignatureTarget {
     targetId: string;
 }
 
-function targetType(kind: DocumentSignatureTargetKind): 'patient_document' | 'clinical_evolution' {
-    return kind === 'document' ? 'patient_document' : 'clinical_evolution';
+function targetType(kind: DocumentSignatureTargetKind): 'patient_document' | 'clinical_evolution' | 'budget_contract' {
+    if (kind === 'document') return 'patient_document';
+    if (kind === 'evolution') return 'clinical_evolution';
+    return 'budget_contract';
 }
 
 function signaturePath(target: DocumentSignatureTarget): string {
-    return target.kind === 'document'
-        ? `/patients/${target.patientId}/documents/${target.targetId}/signature`
-        : `/patients/${target.patientId}/evolutions/${target.targetId}/signature`;
+    if (target.kind === 'document') {
+        return `/patients/${target.patientId}/documents/${target.targetId}/signature`;
+    }
+    if (target.kind === 'evolution') {
+        return `/patients/${target.patientId}/evolutions/${target.targetId}/signature`;
+    }
+    return `/patients/${target.patientId}/budgets/${target.targetId}/contract/signature`;
 }
 
 function setSignatureCache(
@@ -35,10 +41,23 @@ function setSignatureCache(
     );
 }
 
-function invalidateSignatureRelatedLists(queryClient: ReturnType<typeof useQueryClient>) {
+function invalidateSignatureRelatedLists(
+    queryClient: ReturnType<typeof useQueryClient>,
+    target: DocumentSignatureTarget,
+) {
     void queryClient.invalidateQueries({ queryKey: patientKeys.documentsAll() });
     void queryClient.invalidateQueries({ queryKey: patientKeys.evolutionsAll() });
     void queryClient.invalidateQueries({ queryKey: patientKeys.timelinesAll() });
+    void queryClient.invalidateQueries({ queryKey: patientKeys.budgetList(target.patientId) });
+    void queryClient.invalidateQueries({ queryKey: patientKeys.budgetDetail(target.patientId, target.targetId) });
+}
+
+function setSignatureCacheForTarget(
+    queryClient: ReturnType<typeof useQueryClient>,
+    target: DocumentSignatureTarget,
+    signature: ApiDocumentSignature | null,
+) {
+    setSignatureCache(queryClient, target, signature);
 }
 
 export function useDocumentSignature(target: DocumentSignatureTarget | null, enabled = true) {
@@ -86,8 +105,8 @@ export function useRequestDocumentSignature() {
             return documentSignatureResponseSchema.parse(data).signature;
         },
         onSuccess: (signature, variables) => {
-            setSignatureCache(queryClient, variables.target, signature);
-            invalidateSignatureRelatedLists(queryClient);
+            setSignatureCacheForTarget(queryClient, variables.target, signature);
+            invalidateSignatureRelatedLists(queryClient, variables.target);
         },
     });
 }
@@ -103,8 +122,8 @@ export function useUploadSignedDocument() {
             return documentSignatureResponseSchema.parse(data).signature;
         },
         onSuccess: (signature, variables) => {
-            setSignatureCache(queryClient, variables.target, signature);
-            invalidateSignatureRelatedLists(queryClient);
+            setSignatureCacheForTarget(queryClient, variables.target, signature);
+            invalidateSignatureRelatedLists(queryClient, variables.target);
         },
     });
 }
@@ -121,8 +140,8 @@ function useSignatureActionMutation(action: 'resend' | 'sync' | 'cancel') {
             return documentSignatureResponseSchema.parse(data).signature;
         },
         onSuccess: (signature, target) => {
-            setSignatureCache(queryClient, target, signature);
-            invalidateSignatureRelatedLists(queryClient);
+            setSignatureCacheForTarget(queryClient, target, signature);
+            invalidateSignatureRelatedLists(queryClient, target);
         },
     });
 }

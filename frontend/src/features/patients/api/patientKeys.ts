@@ -56,7 +56,10 @@ export const patientKeys = {
         [...patientKeys.tomographies(id), 'imports', activeOnly] as const,
     documentSignature: (
         patientId: string,
-        targetType: 'patient_document' | 'clinical_evolution',
+        targetType: 'patient_document' | 'clinical_evolution' | 'budget_contract',
         targetId: string,
     ) => [...patientKeys.all, 'document-signature', patientId, targetType, targetId] as const,
+    budgetList: (patientId: string) => [...patientKeys.all, 'budgets', patientId, 'list'] as const,
+    budgetDetail: (patientId: string, budgetId: string) =>
+        [...patientKeys.all, 'budgets', patientId, 'detail', budgetId] as const,
 };

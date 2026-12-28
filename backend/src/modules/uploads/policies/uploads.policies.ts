@@ -92,6 +92,13 @@ export const UPLOAD_POLICIES: Readonly<Record<UploadPurpose, UploadPolicy>> = {
         allowedMimeTypes: ALLOWED_PATIENT_FILE_MIME_TYPES,
         imageProcessing: null,
     },
+    budget_contract_file: {
+        purpose: 'budget_contract_file',
+        ownerEntityType: 'patient',
+        maxSizeBytes: SIGNATURE_FILE_MAX_SIZE_BYTES,
+        allowedMimeTypes: ['application/pdf'],
+        imageProcessing: null,
+    },
 };
 
 export function getUploadPolicy(purpose: UploadPurpose): UploadPolicy {

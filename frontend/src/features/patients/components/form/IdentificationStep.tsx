@@ -112,7 +112,7 @@ export function IdentificationStep({ form, onSuggestSpouseOpen }: Identification
                     />
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                     <Input
                         label="CPF"
                         placeholder="000.000.000-00"
@@ -123,6 +123,15 @@ export function IdentificationStep({ form, onSuggestSpouseOpen }: Identification
                         error={errors.cpf?.message}
                         value={cpf}
                         {...createMaskedFieldProps(form, 'cpf', formatCpfMask)}
+                    />
+
+                    <Input
+                        label="RG (opcional)"
+                        placeholder="Ex.: 12.345.678-9"
+                        maxLength={20}
+                        helperText="Usado no contrato de prestação de serviços."
+                        error={errors.rg?.message}
+                        {...form.register('rg')}
                     />
 
                     <Input

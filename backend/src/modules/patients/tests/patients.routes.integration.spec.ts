@@ -101,6 +101,12 @@ const controllerMocks = vi.hoisted(() => ({
         resendForEvolution: vi.fn((_req, res) => res.status(200).json({ signature: {} })),
         syncForEvolution: vi.fn((_req, res) => res.status(200).json({ signature: {} })),
         cancelForEvolution: vi.fn((_req, res) => res.status(200).json({ signature: {} })),
+        createForBudgetContract: vi.fn((_req, res) => res.status(201).json({ signature: {} })),
+        uploadForBudgetContract: vi.fn((_req, res) => res.status(201).json({ signature: {} })),
+        getForBudgetContract: vi.fn((_req, res) => res.status(200).json({ signature: null })),
+        resendForBudgetContract: vi.fn((_req, res) => res.status(200).json({ signature: {} })),
+        syncForBudgetContract: vi.fn((_req, res) => res.status(200).json({ signature: {} })),
+        cancelForBudgetContract: vi.fn((_req, res) => res.status(200).json({ signature: {} })),
     },
     odontogram: {
         list: vi.fn((_req, res) => res.status(200).json({ odontograms: [] })),
@@ -133,6 +139,23 @@ const controllerMocks = vi.hoisted(() => ({
         saveAnnotations: vi.fn((_req, res) => res.status(200).json({ annotations: [] })),
         delete: vi.fn((_req, res) => res.status(204).send()),
     },
+    budgets: {
+        list: vi.fn((_req, res) => res.status(200).json({ budgets: [] })),
+        show: vi.fn((_req, res) => res.status(200).json({ budget: {} })),
+        create: vi.fn((_req, res) => res.status(201).json({ budget: {} })),
+        update: vi.fn((_req, res) => res.status(200).json({ budget: {} })),
+        delete: vi.fn((_req, res) => res.status(204).send()),
+        duplicate: vi.fn((_req, res) => res.status(201).json({ budget: {} })),
+        approve: vi.fn((_req, res) => res.status(200).json({ budget: {} })),
+        reject: vi.fn((_req, res) => res.status(200).json({ budget: {} })),
+        restore: vi.fn((_req, res) => res.status(200).json({ budget: {} })),
+        getContract: vi.fn((_req, res) => res.status(200).json({ contract: null })),
+        saveContract: vi.fn((_req, res) => res.status(200).json({ contract: {} })),
+    },
+}));
+
+vi.mock('../budgets/patient-budgets.composition', () => ({
+    patientBudgetsController: controllerMocks.budgets,
 }));
 
 vi.mock('@/common/composition-root', async () => {

@@ -909,7 +909,10 @@ export function FinancialCashierPage() {
                                     return (
                                         <tr
                                             key={order.id}
-                                            className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
+                                            className={cn(
+                                                'hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-[background-color,opacity]',
+                                                hasClosedPayout && 'opacity-60 hover:opacity-80',
+                                            )}
                                         >
                                             <td className="py-3.5 px-4 whitespace-nowrap">
                                                 <div className="font-mono text-xs font-medium text-slate-900 dark:text-white">

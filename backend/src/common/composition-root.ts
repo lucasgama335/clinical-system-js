@@ -12,6 +12,7 @@ import {
     consentsRepository,
     documentSignaturesRepository,
     mailOutboxRepository,
+    patientBudgetContractsRepository,
     patientAccessGrantsRepository,
     patientClinicalEvolutionGrantsRepository,
     patientClinicalEvolutionsRepository,
@@ -30,6 +31,7 @@ import { OtpAuthTotpProvider } from '@/modules/authentication/providers/totp.pro
 import { TwoFactorStateProvider } from '@/modules/authentication/providers/two-factor-state.provider';
 import { UserConsentsComplianceProvider } from '@/modules/consents/providers/consents-compliance-cache.provider';
 import { canReadEvolution, resolveEvolutionReadPolicy } from '@/modules/patients/clinical-evolutions/evolution-access-policy';
+import { resolveBudgetCapabilities } from '@/modules/patients/budgets/patient-budgets.domain';
 import { PatientAccessPolicy } from '@/modules/patients/shared/patient-access-policy';
 import type { UploadReadAuthorizerRegistry } from '@/modules/uploads/types/uploads.types';
 import { type ActorEmailConfirmationContext, UploadsService } from '@/modules/uploads/uploads.service';
@@ -177,6 +179,38 @@ const uploadReadAuthorizers: UploadReadAuthorizerRegistry = {
             throw new AppError('Acesso negado. Você não possui permissão para acessar este arquivo.', 403);
         }
 
+        if (signatureRequest.request.targetType === 'budget_contract') {
+            const contractId = signatureRequest.request.budgetContractId;
+            const context = contractId ? await patientBudgetContractsRepository.findAccessContextById(contractId) : null;
+            if (!context || context.patientId !== upload.ownerEntityId) {
+                await auditLogsService.recordBestEffort({
+                    actorId,
+                    action: AUDIT_ACTIONS.ACCESS_DENIED,
+                    status: 'failure',
+                    entityType: 'upload',
+                    entityId: upload.id,
+                    subjectId: upload.ownerEntityId,
+                    metadata: { reason: 'document_signature_file_budget_contract_not_found', purpose: upload.purpose },
+                });
+                throw new AppError('Acesso negado. Você não possui permissão para acessar este arquivo.', 403);
+            }
+            const actorPermissions = await userPermissionsProvider.getPermissions(actorId);
+            const capabilities = resolveBudgetCapabilities(context.budget, actorId, actorPermissions);
+            if (!capabilities.canView) {
+                await auditLogsService.recordBestEffort({
+                    actorId,
+                    action: AUDIT_ACTIONS.ACCESS_DENIED,
+                    status: 'failure',
+                    entityType: 'upload',
+                    entityId: upload.id,
+                    subjectId: upload.ownerEntityId,
+                    metadata: { reason: 'document_signature_file_budget_scope_denied', purpose: upload.purpose },
+                });
+                throw new AppError('Acesso negado. Você não possui permissão para acessar este arquivo.', 403);
+            }
+            return;
+        }
+
         if (signatureRequest.request.targetType === 'clinical_evolution') {
             if (!signatureRequest.request.clinicalEvolutionId) {
                 throw new AppError('Acesso negado. Você não possui permissão para acessar este arquivo.', 403);
@@ -233,6 +267,39 @@ const uploadReadAuthorizers: UploadReadAuthorizerRegistry = {
                 entityId: upload.id,
                 subjectId: upload.ownerEntityId,
                 metadata: { reason: 'document_signature_file_permission_denied', purpose: upload.purpose },
+            });
+            throw new AppError('Acesso negado. Você não possui permissão para acessar este arquivo.', 403);
+        }
+    },
+    budget_contract_file: async ({ upload, actorId }) => {
+        if (upload.ownerEntityType !== 'patient' || !upload.ownerEntityId) {
+            throw new Error(`Upload de contrato de orçamento "${upload.id}" está em estado inconsistente.`);
+        }
+        await patientAccessPolicy.assertCanAccessPatient(actorId, upload.ownerEntityId, 'budget_contract_file_read');
+        const context = await patientBudgetContractsRepository.findAccessContextByPdfUploadId(upload.id);
+        if (!context || context.patientId !== upload.ownerEntityId) {
+            await auditLogsService.recordBestEffort({
+                actorId,
+                action: AUDIT_ACTIONS.ACCESS_DENIED,
+                status: 'failure',
+                entityType: 'upload',
+                entityId: upload.id,
+                subjectId: upload.ownerEntityId,
+                metadata: { reason: 'budget_contract_file_not_found', purpose: upload.purpose },
+            });
+            throw new AppError('Arquivo não encontrado.', 404);
+        }
+        const actorPermissions = await userPermissionsProvider.getPermissions(actorId);
+        const capabilities = resolveBudgetCapabilities(context.budget, actorId, actorPermissions);
+        if (!capabilities.canView) {
+            await auditLogsService.recordBestEffort({
+                actorId,
+                action: AUDIT_ACTIONS.ACCESS_DENIED,
+                status: 'failure',
+                entityType: 'upload',
+                entityId: upload.id,
+                subjectId: upload.ownerEntityId,
+                metadata: { reason: 'budget_contract_file_scope_denied', purpose: upload.purpose },
             });
             throw new AppError('Acesso negado. Você não possui permissão para acessar este arquivo.', 403);
         }

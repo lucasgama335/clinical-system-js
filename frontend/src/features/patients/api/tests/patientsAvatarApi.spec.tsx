@@ -23,6 +23,7 @@ const PATIENT = {
     fullName: 'Maria Oliveira',
     socialName: null,
     cpf: '12345678901',
+    rg: null as string | null,
     birthDate: '1990-05-10',
     biologicalSex: 'female' as const,
     isIncapable: false,

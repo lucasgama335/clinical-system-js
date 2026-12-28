@@ -1,6 +1,7 @@
 export * from './schemas/access.schema';
 export * from './schemas/appointments.schema';
 export * from './schemas/auth.schema';
+export * from './schemas/budgets.schema';
 export * from './schemas/compliance.schema';
 export * from './schemas/dental-followups.schema';
 export * from './schemas/document-signatures.schema';

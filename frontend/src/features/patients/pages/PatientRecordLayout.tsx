@@ -44,6 +44,7 @@ import {
     Loader2,
     MessageCircle,
     Phone,
+    ReceiptText,
     RefreshCw,
     ScanLine,
     ShieldAlert,
@@ -137,6 +138,11 @@ export function PatientRecordLayout() {
     const canUpdateClinical = can(PERMISSIONS.MEDICAL_RECORDS_UPDATE);
     const canViewTomographies = can(PERMISSIONS.TOMOGRAPHIES_SHOW);
     const canViewPatientFiles = can(PERMISSIONS.PATIENT_FILES_SHOW);
+    const canViewBudgets = canAny([
+        PERMISSIONS.BUDGETS_SHOW,
+        PERMISSIONS.BUDGETS_MANAGE,
+        PERMISSIONS.BUDGETS_MANAGE_ALL,
+    ]);
     const canManageEvolutionGrants = can(PERMISSIONS.CLINICAL_EVOLUTIONS_GRANTS_MANAGE);
     const canViewEvolutions = canAny([
         PERMISSIONS.CLINICAL_EVOLUTIONS_SHOW,
@@ -370,6 +376,16 @@ export function PatientRecordLayout() {
                       to: buildRoute('patientRecordFiles', { patientId: patient.id }),
                       label: 'Arquivos',
                       icon: FolderOpen,
+                      end: false,
+                  },
+              ]
+            : []),
+        ...(canViewBudgets
+            ? [
+                  {
+                      to: buildRoute('patientRecordBudgets', { patientId: patient.id }),
+                      label: 'Orçamentos',
+                      icon: ReceiptText,
                       end: false,
                   },
               ]

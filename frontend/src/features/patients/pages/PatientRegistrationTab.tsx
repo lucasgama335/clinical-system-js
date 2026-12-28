@@ -125,6 +125,7 @@ export function PatientRegistrationTab() {
                         <DetailRow label="Nome completo" value={patient.fullName} />
                         <DetailRow label="Nome social" value={patient.socialName} />
                         <DetailRow label="CPF" value={formatCpfDisplay(patient.cpf)} mono />
+                        <DetailRow label="RG" value={patient.rg} mono />
                         <DetailRow
                             label="Data de nascimento"
                             value={

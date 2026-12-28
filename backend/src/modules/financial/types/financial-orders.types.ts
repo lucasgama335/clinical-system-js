@@ -86,6 +86,7 @@ export interface FinancialOrderView {
     patientId: string | null;
     patientName: string;
     appointmentId: string | null;
+    budgetId?: string | null;
     billingType: FinancialBillingType;
     pricingMode: FinancialPricingMode;
     status: FinancialOrderStatus;

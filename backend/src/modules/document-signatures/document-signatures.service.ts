@@ -12,6 +12,10 @@ import type { IPatientDocumentsRepository } from '@/modules/patients/documents/p
 import type { PatientDocumentItem } from '@/modules/patients/documents/patient-documents.types';
 import type { IPatientsRepository } from '@/modules/patients/registration/patients.repository';
 import type { Patient } from '@/modules/patients/registration/patients.types';
+import type { IPatientBudgetContractsRepository } from '@/modules/patients/budgets/patient-budgets.repository';
+import type { PatientBudgetContractRow } from '@/modules/patients/budgets/patient-budgets.types';
+import { formatCpf, resolveBudgetCapabilities } from '@/modules/patients/budgets/patient-budgets.domain';
+import { renderBudgetContractPdf } from '@/modules/patients/budgets/pdf/budget-contract-pdf';
 import type { IUserDepartmentsRepository } from '@/modules/departments/repositories/user-departments.repository';
 import { canReadEvolution, resolveEvolutionReadPolicy } from '@/modules/patients/clinical-evolutions/evolution-access-policy';
 import type { IPatientClinicalEvolutionGrantsRepository } from '@/modules/patients/grants/patient-clinical-evolution-grants.repository';
@@ -50,6 +54,7 @@ export interface DocumentSignatureServiceDeps {
     repository: IDocumentSignaturesRepository;
     documentsRepository: Pick<IPatientDocumentsRepository, 'findById'>;
     evolutionsRepository: Pick<IPatientClinicalEvolutionsRepository, 'findByIdAndPatientId'>;
+    budgetContractsRepository?: Pick<IPatientBudgetContractsRepository, 'findAccessContextById' | 'findAccessContextByBudgetId' | 'findById'>;
     patientsRepository: Pick<IPatientsRepository, 'findById'>;
     usersRepository: Pick<IUsersRepository, 'findById'>;
     userPermissionsProvider: IUserPermissionsProvider;
@@ -268,6 +273,28 @@ function formatShortDate(date: Date): string {
     return new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' }).format(date);
 }
 
+function targetIdOfRequest(request: DocumentSignatureRequestWithSigners['request']): string {
+    if (request.targetType === 'clinical_evolution') return request.clinicalEvolutionId ?? '';
+    if (request.targetType === 'patient_document') return request.patientDocumentId ?? '';
+    return request.budgetContractId ?? '';
+}
+
+function targetEntityType(targetType: DocumentSignatureTargetType): string {
+    if (targetType === 'clinical_evolution') return 'patient_clinical_evolution';
+    if (targetType === 'patient_document') return 'patient_document';
+    return 'patient_budget_contract';
+}
+
+function targetTimelineCategory(targetType: DocumentSignatureTargetType): 'clinical' | 'document' {
+    return targetType === 'clinical_evolution' ? 'clinical' : 'document';
+}
+
+function targetLabel(targetType: DocumentSignatureTargetType): string {
+    if (targetType === 'clinical_evolution') return 'evolução clínica';
+    if (targetType === 'patient_document') return 'documento';
+    return 'contrato do orçamento';
+}
+
 function buildSignatureMessage(signer: Pick<DocumentSignatureSignerRecord, 'name' | 'role' | 'signatureUrl'>, title: string): string | null {
     if (!signer.signatureUrl) return null;
     const firstName = signer.name.trim().split(/\s+/)[0] || signer.name;
@@ -322,7 +349,7 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
 
     private mapSummary(entry: DocumentSignatureRequestWithSigners, whatsappDeliveryMode: 'system' | 'wa_me'): DocumentSignatureSummaryDTO {
         const { request, signers } = entry;
-        const targetId = request.targetType === 'clinical_evolution' ? request.clinicalEvolutionId : request.patientDocumentId;
+        const targetId = targetIdOfRequest(request);
         return {
             id: request.id,
             targetType: request.targetType,
@@ -372,7 +399,7 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
         const result = new Map<string, DocumentSignatureSummaryDTO>();
         for (const entry of entries) {
             if (entry.request.patientId !== patientId) continue;
-            const targetId = entry.request.targetType === 'clinical_evolution' ? entry.request.clinicalEvolutionId : entry.request.patientDocumentId;
+            const targetId = targetIdOfRequest(entry.request);
             if (targetId) result.set(targetId, this.mapSummary(entry, mode));
         }
         return result;
@@ -386,7 +413,7 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
     ): Promise<void> {
         const blocked = await this.deps.repository.hasBlockingSignature(targetType, targetId, tx);
         if (!blocked) return;
-        const label = targetType === 'clinical_evolution' ? 'evolução clínica' : 'documento';
+        const label = targetLabel(targetType);
         throw new AppError(
             `Este ${label} possui assinatura digital ativa ou concluída e não pode ser alterado.`,
             409,
@@ -407,12 +434,12 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
             const active = await this.deps.repository.findActiveByTarget(targetType, targetId);
             return { autentiqueDocumentIdToDelete: active?.request.autentiqueDocumentId ?? null };
         }
-        const label = targetType === 'clinical_evolution' ? 'evolução clínica' : 'documento';
+        const label = targetLabel(targetType);
         await this.auditLogger.recordBestEffort({
             actorId: options?.actorId ?? null,
             action: AUDIT_ACTIONS.ACCESS_DENIED,
             status: 'failure',
-            entityType: targetType === 'clinical_evolution' ? 'patient_clinical_evolution' : 'patient_document',
+            entityType: targetEntityType(targetType),
             entityId: targetId,
             subjectId: patientId,
             metadata: { reason: 'document_signature_locked' },
@@ -726,7 +753,7 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
         targetType: DocumentSignatureTargetType,
         targetId: string,
     ): Promise<void> {
-        const entityType = targetType === 'clinical_evolution' ? 'patient_clinical_evolution' : 'patient_document';
+        const entityType = targetEntityType(targetType);
         await this.auditLogger.recordBestEffort({
             actorId,
             action: AUDIT_ACTIONS.DOCUMENT_SIGNATURE_REQUESTED,
@@ -744,7 +771,7 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
         await this.timelineRecorder.record({
             patientId: entry.request.patientId,
             actorId,
-            category: targetType === 'clinical_evolution' ? 'clinical' : 'document',
+            category: targetTimelineCategory(targetType),
             visibility: 'clinical',
             action: PATIENT_TIMELINE_ACTIONS.DOCUMENT_SIGNATURE_REQUESTED,
             title: 'Assinatura digital solicitada',
@@ -753,6 +780,181 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
             entityId: entry.request.id,
             metadata: { targetType, targetId, method: entry.request.method },
             occurredAt: this.now(),
+        });
+    }
+
+    private async loadBudgetContractTarget(
+        patientId: string,
+        budgetId: string,
+        actorId: string,
+        mode: 'view' | 'mutate',
+    ): Promise<{ patient: Patient; contract: PatientBudgetContractRow; responsibleProfessionalId: string | null }> {
+        if (!this.deps.budgetContractsRepository) {
+            throw new AppError('Serviço de contratos de orçamento não configurado.', 500, 'BUDGET_CONTRACT_UNAVAILABLE');
+        }
+        const permissions = await this.getPermissions(actorId);
+        await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, `budget_contract_signature_${mode}`);
+        const patient = await this.loadPatient(patientId);
+        const context = await this.deps.budgetContractsRepository.findAccessContextByBudgetId(patientId, budgetId);
+        if (!context) {
+            throw new AppError('Contrato não encontrado para este orçamento.', 404);
+        }
+        const capabilities = resolveBudgetCapabilities(context.budget, actorId, permissions);
+        const allowed = mode === 'view' ? capabilities.canView : capabilities.canManage;
+        if (!allowed) {
+            await this.auditLogger.recordBestEffort({
+                actorId,
+                action: AUDIT_ACTIONS.ACCESS_DENIED,
+                status: 'failure',
+                entityType: 'patient_budget_contract',
+                entityId: context.contractId,
+                subjectId: patientId,
+                metadata: { reason: 'budget_contract_signature_scope_denied', mode },
+            });
+            throw new AppError('Acesso negado. Você não possui permissão ou vínculo para acessar a assinatura deste contrato.', 403);
+        }
+        return { patient, contract: context.contract, responsibleProfessionalId: context.budget.responsibleProfessionalId };
+    }
+
+    private async resolveBudgetContractSigners(
+        patient: Patient,
+        contract: PatientBudgetContractRow,
+        responsibleProfessionalId: string | null,
+    ): Promise<ResolvedSigner[]> {
+        const snapshot = contract.snapshot;
+        const signers: ResolvedSigner[] = [];
+        const now = this.now();
+
+        if (contract.allowPatientSignature) {
+            const guardianRequired = patient.isIncapable === true || isMinorBirthDate(patient.birthDate, now);
+            if (guardianRequired) {
+                const guardianName = snapshot.guardian.name.trim();
+                if (!guardianName) {
+                    throw new AppError('Informe o nome do responsável legal no contrato antes de solicitar a assinatura.', 400, 'GUARDIAN_REQUIRED');
+                }
+                const normalizedPhone = normalizeBrazilianPhone(snapshot.guardian.phone);
+                if (!normalizedPhone) {
+                    throw new AppError('Informe um telefone válido com DDD para o responsável legal no contrato.', 400, 'PHONE_INVALID');
+                }
+                signers.push({
+                    role: 'guardian',
+                    name: guardianName,
+                    phone: normalizedPhone,
+                    phoneLast4: getPhoneLast4(normalizedPhone),
+                    professionalUserId: null,
+                    normalizedPhone,
+                    pdfLine: {
+                        name: guardianName,
+                        detail: `Responsável por ${snapshot.patient.name.trim() || patient.fullName}`,
+                        caption: ROLE_LABELS.guardian,
+                    },
+                });
+            } else {
+                const patientName = snapshot.patient.name.trim() || patient.fullName;
+                const normalizedPhone = normalizeBrazilianPhone(snapshot.patient.phone) ?? normalizeBrazilianPhone(patient.phone);
+                if (!normalizedPhone) {
+                    throw new AppError('Informe um telefone válido com DDD para o paciente no contrato antes de solicitar a assinatura.', 400, 'PHONE_INVALID');
+                }
+                signers.push({
+                    role: 'patient',
+                    name: patientName,
+                    phone: normalizedPhone,
+                    phoneLast4: getPhoneLast4(normalizedPhone),
+                    professionalUserId: null,
+                    normalizedPhone,
+                    pdfLine: {
+                        name: patientName,
+                        detail: snapshot.patient.cpf.trim() ? `CPF: ${formatCpf(snapshot.patient.cpf)}` : null,
+                        caption: ROLE_LABELS.patient,
+                    },
+                });
+            }
+        }
+
+        if (contract.allowProfessionalSignature) {
+            if (!responsibleProfessionalId) {
+                throw new AppError('Não foi possível identificar o profissional responsável pelo orçamento.', 400, 'PROFESSIONAL_NOT_FOUND');
+            }
+            const user = await this.deps.usersRepository.findById(responsibleProfessionalId);
+            if (!user) {
+                throw new AppError('Profissional responsável pelo orçamento não encontrado.', 400, 'PROFESSIONAL_NOT_FOUND');
+            }
+            const normalizedPhone = normalizeBrazilianPhone(user.phone);
+            if (!normalizedPhone) {
+                throw new AppError('O profissional responsável não possui um telefone válido com DDD cadastrado.', 400, 'PHONE_INVALID');
+            }
+            const name = snapshot.professional.name.trim() || `${user.firstName} ${user.lastName}`.trim();
+            const detailParts = [
+                snapshot.professional.councilRegistration.trim(),
+                snapshot.professional.cpf.trim() ? `CPF: ${formatCpf(snapshot.professional.cpf)}` : null,
+            ].filter(Boolean);
+            signers.push({
+                role: 'professional',
+                name,
+                phone: normalizedPhone,
+                phoneLast4: getPhoneLast4(normalizedPhone),
+                professionalUserId: user.id,
+                normalizedPhone,
+                pdfLine: {
+                    name,
+                    detail: detailParts.length > 0 ? detailParts.join(' • ') : null,
+                    caption: ROLE_LABELS.professional,
+                },
+            });
+        }
+
+        if (signers.length === 0) {
+            throw new AppError('Habilite a assinatura digital do paciente e/ou do profissional no contrato antes de solicitar a assinatura.', 400, 'SIGNATURE_SIGNERS_REQUIRED');
+        }
+        return signers;
+    }
+
+    async createForBudgetContract(patientId: string, budgetId: string, actorId: string): Promise<DocumentSignatureSummaryDTO> {
+        assertActorId(actorId);
+        const { patient, contract, responsibleProfessionalId } = await this.loadBudgetContractTarget(patientId, budgetId, actorId, 'mutate');
+        const signers = await this.resolveBudgetContractSigners(patient, contract, responsibleProfessionalId);
+        const number = contract.snapshot.budget?.number ?? '';
+        const title = `${contract.title}${number ? ` — Orçamento #${number}` : ''}`.slice(0, 255);
+        return this.createAutentiqueRequest({
+            patient,
+            actorId,
+            targetType: 'budget_contract',
+            targetId: contract.id,
+            documentType: 'budget_contract',
+            title,
+            originalFilename: `contrato-orcamento-${number || contract.id.slice(0, 8)}.pdf`,
+            signers,
+            renderPdf: (signatures) =>
+                renderBudgetContractPdf({
+                    title: contract.title,
+                    content: contract.content,
+                    snapshot: contract.snapshot,
+                    signatures,
+                }),
+        });
+    }
+
+    async getForBudgetContract(patientId: string, budgetId: string, actorId: string): Promise<DocumentSignatureSummaryDTO | null> {
+        assertActorId(actorId);
+        const { contract } = await this.loadBudgetContractTarget(patientId, budgetId, actorId, 'view');
+        return this.getLatestSummary(patientId, 'budget_contract', contract.id);
+    }
+
+    async uploadSignedForBudgetContract(patientId: string, budgetId: string, uploadId: string, actorId: string): Promise<DocumentSignatureSummaryDTO> {
+        assertActorId(actorId);
+        const { contract } = await this.loadBudgetContractTarget(patientId, budgetId, actorId, 'mutate');
+        const number = contract.snapshot.budget?.number ?? '';
+        const title = `${contract.title}${number ? ` — Orçamento #${number}` : ''}`.slice(0, 255);
+        return this.createUploadedRequest({
+            patientId,
+            documentId: null,
+            evolutionId: null,
+            budgetContractId: contract.id,
+            targetType: 'budget_contract',
+            documentType: 'budget_contract',
+            title,
+            uploadId,
+            actorId,
         });
     }
 
@@ -818,6 +1020,7 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
                     targetType: input.targetType,
                     clinicalEvolutionId: input.targetType === 'clinical_evolution' ? input.targetId : null,
                     patientDocumentId: input.targetType === 'patient_document' ? input.targetId : null,
+                    budgetContractId: input.targetType === 'budget_contract' ? input.targetId : null,
                     documentType: input.documentType,
                     method: 'autentique',
                     status: 'creating',
@@ -867,7 +1070,7 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
                 actorId: input.actorId,
                 action: AUDIT_ACTIONS.DOCUMENT_SIGNATURE_FAILED,
                 status: 'failure',
-                entityType: input.targetType === 'clinical_evolution' ? 'patient_clinical_evolution' : 'patient_document',
+                entityType: targetEntityType(input.targetType),
                 entityId: input.targetId,
                 subjectId: input.patient.id,
                 metadata: { requestId: entry.request.id, error: message.slice(0, 300) },
@@ -961,13 +1164,14 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
         patientId: string;
         documentId: string | null;
         evolutionId: string | null;
+        budgetContractId?: string | null;
         targetType: DocumentSignatureTargetType;
         documentType: string;
         title: string;
         uploadId: string;
         actorId: string;
     }): Promise<DocumentSignatureSummaryDTO> {
-        const targetId = input.documentId ?? input.evolutionId;
+        const targetId = input.documentId ?? input.evolutionId ?? input.budgetContractId;
         if (!targetId) throw new AppError('Documento alvo inválido.', 400);
         const active = await this.deps.repository.findActiveByTarget(input.targetType, targetId);
         if (active) {
@@ -992,6 +1196,7 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
                     targetType: input.targetType,
                     clinicalEvolutionId: input.evolutionId,
                     patientDocumentId: input.documentId,
+                    budgetContractId: input.budgetContractId ?? null,
                     documentType: input.documentType,
                     method: 'upload',
                     status: 'signed',
@@ -1010,7 +1215,7 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
         const { claimed, entry } = this.deps.repository.transaction
             ? await this.deps.repository.transaction((tx) => persistUploadedRequest(tx))
             : await persistUploadedRequest();
-        const entityType = input.targetType === 'clinical_evolution' ? 'patient_clinical_evolution' : 'patient_document';
+        const entityType = targetEntityType(input.targetType);
         await this.auditLogger.recordBestEffort({
             actorId: input.actorId,
             action: AUDIT_ACTIONS.DOCUMENT_SIGNATURE_UPLOADED,
@@ -1029,7 +1234,7 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
         await this.timelineRecorder.record({
             patientId: input.patientId,
             actorId: input.actorId,
-            category: input.targetType === 'clinical_evolution' ? 'clinical' : 'document',
+            category: targetTimelineCategory(input.targetType),
             visibility: 'clinical',
             action: PATIENT_TIMELINE_ACTIONS.DOCUMENT_SIGNATURE_UPLOADED,
             title: 'Documento assinado anexado',
@@ -1062,8 +1267,10 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
     ): Promise<{ entry: DocumentSignatureRequestWithSigners; permissions: readonly string[] }> {
         if (targetType === 'patient_document') {
             await this.loadDocumentTarget(patientId, targetId, actorId, 'mutate');
-        } else {
+        } else if (targetType === 'clinical_evolution') {
             await this.loadEvolutionTarget(patientId, targetId, actorId, 'mutate');
+        } else {
+            await this.loadBudgetContractTarget(patientId, targetId, actorId, 'mutate');
         }
         const entry = await this.deps.repository.findLatestByTarget(targetType, targetId);
         if (!entry || entry.request.patientId !== patientId) {
@@ -1111,7 +1318,7 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
             actorId,
             action: result.sent > 0 ? AUDIT_ACTIONS.DOCUMENT_SIGNATURE_SENT : AUDIT_ACTIONS.DOCUMENT_SIGNATURE_FAILED,
             status: result.failed > 0 && result.sent === 0 ? 'failure' : 'success',
-            entityType: targetType === 'clinical_evolution' ? 'patient_clinical_evolution' : 'patient_document',
+            entityType: targetEntityType(targetType),
             entityId: targetId,
             subjectId: refreshed.request.patientId,
             metadata: { requestId: refreshed.request.id, sent: result.sent, failed: result.failed },
@@ -1166,7 +1373,7 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
         await this.auditLogger.recordBestEffort({
             actorId,
             action: AUDIT_ACTIONS.DOCUMENT_SIGNATURE_CANCELLED,
-            entityType: targetType === 'clinical_evolution' ? 'patient_clinical_evolution' : 'patient_document',
+            entityType: targetEntityType(targetType),
             entityId: targetId,
             subjectId: patientId,
             metadata: { requestId: entry.request.id },
@@ -1174,7 +1381,7 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
         await this.timelineRecorder.record({
             patientId,
             actorId,
-            category: targetType === 'clinical_evolution' ? 'clinical' : 'document',
+            category: targetTimelineCategory(targetType),
             visibility: 'clinical',
             action: PATIENT_TIMELINE_ACTIONS.DOCUMENT_SIGNATURE_CANCELLED,
             title: 'Solicitação de assinatura cancelada',
@@ -1376,7 +1583,7 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
                     patientId: refreshed.request.patientId,
                     actorId,
                     actorName: actorId ? undefined : 'Sistema',
-                    category: refreshed.request.targetType === 'clinical_evolution' ? 'clinical' : 'document',
+                    category: targetTimelineCategory(refreshed.request.targetType),
                     visibility: 'clinical',
                     action: PATIENT_TIMELINE_ACTIONS.DOCUMENT_SIGNATURE_SIGNED,
                     title: 'Documento assinado digitalmente',
@@ -1386,7 +1593,7 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
                     metadata: {
                         autentiqueDocumentId: refreshed.request.autentiqueDocumentId,
                         targetType: refreshed.request.targetType,
-                        targetId: refreshed.request.targetType === 'clinical_evolution' ? refreshed.request.clinicalEvolutionId : refreshed.request.patientDocumentId,
+                        targetId: targetIdOfRequest(refreshed.request),
                     },
                     occurredAt: signedAt ?? this.now(),
                 });
@@ -1405,7 +1612,7 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
                     metadata: {
                         autentiqueDocumentId: refreshed.request.autentiqueDocumentId,
                         targetType: refreshed.request.targetType,
-                        targetId: refreshed.request.targetType === 'clinical_evolution' ? refreshed.request.clinicalEvolutionId : refreshed.request.patientDocumentId,
+                        targetId: targetIdOfRequest(refreshed.request),
                     },
                 });
             }

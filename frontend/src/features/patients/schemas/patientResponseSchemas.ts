@@ -49,6 +49,11 @@ export const apiPatientListItemSchema = z.object({
     updatedAt: z.string(),
 });
 export const apiPatientSchema = apiPatientListItemSchema.extend({
+    rg: z
+        .string()
+        .nullable()
+        .optional()
+        .transform((value) => value ?? null),
     genderIdentity: genderIdentitySchema.nullable(),
     genderIdentityOther: z.string().nullable(),
     maritalStatus: maritalStatusSchema.nullable(),

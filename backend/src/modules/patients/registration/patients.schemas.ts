@@ -295,6 +295,7 @@ const basePatientFields = {
     fullName: patientFullNameField,
     socialName: optionalNullableCapitalizedField(180, 'O nome social deve ter no máximo 180 caracteres.'),
     cpf: requiredCpfField,
+    rg: optionalNullableTrimmedField(20, 'O RG deve ter no máximo 20 caracteres.'),
     birthDate: requiredBirthDateField,
     biologicalSex: z.enum(PATIENT_BIOLOGICAL_SEX_VALUES, {
         message: 'Sexo biológico inválido. Valores aceitos: male, female, intersex.',
@@ -408,6 +409,7 @@ export const updatePatientSchema = z
         fullName: patientFullNameField.optional(),
         socialName: basePatientFields.socialName,
         cpf: requiredCpfField.optional(),
+        rg: basePatientFields.rg,
         birthDate: requiredBirthDateField.optional(),
         biologicalSex: z
             .enum(PATIENT_BIOLOGICAL_SEX_VALUES, {

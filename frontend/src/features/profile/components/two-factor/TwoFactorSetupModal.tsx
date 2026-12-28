@@ -8,12 +8,13 @@ import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { Input } from '@/shared/components/ui/FormFields';
 import { Modal } from '@/shared/components/ui/Modal';
+import { OtpCodeInput } from '@/shared/components/ui/OtpCodeInput';
 import { useCopyToClipboard } from '@/shared/hooks/useCopyToClipboard';
 import { useAppStore } from '@/shared/stores/appStore';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Check, Copy } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 
 interface TwoFactorSetupModalProps {
     open: boolean;
@@ -33,6 +34,7 @@ export function TwoFactorSetupModal({
     const { isCopied, copy } = useCopyToClipboard(2000);
 
     const {
+        control,
         register,
         handleSubmit,
         reset,
@@ -137,16 +139,20 @@ export function TwoFactorSetupModal({
                         {...register('password')}
                     />
 
-                    <Input
-                        label="Código de verificação (6 dígitos)"
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        maxLength={6}
-                        placeholder="000000"
-                        className="font-mono tracking-widest"
-                        requiredMark
-                        error={errors.code?.message}
-                        {...register('code')}
+                    <Controller
+                        name="code"
+                        control={control}
+                        render={({ field }) => (
+                            <OtpCodeInput
+                                label="Código de verificação (6 dígitos)"
+                                value={field.value ?? ''}
+                                onChange={field.onChange}
+                                onBlur={field.onBlur}
+                                disabled={confirmMutation.isPending}
+                                requiredMark
+                                error={errors.code?.message}
+                            />
+                        )}
                     />
 
                     <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">

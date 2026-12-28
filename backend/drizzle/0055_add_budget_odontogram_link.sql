@@ -1,0 +1,3 @@
+ALTER TABLE "patient_budgets" ADD COLUMN "odontogram_id" uuid;--> statement-breakpoint
+ALTER TABLE "patient_budgets" ADD CONSTRAINT "patient_budgets_odontogram_id_patient_odontograms_id_fk" FOREIGN KEY ("odontogram_id") REFERENCES "public"."patient_odontograms"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "patient_budgets_odontogram_uidx" ON "patient_budgets" USING btree ("odontogram_id");

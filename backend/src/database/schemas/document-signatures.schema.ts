@@ -1,10 +1,11 @@
 import { sql } from 'drizzle-orm';
 import { boolean, check, index, jsonb, pgEnum, pgTable, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
 import { users } from './auth.schema';
+import { patientBudgetContracts } from './budgets.schema';
 import { patientClinicalEvolutions, patientDocuments, patients } from './patients.schema';
 import { uploads } from './uploads.schema';
 
-export const documentSignatureTargetType = pgEnum('document_signature_target_type', ['clinical_evolution', 'patient_document']);
+export const documentSignatureTargetType = pgEnum('document_signature_target_type', ['clinical_evolution', 'patient_document', 'budget_contract']);
 
 export const documentSignatureMethod = pgEnum('document_signature_method', ['autentique', 'upload']);
 
@@ -24,6 +25,7 @@ export const documentSignatureRequests = pgTable(
         targetType: documentSignatureTargetType('target_type').notNull(),
         clinicalEvolutionId: uuid('clinical_evolution_id').references(() => patientClinicalEvolutions.id, { onDelete: 'cascade' }),
         patientDocumentId: uuid('patient_document_id').references(() => patientDocuments.id, { onDelete: 'cascade' }),
+        budgetContractId: uuid('budget_contract_id').references(() => patientBudgetContracts.id, { onDelete: 'cascade' }),
         documentType: varchar('document_type', { length: 40 }).notNull(),
         method: documentSignatureMethod('method').notNull(),
         status: documentSignatureStatus('status').default('creating').notNull(),
@@ -44,6 +46,7 @@ export const documentSignatureRequests = pgTable(
         index('document_signature_requests_patient_created_idx').on(table.patientId, table.createdAt),
         index('document_signature_requests_document_idx').on(table.patientDocumentId),
         index('document_signature_requests_evolution_idx').on(table.clinicalEvolutionId),
+        index('document_signature_requests_budget_contract_idx').on(table.budgetContractId),
         uniqueIndex('document_signature_requests_autentique_document_uidx')
             .on(table.autentiqueDocumentId)
             .where(sql`${table.autentiqueDocumentId} IS NOT NULL`),
@@ -53,9 +56,12 @@ export const documentSignatureRequests = pgTable(
         uniqueIndex('document_signature_requests_active_evolution_uidx')
             .on(table.clinicalEvolutionId)
             .where(sql`${table.clinicalEvolutionId} IS NOT NULL AND ${table.status} IN ('creating', 'pending', 'partially_signed')`),
+        uniqueIndex('document_signature_requests_active_budget_contract_uidx')
+            .on(table.budgetContractId)
+            .where(sql`${table.budgetContractId} IS NOT NULL AND ${table.status} IN ('creating', 'pending', 'partially_signed')`),
         check(
             'document_signature_requests_target_check',
-            sql`(${table.targetType} = 'clinical_evolution' AND ${table.clinicalEvolutionId} IS NOT NULL AND ${table.patientDocumentId} IS NULL) OR (${table.targetType} = 'patient_document' AND ${table.patientDocumentId} IS NOT NULL AND ${table.clinicalEvolutionId} IS NULL)`,
+            sql`(${table.targetType}::text = 'clinical_evolution' AND ${table.clinicalEvolutionId} IS NOT NULL AND ${table.patientDocumentId} IS NULL AND ${table.budgetContractId} IS NULL) OR (${table.targetType}::text = 'patient_document' AND ${table.patientDocumentId} IS NOT NULL AND ${table.clinicalEvolutionId} IS NULL AND ${table.budgetContractId} IS NULL) OR (${table.targetType}::text = 'budget_contract' AND ${table.budgetContractId} IS NOT NULL AND ${table.clinicalEvolutionId} IS NULL AND ${table.patientDocumentId} IS NULL)`,
         ),
     ],
 );

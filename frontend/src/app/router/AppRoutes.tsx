@@ -129,6 +129,16 @@ const PatientDocumentsTab = lazy(() =>
         default: m.PatientDocumentsTab,
     })),
 );
+const PatientBudgetsTab = lazy(() =>
+    import('@/features/patients/pages/PatientBudgetsTab').then((m) => ({
+        default: m.PatientBudgetsTab,
+    })),
+);
+const PatientBudgetDetailPage = lazy(() =>
+    import('@/features/patients/pages/PatientBudgetDetailPage').then((m) => ({
+        default: m.PatientBudgetDetailPage,
+    })),
+);
 const PatientOdontogramTab = lazy(() =>
     import('@/features/patients/pages/PatientOdontogramTab').then((m) => ({
         default: m.PatientOdontogramTab,
@@ -481,6 +491,36 @@ const appRouter = createBrowserRouter([
                                         requiredPermissions={[PERMISSIONS.PATIENT_FILES_SHOW]}
                                     >
                                         <PatientFilesTab />
+                                    </PermissionRoute>
+                                ),
+                            },
+                            {
+                                path: APP_ROUTES.patientRecordBudgets,
+                                element: (
+                                    <PermissionRoute
+                                        mode="any"
+                                        requiredPermissions={[
+                                            PERMISSIONS.BUDGETS_SHOW,
+                                            PERMISSIONS.BUDGETS_MANAGE,
+                                            PERMISSIONS.BUDGETS_MANAGE_ALL,
+                                        ]}
+                                    >
+                                        <PatientBudgetsTab />
+                                    </PermissionRoute>
+                                ),
+                            },
+                            {
+                                path: APP_ROUTES.patientRecordBudgetDetail,
+                                element: (
+                                    <PermissionRoute
+                                        mode="any"
+                                        requiredPermissions={[
+                                            PERMISSIONS.BUDGETS_SHOW,
+                                            PERMISSIONS.BUDGETS_MANAGE,
+                                            PERMISSIONS.BUDGETS_MANAGE_ALL,
+                                        ]}
+                                    >
+                                        <PatientBudgetDetailPage />
                                     </PermissionRoute>
                                 ),
                             },

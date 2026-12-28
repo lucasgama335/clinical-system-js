@@ -58,7 +58,7 @@ export type PatientDocumentPayload =
     | AttendanceDeclarationPayload
     | CompanionDeclarationPayload;
 
-export type DocumentSignatureTargetType = 'clinical_evolution' | 'patient_document';
+export type DocumentSignatureTargetType = 'clinical_evolution' | 'patient_document' | 'budget_contract';
 export type DocumentSignatureMethod = 'autentique' | 'upload';
 export type DocumentSignatureStatus =
     | 'creating'

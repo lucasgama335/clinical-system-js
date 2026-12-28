@@ -20,6 +20,7 @@ import { DrizzleFinancialOrdersRepository } from '@/modules/financial/repositori
 import { DrizzlePaymentMethodsRepository } from '@/modules/financial/repositories/payment-methods.repository';
 import { DrizzleProfessionalCommissionsRepository } from '@/modules/financial/repositories/professional-commissions.repository';
 import { DrizzleProfessionalPayoutsRepository } from '@/modules/financial/repositories/professional-payouts.repository';
+import { DrizzlePatientBudgetsRepository, DrizzlePatientBudgetContractsRepository } from '@/modules/patients/budgets/patient-budgets.repository';
 import { DrizzlePatientAnthropometryRepository } from '@/modules/patients/anthropometry/patient-anthropometry.repository';
 import { DrizzlePatientClinicalEvolutionsRepository } from '@/modules/patients/clinical-evolutions/patient-clinical-evolutions.repository';
 import { DrizzlePatientClinicalProfileRepository } from '@/modules/patients/clinical-profile/patient-clinical-profile.repository';
@@ -71,6 +72,8 @@ export const patientAnthropometryRepository = new DrizzlePatientAnthropometryRep
 export const patientTomographiesRepository = new DrizzlePatientTomographiesRepository(databaseInstance);
 export const patientClinicalEvolutionsRepository = new DrizzlePatientClinicalEvolutionsRepository(databaseInstance);
 export const patientClinicalEvolutionGrantsRepository = new DrizzlePatientClinicalEvolutionGrantsRepository(databaseInstance);
+export const patientBudgetsRepository = new DrizzlePatientBudgetsRepository(databaseInstance);
+export const patientBudgetContractsRepository = new DrizzlePatientBudgetContractsRepository(databaseInstance);
 export const patientAccessGrantsRepository = new DrizzlePatientAccessGrantsRepository(databaseInstance);
 export const appointmentsRepository = new DrizzleAppointmentsRepository(databaseInstance);
 export const appointmentGrantsRepository = new DrizzleAppointmentGrantsRepository(databaseInstance);
