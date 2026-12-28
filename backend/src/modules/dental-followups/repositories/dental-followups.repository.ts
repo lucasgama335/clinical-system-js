@@ -197,7 +197,8 @@ export class DrizzleDentalFollowupsRepository implements IDentalFollowupsReposit
 
         const rows = await this.buildJoinedQuery(this.db)
             .where(conditions.length > 0 ? and(...conditions) : undefined)
-            .orderBy(desc(dentalFollowups.updatedAt), desc(dentalFollowups.id));
+            .orderBy(desc(dentalFollowups.updatedAt), desc(dentalFollowups.id))
+            .limit(500);
         return rows.map((row) => mapJoinedRow(row as Record<string, unknown>));
     }
 

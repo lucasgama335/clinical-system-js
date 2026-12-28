@@ -162,7 +162,9 @@ export const savePatientAnthropometrySchema = z
     });
 
 export const createPatientAnthropometrySchema = savePatientAnthropometrySchema;
-export const updatePatientAnthropometrySchema = savePatientAnthropometrySchema;
+export const updatePatientAnthropometrySchema = savePatientAnthropometrySchema.extend({
+    expectedUpdatedAt: z.iso.datetime({ offset: true }).optional(),
+});
 
 export const patientAnthropometryParamsSchema = z.object({
     id: z.string().uuid('ID de paciente inválido.'),

@@ -104,6 +104,7 @@ export function DocumentSignatureModal({
     const syncMutation = useSyncDocumentSignature();
     const cancelMutation = useCancelDocumentSignature();
 
+    const actionInFlightRef = useRef(false);
     const isBusy =
         requestMutation.isPending ||
         uploadMutation.isPending ||
@@ -116,6 +117,8 @@ export function DocumentSignatureModal({
         successTitle: string,
         successDescription: string,
     ) => {
+        if (actionInFlightRef.current || isBusy) return;
+        actionInFlightRef.current = true;
         setErrorMessage(null);
         try {
             await action();
@@ -131,6 +134,8 @@ export function DocumentSignatureModal({
                 title: 'Falha na assinatura digital',
                 description: message,
             });
+        } finally {
+            actionInFlightRef.current = false;
         }
     };
 

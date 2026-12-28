@@ -1,3 +1,4 @@
+import { clearAvatarObjectUrlCache } from '@/features/uploads/utils/avatarObjectUrlCache';
 import { apiClient, invalidateLocalSession, syncAccessToken } from '@/shared/api/httpClient';
 import { useAuthStore } from '@/shared/stores/authStore';
 import { messageResponseSchema } from '@/shared/validations/apiSchemas';
@@ -66,8 +67,10 @@ export function useLogin() {
         },
         onSuccess: (data) => {
             if (data.requiresTwoFactor) return;
+            clearAvatarObjectUrlCache();
+            queryClient.clear();
             queryClient.setQueryData(authKeys.me(), data.user);
-            syncAccessToken(data.accessToken);
+            syncAccessToken(data.accessToken, true, data.user.id);
         },
     });
 }
@@ -80,8 +83,10 @@ export function useVerifyTwoFactor() {
             return verifyTwoFactorResponseSchema.parse(data);
         },
         onSuccess: (data) => {
+            clearAvatarObjectUrlCache();
+            queryClient.clear();
             queryClient.setQueryData(authKeys.me(), data.user);
-            syncAccessToken(data.accessToken);
+            syncAccessToken(data.accessToken, true, data.user.id);
         },
     });
 }

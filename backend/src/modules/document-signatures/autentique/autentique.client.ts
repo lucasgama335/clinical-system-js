@@ -1,3 +1,5 @@
+import { lookup as dnsLookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
 import { AppError } from '@/common/exceptions/AppError';
 import type { AutentiqueDocumentPayload, AutentiqueSignaturePayload } from '../document-signatures.types';
 
@@ -21,6 +23,103 @@ export interface IAutentiqueClient {
     getDocument(documentId: string): Promise<AutentiqueDocumentPayload>;
     deleteDocument(documentId: string): Promise<void>;
     downloadFile(url: string): Promise<Buffer>;
+}
+
+const MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024;
+const MAX_REDIRECT_HOPS = 3;
+
+function isPrivateOrReservedIp(ip: string): boolean {
+    const normalized = ip.toLowerCase();
+    const mappedV4 = normalized.startsWith('::ffff:') ? normalized.slice(7) : null;
+    const candidate = mappedV4 && isIP(mappedV4) === 4 ? mappedV4 : normalized;
+    const version = isIP(candidate);
+    if (version === 4) {
+        const parts = candidate.split('.').map(Number);
+        if (parts.length !== 4 || parts.some((n) => !Number.isFinite(n))) return true;
+        const [a, b] = parts;
+        if (a === 0 || a === 10 || a === 127) return true;
+        if (a === 100 && b >= 64 && b <= 127) return true;
+        if (a === 169 && b === 254) return true;
+        if (a === 172 && b >= 16 && b <= 31) return true;
+        if (a === 192 && b === 168) return true;
+        if (a >= 224) return true;
+        return false;
+    }
+    if (version === 6) {
+        if (candidate === '::' || candidate === '::1') return true;
+        if (candidate.startsWith('fc') || candidate.startsWith('fd')) return true;
+        if (/^fe[89ab]/.test(candidate)) return true;
+        return false;
+    }
+    return true;
+}
+
+async function assertSafeDownloadUrl(rawUrl: string): Promise<URL> {
+    let parsed: URL;
+    try {
+        parsed = new URL(rawUrl);
+    } catch {
+        throw new AppError('URL de download da Autentique inválida.', 502, 'AUTENTIQUE_DOWNLOAD_FAILED');
+    }
+    if (parsed.protocol !== 'https:') {
+        throw new AppError('Protocolo de download não permitido.', 502, 'AUTENTIQUE_DOWNLOAD_FAILED');
+    }
+    const hostname = parsed.hostname;
+    if (!hostname) {
+        throw new AppError('URL de download da Autentique inválida.', 502, 'AUTENTIQUE_DOWNLOAD_FAILED');
+    }
+    if (isIP(hostname)) {
+        if (isPrivateOrReservedIp(hostname)) {
+            throw new AppError('Endereço de destino não permitido.', 502, 'AUTENTIQUE_DOWNLOAD_FAILED');
+        }
+        return parsed;
+    }
+    let addresses: Array<{ address: string }>;
+    try {
+        addresses = await dnsLookup(hostname, { all: true });
+    } catch {
+        throw new AppError('Não foi possível resolver o host de download.', 502, 'AUTENTIQUE_DOWNLOAD_FAILED');
+    }
+    if (addresses.length === 0 || addresses.some((entry) => isPrivateOrReservedIp(entry.address))) {
+        throw new AppError('Endereço de destino não permitido.', 502, 'AUTENTIQUE_DOWNLOAD_FAILED');
+    }
+    return parsed;
+}
+
+async function readResponseWithLimit(response: Response, maxBytes: number): Promise<Buffer> {
+    const contentLengthHeader = response.headers.get('content-length');
+    if (contentLengthHeader) {
+        const parsedLen = Number(contentLengthHeader);
+        if (Number.isFinite(parsedLen) && parsedLen > maxBytes) {
+            throw new AppError('O arquivo retornado pela Autentique excede o tamanho máximo permitido.', 502, 'AUTENTIQUE_DOWNLOAD_FAILED');
+        }
+    }
+    if (!response.body) {
+        const buf = Buffer.from(await response.arrayBuffer());
+        if (buf.byteLength > maxBytes) {
+            throw new AppError('O arquivo retornado pela Autentique excede o tamanho máximo permitido.', 502, 'AUTENTIQUE_DOWNLOAD_FAILED');
+        }
+        return buf;
+    }
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (!value) continue;
+            totalBytes += value.byteLength;
+            if (totalBytes > maxBytes) {
+                await reader.cancel().catch(() => undefined);
+                throw new AppError('O arquivo retornado pela Autentique excede o tamanho máximo permitido.', 502, 'AUTENTIQUE_DOWNLOAD_FAILED');
+            }
+            chunks.push(value);
+        }
+    } finally {
+        reader.releaseLock();
+    }
+    return Buffer.concat(chunks, totalBytes);
 }
 
 export interface AutentiqueClientConfig {
@@ -323,27 +422,40 @@ export class AutentiqueClient implements IAutentiqueClient {
     }
 
     async downloadFile(url: string): Promise<Buffer> {
-        const parsed = new URL(url);
-        const isAutentiqueHost = parsed.hostname === 'autentique.com.br' || parsed.hostname.endsWith('.autentique.com.br');
-        const headers: Record<string, string> = {};
-        if (isAutentiqueHost) {
-            headers.Authorization = `Bearer ${this.assertConfigured()}`;
+        let currentUrl = url;
+        let lastOrigin: string | null = null;
+        for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop += 1) {
+            const parsed = await assertSafeDownloadUrl(currentUrl);
+            const isAutentiqueHost = parsed.hostname === 'autentique.com.br' || parsed.hostname.endsWith('.autentique.com.br');
+            const headers: Record<string, string> = {};
+            if (isAutentiqueHost && (lastOrigin === null || lastOrigin === parsed.origin)) {
+                headers.Authorization = `Bearer ${this.assertConfigured()}`;
+            }
+            let response: Response;
+            try {
+                response = await fetch(parsed.toString(), {
+                    method: 'GET',
+                    headers,
+                    redirect: 'manual',
+                    signal: AbortSignal.timeout(this.timeoutMs),
+                });
+            } catch {
+                throw new AppError('Não foi possível baixar o arquivo da Autentique.', 502, 'AUTENTIQUE_DOWNLOAD_FAILED');
+            }
+            if (response.status >= 300 && response.status < 400) {
+                const location = response.headers.get('location');
+                if (!location || hop === MAX_REDIRECT_HOPS) {
+                    throw new AppError('Não foi possível baixar o arquivo da Autentique.', 502, 'AUTENTIQUE_DOWNLOAD_FAILED');
+                }
+                lastOrigin = parsed.origin;
+                currentUrl = new URL(location, parsed).toString();
+                continue;
+            }
+            if (!response.ok) {
+                throw new AppError('Não foi possível baixar o arquivo da Autentique.', 502, 'AUTENTIQUE_DOWNLOAD_FAILED');
+            }
+            return readResponseWithLimit(response, MAX_DOWNLOAD_BYTES);
         }
-        let response: Response;
-        try {
-            response = await fetch(parsed.toString(), {
-                method: 'GET',
-                headers,
-                redirect: 'follow',
-                signal: AbortSignal.timeout(this.timeoutMs),
-            });
-        } catch {
-            throw new AppError('Não foi possível baixar o arquivo da Autentique.', 502, 'AUTENTIQUE_DOWNLOAD_FAILED');
-        }
-        if (!response.ok) {
-            throw new AppError('Não foi possível baixar o arquivo da Autentique.', 502, 'AUTENTIQUE_DOWNLOAD_FAILED');
-        }
-        const arrayBuffer = await response.arrayBuffer();
-        return Buffer.from(arrayBuffer);
+        throw new AppError('Não foi possível baixar o arquivo da Autentique.', 502, 'AUTENTIQUE_DOWNLOAD_FAILED');
     }
 }

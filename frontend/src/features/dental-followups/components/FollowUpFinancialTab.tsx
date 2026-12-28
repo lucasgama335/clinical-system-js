@@ -14,7 +14,7 @@ import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useAppStore } from '@/shared/stores/appStore';
 import { useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Lock, ReceiptText, Wallet } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { dentalFollowupsKeys, useUpdateDentalFollowupLinks } from '../api/dentalFollowupsApi';
 import type { DentalFollowupDetail, DentalFollowupServiceOption } from '../types';
 import { buildPlannedServiceDraft } from '../utils';
@@ -43,6 +43,24 @@ export function FollowUpFinancialTab({ detail, serviceOption }: FollowUpFinancia
         financialOrder?.id ?? null,
         editRequested && Boolean(financialOrder?.id),
     );
+
+    const toastedErrorUpdatedAtRef = useRef<number>(0);
+    useEffect(() => {
+        if (!editRequested || !existingOrderQuery.isError) return;
+        if (toastedErrorUpdatedAtRef.current === existingOrderQuery.errorUpdatedAt) return;
+        toastedErrorUpdatedAtRef.current = existingOrderQuery.errorUpdatedAt;
+        addToast({
+            variant: 'error',
+            title: 'Não foi possível abrir a comanda',
+            description: getApiErrorMessage(existingOrderQuery.error),
+        });
+    }, [
+        editRequested,
+        existingOrderQuery.isError,
+        existingOrderQuery.error,
+        existingOrderQuery.errorUpdatedAt,
+        addToast,
+    ]);
 
     const plannedServices = serviceOption ? [buildPlannedServiceDraft(serviceOption)] : null;
 
@@ -156,7 +174,13 @@ export function FollowUpFinancialTab({ detail, serviceOption }: FollowUpFinancia
                         variant="secondary"
                         size="sm"
                         loading={existingOrderQuery.isFetching && editRequested}
-                        onClick={() => setEditRequested(true)}
+                        onClick={() => {
+                            if (editRequested && existingOrderQuery.isError) {
+                                void existingOrderQuery.refetch();
+                            } else {
+                                setEditRequested(true);
+                            }
+                        }}
                     >
                         Abrir comanda financeira
                     </Button>

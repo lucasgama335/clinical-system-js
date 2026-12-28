@@ -53,6 +53,25 @@ export class TvPanelBroker {
     }
 
     registerConnection(req: Request, res: Response, identity: { displayId: string; deviceId: string }): void {
+        if (req.destroyed || res.destroyed || res.writableEnded || res.closed) {
+            return;
+        }
+        const MAX_GLOBAL_SSE_CONNECTIONS = 500;
+        const MAX_CONNECTIONS_PER_DEVICE = 3;
+        const MAX_WRITABLE_BUFFER_BYTES = 64 * 1024;
+
+        const sameDeviceConnections = [...this.connections.values()].filter((conn) => conn.deviceId === identity.deviceId);
+        while (sameDeviceConnections.length >= MAX_CONNECTIONS_PER_DEVICE) {
+            const oldest = sameDeviceConnections.shift();
+            if (oldest) {
+                this.removeConnection(oldest.id);
+            }
+        }
+        if (this.connections.size >= MAX_GLOBAL_SSE_CONNECTIONS) {
+            res.status(503).json({ status: 'error', message: 'Limite de conexões de painéis atingido.' });
+            return;
+        }
+
         res.setTimeout(0);
         res.status(200);
         res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -65,6 +84,10 @@ export class TvPanelBroker {
 
         const connectionId = crypto.randomUUID();
         const heartbeat = setInterval(() => {
+            if (res.destroyed || res.writableEnded || res.closed || res.writableNeedDrain || res.writableLength > MAX_WRITABLE_BUFFER_BYTES) {
+                this.removeConnection(connectionId);
+                return;
+            }
             try {
                 res.write(': ping\n\n');
             } catch {
@@ -147,6 +170,16 @@ export class TvPanelBroker {
         for (const connection of this.connections.values()) {
             if (event.displayId && connection.displayId !== event.displayId) continue;
             if (event.deviceId && connection.deviceId !== event.deviceId) continue;
+            if (
+                connection.res.destroyed ||
+                connection.res.writableEnded ||
+                connection.res.closed ||
+                connection.res.writableNeedDrain ||
+                connection.res.writableLength > 64 * 1024
+            ) {
+                this.removeConnection(connection.id);
+                continue;
+            }
             try {
                 connection.res.write(`event: ${event.type}\ndata: ${JSON.stringify({ at: event.at })}\n\n`);
             } catch {

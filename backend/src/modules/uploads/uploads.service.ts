@@ -327,6 +327,12 @@ export class UploadsService {
         if (!extension) {
             throw new AppError('Tipo de arquivo não suportado.', 400, 'UPLOAD_UNSUPPORTED_FORMAT');
         }
+        if (input.mimeType.trim().toLowerCase() === 'application/pdf') {
+            const PDF_MAGIC = Buffer.from('%PDF-');
+            if (input.buffer.byteLength < PDF_MAGIC.byteLength || !input.buffer.subarray(0, PDF_MAGIC.byteLength).equals(PDF_MAGIC)) {
+                throw new AppError('O conteúdo do arquivo gerado não corresponde a um PDF válido.', 415, 'UPLOAD_MIME_MISMATCH');
+            }
+        }
         const storageKey = buildStorageKey(input.purpose, extension);
         const originalFilename = sanitizeOriginalFilename(input.originalFilename);
         await this.storageProvider.putObject(storageKey, input.buffer, normalizedMimeType);
@@ -348,6 +354,39 @@ export class UploadsService {
             await this.safeDeleteObject({ id: 'generated-file', storageDriver: this.storageProvider.driver, storageKey });
             throw error;
         }
+    }
+
+    async validatePendingLocalUpload(input: { uploadId: string; actorId: string; contentType: string; contentLengthHeader?: string }): Promise<UploadRecord> {
+        assertActorId(input.actorId);
+        if (this.storageProvider.driver !== 'local') {
+            throw new AppError('Recurso não encontrado.', 404, 'UPLOAD_NOT_FOUND');
+        }
+        const upload = await this.uploadsRepository.findById(input.uploadId);
+        if (!upload || upload.deletedAt !== null || upload.uploadedById !== input.actorId) {
+            throw new AppError('Upload não encontrado.', 404, 'UPLOAD_NOT_FOUND');
+        }
+        this.assertActiveDriver(upload);
+        if (upload.status !== 'pending') {
+            throw new AppError('Este upload não está mais aceitando envio de arquivo.', 409, 'UPLOAD_INVALID_STATE');
+        }
+        if (!upload.expiresAt || upload.expiresAt.getTime() <= Date.now()) {
+            throw new AppError('O prazo para envio deste arquivo expirou.', 410, 'UPLOAD_EXPIRED');
+        }
+        const normalizedContentType = input.contentType.trim().toLowerCase();
+        if (normalizedContentType !== upload.mimeType) {
+            throw new AppError('O tipo do arquivo enviado não corresponde ao informado na inicialização.', 415, 'UPLOAD_MIME_MISMATCH');
+        }
+        const policy = getUploadPolicy(upload.purpose);
+        if (upload.sizeBytes > policy.maxSizeBytes) {
+            throw new AppError('O arquivo excede o tamanho máximo permitido.', 413, 'UPLOAD_SIZE_EXCEEDED');
+        }
+        if (input.contentLengthHeader !== undefined) {
+            const parsedLength = Number(input.contentLengthHeader);
+            if (!Number.isSafeInteger(parsedLength) || parsedLength !== upload.sizeBytes) {
+                throw new AppError('O tamanho do arquivo enviado não corresponde ao informado na inicialização.', 400, 'UPLOAD_SIZE_MISMATCH');
+            }
+        }
+        return upload;
     }
 
     async putLocalUploadContent(input: PutLocalUploadContentInput): Promise<void> {
@@ -464,11 +503,15 @@ export class UploadsService {
             throw new AppError('O tamanho do arquivo enviado não corresponde ao informado na inicialização.', 400, 'UPLOAD_SIZE_MISMATCH');
         }
 
-        if (upload.purpose === 'patient_file') {
+        if (upload.purpose === 'patient_file' || upload.purpose === 'document_signature_file') {
             try {
                 await validatePatientFileContent(rawBuffer, upload.mimeType);
             } catch (error) {
-                await this.discardPendingUpload(upload, input.actorId, 'invalid_patient_file_content');
+                await this.discardPendingUpload(
+                    upload,
+                    input.actorId,
+                    upload.purpose === 'document_signature_file' ? 'invalid_document_signature_file_content' : 'invalid_patient_file_content',
+                );
                 throw error;
             }
         }
@@ -499,6 +542,16 @@ export class UploadsService {
             finalMimeType = processed.mimeType;
             finalStorageKey = buildStorageKey(upload.purpose, processed.extension);
 
+            await this.storageProvider.putObject(finalStorageKey, finalBuffer, finalMimeType);
+            wroteNewObject = true;
+        } else if (upload.purpose === 'patient_file' || upload.purpose === 'document_signature_file') {
+            // Grava em uma chave nova desvinculada da URL pré-assinada de staging para impedir sobrescrita pós-validação
+            const extension = getExtensionForMimeType(finalMimeType);
+            if (!extension) {
+                await this.discardPendingUpload(upload, input.actorId, 'unsupported_format');
+                throw new AppError('Tipo de arquivo não suportado.', 415, 'UPLOAD_UNSUPPORTED_FORMAT');
+            }
+            finalStorageKey = buildStorageKey(upload.purpose, extension);
             await this.storageProvider.putObject(finalStorageKey, finalBuffer, finalMimeType);
             wroteNewObject = true;
         }

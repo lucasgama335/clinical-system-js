@@ -150,10 +150,22 @@ export class UploadsController {
             throw new AppError(message, 400, 'UPLOAD_INVALID_CONTENT_TYPE');
         }
 
+        const rawContentLength = typeof req.headers['content-length'] === 'string' ? req.headers['content-length'] : undefined;
+        let maxBodyBytes = MAX_LOCAL_UPLOAD_BODY_BYTES;
+        if (typeof this.uploadsService.validatePendingLocalUpload === 'function') {
+            const validatedUpload = await this.uploadsService.validatePendingLocalUpload({
+                uploadId,
+                actorId: req.user.id,
+                contentType: parsedContentType.data,
+                contentLengthHeader: rawContentLength,
+            });
+            maxBodyBytes = validatedUpload.sizeBytes;
+        }
+
         let body: Buffer;
         try {
-            assertValidContentLengthHeader(req.headers['content-length'], MAX_LOCAL_UPLOAD_BODY_BYTES);
-            body = await readRequestBodyWithLimit(req, MAX_LOCAL_UPLOAD_BODY_BYTES);
+            assertValidContentLengthHeader(req.headers['content-length'], maxBodyBytes);
+            body = await readRequestBodyWithLimit(req, maxBodyBytes);
         } catch (error) {
             if (error instanceof AppError && error.statusCode === 413) {
                 res.setHeader('Connection', 'close');

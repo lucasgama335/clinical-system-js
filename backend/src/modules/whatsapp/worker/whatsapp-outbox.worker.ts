@@ -25,6 +25,15 @@ import { decryptWhatsappPayload } from '../providers/whatsapp-payload.crypto';
 import { WhatsAppProviderError, type IWhatsAppProvider } from '../providers/whatsapp.provider';
 import type { WhatsappEmailFallbackService } from '../services/whatsapp-email-fallback.service';
 
+function widMatchesBrazilianPhone(wid: string, normalizedPhone: string): boolean {
+    const widDigits = wid.split('@')[0]?.replace(/\D/g, '') ?? '';
+    const phoneDigits = normalizedPhone.replace(/\D/g, '');
+    if (!widDigits || !phoneDigits) return false;
+    if (widDigits === phoneDigits) return true;
+    const stripNine = (digits: string): string => (digits.startsWith('55') && digits.length === 13 && digits[4] === '9' ? digits.slice(0, 4) + digits.slice(5) : digits);
+    return stripNine(widDigits) === stripNine(phoneDigits);
+}
+
 const DEFAULT_POLL_INTERVAL_MS = 15_000;
 const MAX_WORKER_ID_LENGTH = 120;
 const MAX_CONSECUTIVE_FAILURES = 3;
@@ -474,7 +483,7 @@ export function startWhatsappOutboxWorker(deps: WhatsappOutboxWorkerDeps): Whats
         // 1) Resolver/confirmar a conta WhatsApp do destinatário (cache em patients.whatsapp_wid)
         let wid: string | null;
         const cachedWid = prepared.kind === 'patient' ? (prepared.patient.whatsappWid ?? null) : null;
-        if (cachedWid) {
+        if (cachedWid && widMatchesBrazilianPhone(cachedWid, prepared.normalizedPhone)) {
             wid = cachedWid;
         } else {
             try {

@@ -1,7 +1,18 @@
 import { normalizeDigits } from '@/common/utils/cpf';
 import { escapeLikePattern } from '@/common/utils/escape-like';
 import { DatabaseType, TransactionClient } from '@/database';
-import { appointments, patientAccessGrants, patientClinicalEvolutions, patientClinicalProfiles, patients, patientTomographies } from '@/database/schema';
+import {
+    appointments,
+    patientAccessGrants,
+    patientAnthropometricAssessments,
+    patientClinicalEvolutions,
+    patientClinicalProfiles,
+    patientDocuments,
+    patientOdontograms,
+    patients,
+    patientTomographies,
+    patientTomographyImports,
+} from '@/database/schema';
 import { and, count, desc, eq, exists, gt, gte, ilike, isNotNull, isNull, like, lte, ne, or, SQL, sql } from 'drizzle-orm';
 import { IPatientAccessLinkRepository } from '../shared/patient-access-policy';
 import { CreatePatientPersistenceInput, Patient, PatientListAccessScope, PatientsFilters, PatientsFindManyResponse, UpdatePatientPersistenceInput } from './patients.types';
@@ -170,7 +181,39 @@ export class DrizzlePatientsRepository implements IPatientsRepository, IPatientA
             .from(patientTomographies)
             .where(eq(patientTomographies.patientId, patientId))
             .limit(1);
-        return Boolean(tomography);
+        if (tomography) {
+            return true;
+        }
+        const [document] = await executor
+            .select({ id: patientDocuments.id })
+            .from(patientDocuments)
+            .where(eq(patientDocuments.patientId, patientId))
+            .limit(1);
+        if (document) {
+            return true;
+        }
+        const [odontogram] = await executor
+            .select({ id: patientOdontograms.id })
+            .from(patientOdontograms)
+            .where(eq(patientOdontograms.patientId, patientId))
+            .limit(1);
+        if (odontogram) {
+            return true;
+        }
+        const [anthropometry] = await executor
+            .select({ id: patientAnthropometricAssessments.id })
+            .from(patientAnthropometricAssessments)
+            .where(eq(patientAnthropometricAssessments.patientId, patientId))
+            .limit(1);
+        if (anthropometry) {
+            return true;
+        }
+        const [activeImport] = await executor
+            .select({ id: patientTomographyImports.id })
+            .from(patientTomographyImports)
+            .where(and(eq(patientTomographyImports.patientId, patientId), sql`${patientTomographyImports.status} IN ('pending_upload', 'queued', 'processing')`))
+            .limit(1);
+        return Boolean(activeImport);
     }
 
     async hasDirectLinkToPatient(actorId: string, patientId: string): Promise<boolean> {

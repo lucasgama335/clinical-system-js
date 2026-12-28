@@ -36,24 +36,63 @@ const refreshClient = axios.create({
     headers: defaultHeaders,
 });
 
-type AuthBroadcastMessage = { type: 'TOKEN_REFRESHED'; accessToken: string } | { type: 'LOGOUT' };
+type AuthBroadcastMessage =
+    | { type: 'TOKEN_REFRESHED'; accessToken: string; userId?: string }
+    | { type: 'LOGOUT' };
 
 const authChannel =
     typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('vertice-auth') : null;
 
 let refreshPromise: Promise<string> | null = null;
 let authEpoch = 0;
+let sessionCacheResetHandler: (() => void) | null = null;
+
+export function registerSessionCacheReset(handler: () => void): void {
+    sessionCacheResetHandler = handler;
+}
+
+function extractJwtSubject(token: string | null): string | null {
+    if (!token) return null;
+    try {
+        const parts = token.split('.');
+        if (parts.length < 2) return null;
+        const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+        const payload = JSON.parse(atob(padded)) as { sub?: unknown };
+        return typeof payload.sub === 'string' && payload.sub.length > 0 ? payload.sub : null;
+    } catch {
+        return null;
+    }
+}
+
+export function clearAllSessionCaches(): void {
+    clearAvatarObjectUrlCache();
+    sessionCacheResetHandler?.();
+}
+
+function shouldClearCacheForIncomingToken(nextToken: string, incomingUserId?: string): boolean {
+    const prevToken = useAuthStore.getState().accessToken;
+    const prevSub = extractJwtSubject(prevToken);
+    const nextSub = incomingUserId ?? extractJwtSubject(nextToken);
+    return Boolean(prevSub && nextSub && prevSub !== nextSub);
+}
 
 if (authChannel) {
     authChannel.onmessage = (event: MessageEvent<AuthBroadcastMessage>) => {
         if (event.data.type === 'LOGOUT') {
             authEpoch += 1;
-            clearAvatarObjectUrlCache();
+            refreshPromise = null;
+            clearAllSessionCaches();
             useAuthStore.getState().clearAccessToken();
             return;
         }
 
         if (event.data.type === 'TOKEN_REFRESHED') {
+            if (shouldClearCacheForIncomingToken(event.data.accessToken, event.data.userId)) {
+                authEpoch += 1;
+                refreshPromise = null;
+                clearAllSessionCaches();
+            }
             useAuthStore.getState().setAccessToken(event.data.accessToken);
         }
     };
@@ -67,7 +106,7 @@ function isPublicAuthRoute(url?: string): boolean {
     );
 }
 
-function isDefinitiveAuthRejection(error: unknown): boolean {
+export function isDefinitiveAuthRejection(error: unknown): boolean {
     if (!axios.isAxiosError(error)) return false;
     const status = error.response?.status;
     return status === 401 || status === 403;
@@ -75,7 +114,8 @@ function isDefinitiveAuthRejection(error: unknown): boolean {
 
 export function invalidateLocalSession(broadcast = true): void {
     authEpoch += 1;
-    clearAvatarObjectUrlCache();
+    refreshPromise = null;
+    clearAllSessionCaches();
     useAuthStore.getState().clearAccessToken();
 
     if (broadcast) {
@@ -83,13 +123,20 @@ export function invalidateLocalSession(broadcast = true): void {
     }
 }
 
-export function syncAccessToken(accessToken: string, broadcast = true): void {
+export function syncAccessToken(accessToken: string, broadcast = true, userId?: string): void {
+    if (shouldClearCacheForIncomingToken(accessToken, userId)) {
+        authEpoch += 1;
+        refreshPromise = null;
+        clearAllSessionCaches();
+    }
     useAuthStore.getState().setAccessToken(accessToken);
 
     if (broadcast) {
+        const resolvedUserId = userId ?? extractJwtSubject(accessToken) ?? undefined;
         authChannel?.postMessage({
             type: 'TOKEN_REFRESHED',
             accessToken,
+            ...(resolvedUserId ? { userId: resolvedUserId } : {}),
         } satisfies AuthBroadcastMessage);
     }
 }
@@ -129,9 +176,12 @@ async function runCrossTabSafeRefresh(requestEpoch: number): Promise<string> {
 export function refreshAccessToken(): Promise<string> {
     if (!refreshPromise) {
         const requestEpoch = authEpoch;
-        refreshPromise = runCrossTabSafeRefresh(requestEpoch).finally(() => {
-            refreshPromise = null;
+        const promise = runCrossTabSafeRefresh(requestEpoch).finally(() => {
+            if (refreshPromise === promise) {
+                refreshPromise = null;
+            }
         });
+        refreshPromise = promise;
     }
     return refreshPromise;
 }
@@ -158,6 +208,15 @@ apiClient.interceptors.response.use(
             if (typeof window !== 'undefined') {
                 window.dispatchEvent(new Event(CONSENTS_COMPLIANCE_REQUIRED_EVENT));
             }
+            return Promise.reject(error);
+        }
+
+        if (
+            error.response?.status === 401 &&
+            original?._retry &&
+            !isPublicAuthRoute(original.url)
+        ) {
+            invalidateLocalSession(true);
             return Promise.reject(error);
         }
 

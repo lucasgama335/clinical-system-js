@@ -1,4 +1,6 @@
 import { getValidatedQuery } from '@/common/http/typed-request';
+import { logger } from '@/common/utils/logger';
+import * as Sentry from '@sentry/node';
 import { Request, Response } from 'express';
 import type { InactivePatientsExportQuery, InactivePatientsListQuery, InactivePatientsSummaryQuery, MetricsOverviewQuery, MetricsRankingQuery } from './schemas/metrics.schemas';
 import type { MetricsService } from './services/metrics.service';
@@ -47,10 +49,26 @@ export class MetricsController {
         res.setHeader('Content-Disposition', `attachment; filename="pacientes-inativos-${query.preset}-${new Date().toISOString().slice(0, 10)}.csv"`);
         res.setHeader('Cache-Control', 'no-store');
         res.status(200);
-        for await (const chunk of this.metricsService.streamInactivePatientsCsv(query, req.user.id)) {
-            res.write(chunk);
+        try {
+            for await (const chunk of this.metricsService.streamInactivePatientsCsv(query, req.user.id)) {
+                if (req.destroyed || res.destroyed) {
+                    break;
+                }
+                res.write(chunk);
+            }
+            if (!res.destroyed && !res.writableEnded) {
+                res.end();
+            }
+        } catch (error) {
+            if (!res.headersSent) {
+                throw error;
+            }
+            logger.error({ err: error, userId: req.user.id }, '[MetricsController] Erro durante streaming de CSV de pacientes inativos.');
+            Sentry.captureException(error);
+            if (!res.destroyed) {
+                res.destroy(error instanceof Error ? error : undefined);
+            }
         }
-        res.end();
         return res;
     };
 }

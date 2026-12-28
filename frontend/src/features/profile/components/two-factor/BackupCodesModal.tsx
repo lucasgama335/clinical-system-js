@@ -48,7 +48,7 @@ export function BackupCodesModal({ open, codes, onClose }: BackupCodesModalProps
         link.href = url;
         link.download = `${appSlug}-codigos-recuperacao-2fa.txt`;
         link.click();
-        URL.revokeObjectURL(url);
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
 
     return (

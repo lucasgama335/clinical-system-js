@@ -299,7 +299,7 @@ export function FollowUpBoard({
                                         <FollowUpCard
                                             key={item.id}
                                             item={item}
-                                            canManage={canManage}
+                                            canManage={canManage && movingCaseId !== item.id}
                                             dragging={
                                                 draggingId === item.id || movingCaseId === item.id
                                             }

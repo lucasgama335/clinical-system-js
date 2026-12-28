@@ -803,7 +803,7 @@ describe('[UNIT TEST]: Módulo de Agendamentos - AppointmentsService', () => {
 
             const ownCancelledDetail = await service.show(cancelled.id, DOCTOR_A_ID);
             expect(ownCancelledDetail.patientAvatarUrl).toBeNull();
-            expect(ownCancelledDetail.linkedPatient?.avatarUrl).toBeNull();
+            expect(ownCancelledDetail.linkedPatient).toBeNull();
             expect(ownCancelledDetail.professionalAvatarUrl).toBe(avatarUrl(DOCTOR_A_AVATAR_UPLOAD_ID));
 
             await grantsRepo.create({
@@ -817,7 +817,7 @@ describe('[UNIT TEST]: Módulo de Agendamentos - AppointmentsService', () => {
 
             const readerWithoutLink = await service.show(created.id, DOCTOR_B_ID);
             expect(readerWithoutLink.patientAvatarUrl).toBeNull();
-            expect(readerWithoutLink.linkedPatient?.avatarUrl).toBeNull();
+            expect(readerWithoutLink.linkedPatient).toBeNull();
             expect(readerWithoutLink.professionalAvatarUrl).toBe(avatarUrl(DOCTOR_A_AVATAR_UPLOAD_ID));
 
             linkedPatientsByUser.get(DOCTOR_B_ID)?.add(PATIENT_A_ID);

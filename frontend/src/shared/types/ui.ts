@@ -4,7 +4,7 @@ export type SidebarColorScheme = 'neutral' | 'primary';
 export type SeasonalThemeId =
     'new-year' | 'carnival' | 'easter' | 'sao-joao' | 'halloween' | 'christmas';
 export type SeasonalOverrideMode = 'auto' | SeasonalThemeId;
-export type ToastVariant = 'success' | 'error' | 'info';
+export type ToastVariant = 'success' | 'error' | 'warning' | 'info';
 export interface ToastItem {
     id: string;
     title: string;

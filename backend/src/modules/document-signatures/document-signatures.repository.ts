@@ -1,6 +1,6 @@
 import { DatabaseType, TransactionClient } from '@/database';
 import { documentSignatureRequests, documentSignatureSigners, documentSignatureWebhookEvents } from '@/database/schema';
-import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, ne, or } from 'drizzle-orm';
 import type {
     CreateSignatureRequestPersistenceInput,
     CreateSignatureSignerPersistenceInput,
@@ -40,18 +40,34 @@ export interface UpdateSignatureSignerPatch {
 }
 
 export interface IDocumentSignaturesRepository {
-    createRequest(input: CreateSignatureRequestPersistenceInput, signers: CreateSignatureSignerPersistenceInput[]): Promise<DocumentSignatureRequestWithSigners>;
+    createRequest(input: CreateSignatureRequestPersistenceInput, signers: CreateSignatureSignerPersistenceInput[], tx?: TransactionClient): Promise<DocumentSignatureRequestWithSigners>;
     findById(requestId: string): Promise<DocumentSignatureRequestWithSigners | null>;
+    findByUploadId?(uploadId: string): Promise<DocumentSignatureRequestWithSigners | null>;
     findLatestByTarget(targetType: DocumentSignatureTargetType, targetId: string): Promise<DocumentSignatureRequestWithSigners | null>;
     findLatestByTargets(targetType: DocumentSignatureTargetType, targetIds: readonly string[]): Promise<DocumentSignatureRequestWithSigners[]>;
     findActiveByTarget(targetType: DocumentSignatureTargetType, targetId: string): Promise<DocumentSignatureRequestWithSigners | null>;
     findByAutentiqueDocumentId(autentiqueDocumentId: string): Promise<DocumentSignatureRequestWithSigners | null>;
-    hasBlockingSignature(targetType: DocumentSignatureTargetType, targetId: string): Promise<boolean>;
+    hasBlockingSignature(targetType: DocumentSignatureTargetType, targetId: string, tx?: TransactionClient): Promise<boolean>;
     findUploadIdsByTarget(targetType: DocumentSignatureTargetType, targetId: string, tx?: TransactionClient): Promise<string[]>;
     updateRequest(requestId: string, patch: UpdateSignatureRequestPatch, tx?: TransactionClient): Promise<DocumentSignatureRequestRecord | null>;
+    updateRequestIfStatusIn(
+        requestId: string,
+        allowedStatuses: readonly DocumentSignatureStatus[],
+        patch: UpdateSignatureRequestPatch,
+        tx?: TransactionClient,
+    ): Promise<DocumentSignatureRequestRecord | null>;
+    updateRequestIfStatusNot(
+        requestId: string,
+        excludedStatus: DocumentSignatureStatus,
+        patch: UpdateSignatureRequestPatch,
+        tx?: TransactionClient,
+    ): Promise<DocumentSignatureRequestRecord | null>;
+    setSignedFileUploadIdIfUnset(requestId: string, uploadId: string, tx?: TransactionClient): Promise<DocumentSignatureRequestRecord | null>;
+    setCertificateFileUploadIdIfUnset(requestId: string, uploadId: string, tx?: TransactionClient): Promise<DocumentSignatureRequestRecord | null>;
     updateSigner(signerId: string, patch: UpdateSignatureSignerPatch, tx?: TransactionClient): Promise<DocumentSignatureSignerRecord | null>;
     insertWebhookEvent(input: CreateWebhookEventInput): Promise<DocumentSignatureWebhookEventRecord | null>;
     markWebhookProcessed(eventRecordId: string, input: { requestId: string | null; error: string | null }): Promise<void>;
+    transaction?<T>(fn: (tx: TransactionClient) => Promise<T>): Promise<T>;
 }
 
 function targetColumn(targetType: DocumentSignatureTargetType) {
@@ -90,8 +106,8 @@ export class DrizzleDocumentSignaturesRepository implements IDocumentSignaturesR
         return requests.map((request) => ({ request, signers: byRequest.get(request.id) ?? [] }));
     }
 
-    async createRequest(input: CreateSignatureRequestPersistenceInput, signers: CreateSignatureSignerPersistenceInput[]): Promise<DocumentSignatureRequestWithSigners> {
-        return this.db.transaction(async (tx) => {
+    async createRequest(input: CreateSignatureRequestPersistenceInput, signers: CreateSignatureSignerPersistenceInput[], externalTx?: TransactionClient): Promise<DocumentSignatureRequestWithSigners> {
+        const execute = async (tx: TransactionClient) => {
             const now = new Date();
             const [created] = await tx
                 .insert(documentSignatureRequests)
@@ -137,7 +153,8 @@ export class DrizzleDocumentSignaturesRepository implements IDocumentSignaturesR
                 }
             }
             return { request: created, signers: insertedSigners };
-        });
+        };
+        return externalTx ? execute(externalTx) : this.db.transaction(execute);
     }
 
     async findById(requestId: string): Promise<DocumentSignatureRequestWithSigners | null> {
@@ -220,11 +237,34 @@ export class DrizzleDocumentSignaturesRepository implements IDocumentSignaturesR
         return hydrated ?? null;
     }
 
-    async hasBlockingSignature(targetType: DocumentSignatureTargetType, targetId: string): Promise<boolean> {
+    async findByUploadId(uploadId: string): Promise<DocumentSignatureRequestWithSigners | null> {
+        if (!UUID_REGEX.test(uploadId)) {
+            return null;
+        }
+        const [request] = await this.db
+            .select()
+            .from(documentSignatureRequests)
+            .where(
+                or(
+                    eq(documentSignatureRequests.originalPdfUploadId, uploadId),
+                    eq(documentSignatureRequests.signedFileUploadId, uploadId),
+                    eq(documentSignatureRequests.certificateFileUploadId, uploadId),
+                ),
+            )
+            .limit(1);
+        if (!request) {
+            return null;
+        }
+        const [hydrated] = await this.hydrate([request]);
+        return hydrated ?? null;
+    }
+
+    async hasBlockingSignature(targetType: DocumentSignatureTargetType, targetId: string, tx?: TransactionClient): Promise<boolean> {
         if (!UUID_REGEX.test(targetId)) {
             return false;
         }
-        const [row] = await this.db
+        const executor = tx ?? this.db;
+        const [row] = await executor
             .select({ id: documentSignatureRequests.id })
             .from(documentSignatureRequests)
             .where(and(eq(documentSignatureRequests.targetType, targetType), eq(targetColumn(targetType), targetId), inArray(documentSignatureRequests.status, BLOCKING_STATUSES)))
@@ -265,6 +305,72 @@ export class DrizzleDocumentSignaturesRepository implements IDocumentSignaturesR
             .where(eq(documentSignatureRequests.id, requestId))
             .returning();
         return updated ?? null;
+    }
+
+    async updateRequestIfStatusIn(
+        requestId: string,
+        allowedStatuses: readonly DocumentSignatureStatus[],
+        patch: UpdateSignatureRequestPatch,
+        tx?: TransactionClient,
+    ): Promise<DocumentSignatureRequestRecord | null> {
+        if (!UUID_REGEX.test(requestId) || allowedStatuses.length === 0) {
+            return null;
+        }
+        const executor = tx ?? this.db;
+        const [updated] = await executor
+            .update(documentSignatureRequests)
+            .set({ ...patch, updatedAt: new Date() })
+            .where(and(eq(documentSignatureRequests.id, requestId), inArray(documentSignatureRequests.status, [...allowedStatuses])))
+            .returning();
+        return updated ?? null;
+    }
+
+    async updateRequestIfStatusNot(
+        requestId: string,
+        excludedStatus: DocumentSignatureStatus,
+        patch: UpdateSignatureRequestPatch,
+        tx?: TransactionClient,
+    ): Promise<DocumentSignatureRequestRecord | null> {
+        if (!UUID_REGEX.test(requestId)) {
+            return null;
+        }
+        const executor = tx ?? this.db;
+        const [updated] = await executor
+            .update(documentSignatureRequests)
+            .set({ ...patch, updatedAt: new Date() })
+            .where(and(eq(documentSignatureRequests.id, requestId), ne(documentSignatureRequests.status, excludedStatus)))
+            .returning();
+        return updated ?? null;
+    }
+
+    async setSignedFileUploadIdIfUnset(requestId: string, uploadId: string, tx?: TransactionClient): Promise<DocumentSignatureRequestRecord | null> {
+        if (!UUID_REGEX.test(requestId)) {
+            return null;
+        }
+        const executor = tx ?? this.db;
+        const [updated] = await executor
+            .update(documentSignatureRequests)
+            .set({ signedFileUploadId: uploadId, updatedAt: new Date() })
+            .where(and(eq(documentSignatureRequests.id, requestId), isNull(documentSignatureRequests.signedFileUploadId)))
+            .returning();
+        return updated ?? null;
+    }
+
+    async setCertificateFileUploadIdIfUnset(requestId: string, uploadId: string, tx?: TransactionClient): Promise<DocumentSignatureRequestRecord | null> {
+        if (!UUID_REGEX.test(requestId)) {
+            return null;
+        }
+        const executor = tx ?? this.db;
+        const [updated] = await executor
+            .update(documentSignatureRequests)
+            .set({ certificateFileUploadId: uploadId, updatedAt: new Date() })
+            .where(and(eq(documentSignatureRequests.id, requestId), isNull(documentSignatureRequests.certificateFileUploadId)))
+            .returning();
+        return updated ?? null;
+    }
+
+    async transaction<T>(fn: (tx: TransactionClient) => Promise<T>): Promise<T> {
+        return this.db.transaction(fn);
     }
 
     async updateSigner(signerId: string, patch: UpdateSignatureSignerPatch, tx?: TransactionClient): Promise<DocumentSignatureSignerRecord | null> {

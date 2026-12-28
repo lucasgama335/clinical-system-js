@@ -127,7 +127,10 @@ export class TvDisplaysService {
         if (!display) {
             throw new AppError('Painel de TV não encontrado.', 404);
         }
-        const pairing = await this.pairingStore.findByCode(data.code);
+        const pairing =
+            typeof this.pairingStore.claimByCode === 'function'
+                ? await this.pairingStore.claimByCode(data.code)
+                : await this.pairingStore.findByCode(data.code);
         if (!pairing || pairing.status !== 'pending') {
             throw new AppError('Código de pareamento inválido ou expirado.', 400, 'TV_PAIRING_INVALID');
         }

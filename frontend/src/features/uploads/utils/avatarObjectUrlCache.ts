@@ -4,16 +4,20 @@ export interface AvatarFetchErrorMeta {
 }
 
 const MAX_CACHED_AVATARS = 150;
+const MAX_CACHE_BYTES = 50 * 1024 * 1024;
+const MAX_SINGLE_ENTRY_BYTES = 10 * 1024 * 1024;
 const NEGATIVE_TTL_PERMANENT_MS = 60_000;
 const NEGATIVE_TTL_TRANSIENT_MS = 10_000;
 const DEFAULT_REVOKE_DELAY_MS = 10_000;
 
 const objectUrlCache = new Map<string, string>();
+const objectUrlSizes = new Map<string, number>();
 const failureCache = new Map<string, number>();
 const inflightRequests = new Map<string, Promise<string | null>>();
 const pendingRevokeTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 let cacheEpoch = 0;
+let totalCachedBytes = 0;
 
 function cancelPendingRevoke(objectUrl: string): void {
     const timer = pendingRevokeTimers.get(objectUrl);
@@ -65,19 +69,27 @@ function isInNegativeCache(src: string): boolean {
     return true;
 }
 
-function storeObjectUrl(src: string, objectUrl: string): void {
+function storeObjectUrl(src: string, objectUrl: string, sizeBytes: number): void {
     const previous = objectUrlCache.get(src);
     if (previous && previous !== objectUrl) {
         scheduleRevokeObjectUrl(previous);
     }
+    const previousSize = objectUrlSizes.get(src) ?? 0;
+    totalCachedBytes = Math.max(0, totalCachedBytes - previousSize);
     objectUrlCache.delete(src);
+    objectUrlSizes.delete(src);
     objectUrlCache.set(src, objectUrl);
+    objectUrlSizes.set(src, sizeBytes);
+    totalCachedBytes += sizeBytes;
 
-    while (objectUrlCache.size > MAX_CACHED_AVATARS) {
+    while (objectUrlCache.size > MAX_CACHED_AVATARS || totalCachedBytes > MAX_CACHE_BYTES) {
         const oldestKey = objectUrlCache.keys().next().value;
         if (oldestKey === undefined) break;
         const oldestUrl = objectUrlCache.get(oldestKey);
+        const oldestSize = objectUrlSizes.get(oldestKey) ?? 0;
         objectUrlCache.delete(oldestKey);
+        objectUrlSizes.delete(oldestKey);
+        totalCachedBytes = Math.max(0, totalCachedBytes - oldestSize);
         if (oldestUrl) {
             scheduleRevokeObjectUrl(oldestUrl);
         }
@@ -120,7 +132,9 @@ export function getOrFetchAvatarObjectUrl(
             }
             failureCache.delete(src);
             const objectUrl = URL.createObjectURL(blob);
-            storeObjectUrl(src, objectUrl);
+            if (blob.size <= MAX_SINGLE_ENTRY_BYTES) {
+                storeObjectUrl(src, objectUrl, blob.size);
+            }
             return objectUrl;
         })
         .catch((error: unknown) => {
@@ -153,7 +167,10 @@ export function evictAvatarObjectUrl(src: string | null | undefined, delayed = t
     failureCache.delete(src);
     const existing = objectUrlCache.get(src);
     if (!existing) return;
+    const size = objectUrlSizes.get(src) ?? 0;
     objectUrlCache.delete(src);
+    objectUrlSizes.delete(src);
+    totalCachedBytes = Math.max(0, totalCachedBytes - size);
     scheduleRevokeObjectUrl(existing, delayed ? DEFAULT_REVOKE_DELAY_MS : 0);
 }
 
@@ -167,6 +184,8 @@ export function clearAvatarObjectUrlCache(): void {
         URL.revokeObjectURL(objectUrl);
     }
     objectUrlCache.clear();
+    objectUrlSizes.clear();
+    totalCachedBytes = 0;
 
     for (const [objectUrl, timer] of pendingRevokeTimers.entries()) {
         clearTimeout(timer);

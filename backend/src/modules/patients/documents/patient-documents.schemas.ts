@@ -183,7 +183,12 @@ export const createPatientDocumentSchema = documentUnionSchema.superRefine((data
     }
 });
 
-export const updatePatientDocumentSchema = createPatientDocumentSchema;
+export const updatePatientDocumentSchema = z.intersection(
+    createPatientDocumentSchema,
+    z.object({
+        expectedUpdatedAt: z.iso.datetime({ offset: true }).optional(),
+    }),
+);
 
 export const patientDocumentParamsSchema = z.object({
     id: z.string().uuid('ID de paciente inválido.'),

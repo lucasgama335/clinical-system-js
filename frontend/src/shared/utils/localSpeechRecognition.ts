@@ -58,6 +58,7 @@ interface SessionRuntime {
     nextResultIndex: number;
     stopRequested: boolean;
     failed: boolean;
+    consecutiveAbortedErrors: number;
 }
 
 type TimerKey = 'elapsed' | 'restart' | 'stopFallback';
@@ -188,6 +189,7 @@ export class LocalSpeechDictation {
             nextResultIndex: 0,
             stopRequested: false,
             failed: false,
+            consecutiveAbortedErrors: 0,
         };
         this.runtime = runtime;
         if (!this.startRecognitionInstance(runtime)) {
@@ -388,6 +390,7 @@ export class LocalSpeechDictation {
             const transcript = result?.[0]?.transcript ?? '';
             if (result?.isFinal) {
                 runtime.nextResultIndex = index + 1;
+                runtime.consecutiveAbortedErrors = 0;
                 const normalized = transcript.trim();
                 if (normalized.length > 0) {
                     this.callbacks.onFinal?.(normalized);
@@ -410,8 +413,24 @@ export class LocalSpeechDictation {
             // Eventos não fatais: se não estamos parando, retoma a escuta sem depender do `end`.
             if (runtime.stopRequested) return;
             this.detachRecognition(recognition);
+            try {
+                recognition.abort();
+            } catch {
+                // ignore
+            }
             runtime.recognition = null;
             this.resetInterim();
+            if (error === 'aborted') {
+                runtime.consecutiveAbortedErrors += 1;
+                if (runtime.consecutiveAbortedErrors >= 5) {
+                    runtime.failed = true;
+                    this.finalizeSession();
+                    this.callbacks.onError?.('generic');
+                    return;
+                }
+            } else {
+                runtime.consecutiveAbortedErrors = 0;
+            }
             this.scheduleRestart(runtime);
             return;
         }
@@ -443,6 +462,10 @@ export class LocalSpeechDictation {
 
     private scheduleRestart(runtime: SessionRuntime): void {
         this.clearTimer('restart');
+        const backoffDelay =
+            runtime.consecutiveAbortedErrors > 0
+                ? Math.min(this.restartDelayMs * Math.pow(2, runtime.consecutiveAbortedErrors), 2000)
+                : this.restartDelayMs;
         this.timers.restart = window.setTimeout(() => {
             this.timers.restart = null;
             if (this.disposed || this.runtime !== runtime) return;
@@ -451,7 +474,7 @@ export class LocalSpeechDictation {
                 this.finalizeSession();
                 this.callbacks.onError?.('generic');
             }
-        }, this.restartDelayMs);
+        }, backoffDelay);
     }
 
     private startElapsedTimer(runtime: SessionRuntime): void {

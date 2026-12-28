@@ -118,9 +118,10 @@ function getWeekStartIso(iso: string): string {
 
 function generateBucketKeys(startIso: string, endIso: string, granularity: MetricsGranularity): string[] {
     const keys: string[] = [];
+    const endTime = parseIsoDateUtc(endIso).getTime();
     if (granularity === 'day') {
         let cursor = startIso;
-        while (cursor <= endIso) {
+        while (parseIsoDateUtc(cursor).getTime() <= endTime) {
             keys.push(cursor);
             cursor = addDaysIso(cursor, 1);
         }
@@ -128,14 +129,14 @@ function generateBucketKeys(startIso: string, endIso: string, granularity: Metri
     }
     if (granularity === 'week') {
         let cursor = getWeekStartIso(startIso);
-        while (cursor <= endIso) {
+        while (parseIsoDateUtc(cursor).getTime() <= endTime) {
             keys.push(cursor);
             cursor = addDaysIso(cursor, 7);
         }
         return keys;
     }
     let cursor = `${startIso.slice(0, 7)}-01`;
-    while (cursor <= endIso) {
+    while (parseIsoDateUtc(cursor).getTime() <= endTime) {
         keys.push(cursor);
         const date = parseIsoDateUtc(cursor);
         date.setUTCMonth(date.getUTCMonth() + 1);
@@ -238,6 +239,9 @@ export class MetricsService {
         const spanDays = diffDaysInclusive(startDate, endDate);
         if (spanDays <= 0) {
             throw new AppError('A data final deve ser igual ou posterior à data inicial.', 400);
+        }
+        if (spanDays > 731) {
+            throw new AppError('O intervalo máximo permitido é de 24 meses (731 dias).', 400);
         }
         const previousEndDate = addDaysIso(startDate, -1);
         const previousStartDate = addDaysIso(previousEndDate, -(spanDays - 1));

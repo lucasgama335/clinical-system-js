@@ -208,10 +208,14 @@ export class DentalFollowupsService {
             this.deps.userPermissionsProvider.getPermissions(actorId),
         ]);
 
+        const canReadAnyAppointment = permissions.includes(PERMISSIONS.ALL) || permissions.includes(PERMISSIONS.APPOINTMENTS_SHOW_ALL);
+        const canReadOwnAppointment = READ_APPOINTMENT_PERMISSIONS.some((permission) => permissions.includes(permission));
+        let canReadAppointment = canReadAnyAppointment;
         let appointment: DentalFollowupDetail['appointment'] = null;
-        if (row.appointmentId && READ_APPOINTMENT_PERMISSIONS.some((permission) => permissions.includes(permission))) {
+        if (row.appointmentId && (canReadAnyAppointment || canReadOwnAppointment)) {
             const record = await this.deps.appointmentsRepository.findById(row.appointmentId, false);
-            if (record) {
+            if (record && (canReadAnyAppointment || record.professionalId === actorId)) {
+                canReadAppointment = true;
                 appointment = {
                     id: record.id,
                     startsAt: record.startsAt.toISOString(),
@@ -223,13 +227,15 @@ export class DentalFollowupsService {
             }
         }
 
+        const canReadAnyFinancial = READ_ANY_FINANCIAL_PERMISSIONS.some((permission) => permissions.includes(permission));
+        let canReadFinancial = canReadAnyFinancial;
         let financialOrder: DentalFollowupDetail['financialOrder'] = null;
         if (row.financialOrderId) {
             const order = await this.deps.financialOrdersRepository.findById(row.financialOrderId);
             if (order) {
-                const canReadAny = READ_ANY_FINANCIAL_PERMISSIONS.some((permission) => permissions.includes(permission));
                 const canReadOwn = permissions.includes(PERMISSIONS.FINANCIAL_SHOW) && order.items.some((item) => item.professionalId === actorId);
-                if (canReadAny || canReadOwn) {
+                if (canReadAnyFinancial || canReadOwn) {
+                    canReadFinancial = true;
                     financialOrder = {
                         id: order.id,
                         status: order.status,
@@ -240,13 +246,30 @@ export class DentalFollowupsService {
             }
         }
 
+        const sanitizedHistory = history.map((entry) => {
+            if (!entry.metadata) return entry;
+            const hasAppointmentMeta = 'appointment' in entry.metadata && !canReadAppointment;
+            const rawFinancialMeta = entry.metadata.financialOrder;
+            const historicalOrderId =
+                typeof rawFinancialMeta === 'object' && rawFinancialMeta !== null && 'id' in rawFinancialMeta
+                    ? String((rawFinancialMeta as { id?: unknown }).id ?? '')
+                    : '';
+            const canSeeHistoricalOrder = canReadAnyFinancial || (canReadFinancial && Boolean(row.financialOrderId) && historicalOrderId === row.financialOrderId);
+            const hasFinancialMeta = 'financialOrder' in entry.metadata && !canSeeHistoricalOrder;
+            if (!hasAppointmentMeta && !hasFinancialMeta) return entry;
+            const nextMetadata = { ...entry.metadata };
+            if (hasAppointmentMeta) delete nextMetadata.appointment;
+            if (hasFinancialMeta) delete nextMetadata.financialOrder;
+            return { ...entry, metadata: nextMetadata };
+        });
+
         return {
             ...this.toSummary(row),
             labInstructions: row.labInstructions,
             appointment,
             financialOrder,
             notes,
-            history,
+            history: sanitizedHistory,
         };
     }
 
@@ -369,6 +392,13 @@ export class DentalFollowupsService {
             const updateData: Parameters<IDentalFollowupsRepository['update']>[1] = { updatedById: actorId };
 
             if (input.patientId !== undefined && input.patientId !== record.patientId) {
+                if (record.appointmentId || record.financialOrderId) {
+                    throw new AppError(
+                        'Remova os vínculos de agendamento e lançamento financeiro antes de alterar o paciente deste caso.',
+                        409,
+                        'DENTAL_FOLLOWUP_PATIENT_LINKED',
+                    );
+                }
                 const patient = await this.validatePatient(input.patientId);
                 updateData.patientId = patient.id;
                 updateData.patientName = patient.name;
@@ -585,7 +615,14 @@ export class DentalFollowupsService {
 
     async updateLinks(id: string, input: UpdateDentalFollowupLinksInput, actorId: string): Promise<{ case: DentalFollowupDetail }> {
         assertActorId(actorId);
-        const actorName = await this.getActorName(actorId);
+        const [actorName, permissions] = await Promise.all([
+            this.getActorName(actorId),
+            this.deps.userPermissionsProvider.getPermissions(actorId),
+        ]);
+        const canReadAnyAppointment = permissions.includes(PERMISSIONS.ALL) || permissions.includes(PERMISSIONS.APPOINTMENTS_SHOW_ALL);
+        const canReadOwnAppointment = READ_APPOINTMENT_PERMISSIONS.some((permission) => permissions.includes(permission));
+        const canReadAnyFinancial = READ_ANY_FINANCIAL_PERMISSIONS.some((permission) => permissions.includes(permission));
+        const canReadOwnFinancial = permissions.includes(PERMISSIONS.FINANCIAL_SHOW);
 
         const changed = await this.deps.followupsRepository.transaction(async (tx) => {
             const record = await this.deps.followupsRepository.findRecordByIdForUpdate(id, tx);
@@ -619,7 +656,13 @@ export class DentalFollowupsService {
                         tx,
                     );
                 } else {
+                    if (!canReadAnyAppointment && !canReadOwnAppointment) {
+                        throw new AppError('Acesso negado. Você não possui permissão para vincular agendamentos.', 403, 'FORBIDDEN');
+                    }
                     const appointment = await this.validateAppointmentLink(record, input.appointmentId);
+                    if (!canReadAnyAppointment && appointment.professionalId !== actorId) {
+                        throw new AppError('Acesso negado. Você não possui permissão para vincular este agendamento.', 403, 'FORBIDDEN');
+                    }
                     linkUpdate.appointmentId = appointment.id;
                     await this.deps.followupsRepository.createHistory(
                         {
@@ -666,7 +709,13 @@ export class DentalFollowupsService {
                         tx,
                     );
                 } else {
+                    if (!canReadAnyFinancial && !canReadOwnFinancial) {
+                        throw new AppError('Acesso negado. Você não possui permissão para vincular registros financeiros.', 403, 'FORBIDDEN');
+                    }
                     const order = await this.validateFinancialOrderLink(record, input.financialOrderId);
+                    if (!canReadAnyFinancial && !order.items.some((item) => item.professionalId === actorId)) {
+                        throw new AppError('Acesso negado. Você não possui permissão para vincular este registro financeiro.', 403, 'FORBIDDEN');
+                    }
                     linkUpdate.financialOrderId = order.id;
                     await this.deps.followupsRepository.createHistory(
                         {

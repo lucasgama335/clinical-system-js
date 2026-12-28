@@ -33,6 +33,8 @@ const strictTimestampOptional = z.union([
         .transform((val) => parseStrictIsoTimestamp(val)!),
 ]);
 
+const MAX_STATEMENT_SPAN_MS = 366 * 24 * 60 * 60 * 1000;
+
 export const payoutStatementQuerySchema = z
     .object({
         professionalId: z.uuid('O ID do profissional não é um UUID válido.').optional(),
@@ -45,6 +47,12 @@ export const payoutStatementQuerySchema = z
                 code: 'custom',
                 path: ['endDate'],
                 message: 'A data inicial não pode ser posterior à data final.',
+            });
+        } else if (data.startDate && data.endDate && data.endDate.getTime() - data.startDate.getTime() > MAX_STATEMENT_SPAN_MS) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['endDate'],
+                message: 'O período do extrato não pode exceder 366 dias.',
             });
         }
     });

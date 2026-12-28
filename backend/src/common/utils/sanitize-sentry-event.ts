@@ -66,30 +66,34 @@ export function sanitizeSensitiveErrorText(value: string): string {
         .replace(CPF_LITERAL_REGEX, '[REDACTED_CPF]');
 }
 
+export function redactSensitiveUrlPath(value: string): string {
+    return value
+        .replace(/(\/api\/public\/appointments\/confirm\/)[^/?#]+/gi, '$1[redacted]')
+        .replace(/(\/api\/tv-panel\/pairing\/)[^/?#]+(\/status)/gi, '$1[redacted]$2');
+}
+
 function stripQueryFromUrl(value: string): string {
     const queryIndex = value.indexOf('?');
-    if (queryIndex === -1) {
-        return value;
-    }
-
-    const hashIndex = value.indexOf('#', queryIndex);
-    return hashIndex === -1 ? value.slice(0, queryIndex) : `${value.slice(0, queryIndex)}${value.slice(hashIndex)}`;
+    const stripped =
+        queryIndex === -1
+            ? value
+            : (() => {
+                  const hashIndex = value.indexOf('#', queryIndex);
+                  return hashIndex === -1 ? value.slice(0, queryIndex) : `${value.slice(0, queryIndex)}${value.slice(hashIndex)}`;
+              })();
+    return redactSensitiveUrlPath(stripped);
 }
 
 function sanitizeSpanText(value: string): string {
-    if (!value.includes('?')) {
-        return value;
+    let next = value;
+    if (next.includes('?')) {
+        if (next.includes('://')) {
+            next = next.replace(URL_WITH_QUERY_REGEX, '$1');
+        } else if (HTTP_METHOD_PATH_WITH_QUERY_REGEX.test(next)) {
+            next = next.replace(/\?[^\s#]*/, '');
+        }
     }
-
-    if (value.includes('://')) {
-        return value.replace(URL_WITH_QUERY_REGEX, '$1');
-    }
-
-    if (HTTP_METHOD_PATH_WITH_QUERY_REGEX.test(value)) {
-        return value.replace(/\?[^\s#]*/, '');
-    }
-
-    return value;
+    return redactSensitiveUrlPath(next);
 }
 
 function stripSensitiveHeaders(headers: Record<string, unknown>): Record<string, unknown> {

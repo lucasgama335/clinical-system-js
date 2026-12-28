@@ -473,21 +473,34 @@ function AppointmentFormDrawerContent({
                 const created = await createMutation.mutateAsync(payload);
                 savedAppointment = created;
                 const servicesToPersist = editedServices ?? initialServices;
+                let servicesFailed = false;
                 if (servicesToPersist && servicesToPersist.length > 0) {
-                    await setServicesMutation.mutateAsync({
-                        appointmentId: created.id,
-                        services: servicesToPersist.map((s) => ({
-                            serviceId: s.serviceId,
-                            quantity: s.quantity,
-                            materialCostCents: s.materialCostCents,
-                        })),
+                    try {
+                        await setServicesMutation.mutateAsync({
+                            appointmentId: created.id,
+                            services: servicesToPersist.map((s) => ({
+                                serviceId: s.serviceId,
+                                quantity: s.quantity,
+                                materialCostCents: s.materialCostCents,
+                            })),
+                        });
+                    } catch {
+                        servicesFailed = true;
+                        addToast({
+                            variant: 'warning',
+                            title: 'Horário agendado, mas serviços não foram salvos',
+                            description:
+                                'Abra o agendamento para vincular os serviços novamente sem duplicar o horário.',
+                        });
+                    }
+                }
+                if (!servicesFailed) {
+                    addToast({
+                        variant: 'success',
+                        title: 'Horário agendado',
+                        description: `${values.patientName.trim()} em ${values.date.split('-').reverse().join('/')} às ${values.startTime}.`,
                     });
                 }
-                addToast({
-                    variant: 'success',
-                    title: 'Horário agendado',
-                    description: `${values.patientName.trim()} em ${values.date.split('-').reverse().join('/')} às ${values.startTime}.`,
-                });
             }
             onSaved(values.date);
             if (savedAppointment) {

@@ -40,12 +40,14 @@ function apiJsonBodyParser(req: Request, res: Response, next: NextFunction): voi
     jsonBodyParser(req, res, next);
 }
 
-// Tokens de confirmação de consulta viajam na URL pública; nunca devem aparecer no log de acesso
+// Tokens de confirmação de consulta e pairingId da TV viajam na URL pública; nunca devem aparecer no log de acesso
 function redactSensitiveRequestUrl(url: unknown): unknown {
     if (typeof url !== 'string') {
         return url;
     }
-    return url.replace(/(\/api\/public\/appointments\/confirm\/)[^/?#]+/i, '$1[redacted]');
+    return url
+        .replace(/(\/api\/public\/appointments\/confirm\/)[^/?#]+/i, '$1[redacted]')
+        .replace(/(\/api\/tv-panel\/pairing\/)[^/?#]+(\/status)/i, '$1[redacted]$2');
 }
 
 function noStoreCacheMiddleware(_req: Request, res: Response, next: NextFunction): void {

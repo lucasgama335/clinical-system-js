@@ -1,4 +1,4 @@
-import { getApiErrorStatus } from '@/shared/api/httpClient';
+import { getApiErrorStatus, registerSessionCacheReset } from '@/shared/api/httpClient';
 import { QueryClient } from '@tanstack/react-query';
 
 export function shouldRetryQuery(failureCount: number, error: unknown): boolean {
@@ -22,3 +22,4 @@ export function createAppQueryClient(): QueryClient {
 }
 
 export const queryClient = createAppQueryClient();
+registerSessionCacheReset(() => queryClient.clear());

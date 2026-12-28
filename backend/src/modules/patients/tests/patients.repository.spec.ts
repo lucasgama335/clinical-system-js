@@ -293,10 +293,18 @@ describe('[UNIT TEST]: DrizzlePatientsRepository', () => {
             const limitEmpty1 = vi.fn().mockResolvedValueOnce([]);
             const limitEmpty2 = vi.fn().mockResolvedValueOnce([]);
             const limitEmpty3 = vi.fn().mockResolvedValueOnce([]);
+            const limitEmpty4 = vi.fn().mockResolvedValueOnce([]);
+            const limitEmpty5 = vi.fn().mockResolvedValueOnce([]);
+            const limitEmpty6 = vi.fn().mockResolvedValueOnce([]);
+            const limitEmpty7 = vi.fn().mockResolvedValueOnce([]);
             selectMock
                 .mockReturnValueOnce({ from: vi.fn(() => ({ where: vi.fn(() => ({ limit: limitEmpty1 })) })) })
                 .mockReturnValueOnce({ from: vi.fn(() => ({ where: vi.fn(() => ({ limit: limitEmpty2 })) })) })
-                .mockReturnValueOnce({ from: vi.fn(() => ({ where: vi.fn(() => ({ limit: limitEmpty3 })) })) });
+                .mockReturnValueOnce({ from: vi.fn(() => ({ where: vi.fn(() => ({ limit: limitEmpty3 })) })) })
+                .mockReturnValueOnce({ from: vi.fn(() => ({ where: vi.fn(() => ({ limit: limitEmpty4 })) })) })
+                .mockReturnValueOnce({ from: vi.fn(() => ({ where: vi.fn(() => ({ limit: limitEmpty5 })) })) })
+                .mockReturnValueOnce({ from: vi.fn(() => ({ where: vi.fn(() => ({ limit: limitEmpty6 })) })) })
+                .mockReturnValueOnce({ from: vi.fn(() => ({ where: vi.fn(() => ({ limit: limitEmpty7 })) })) });
 
             expect(await repository.hasClinicalRecords(VALID_UUID)).toBe(false);
         });

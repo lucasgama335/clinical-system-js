@@ -66,6 +66,7 @@ export interface IPatientTomographiesRepository {
     markImportCancelled(importId: string, errorCode: string, errorMessage: string): Promise<PatientTomographyImportRecord | null>;
     recoverStaleProcessing(cutoff: Date): Promise<PatientTomographyImportRecord[]>;
     listExpiredPendingImports(now: Date, limit: number): Promise<PatientTomographyImportRecord[]>;
+    claimExpiredPendingImports?(now: Date, limit: number): Promise<PatientTomographyImportRecord[]>;
     addImportArtifact(importId: string, storageDriver: TomographyStorageDriver, storageKey: string, sizeBytes: number): Promise<void>;
     listImportArtifacts(importId: string): Promise<PatientTomographyImportArtifactRecord[]>;
     deleteImportArtifacts(importId: string): Promise<void>;
@@ -519,6 +520,33 @@ export class DrizzlePatientTomographiesRepository implements IPatientTomographie
             .limit(limit);
     }
 
+    async claimExpiredPendingImports(now: Date, limit: number): Promise<PatientTomographyImportRecord[]> {
+        return this.db.transaction(async (tx) => {
+            const candidates = await tx
+                .select({ id: patientTomographyImports.id })
+                .from(patientTomographyImports)
+                .where(and(eq(patientTomographyImports.status, 'pending_upload'), lt(patientTomographyImports.expiresAt, now)))
+                .orderBy(asc(patientTomographyImports.createdAt))
+                .limit(limit)
+                .for('update', { skipLocked: true });
+            if (candidates.length === 0) {
+                return [];
+            }
+            const ids = candidates.map((row) => row.id);
+            return tx
+                .update(patientTomographyImports)
+                .set({
+                    status: 'cancelled',
+                    errorCode: 'IMPORT_EXPIRED',
+                    errorMessage: 'O prazo para envio da importação expirou.',
+                    completedAt: now,
+                    updatedAt: now,
+                })
+                .where(and(inArray(patientTomographyImports.id, ids), eq(patientTomographyImports.status, 'pending_upload')))
+                .returning();
+        });
+    }
+
     async addImportArtifact(importId: string, storageDriver: TomographyStorageDriver, storageKey: string, sizeBytes: number): Promise<void> {
         await this.db.insert(patientTomographyImportArtifacts).values({
             importId,
@@ -655,27 +683,30 @@ export class DrizzlePatientTomographiesRepository implements IPatientTomographie
                     }
 
                     let insertedForSeries = 0;
-                    for (const instance of series.instances) {
-                        const [inserted] = await tx
+                    const BATCH_SIZE = 500;
+                    for (let i = 0; i < series.instances.length; i += BATCH_SIZE) {
+                        const chunk = series.instances.slice(i, i + BATCH_SIZE);
+                        const insertedRows = await tx
                             .insert(patientTomographyInstances)
-                            .values({
-                                seriesId: seriesRecord.id,
-                                sopInstanceUid: instance.sopInstanceUid,
-                                instanceNumber: instance.instanceNumber,
-                                imagePositionPatient: instance.imagePositionPatient,
-                                storageDriver: instance.storageDriver,
-                                storageKey: instance.storageKey,
-                                sizeBytes: instance.sizeBytes,
-                            })
+                            .values(
+                                chunk.map((instance) => ({
+                                    seriesId: seriesRecord.id,
+                                    sopInstanceUid: instance.sopInstanceUid,
+                                    instanceNumber: instance.instanceNumber,
+                                    imagePositionPatient: instance.imagePositionPatient,
+                                    storageDriver: instance.storageDriver,
+                                    storageKey: instance.storageKey,
+                                    sizeBytes: instance.sizeBytes,
+                                })),
+                            )
                             .onConflictDoNothing()
                             .returning({ id: patientTomographyInstances.id, storageKey: patientTomographyInstances.storageKey });
-                        if (inserted) {
-                            referencedStorageKeys.add(inserted.storageKey);
-                            insertedForSeries += 1;
-                            totalInstances += 1;
-                        } else {
-                            skippedDuplicateInstances += 1;
+                        for (const row of insertedRows) {
+                            referencedStorageKeys.add(row.storageKey);
                         }
+                        insertedForSeries += insertedRows.length;
+                        totalInstances += insertedRows.length;
+                        skippedDuplicateInstances += chunk.length - insertedRows.length;
                     }
                     void insertedForSeries;
 

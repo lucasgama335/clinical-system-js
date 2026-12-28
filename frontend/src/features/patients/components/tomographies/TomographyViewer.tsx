@@ -129,34 +129,53 @@ async function fetchSeriesImageIds(
 ): Promise<string[]> {
     const orderedInstances = sortInstancesForViewing(instances);
     const results = new Array<string>(orderedInstances.length);
+    const internalController = new AbortController();
+    const onExternalAbort = () => internalController.abort();
+    if (signal.aborted) {
+        throw new DOMException('Carregamento cancelado.', 'AbortError');
+    }
+    signal.addEventListener('abort', onExternalAbort, { once: true });
+
     let nextIndex = 0;
     let completed = 0;
 
     const worker = async (): Promise<void> => {
-        while (!signal.aborted) {
+        while (!internalController.signal.aborted) {
             const index = nextIndex;
             nextIndex += 1;
             if (index >= orderedInstances.length) {
                 return;
             }
             const instance = orderedInstances[index]!;
-            const { data } = await apiClient.get<ArrayBuffer>(
-                `/patients/${patientId}/tomographies/${tomographyId}/instances/${instance.id}/file`,
-                {
-                    responseType: 'arraybuffer',
-                    signal,
-                    timeout: 0,
-                },
-            );
-            const blob = new Blob([data], { type: 'application/dicom' });
-            results[index] = dicomImageLoader.wadouri.fileManager.add(blob);
-            completed += 1;
-            onProgress(Math.round((completed / orderedInstances.length) * 100));
+            try {
+                const { data } = await apiClient.get<ArrayBuffer>(
+                    `/patients/${patientId}/tomographies/${tomographyId}/instances/${instance.id}/file`,
+                    {
+                        responseType: 'arraybuffer',
+                        signal: internalController.signal,
+                        timeout: 0,
+                    },
+                );
+                if (internalController.signal.aborted) {
+                    return;
+                }
+                const blob = new Blob([data], { type: 'application/dicom' });
+                results[index] = dicomImageLoader.wadouri.fileManager.add(blob);
+                completed += 1;
+                onProgress(Math.round((completed / orderedInstances.length) * 100));
+            } catch (error) {
+                internalController.abort();
+                throw error;
+            }
         }
     };
 
-    const concurrency = Math.min(4, orderedInstances.length);
-    await Promise.all(Array.from({ length: concurrency }, () => worker()));
+    try {
+        const concurrency = Math.min(4, orderedInstances.length);
+        await Promise.all(Array.from({ length: concurrency }, () => worker()));
+    } finally {
+        signal.removeEventListener('abort', onExternalAbort);
+    }
     if (signal.aborted) {
         throw new DOMException('Carregamento cancelado.', 'AbortError');
     }
@@ -382,6 +401,7 @@ export default function TomographyViewer({ patientId, tomography }: TomographyVi
     const renderingEngineRef = useRef<cornerstone.RenderingEngine | null>(null);
     const stackViewportRef = useRef<cornerstone.Types.IStackViewport | null>(null);
     const currentSliceRef = useRef(currentSlice);
+    const viewerEpochRef = useRef(0);
 
     useEffect(() => {
         activeToolRef.current = activeTool;
@@ -462,6 +482,9 @@ export default function TomographyViewer({ patientId, tomography }: TomographyVi
                 if (cancelled) return;
                 setImageIds(ids);
             } catch (error) {
+                controller.abort();
+                dicomImageLoader.wadouri.fileManager.purge();
+                cornerstone.cache.purgeCache();
                 if (cancelled || (error instanceof DOMException && error.name === 'AbortError')) {
                     return;
                 }
@@ -498,6 +521,7 @@ export default function TomographyViewer({ patientId, tomography }: TomographyVi
         }
 
         let cancelled = false;
+        const myEpoch = ++viewerEpochRef.current;
         let renderingEngine: cornerstone.RenderingEngine | null = null;
         let registeredToolGroup: ViewerToolGroup | undefined;
         let registeredVolume3DToolGroup: ViewerToolGroup | undefined;
@@ -619,20 +643,42 @@ export default function TomographyViewer({ patientId, tomography }: TomographyVi
                 // ser carregada/decodificada. Pré-carregamos os cortes no cache para que a montagem
                 // do volume consiga ordenar os cortes e calcular o espaçamento entre eles.
                 await Promise.all(cornerstone.imageLoader.loadAndCacheImages(imageIds));
-                if (cancelled) return;
+                if (cancelled) {
+                    if (viewerEpochRef.current === myEpoch) {
+                        cornerstone.cache.purgeCache();
+                    }
+                    return;
+                }
 
                 const volumeId = `cornerstoneStreamingImageVolume:${tomography.id}-${selectedSeries?.id ?? 'series'}-${toolGroupCounter.current}`;
                 await cornerstone.volumeLoader.createAndCacheVolumeFromImages(
                     volumeId,
                     imageIds,
                 );
-                if (cancelled) return;
+                if (cancelled) {
+                    try {
+                        cornerstone.cache.removeVolumeLoadObject(volumeId);
+                    } catch {
+                        // ignora caso já tenha sido removido
+                    }
+                    if (viewerEpochRef.current === myEpoch) {
+                        cornerstone.cache.purgeCache();
+                    }
+                    return;
+                }
                 await cornerstone.setVolumesForViewports(
                     renderingEngine,
                     [{ volumeId }],
                     viewportIds,
                 );
-                if (cancelled) return;
+                if (cancelled) {
+                    try {
+                        cornerstone.cache.removeVolumeLoadObject(volumeId);
+                    } catch {
+                        // ignora caso já tenha sido removido
+                    }
+                    return;
+                }
 
                 const orientations = [
                     cornerstone.Enums.OrientationAxis.AXIAL,

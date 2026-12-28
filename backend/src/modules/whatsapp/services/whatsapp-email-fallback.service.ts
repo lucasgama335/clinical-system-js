@@ -1,3 +1,4 @@
+import { escapeHtml } from '@/common/utils/escape-html';
 import { logger } from '@/common/utils/logger';
 import { htmlToPlainText, type IMailProvider } from '@/common/infra/providers/mail.provider';
 import * as Sentry from '@sentry/node';
@@ -112,8 +113,11 @@ export class WhatsappEmailFallbackService {
             if ((template.emailSubject.includes('link_avaliacao') || template.emailHtmlBody.includes('link_avaliacao')) && !variables.link_avaliacao) {
                 return false;
             }
+            const escapedVariables = Object.fromEntries(
+                Object.entries(variables).map(([key, value]) => [key, typeof value === 'string' ? escapeHtml(value) : value]),
+            ) as typeof variables;
             const subject = renderTemplate(template.emailSubject, variables).trim();
-            const html = renderTemplate(template.emailHtmlBody, variables).trim();
+            const html = renderTemplate(template.emailHtmlBody, escapedVariables).trim();
             if (!subject || !html) {
                 return false;
             }

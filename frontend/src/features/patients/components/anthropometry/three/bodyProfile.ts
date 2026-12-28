@@ -56,7 +56,7 @@ function resolveAnatomySex(biologicalSex: BiologicalSex): Anthropometry3DAnatomy
     return 'neutral';
 }
 
-function resolveBmiMeta(bmi: BmiResult | null): {
+function resolveBmiMeta(bmi: Pick<BmiResult, 'value'> | null): {
     biotype: Anthropometry3DBiotype;
     tone: Anthropometry3DTone;
 } {
@@ -107,7 +107,7 @@ export function buildAnthropometryBodyProfile({
     measurements,
 }: {
     biologicalSex: BiologicalSex;
-    bmi: BmiResult | null;
+    bmi: Pick<BmiResult, 'value'> | null;
     measurements: AnthropometryMeasurements;
 }): Anthropometry3DBodyProfile {
     const anatomySex = resolveAnatomySex(biologicalSex);

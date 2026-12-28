@@ -413,6 +413,10 @@ export class PatientDocumentsService {
                 throw new AppError('Documento não encontrado.', 404);
             }
             await this.assertCanMutateDocument(actorId, actorPermissions, existing, 'update');
+            if (data.expectedUpdatedAt && existing.updatedAt.getTime() !== new Date(data.expectedUpdatedAt).getTime()) {
+                throw new AppError('Este registro foi alterado por outro usuário. Recarregue antes de salvar.', 409, 'STALE_VERSION');
+            }
+            await this.signatureDeleteGuard?.assertCanUpdateTarget?.(patientId, 'patient_document', existing.id, tx);
             if (data.type !== existing.type) {
                 throw new AppError('Não é permitido alterar o tipo de um documento já emitido.', 400);
             }
@@ -486,16 +490,22 @@ export class PatientDocumentsService {
         const actorName = await resolveActorDisplayName(this.usersRepository, actorId);
         const canDeleteSigned =
             actorPermissions.includes(PERMISSIONS.ALL) || actorPermissions.includes(PERMISSIONS.MEDICAL_RECORDS_DELETE_SIGNED);
-        const releasedUploads = await this.documentsRepository.transaction(async (tx: TransactionClient) => {
+        const { releasedUploads, autentiqueDocumentIdToDelete } = await this.documentsRepository.transaction(async (tx: TransactionClient) => {
             const existing = await this.documentsRepository.findRecordByIdForUpdate(patientId, documentId, tx);
             if (!existing) {
                 throw new AppError('Documento não encontrado.', 404);
             }
             await this.assertCanMutateDocument(actorId, actorPermissions, existing, 'delete');
-            await this.signatureDeleteGuard?.assertCanDeleteTarget(patientId, 'patient_document', existing.id, {
-                allowSigned: canDeleteSigned,
-                actorId,
-            });
+            const deleteCheck = await this.signatureDeleteGuard?.assertCanDeleteTarget(
+                patientId,
+                'patient_document',
+                existing.id,
+                {
+                    allowSigned: canDeleteSigned,
+                    actorId,
+                },
+                tx,
+            );
             const releasedUploadRefs = this.signatureDeleteGuard
                 ? await this.signatureDeleteGuard.releaseUploadsForDeletedTarget(patientId, 'patient_document', existing.id, tx)
                 : [];
@@ -538,8 +548,12 @@ export class PatientDocumentsService {
                 tx,
             );
             await this.patientActivityTracker.recalculate(patientId, tx);
-            return releasedUploadRefs;
+            return {
+                releasedUploads: releasedUploadRefs,
+                autentiqueDocumentIdToDelete: deleteCheck?.autentiqueDocumentIdToDelete ?? null,
+            };
         });
+        await this.signatureDeleteGuard?.deleteExternalDocumentBestEffort?.(autentiqueDocumentIdToDelete);
         await this.signatureDeleteGuard?.deleteReleasedUploads(releasedUploads);
     }
 }

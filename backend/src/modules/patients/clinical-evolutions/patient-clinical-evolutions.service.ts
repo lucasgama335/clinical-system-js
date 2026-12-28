@@ -67,7 +67,7 @@ type DeleteTransactionOutcome =
     | { status: 'evolution_not_found' }
     | { status: 'conflict' }
     | { status: 'denied'; reason: string; message: string; entityId: string; patientId: string }
-    | { status: 'deleted'; releasedUploads: UploadStorageRef[] };
+    | { status: 'deleted'; releasedUploads: UploadStorageRef[]; autentiqueDocumentIdToDelete: string | null };
 type EvolutionUsersLookup = Pick<IUsersRepository, 'findById'> & {
     findById(id: string, db?: TransactionClient): Promise<{ id: string; firstName: string; lastName: string; isActive?: boolean } | null>;
 };
@@ -686,6 +686,7 @@ export class PatientClinicalEvolutionsService {
             if (existing.updatedAt.getTime() !== expectedUpdatedAt.getTime()) {
                 return { status: 'conflict' };
             }
+            await this.signatureDeleteGuard?.assertCanUpdateTarget?.(patient.id, 'clinical_evolution', existing.id, tx);
             if (typeof rawFields.departmentId === 'string' && !preloadedDepartment) {
                 return { status: 'department_not_found' };
             }
@@ -875,10 +876,16 @@ export class PatientClinicalEvolutionsService {
             if (expectedUpdatedAt && existing.updatedAt.getTime() !== expectedUpdatedAt.getTime()) {
                 return { status: 'conflict' };
             }
-            await this.signatureDeleteGuard?.assertCanDeleteTarget(patient.id, 'clinical_evolution', existing.id, {
-                allowSigned: canDeleteSigned,
-                actorId,
-            });
+            const deleteCheck = await this.signatureDeleteGuard?.assertCanDeleteTarget(
+                patient.id,
+                'clinical_evolution',
+                existing.id,
+                {
+                    allowSigned: canDeleteSigned,
+                    actorId,
+                },
+                tx,
+            );
             const releasedUploads = this.signatureDeleteGuard
                 ? await this.signatureDeleteGuard.releaseUploadsForDeletedTarget(patient.id, 'clinical_evolution', existing.id, tx)
                 : [];
@@ -924,10 +931,15 @@ export class PatientClinicalEvolutionsService {
                 tx,
             );
             await this.patientActivityTracker.recalculate(patient.id, tx);
-            return { status: 'deleted', releasedUploads };
+            return {
+                status: 'deleted',
+                releasedUploads,
+                autentiqueDocumentIdToDelete: deleteCheck?.autentiqueDocumentIdToDelete ?? null,
+            };
         });
         await this.resolveDeleteOutcome(outcome, actorId, readScope);
         if (outcome.status === 'deleted' && this.signatureDeleteGuard) {
+            await this.signatureDeleteGuard.deleteExternalDocumentBestEffort?.(outcome.autentiqueDocumentIdToDelete);
             await this.signatureDeleteGuard.deleteReleasedUploads(outcome.releasedUploads);
         }
     }

@@ -101,6 +101,7 @@ export const patientTomographyAnnotationSchema = z.discriminatedUnion('tool', [
 export const updatePatientTomographyAnnotationsSchema = z
     .object({
         annotations: z.array(patientTomographyAnnotationSchema).max(500),
+        expectedUpdatedAt: z.iso.datetime({ offset: true }).optional(),
     })
     .strict();
 

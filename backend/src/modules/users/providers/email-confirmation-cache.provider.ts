@@ -32,6 +32,10 @@ export class UserEmailConfirmationProvider implements IUserEmailConfirmationProv
         return `email-confirmed:${userId}`;
     }
 
+    hasPending(userId: string): boolean {
+        return this.runSecurityCacheWrite.hasPending(this.buildQueueKey(userId));
+    }
+
     async getStatus(userId: string): Promise<EmailConfirmationStatus> {
         const cacheKey = this.buildKey(userId);
         const hasPendingWrite = this.runSecurityCacheWrite.hasPending(this.buildQueueKey(userId));

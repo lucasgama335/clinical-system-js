@@ -1,6 +1,6 @@
 import { DatabaseType, TransactionClient } from '@/database';
 import { whatsappCampaigns, whatsappOutbox } from '@/database/schema';
-import { count, desc, eq, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, sql } from 'drizzle-orm';
 
 export type WhatsappCampaign = typeof whatsappCampaigns.$inferSelect;
 export type CreateWhatsappCampaignInput = Omit<
@@ -40,6 +40,7 @@ export interface IWhatsappCampaignsRepository {
     findRunning(): Promise<WhatsappCampaign[]>;
     create(data: CreateWhatsappCampaignInput, db?: TransactionClient): Promise<WhatsappCampaign>;
     update(id: string, data: UpdateWhatsappCampaignInput, db?: TransactionClient): Promise<WhatsappCampaign | null>;
+    updateIfStatusIn?(id: string, allowedStatuses: readonly WhatsappCampaign['status'][], data: UpdateWhatsappCampaignInput, db?: TransactionClient): Promise<WhatsappCampaign | null>;
     incrementEnqueued(id: string, amount: number): Promise<void>;
     getStatusCounts(campaignId: string): Promise<WhatsappCampaignStatusCounts>;
     findEnqueuedPatientIds(campaignId: string): Promise<Set<string>>;
@@ -90,6 +91,25 @@ export class DrizzleWhatsappCampaignsRepository implements IWhatsappCampaignsRep
                 updatedAt: sql`GREATEST(now(), ${whatsappCampaigns.updatedAt} + interval '1 millisecond')`,
             })
             .where(eq(whatsappCampaigns.id, id))
+            .returning();
+        return updated ?? null;
+    }
+
+    async updateIfStatusIn(
+        id: string,
+        allowedStatuses: readonly WhatsappCampaign['status'][],
+        data: UpdateWhatsappCampaignInput,
+        db?: TransactionClient,
+    ): Promise<WhatsappCampaign | null> {
+        if (allowedStatuses.length === 0) return null;
+        const executor = db ?? this.db;
+        const [updated] = await executor
+            .update(whatsappCampaigns)
+            .set({
+                ...data,
+                updatedAt: sql`GREATEST(now(), ${whatsappCampaigns.updatedAt} + interval '1 millisecond')`,
+            })
+            .where(and(eq(whatsappCampaigns.id, id), inArray(whatsappCampaigns.status, [...allowedStatuses])))
             .returning();
         return updated ?? null;
     }

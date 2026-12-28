@@ -16,7 +16,14 @@ import {
     Upload,
     X,
 } from 'lucide-react';
-import { useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
+import {
+    useEffect,
+    useRef,
+    useState,
+    type ChangeEvent,
+    type DragEvent,
+    type FormEvent,
+} from 'react';
 import { useUploadPatientFile } from '../../api/patientFilesApi';
 import { formatPatientFileSize } from '../../utils/patientFiles';
 
@@ -133,12 +140,21 @@ export function PatientFileUploadModal({
     const pendingValidItems = items.filter(
         (item) => item.status !== 'success' && !item.validationError,
     );
+    const uploadAbortRef = useRef<AbortController | null>(null);
+
+    useEffect(() => {
+        return () => {
+            uploadAbortRef.current?.abort();
+        };
+    }, []);
 
     const handleSubmit = async (event: FormEvent) => {
         event.preventDefault();
         if (isUploading || pendingValidItems.length === 0) {
             return;
         }
+        const controller = new AbortController();
+        uploadAbortRef.current = controller;
         setIsUploading(true);
         const hasValidationErrors = items.some((item) => item.validationError);
         const previousSuccesses = items.filter((item) => item.status === 'success').length;
@@ -146,16 +162,22 @@ export function PatientFileUploadModal({
         let failedCount = 0;
 
         for (const item of pendingValidItems) {
+            if (controller.signal.aborted) {
+                break;
+            }
             updateItem(item.id, { status: 'uploading', errorMessage: null });
             try {
                 await uploadMutation.mutateAsync({
                     file: item.file,
                     title: item.title.trim() || undefined,
                     description: item.description.trim() || undefined,
+                    signal: controller.signal,
                 });
+                if (controller.signal.aborted) break;
                 successCount += 1;
                 updateItem(item.id, { status: 'success' });
             } catch (error) {
+                if (controller.signal.aborted) break;
                 failedCount += 1;
                 updateItem(item.id, {
                     status: 'error',
@@ -167,6 +189,12 @@ export function PatientFileUploadModal({
             }
         }
 
+        if (uploadAbortRef.current === controller) {
+            uploadAbortRef.current = null;
+        }
+        if (controller.signal.aborted) {
+            return;
+        }
         setIsUploading(false);
         const totalSuccesses = previousSuccesses + successCount;
         if (failedCount === 0 && !hasValidationErrors && totalSuccesses > 0) {

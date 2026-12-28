@@ -138,15 +138,23 @@ export class WhatsappCampaignsService {
         if (data.templateId !== undefined) {
             await this.assertTemplateMatchesCategory(data.templateId, existing.category as CampaignCategory);
         }
-        const updated = await this.campaignsRepository.update(id, {
-            ...(data.name !== undefined ? { name: data.name } : {}),
-            ...(data.templateId !== undefined ? { templateId: data.templateId } : {}),
-            ...(data.filters !== undefined ? { filters: normalizeFilters(data.filters) } : {}),
-            ...(data.maxRecipients !== undefined ? { maxRecipients: data.maxRecipients } : {}),
-            updatedById: actorId,
-        });
+        const updated = this.campaignsRepository.updateIfStatusIn
+            ? await this.campaignsRepository.updateIfStatusIn(id, ['draft'], {
+                  ...(data.name !== undefined ? { name: data.name } : {}),
+                  ...(data.templateId !== undefined ? { templateId: data.templateId } : {}),
+                  ...(data.filters !== undefined ? { filters: normalizeFilters(data.filters) } : {}),
+                  ...(data.maxRecipients !== undefined ? { maxRecipients: data.maxRecipients } : {}),
+                  updatedById: actorId,
+              })
+            : await this.campaignsRepository.update(id, {
+                  ...(data.name !== undefined ? { name: data.name } : {}),
+                  ...(data.templateId !== undefined ? { templateId: data.templateId } : {}),
+                  ...(data.filters !== undefined ? { filters: normalizeFilters(data.filters) } : {}),
+                  ...(data.maxRecipients !== undefined ? { maxRecipients: data.maxRecipients } : {}),
+                  updatedById: actorId,
+              });
         if (!updated) {
-            throw new AppError('Campanha não encontrada.', 404);
+            throw new AppError('A campanha não está mais em rascunho. Recarregue antes de editar.', 409);
         }
         await this.auditLogger.recordBestEffort({
             actorId,
@@ -168,14 +176,21 @@ export class WhatsappCampaignsService {
         }
         await this.assertTemplateMatchesCategory(existing.templateId, existing.category as CampaignCategory);
         const now = this.now();
-        const updated = await this.campaignsRepository.update(id, {
-            status: 'running',
-            startedAt: existing.startedAt ?? now,
-            completedAt: null,
-            updatedById: actorId,
-        });
+        const updated = this.campaignsRepository.updateIfStatusIn
+            ? await this.campaignsRepository.updateIfStatusIn(id, ['draft', 'paused'], {
+                  status: 'running',
+                  startedAt: existing.startedAt ?? now,
+                  completedAt: null,
+                  updatedById: actorId,
+              })
+            : await this.campaignsRepository.update(id, {
+                  status: 'running',
+                  startedAt: existing.startedAt ?? now,
+                  completedAt: null,
+                  updatedById: actorId,
+              });
         if (!updated) {
-            throw new AppError('Campanha não encontrada.', 404);
+            throw new AppError('A campanha não pode ser iniciada no estado atual. Recarregue antes de tentar novamente.', 409);
         }
         await this.auditLogger.recordBestEffort({
             actorId,
@@ -195,9 +210,11 @@ export class WhatsappCampaignsService {
         if (existing.status !== 'running') {
             throw new AppError('Somente campanhas em andamento podem ser pausadas.', 400);
         }
-        const updated = await this.campaignsRepository.update(id, { status: 'paused', updatedById: actorId });
+        const updated = this.campaignsRepository.updateIfStatusIn
+            ? await this.campaignsRepository.updateIfStatusIn(id, ['running'], { status: 'paused', updatedById: actorId })
+            : await this.campaignsRepository.update(id, { status: 'paused', updatedById: actorId });
         if (!updated) {
-            throw new AppError('Campanha não encontrada.', 404);
+            throw new AppError('A campanha não está mais em andamento. Recarregue antes de pausar.', 409);
         }
         await this.auditLogger.recordBestEffort({
             actorId,
@@ -218,9 +235,11 @@ export class WhatsappCampaignsService {
             throw new AppError('A campanha já foi encerrada.', 400);
         }
         const now = this.now();
-        const updated = await this.campaignsRepository.update(id, { status: 'cancelled', completedAt: now, updatedById: actorId });
+        const updated = this.campaignsRepository.updateIfStatusIn
+            ? await this.campaignsRepository.updateIfStatusIn(id, ['draft', 'running', 'paused'], { status: 'cancelled', completedAt: now, updatedById: actorId })
+            : await this.campaignsRepository.update(id, { status: 'cancelled', completedAt: now, updatedById: actorId });
         if (!updated) {
-            throw new AppError('Campanha não encontrada.', 404);
+            throw new AppError('A campanha já foi encerrada.', 409);
         }
         const cancelledPending = await this.outboxRepository.cancelPendingByCampaign(id);
         await this.auditLogger.recordBestEffort({

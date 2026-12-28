@@ -142,6 +142,8 @@ export class UserSessionsRevocationProvider implements IUserSessionsRevocationPr
         private readonly cache: IRedisCache,
         private readonly refreshTokenRepository?: IRefreshTokensRepository,
         private readonly consentsFingerprint?: string,
+        private readonly isEmailConfirmationPending?: (userId: string) => boolean,
+        private readonly isConsentsCompliancePending?: (userId: string) => boolean,
     ) {}
 
     private async readKeys(keys: string[]): Promise<(string | null)[]> {
@@ -215,6 +217,8 @@ export class UserSessionsRevocationProvider implements IUserSessionsRevocationPr
         const hasPendingRevokedAt = this.runSecurityCacheWrite.hasPending(`tokens-revoked:${userId}`);
         const hasPendingUserActive = this.runSecurityCacheWrite.hasPending(`user-active:${userId}`);
         const hasPendingSession = sessionId ? this.runSecurityCacheWrite.hasPending(`session-revoked:${sessionId}`) : false;
+        const hasPendingEmailConfirmed = this.isEmailConfirmationPending?.(userId) ?? false;
+        const hasPendingConsents = this.isConsentsCompliancePending?.(userId) ?? false;
 
         const keysToRead = [revokedAtKey, activeKey, emailConfirmedKey];
         const sessionKeyIndex = sessionRevokedKey ? keysToRead.push(sessionRevokedKey) - 1 : -1;
@@ -224,9 +228,9 @@ export class UserSessionsRevocationProvider implements IUserSessionsRevocationPr
         const cachedRevokedAt = hasPendingRevokedAt ? null : (values[0] ?? null);
         const cachedActiveRaw = hasPendingUserActive ? null : (values[1] ?? null);
         const cachedActive = parseActiveStatus(cachedActiveRaw);
-        const cachedEmailConfirmed = values[2] ?? null;
+        const cachedEmailConfirmed = hasPendingEmailConfirmed ? null : (values[2] ?? null);
         const cachedSessionRevoked = sessionKeyIndex >= 0 && !hasPendingSession ? (values[sessionKeyIndex] ?? null) : null;
-        const cachedConsentsCompliant = consentsKeyIndex >= 0 ? (values[consentsKeyIndex] ?? null) : null;
+        const cachedConsentsCompliant = consentsKeyIndex >= 0 && !hasPendingConsents ? (values[consentsKeyIndex] ?? null) : null;
         const isConsentsCompliant = cachedConsentsCompliant === '1' ? true : cachedConsentsCompliant === '0' ? false : undefined;
 
         if (cachedActive === false) {

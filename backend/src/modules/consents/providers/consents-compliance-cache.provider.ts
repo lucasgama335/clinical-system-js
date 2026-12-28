@@ -40,6 +40,10 @@ export class UserConsentsComplianceProvider implements IUserConsentsCompliancePr
         return `consents-compliant:${userId}:${this.fingerprint}`;
     }
 
+    hasPending(userId: string): boolean {
+        return this.runSecurityCacheWrite.hasPending(this.buildQueueKey(userId));
+    }
+
     async isCompliant(userId: string): Promise<boolean> {
         const cacheKey = this.buildKey(userId);
         const hasPendingWrite = this.runSecurityCacheWrite.hasPending(this.buildQueueKey(userId));

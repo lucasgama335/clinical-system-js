@@ -1,6 +1,6 @@
 import { useAppStore } from '@/shared/stores/appStore';
 import { cn } from '@/shared/utils/cn';
-import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 
 export function ToastViewport() {
@@ -20,14 +20,18 @@ export function ToastViewport() {
                             ? CheckCircle2
                             : toast.variant === 'error'
                               ? AlertCircle
-                              : Info;
+                              : toast.variant === 'warning'
+                                ? AlertTriangle
+                                : Info;
 
                     const iconColor =
                         toast.variant === 'success'
                             ? 'text-emerald-600 dark:text-emerald-400'
                             : toast.variant === 'error'
                               ? 'text-red-600 dark:text-red-400'
-                              : 'text-brand-600 dark:text-brand-400';
+                              : toast.variant === 'warning'
+                                ? 'text-amber-600 dark:text-amber-400'
+                                : 'text-brand-600 dark:text-brand-400';
 
                     return (
                         <motion.div

@@ -31,7 +31,7 @@ import {
     UserCheck,
     Wallet,
 } from 'lucide-react';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import {
     useAddFinancialOrderPayments,
     useClinicalServicesList,
@@ -633,6 +633,7 @@ function FinancialCheckoutContent({
             professionalsById,
         ],
     );
+    const submittingRef = useRef(false);
     const isSubmitting =
         createMutation.isPending ||
         updateMutation.isPending ||
@@ -719,195 +720,203 @@ function FinancialCheckoutContent({
 
     const handleSubmit = async (event: FormEvent) => {
         event.preventDefault();
-        setFormError(null);
-        if (isSettlePartialOnly && existingOrder) {
-            const addedPayments = payments
-                .filter((p) => p.amountRaw.trim() !== '')
-                .map((p) => {
-                    const resolvedMethodId = eligiblePaymentMethodsById.has(p.paymentMethodId)
-                        ? p.paymentMethodId
-                        : fallbackEligibleMethodId;
-                    const method = methodsById.get(resolvedMethodId);
-                    return {
-                        paymentMethodId: resolvedMethodId,
-                        installments: method?.supportsInstallments
-                            ? Math.min(p.installments, method.maxInstallments)
-                            : 1,
-                        grossAmountCents: parseInputToCents(p.amountRaw) ?? 0,
-                    };
-                })
-                .filter((p) => p.paymentMethodId && p.grossAmountCents > 0);
-            if (addedPayments.length === 0) {
-                setActiveTab('payments');
-                setFormError('Informe ao menos um pagamento válido maior que R$ 0,00.');
+        if (submittingRef.current || isSubmitting) return;
+        submittingRef.current = true;
+        try {
+            setFormError(null);
+            if (isSettlePartialOnly && existingOrder) {
+                const addedPayments = payments
+                    .filter((p) => p.amountRaw.trim() !== '')
+                    .map((p) => {
+                        const resolvedMethodId = eligiblePaymentMethodsById.has(p.paymentMethodId)
+                            ? p.paymentMethodId
+                            : fallbackEligibleMethodId;
+                        const method = methodsById.get(resolvedMethodId);
+                        return {
+                            paymentMethodId: resolvedMethodId,
+                            installments: method?.supportsInstallments
+                                ? Math.min(p.installments, method.maxInstallments)
+                                : 1,
+                            grossAmountCents: parseInputToCents(p.amountRaw) ?? 0,
+                        };
+                    })
+                    .filter((p) => p.paymentMethodId && p.grossAmountCents > 0);
+                if (addedPayments.length === 0) {
+                    setActiveTab('payments');
+                    setFormError('Informe ao menos um pagamento válido maior que R$ 0,00.');
+                    return;
+                }
+                if (preview.overpaid) {
+                    setActiveTab('payments');
+                    setFormError('A soma dos pagamentos ultrapassa o valor total da comanda.');
+                    return;
+                }
+                try {
+                    await addPaymentsMutation.mutateAsync({
+                        orderId: existingOrder.id,
+                        payload: {
+                            payments: addedPayments,
+                            expectedUpdatedAt: existingOrder.updatedAt,
+                        },
+                    });
+                    addToast({
+                        variant: 'success',
+                        title: 'Pagamento registrado',
+                        description: 'O recebimento foi adicionado à comanda.',
+                    });
+                    onClose();
+                } catch (err) {
+                    setFormError(getApiErrorMessage(err));
+                }
                 return;
+            }
+            if (!isFullEditable) return;
+            const resolvedPatientId = appointment
+                ? appointment.patientId
+                : (selectedPatient?.id ?? null);
+            const resolvedPatientName = appointment
+                ? appointment.patientName
+                : (selectedPatient?.displayName ?? standalonePatientName.trim());
+            if (!existingOrder && !resolvedPatientId && resolvedPatientName.length < 2) {
+                setActiveTab('items');
+                setFormError(
+                    'Selecione um paciente cadastrado ou informe o nome do pagador (mínimo 2 caracteres).',
+                );
+                return;
+            }
+            if (items.length === 0) {
+                setActiveTab('items');
+                setFormError('Adicione ao menos um serviço ou item à comanda.');
+                return;
+            }
+            const resolvedItemsPayload = [];
+            for (let i = 0; i < items.length; i++) {
+                const row = items[i];
+                const calcItem = previewItems[i];
+                if (!row.serviceName.trim() || row.serviceName.trim().length < 2) {
+                    setActiveTab('items');
+                    setFormError('Todo item deve possuir descrição com ao menos 2 caracteres.');
+                    return;
+                }
+                if (!row.professionalId) {
+                    setActiveTab('items');
+                    setFormError(`Selecione o profissional executor para "${row.serviceName}".`);
+                    return;
+                }
+                const materialCents =
+                    row.materialCostRaw.trim() === '' ? 0 : parseInputToCents(row.materialCostRaw);
+                if (materialCents === null) {
+                    setActiveTab('items');
+                    setFormError(`Custo de material inválido em "${row.serviceName}".`);
+                    return;
+                }
+                const unitCents = row.serviceId
+                    ? calcItem.unitPriceCents
+                    : parseInputToCents(row.manualUnitPriceRaw);
+                if (unitCents === null) {
+                    setActiveTab('items');
+                    setFormError(`Valor unitário inválido em "${row.serviceName}".`);
+                    return;
+                }
+                resolvedItemsPayload.push({
+                    serviceId: row.serviceId,
+                    serviceName: row.serviceName.trim(),
+                    category: row.category,
+                    professionalId: row.professionalId,
+                    quantity: row.quantity,
+                    unitPriceCents: row.serviceId ? undefined : unitCents,
+                    materialCostCents: materialCents,
+                    materialCostNotes: row.materialCostNotes.trim() || null,
+                });
+            }
+            const resolvedPaymentsPayload = [];
+            for (const pay of payments) {
+                if (pay.amountRaw.trim() === '') continue;
+                const grossCents = parseInputToCents(pay.amountRaw);
+                if (grossCents === null || grossCents <= 0) {
+                    setActiveTab('payments');
+                    setFormError(
+                        'Todos os pagamentos informados devem ter valor maior que R$ 0,00.',
+                    );
+                    return;
+                }
+                const resolvedMethodId = eligiblePaymentMethodsById.has(pay.paymentMethodId)
+                    ? pay.paymentMethodId
+                    : fallbackEligibleMethodId;
+                if (!resolvedMethodId) {
+                    setActiveTab('payments');
+                    setFormError('Selecione o meio de pagamento para todas as linhas preenchidas.');
+                    return;
+                }
+                const resolvedMethod = methodsById.get(resolvedMethodId);
+                resolvedPaymentsPayload.push({
+                    paymentMethodId: resolvedMethodId,
+                    installments: resolvedMethod?.supportsInstallments
+                        ? Math.min(pay.installments, resolvedMethod.maxInstallments)
+                        : 1,
+                    grossAmountCents: grossCents,
+                });
             }
             if (preview.overpaid) {
                 setActiveTab('payments');
-                setFormError('A soma dos pagamentos ultrapassa o valor total da comanda.');
+                setFormError('A soma dos pagamentos ultrapassa o valor total líquido da conta.');
                 return;
             }
             try {
-                await addPaymentsMutation.mutateAsync({
-                    orderId: existingOrder.id,
-                    payload: {
-                        payments: addedPayments,
-                        expectedUpdatedAt: existingOrder.updatedAt,
-                    },
-                });
-                addToast({
-                    variant: 'success',
-                    title: 'Pagamento registrado',
-                    description: 'O recebimento foi adicionado à comanda.',
-                });
-                onClose();
-            } catch (err) {
-                setFormError(getApiErrorMessage(err));
-            }
-            return;
-        }
-        if (!isFullEditable) return;
-        const resolvedPatientId = appointment
-            ? appointment.patientId
-            : (selectedPatient?.id ?? null);
-        const resolvedPatientName = appointment
-            ? appointment.patientName
-            : (selectedPatient?.displayName ?? standalonePatientName.trim());
-        if (!existingOrder && !resolvedPatientId && resolvedPatientName.length < 2) {
-            setActiveTab('items');
-            setFormError(
-                'Selecione um paciente cadastrado ou informe o nome do pagador (mínimo 2 caracteres).',
-            );
-            return;
-        }
-        if (items.length === 0) {
-            setActiveTab('items');
-            setFormError('Adicione ao menos um serviço ou item à comanda.');
-            return;
-        }
-        const resolvedItemsPayload = [];
-        for (let i = 0; i < items.length; i++) {
-            const row = items[i];
-            const calcItem = previewItems[i];
-            if (!row.serviceName.trim() || row.serviceName.trim().length < 2) {
-                setActiveTab('items');
-                setFormError('Todo item deve possuir descrição com ao menos 2 caracteres.');
-                return;
-            }
-            if (!row.professionalId) {
-                setActiveTab('items');
-                setFormError(`Selecione o profissional executor para "${row.serviceName}".`);
-                return;
-            }
-            const materialCents =
-                row.materialCostRaw.trim() === '' ? 0 : parseInputToCents(row.materialCostRaw);
-            if (materialCents === null) {
-                setActiveTab('items');
-                setFormError(`Custo de material inválido em "${row.serviceName}".`);
-                return;
-            }
-            const unitCents = row.serviceId
-                ? calcItem.unitPriceCents
-                : parseInputToCents(row.manualUnitPriceRaw);
-            if (unitCents === null) {
-                setActiveTab('items');
-                setFormError(`Valor unitário inválido em "${row.serviceName}".`);
-                return;
-            }
-            resolvedItemsPayload.push({
-                serviceId: row.serviceId,
-                serviceName: row.serviceName.trim(),
-                category: row.category,
-                professionalId: row.professionalId,
-                quantity: row.quantity,
-                unitPriceCents: row.serviceId ? undefined : unitCents,
-                materialCostCents: materialCents,
-                materialCostNotes: row.materialCostNotes.trim() || null,
-            });
-        }
-        const resolvedPaymentsPayload = [];
-        for (const pay of payments) {
-            if (pay.amountRaw.trim() === '') continue;
-            const grossCents = parseInputToCents(pay.amountRaw);
-            if (grossCents === null || grossCents <= 0) {
-                setActiveTab('payments');
-                setFormError('Todos os pagamentos informados devem ter valor maior que R$ 0,00.');
-                return;
-            }
-            const resolvedMethodId = eligiblePaymentMethodsById.has(pay.paymentMethodId)
-                ? pay.paymentMethodId
-                : fallbackEligibleMethodId;
-            if (!resolvedMethodId) {
-                setActiveTab('payments');
-                setFormError('Selecione o meio de pagamento para todas as linhas preenchidas.');
-                return;
-            }
-            const resolvedMethod = methodsById.get(resolvedMethodId);
-            resolvedPaymentsPayload.push({
-                paymentMethodId: resolvedMethodId,
-                installments: resolvedMethod?.supportsInstallments
-                    ? Math.min(pay.installments, resolvedMethod.maxInstallments)
-                    : 1,
-                grossAmountCents: grossCents,
-            });
-        }
-        if (preview.overpaid) {
-            setActiveTab('payments');
-            setFormError('A soma dos pagamentos ultrapassa o valor total líquido da conta.');
-            return;
-        }
-        try {
-            const occurredAtIso = fromLocalDateTimeInputValue(occurredAtLocal);
-            let savedOrder: ApiFinancialOrder | null = null;
-            if (existingOrder) {
-                savedOrder = await updateMutation.mutateAsync({
-                    orderId: existingOrder.id,
-                    payload: {
+                const occurredAtIso = fromLocalDateTimeInputValue(occurredAtLocal);
+                let savedOrder: ApiFinancialOrder | null = null;
+                if (existingOrder) {
+                    savedOrder = await updateMutation.mutateAsync({
+                        orderId: existingOrder.id,
+                        payload: {
+                            billingType,
+                            pricingMode: effectivePricingMode,
+                            discountCents: canDiscount
+                                ? parsedDiscountCents
+                                : existingOrder.discountCents,
+                            occurredAt: occurredAtIso,
+                            notes: notes.trim() || null,
+                            items: resolvedItemsPayload,
+                            payments: resolvedPaymentsPayload,
+                            expectedUpdatedAt: existingOrder.updatedAt,
+                        },
+                    });
+                    addToast({
+                        variant: 'success',
+                        title: 'Lançamento atualizado',
+                        description: 'Os valores e repasses foram recalculados e salvos.',
+                    });
+                } else {
+                    savedOrder = await createMutation.mutateAsync({
+                        appointmentId: appointment?.id ?? null,
+                        patientId: resolvedPatientId,
+                        patientName: resolvedPatientName || null,
                         billingType,
-                        pricingMode: effectivePricingMode,
-                        discountCents: canDiscount
-                            ? parsedDiscountCents
-                            : existingOrder.discountCents,
+                        pricingMode: manualPricingMode === 'auto' ? undefined : manualPricingMode,
+                        discountCents: canDiscount ? parsedDiscountCents : 0,
                         occurredAt: occurredAtIso,
                         notes: notes.trim() || null,
                         items: resolvedItemsPayload,
                         payments: resolvedPaymentsPayload,
-                        expectedUpdatedAt: existingOrder.updatedAt,
-                    },
-                });
-                addToast({
-                    variant: 'success',
-                    title: 'Lançamento atualizado',
-                    description: 'Os valores e repasses foram recalculados e salvos.',
-                });
-            } else {
-                savedOrder = await createMutation.mutateAsync({
-                    appointmentId: appointment?.id ?? null,
-                    patientId: resolvedPatientId,
-                    patientName: resolvedPatientName || null,
-                    billingType,
-                    pricingMode: manualPricingMode === 'auto' ? undefined : manualPricingMode,
-                    discountCents: canDiscount ? parsedDiscountCents : 0,
-                    occurredAt: occurredAtIso,
-                    notes: notes.trim() || null,
-                    items: resolvedItemsPayload,
-                    payments: resolvedPaymentsPayload,
-                });
-                addToast({
-                    variant: 'success',
-                    title:
-                        preview.status === 'paid'
-                            ? 'Pagamento registrado'
-                            : 'Comanda financeira criada',
-                    description: `${formatCentsToBRL(preview.totalPaidCents)} de ${formatCentsToBRL(preview.grossTotalCents)}.`,
-                });
+                    });
+                    addToast({
+                        variant: 'success',
+                        title:
+                            preview.status === 'paid'
+                                ? 'Pagamento registrado'
+                                : 'Comanda financeira criada',
+                        description: `${formatCentsToBRL(preview.totalPaidCents)} de ${formatCentsToBRL(preview.grossTotalCents)}.`,
+                    });
+                }
+                if (savedOrder) {
+                    onCreated?.(savedOrder);
+                }
+                onClose();
+            } catch (err) {
+                setFormError(getApiErrorMessage(err));
             }
-            if (savedOrder) {
-                onCreated?.(savedOrder);
-            }
-            onClose();
-        } catch (err) {
-            setFormError(getApiErrorMessage(err));
+        } finally {
+            submittingRef.current = false;
         }
     };
 

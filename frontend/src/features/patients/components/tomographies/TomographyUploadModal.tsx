@@ -1,4 +1,5 @@
 import { getApiErrorMessage } from '@/shared/api/httpClient';
+import { isCancel } from 'axios';
 import { Button } from '@/shared/components/ui/Button';
 import { Input } from '@/shared/components/ui/FormFields';
 import { Modal } from '@/shared/components/ui/Modal';
@@ -43,17 +44,30 @@ function isZipFile(file: File): boolean {
     return lower.endsWith('.zip') && file.size > 0;
 }
 
-async function buildArchiveFromFiles(files: File[], archiveName: string): Promise<File> {
+async function buildArchiveFromFiles(
+    files: File[],
+    archiveName: string,
+    signal: AbortSignal,
+): Promise<File> {
     const zipWriter = new ZipWriter(new BlobWriter('application/zip'));
-
-    for (const file of files) {
-        const relativePath =
-            (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
-        await zipWriter.add(relativePath, new BlobReader(file), { level: 0 });
+    let closed = false;
+    try {
+        for (const file of files) {
+            if (signal.aborted) {
+                throw new DOMException('Envio cancelado.', 'AbortError');
+            }
+            const relativePath =
+                (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
+            await zipWriter.add(relativePath, new BlobReader(file), { level: 0, signal });
+        }
+        closed = true;
+        const blob = await zipWriter.close();
+        return new File([blob], archiveName, { type: 'application/zip' });
+    } finally {
+        if (!closed) {
+            await zipWriter.close().catch(() => undefined);
+        }
     }
-
-    const blob = await zipWriter.close();
-    return new File([blob], archiveName, { type: 'application/zip' });
 }
 
 export function TomographyUploadModal({
@@ -163,25 +177,36 @@ export function TomographyUploadModal({
             return;
         }
         setTitleError(null);
+        const controller = new AbortController();
+        abortRef.current = controller;
         try {
             let archive: File;
             if (mode === 'zip') {
                 if (!zipFile || !isZipFile(zipFile)) {
+                    abortRef.current = null;
                     setErrorMessage('Selecione um arquivo .zip válido.');
                     return;
                 }
                 if (zipFile.size > MAX_ARCHIVE_BYTES) {
+                    abortRef.current = null;
                     setErrorMessage('O arquivo .zip excede o limite de 2 GB.');
                     return;
                 }
                 archive = zipFile;
             } else {
                 if (selectedFiles.length === 0) {
+                    abortRef.current = null;
                     setErrorMessage(
                         mode === 'folder'
                             ? 'Selecione uma pasta com arquivos DICOM.'
                             : 'Selecione ao menos um arquivo DICOM.',
                     );
+                    return;
+                }
+                const totalSelectedBytes = selectedFiles.reduce((acc, file) => acc + file.size, 0);
+                if (totalSelectedBytes > MAX_ARCHIVE_BYTES) {
+                    abortRef.current = null;
+                    setErrorMessage('O conteúdo selecionado excede o limite de 2 GB.');
                     return;
                 }
                 setStage('preparing');
@@ -190,16 +215,23 @@ export function TomographyUploadModal({
                     mode === 'folder'
                         ? `${folderName || 'tomografia'}.zip`
                         : `tomografia-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.zip`;
-                archive = await buildArchiveFromFiles(selectedFiles, archiveName);
+                archive = await buildArchiveFromFiles(
+                    selectedFiles,
+                    archiveName,
+                    controller.signal,
+                );
+                if (controller.signal.aborted) {
+                    abortRef.current = null;
+                    return;
+                }
                 if (archive.size > MAX_ARCHIVE_BYTES) {
+                    abortRef.current = null;
                     setErrorMessage('O conteúdo selecionado compactado excede o limite de 2 GB.');
                     setStage('error');
                     return;
                 }
             }
 
-            const controller = new AbortController();
-            abortRef.current = controller;
             setStage('uploading');
             setProgress(0);
             const created = await uploadMutation.mutateAsync({
@@ -217,17 +249,23 @@ export function TomographyUploadModal({
                 description: 'A importação da tomografia está sendo processada.',
             });
         } catch (error) {
-            abortRef.current = null;
+            if (abortRef.current === controller) {
+                abortRef.current = null;
+            }
+            if (
+                controller.signal.aborted ||
+                isCancel(error) ||
+                (error instanceof DOMException && error.name === 'AbortError')
+            ) {
+                return;
+            }
             setStage('error');
-            const message =
-                error instanceof DOMException && error.name === 'AbortError'
-                    ? 'Envio cancelado.'
-                    : getApiErrorMessage(
-                          error,
-                          error instanceof Error && error.message
-                              ? error.message
-                              : 'Não foi possível enviar o arquivo de tomografia.',
-                      );
+            const message = getApiErrorMessage(
+                error,
+                error instanceof Error && error.message
+                    ? error.message
+                    : 'Não foi possível enviar o arquivo de tomografia.',
+            );
             setErrorMessage(message);
         }
     };

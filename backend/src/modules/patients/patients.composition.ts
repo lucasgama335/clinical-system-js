@@ -92,6 +92,8 @@ const documentSignatureService = new DocumentSignatureService({
     patientsRepository,
     usersRepository: userRepository,
     userPermissionsProvider,
+    userDepartmentsRepository,
+    evolutionGrantsRepository: patientClinicalEvolutionGrantsRepository,
     patientAccessPolicy,
     auditLogger: auditLogsService,
     timelineRecorder: patientTimelineService,

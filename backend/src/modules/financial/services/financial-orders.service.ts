@@ -52,6 +52,18 @@ function formatCouncilSubtitle(prof: {
     return null;
 }
 
+function redactOrderForOwnScope(order: FinancialOrderView, actorId: string): FinancialOrderView {
+    return {
+        ...order,
+        items: order.items
+            .filter((item) => item.professionalId === actorId)
+            .map((item) => ({
+                ...item,
+                clinicAmountCents: 0,
+            })),
+    };
+}
+
 export class FinancialOrdersService {
     constructor(
         private readonly financialOrdersRepository: IFinancialOrdersRepository,
@@ -111,8 +123,8 @@ export class FinancialOrdersService {
         const totalPages = Math.ceil(total / effectiveFilters.limit) || 1;
 
         return {
-            orders,
-            summary,
+            orders: scope === 'own' ? orders.map((order) => redactOrderForOwnScope(order, actorId)) : orders,
+            summary: scope === 'own' ? { ...summary, clinicNetCents: 0 } : summary,
             meta: {
                 page: effectiveFilters.page,
                 limit: effectiveFilters.limit,
@@ -136,6 +148,7 @@ export class FinancialOrdersService {
             if (!hasOwnItem) {
                 throw new AppError('Você só pode visualizar lançamentos vinculados aos seus atendimentos.', 403);
             }
+            return redactOrderForOwnScope(order, actorId);
         }
 
         return order;
@@ -189,6 +202,7 @@ export class FinancialOrdersService {
     private async resolveItems(
         inputs: readonly FinancialOrderItemInput[],
         pricingMode: FinancialPricingMode,
+        actorId: string,
         defaultDepartment: { id: string | null; name: string | null } = { id: null, name: null },
     ): Promise<CalculatorItemInput[]> {
         const commissions = await this.professionalCommissionsRepository.findAll();
@@ -213,8 +227,11 @@ export class FinancialOrdersService {
                 if (!category) {
                     category = catalogService.category;
                 }
+                const catalogPriceCents = pricingMode === 'installment' ? catalogService.installmentPriceCents : catalogService.cashPriceCents;
                 if (unitPriceCents === undefined) {
-                    unitPriceCents = pricingMode === 'installment' ? catalogService.installmentPriceCents : catalogService.cashPriceCents;
+                    unitPriceCents = catalogPriceCents;
+                } else if (unitPriceCents < catalogPriceCents) {
+                    await this.assertDiscountPermission(catalogPriceCents - unitPriceCents, actorId);
                 }
                 defaultMaterialCostTotal = catalogService.defaultMaterialCostCents * item.quantity;
                 if (catalogService.departmentId && catalogService.departmentName) {
@@ -324,7 +341,7 @@ export class FinancialOrdersService {
 
         const { resolved: resolvedPayments, methodPricingModes } = await this.resolvePayments(input.payments);
         const pricingMode = input.pricingMode ?? resolveAutoPricingMode(methodPricingModes);
-        const resolvedItems = await this.resolveItems(input.items, pricingMode, defaultDepartment);
+        const resolvedItems = await this.resolveItems(input.items, pricingMode, actorId, defaultDepartment);
 
         const calculated = calculateFinancialOrder({
             items: resolvedItems,
@@ -425,68 +442,68 @@ export class FinancialOrdersService {
     async recordPayments(orderId: string, input: AddFinancialOrderPaymentsInput, actorId: string): Promise<FinancialOrderView> {
         assertActorId(actorId);
 
-        const existing = await this.financialOrdersRepository.findById(orderId);
-        if (!existing) {
-            throw new AppError('Lançamento financeiro não encontrado.', 404);
-        }
-
-        if (input.expectedUpdatedAt && existing.updatedAt.getTime() !== new Date(input.expectedUpdatedAt).getTime()) {
-            throw new AppError('Este lançamento foi alterado por outro usuário. Recarregue antes de salvar.', 409);
-        }
-
-        if (existing.items.some((item) => item.payoutId !== null)) {
-            throw new AppError('Este lançamento pertence a um lote de repasse fechado. Estorne o lote de repasse para realizar alterações.', 409);
-        }
-
-        if (existing.status === 'paid' || existing.status === 'cancelled') {
-            throw new AppError('Este lançamento já está quitado ou cancelado.', 409);
-        }
-
-        const { resolved: newPayments, methodPricingModes } = await this.resolvePayments(input.payments);
-        const existingPayments: CalculatorPaymentInput[] = existing.payments.map((p) => ({
-            paymentMethodId: p.paymentMethodId,
-            paymentMethodName: p.paymentMethodName,
-            installments: p.installments,
-            grossAmountCents: p.grossAmountCents,
-            feeBps: p.feeBps,
-            paidAt: p.paidAt,
-        }));
-
-        const nextPricingMode = input.pricingMode ?? (existing.payments.length === 0 ? resolveAutoPricingMode(methodPricingModes) : existing.pricingMode);
-
-        const itemInputs: CalculatorItemInput[] = [];
-        for (const item of existing.items) {
-            let nextUnitPriceCents = item.unitPriceCents;
-            if (nextPricingMode !== existing.pricingMode && item.serviceId) {
-                const catalog = await this.clinicalServicesRepository.findById(item.serviceId);
-                if (catalog) {
-                    nextUnitPriceCents = nextPricingMode === 'installment' ? catalog.installmentPriceCents : catalog.cashPriceCents;
-                }
-            }
-            itemInputs.push({
-                serviceId: item.serviceId,
-                serviceName: item.serviceName,
-                category: item.category,
-                professionalId: item.professionalId,
-                professionalName: item.professionalName,
-                departmentId: item.departmentId ?? null,
-                departmentName: item.departmentName ?? null,
-                quantity: item.quantity,
-                unitPriceCents: nextUnitPriceCents,
-                materialCostCents: item.materialCostCents,
-                materialCostNotes: item.materialCostNotes,
-                commissionBase: item.commissionBase,
-                professionalPercentageBps: item.professionalPercentageBps,
-            });
-        }
-
-        const calculated = calculateFinancialOrder({
-            items: itemInputs,
-            payments: [...existingPayments, ...newPayments],
-            discountCents: existing.discountCents,
-        });
-
         const updatedOrder = await this.financialOrdersRepository.transaction(async (tx) => {
+            const existing = await this.financialOrdersRepository.findByIdForUpdate(orderId, tx);
+            if (!existing) {
+                throw new AppError('Lançamento financeiro não encontrado.', 404);
+            }
+
+            if (input.expectedUpdatedAt && existing.updatedAt.getTime() !== new Date(input.expectedUpdatedAt).getTime()) {
+                throw new AppError('Este lançamento foi alterado por outro usuário. Recarregue antes de salvar.', 409);
+            }
+
+            if (existing.items.some((item) => item.payoutId !== null)) {
+                throw new AppError('Este lançamento pertence a um lote de repasse fechado. Estorne o lote de repasse para realizar alterações.', 409);
+            }
+
+            if (existing.status === 'paid' || existing.status === 'cancelled') {
+                throw new AppError('Este lançamento já está quitado ou cancelado.', 409);
+            }
+
+            const { resolved: newPayments, methodPricingModes } = await this.resolvePayments(input.payments);
+            const existingPayments: CalculatorPaymentInput[] = existing.payments.map((p) => ({
+                paymentMethodId: p.paymentMethodId,
+                paymentMethodName: p.paymentMethodName,
+                installments: p.installments,
+                grossAmountCents: p.grossAmountCents,
+                feeBps: p.feeBps,
+                paidAt: p.paidAt,
+            }));
+
+            const nextPricingMode = input.pricingMode ?? (existing.payments.length === 0 ? resolveAutoPricingMode(methodPricingModes) : existing.pricingMode);
+
+            const itemInputs: CalculatorItemInput[] = [];
+            for (const item of existing.items) {
+                let nextUnitPriceCents = item.unitPriceCents;
+                if (nextPricingMode !== existing.pricingMode && item.serviceId) {
+                    const catalog = await this.clinicalServicesRepository.findById(item.serviceId);
+                    if (catalog) {
+                        nextUnitPriceCents = nextPricingMode === 'installment' ? catalog.installmentPriceCents : catalog.cashPriceCents;
+                    }
+                }
+                itemInputs.push({
+                    serviceId: item.serviceId,
+                    serviceName: item.serviceName,
+                    category: item.category,
+                    professionalId: item.professionalId,
+                    professionalName: item.professionalName,
+                    departmentId: item.departmentId ?? null,
+                    departmentName: item.departmentName ?? null,
+                    quantity: item.quantity,
+                    unitPriceCents: nextUnitPriceCents,
+                    materialCostCents: item.materialCostCents,
+                    materialCostNotes: item.materialCostNotes,
+                    commissionBase: item.commissionBase,
+                    professionalPercentageBps: item.professionalPercentageBps,
+                });
+            }
+
+            const calculated = calculateFinancialOrder({
+                items: itemInputs,
+                payments: [...existingPayments, ...newPayments],
+                discountCents: existing.discountCents,
+            });
+
             const updated = await this.financialOrdersRepository.replaceOrderGraph(
                 orderId,
                 {
@@ -551,112 +568,112 @@ export class FinancialOrdersService {
     async update(orderId: string, input: UpdateFinancialOrderInput, actorId: string): Promise<FinancialOrderView> {
         assertActorId(actorId);
 
-        const existing = await this.financialOrdersRepository.findById(orderId);
-        if (!existing) {
-            throw new AppError('Lançamento financeiro não encontrado.', 404);
-        }
-
-        if (input.expectedUpdatedAt && existing.updatedAt.getTime() !== new Date(input.expectedUpdatedAt).getTime()) {
-            throw new AppError('Este lançamento foi alterado por outro usuário. Recarregue antes de salvar.', 409);
-        }
-
-        if (existing.items.some((item) => item.payoutId !== null)) {
-            throw new AppError('Este lançamento pertence a um lote de repasse fechado e não pode ser alterado.', 409);
-        }
-
-        const nextDiscountCents = input.discountCents ?? existing.discountCents;
-        if (nextDiscountCents > 0 && nextDiscountCents !== existing.discountCents) {
-            await this.assertDiscountPermission(nextDiscountCents, actorId);
-        }
-
-        let resolvedPayments: CalculatorPaymentInput[];
-        let methodPricingModes: FinancialPricingMode[] = [];
-
-        if (input.payments !== undefined) {
-            const paymentResolution = await this.resolvePayments(input.payments);
-            resolvedPayments = paymentResolution.resolved;
-            methodPricingModes = paymentResolution.methodPricingModes;
-        } else {
-            resolvedPayments = existing.payments.map((p) => ({
-                paymentMethodId: p.paymentMethodId,
-                paymentMethodName: p.paymentMethodName,
-                installments: p.installments,
-                grossAmountCents: p.grossAmountCents,
-                feeBps: p.feeBps,
-                paidAt: p.paidAt,
-            }));
-        }
-
-        const nextPricingMode =
-            input.pricingMode ?? (input.payments !== undefined && methodPricingModes.length > 0 ? resolveAutoPricingMode(methodPricingModes) : existing.pricingMode);
-
-        let defaultDepartment: { id: string | null; name: string | null } = {
-            id: null,
-            name: null,
-        };
-        if (input.departmentId !== undefined) {
-            defaultDepartment = await this.resolveDepartmentSnapshot(input.departmentId);
-        } else if (existing.appointmentId) {
-            const appointment = await this.appointmentsRepository.findById(existing.appointmentId, false);
-            if (appointment?.departmentId) {
-                defaultDepartment = {
-                    id: appointment.departmentId,
-                    name: appointment.departmentName,
-                };
-            }
-        }
-        if (input.departmentId === undefined && !defaultDepartment.id && existing.items.length > 0) {
-            const first = existing.items[0];
-            const allSame = existing.items.every((item) => item.departmentId === first.departmentId && item.departmentName === first.departmentName);
-            if (allSame && first.departmentId) {
-                defaultDepartment = { id: first.departmentId, name: first.departmentName };
-            }
-        }
-
-        let resolvedItems: CalculatorItemInput[];
-        if (input.items !== undefined) {
-            resolvedItems = await this.resolveItems(input.items, nextPricingMode, defaultDepartment);
-        } else {
-            resolvedItems = [];
-            for (const item of existing.items) {
-                let unitPriceCents = item.unitPriceCents;
-                if (nextPricingMode !== existing.pricingMode && item.serviceId) {
-                    const catalog = await this.clinicalServicesRepository.findById(item.serviceId);
-                    if (catalog) {
-                        unitPriceCents = nextPricingMode === 'installment' ? catalog.installmentPriceCents : catalog.cashPriceCents;
-                    }
-                }
-                resolvedItems.push({
-                    serviceId: item.serviceId,
-                    serviceName: item.serviceName,
-                    category: item.category,
-                    professionalId: item.professionalId,
-                    professionalName: item.professionalName,
-                    departmentId: item.departmentId ?? null,
-                    departmentName: item.departmentName ?? null,
-                    quantity: item.quantity,
-                    unitPriceCents,
-                    materialCostCents: item.materialCostCents,
-                    materialCostNotes: item.materialCostNotes,
-                    commissionBase: item.commissionBase,
-                    professionalPercentageBps: item.professionalPercentageBps,
-                });
-            }
-        }
-
-        const calculated = calculateFinancialOrder({
-            items: resolvedItems,
-            payments: resolvedPayments,
-            discountCents: nextDiscountCents,
-        });
-
-        const nextBillingType = input.billingType ?? existing.billingType;
-        const nextNotes = input.notes !== undefined ? input.notes : existing.notes;
-        const nextOccurredAt = input.occurredAt ?? existing.occurredAt;
-
         const changedFields = Object.keys(input).filter((k) => k !== 'expectedUpdatedAt' && input[k as keyof UpdateFinancialOrderInput] !== undefined);
 
         const updatedOrder = await this.financialOrdersRepository.transaction(async (tx) => {
+            const existing = await this.financialOrdersRepository.findByIdForUpdate(orderId, tx);
+            if (!existing) {
+                throw new AppError('Lançamento financeiro não encontrado.', 404);
+            }
+
+            if (input.expectedUpdatedAt && existing.updatedAt.getTime() !== new Date(input.expectedUpdatedAt).getTime()) {
+                throw new AppError('Este lançamento foi alterado por outro usuário. Recarregue antes de salvar.', 409);
+            }
+
+            if (existing.items.some((item) => item.payoutId !== null)) {
+                throw new AppError('Este lançamento pertence a um lote de repasse fechado e não pode ser alterado.', 409);
+            }
+
+            const nextDiscountCents = input.discountCents ?? existing.discountCents;
+            if (nextDiscountCents > 0 && nextDiscountCents !== existing.discountCents) {
+                await this.assertDiscountPermission(nextDiscountCents, actorId);
+            }
+
+            let resolvedPayments: CalculatorPaymentInput[];
+            let methodPricingModes: FinancialPricingMode[] = [];
+
+            if (input.payments !== undefined) {
+                const paymentResolution = await this.resolvePayments(input.payments);
+                resolvedPayments = paymentResolution.resolved;
+                methodPricingModes = paymentResolution.methodPricingModes;
+            } else {
+                resolvedPayments = existing.payments.map((p) => ({
+                    paymentMethodId: p.paymentMethodId,
+                    paymentMethodName: p.paymentMethodName,
+                    installments: p.installments,
+                    grossAmountCents: p.grossAmountCents,
+                    feeBps: p.feeBps,
+                    paidAt: p.paidAt,
+                }));
+            }
+
+            const nextPricingMode =
+                input.pricingMode ?? (input.payments !== undefined && methodPricingModes.length > 0 ? resolveAutoPricingMode(methodPricingModes) : existing.pricingMode);
+
+            let defaultDepartment: { id: string | null; name: string | null } = {
+                id: null,
+                name: null,
+            };
+            if (input.departmentId !== undefined) {
+                defaultDepartment = await this.resolveDepartmentSnapshot(input.departmentId);
+            } else if (existing.appointmentId) {
+                const appointment = await this.appointmentsRepository.findById(existing.appointmentId, false);
+                if (appointment?.departmentId) {
+                    defaultDepartment = {
+                        id: appointment.departmentId,
+                        name: appointment.departmentName,
+                    };
+                }
+            }
+            if (input.departmentId === undefined && !defaultDepartment.id && existing.items.length > 0) {
+                const first = existing.items[0];
+                const allSame = existing.items.every((item) => item.departmentId === first.departmentId && item.departmentName === first.departmentName);
+                if (allSame && first.departmentId) {
+                    defaultDepartment = { id: first.departmentId, name: first.departmentName };
+                }
+            }
+
+            let resolvedItems: CalculatorItemInput[];
+            if (input.items !== undefined) {
+                resolvedItems = await this.resolveItems(input.items, nextPricingMode, actorId, defaultDepartment);
+            } else {
+                resolvedItems = [];
+                for (const item of existing.items) {
+                    let unitPriceCents = item.unitPriceCents;
+                    if (nextPricingMode !== existing.pricingMode && item.serviceId) {
+                        const catalog = await this.clinicalServicesRepository.findById(item.serviceId);
+                        if (catalog) {
+                            unitPriceCents = nextPricingMode === 'installment' ? catalog.installmentPriceCents : catalog.cashPriceCents;
+                        }
+                    }
+                    resolvedItems.push({
+                        serviceId: item.serviceId,
+                        serviceName: item.serviceName,
+                        category: item.category,
+                        professionalId: item.professionalId,
+                        professionalName: item.professionalName,
+                        departmentId: item.departmentId ?? null,
+                        departmentName: item.departmentName ?? null,
+                        quantity: item.quantity,
+                        unitPriceCents,
+                        materialCostCents: item.materialCostCents,
+                        materialCostNotes: item.materialCostNotes,
+                        commissionBase: item.commissionBase,
+                        professionalPercentageBps: item.professionalPercentageBps,
+                    });
+                }
+            }
+
+            const calculated = calculateFinancialOrder({
+                items: resolvedItems,
+                payments: resolvedPayments,
+                discountCents: nextDiscountCents,
+            });
+
+            const nextBillingType = input.billingType ?? existing.billingType;
+            const nextNotes = input.notes !== undefined ? input.notes : existing.notes;
+            const nextOccurredAt = input.occurredAt ?? existing.occurredAt;
+
             const updated = await this.financialOrdersRepository.replaceOrderGraph(
                 orderId,
                 {
@@ -722,16 +739,16 @@ export class FinancialOrdersService {
     async delete(orderId: string, actorId: string): Promise<void> {
         assertActorId(actorId);
 
-        const existing = await this.financialOrdersRepository.findById(orderId);
-        if (!existing) {
-            throw new AppError('Lançamento financeiro não encontrado.', 404);
-        }
-
-        if (existing.items.some((item) => item.payoutId !== null)) {
-            throw new AppError('Este lançamento pertence a um lote de repasse fechado e não pode ser excluído.', 409);
-        }
-
         await this.financialOrdersRepository.transaction(async (tx) => {
+            const existing = await this.financialOrdersRepository.findByIdForUpdate(orderId, tx);
+            if (!existing) {
+                throw new AppError('Lançamento financeiro não encontrado.', 404);
+            }
+
+            if (existing.items.some((item) => item.payoutId !== null)) {
+                throw new AppError('Este lançamento pertence a um lote de repasse fechado e não pode ser excluído.', 409);
+            }
+
             await this.financialOrdersRepository.delete(orderId, tx);
 
             await this.auditLogger.record(

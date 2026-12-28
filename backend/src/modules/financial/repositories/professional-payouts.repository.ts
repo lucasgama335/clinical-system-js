@@ -2,7 +2,7 @@ import { AppError } from '@/common/exceptions/AppError';
 import { DatabaseType, TransactionClient } from '@/database';
 import { financialOrderItems, financialOrders, professionalPayouts, users } from '@/database/schema';
 import type { ProfessionalPayoutItemSnapshotJson } from '@/database/schemas/financial.schema';
-import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, type SQL } from 'drizzle-orm';
 import type { PayoutStatementFilters, ProfessionalPayoutDetailView, ProfessionalPayoutView, ProfessionalPayoutsListFilters } from '../types/professional-payouts.types';
 
 export interface StatementJoinedRow {
@@ -82,6 +82,8 @@ const PAYOUT_VIEW_SELECT = {
     createdAt: professionalPayouts.createdAt,
 };
 
+const MAX_STATEMENT_ROWS = 5000;
+
 export class DrizzleProfessionalPayoutsRepository implements IProfessionalPayoutsRepository {
     constructor(private readonly db: DatabaseType) {}
 
@@ -132,7 +134,8 @@ export class DrizzleProfessionalPayoutsRepository implements IProfessionalPayout
             .innerJoin(financialOrders, eq(financialOrderItems.orderId, financialOrders.id))
             .innerJoin(users, eq(financialOrderItems.professionalId, users.id))
             .where(and(...conditions))
-            .orderBy(desc(financialOrders.occurredAt), desc(financialOrderItems.id));
+            .orderBy(desc(financialOrders.occurredAt), desc(financialOrderItems.id))
+            .limit(MAX_STATEMENT_ROWS);
 
         return rows;
     }
@@ -250,7 +253,14 @@ export class DrizzleProfessionalPayoutsRepository implements IProfessionalPayout
             .from(financialOrderItems)
             .innerJoin(financialOrders, eq(financialOrderItems.orderId, financialOrders.id))
             .where(and(...conditions))
-            .orderBy(desc(financialOrders.occurredAt), desc(financialOrderItems.id));
+            .orderBy(asc(financialOrders.id), asc(financialOrderItems.id))
+            .for('update', { of: financialOrders });
+
+        eligibleRows.sort((a, b) => {
+            const timeDiff = b.occurredAt.getTime() - a.occurredAt.getTime();
+            if (timeDiff !== 0) return timeDiff;
+            return b.itemId.localeCompare(a.itemId);
+        });
 
         if (eligibleRows.length === 0 || (uniqueRequestedIds && eligibleRows.length !== uniqueRequestedIds.length)) {
             throw new AppError('Não há itens quitados pendentes de repasse para fechar neste período (ou parte dos itens já foi fechada em outro lote).', 409);

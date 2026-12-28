@@ -151,7 +151,16 @@ export function AppointmentDetailDrawer({
     const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
     const [checkoutModalOpen, setCheckoutModalOpen] = useState(false);
     const [quickServiceSearch, setQuickServiceSearch] = useState('');
-    const [nowMs] = useState(() => Date.now());
+    const [nowMs, setNowMs] = useState(() => Date.now());
+    useEffect(() => {
+        if (!appointmentId) return;
+        const immediate = window.setTimeout(() => setNowMs(Date.now()), 0);
+        const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+        return () => {
+            window.clearTimeout(immediate);
+            window.clearInterval(timer);
+        };
+    }, [appointmentId]);
     const [tabState, setTabState] = useState<{ appointmentId: string | null; tab: DetailTab }>({
         appointmentId: null,
         tab: 'overview',

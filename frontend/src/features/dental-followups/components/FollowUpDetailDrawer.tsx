@@ -363,6 +363,8 @@ export function FollowUpDetailDrawer({
         if (!caseId) return;
         const handleKeyDown = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
+                if (stageDatesModal !== null || stageMutation.isPending) return;
+                if (document.querySelectorAll('[role="dialog"]').length > 1) return;
                 onClose();
             }
         };
@@ -373,7 +375,7 @@ export function FollowUpDetailDrawer({
             document.removeEventListener('keydown', handleKeyDown);
             document.body.style.overflow = previousOverflow;
         };
-    }, [caseId, onClose]);
+    }, [caseId, onClose, stageDatesModal, stageMutation.isPending]);
 
     if (!caseId) {
         return null;

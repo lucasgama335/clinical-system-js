@@ -31,7 +31,7 @@ import {
     SlidersHorizontal,
     Stethoscope,
 } from 'lucide-react';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router';
 import {
     fetchProfessionalPayoutDetail,
@@ -102,6 +102,7 @@ export function FinancialPayoutsPage() {
     const [closeError, setCloseError] = useState<string | null>(null);
     const [detailPayoutId, setDetailPayoutId] = useState<string | null>(null);
     const [printingId, setPrintingId] = useState<string | null>(null);
+    const closingBatchRef = useRef(false);
     const { data: professionals = [] } = useFinancialCheckoutContext(
         canAccessPayouts && canViewAll,
     );
@@ -198,7 +199,8 @@ export function FinancialPayoutsPage() {
     };
     const handleCloseBatch = async (event: FormEvent, printAfter: boolean) => {
         event.preventDefault();
-        if (!closingTarget) return;
+        if (!closingTarget || closingBatchRef.current || createPayoutMutation.isPending) return;
+        closingBatchRef.current = true;
         setCloseError(null);
         const resolvedStart = startDate || getFirstDayOfCurrentMonthIso();
         const resolvedEnd = endDate || getTodayIsoDate();
@@ -222,6 +224,8 @@ export function FinancialPayoutsPage() {
             }
         } catch (err) {
             setCloseError(getApiErrorMessage(err));
+        } finally {
+            closingBatchRef.current = false;
         }
     };
     const handleQuickPrint = async (payoutId: string) => {

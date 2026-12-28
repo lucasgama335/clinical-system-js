@@ -167,7 +167,9 @@ export const savePatientOdontogramSchema = z
     });
 
 export const createPatientOdontogramSchema = savePatientOdontogramSchema;
-export const updatePatientOdontogramSchema = savePatientOdontogramSchema;
+export const updatePatientOdontogramSchema = savePatientOdontogramSchema.extend({
+    expectedUpdatedAt: z.iso.datetime({ offset: true }).optional(),
+});
 
 export const patientOdontogramParamsSchema = z.object({
     id: z.string().uuid('ID de paciente inválido.'),

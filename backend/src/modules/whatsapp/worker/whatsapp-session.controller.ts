@@ -43,6 +43,8 @@ export class WhatsappSessionController {
     private reconciling = false;
     private reconcileTimer: NodeJS.Timeout | null = null;
     private heartbeatTimer: NodeJS.Timeout | null = null;
+    private lastObservedPausedAt: number | null = null;
+    private lastObservedUpdatedAt: number | null = null;
 
     constructor(deps: WhatsappSessionControllerDeps) {
         this.provider = deps.provider;
@@ -93,7 +95,14 @@ export class WhatsappSessionController {
             return;
         }
         try {
-            await this.sessionsRepository.updateBySessionKey(this.sessionKey, { lastHeartbeatAt: new Date() });
+            if (typeof this.sessionsRepository.touchHeartbeat === 'function') {
+                await this.sessionsRepository.touchHeartbeat(this.sessionKey, new Date());
+            } else {
+                const updated = await this.sessionsRepository.updateBySessionKey(this.sessionKey, { lastHeartbeatAt: new Date() });
+                if (updated?.updatedAt) {
+                    this.lastObservedUpdatedAt = updated.updatedAt.getTime();
+                }
+            }
         } catch (error) {
             logger.error({ err: error }, '[WhatsAppSessionController] Falha ao gravar heartbeat');
         }
@@ -101,7 +110,10 @@ export class WhatsappSessionController {
 
     private async updateSession(data: WhatsappSessionUpdate): Promise<void> {
         try {
-            await this.sessionsRepository.updateBySessionKey(this.sessionKey, data);
+            const updated = await this.sessionsRepository.updateBySessionKey(this.sessionKey, data);
+            if (updated?.updatedAt) {
+                this.lastObservedUpdatedAt = updated.updatedAt.getTime();
+            }
         } catch (error) {
             logger.error({ err: error }, '[WhatsAppSessionController] Falha ao atualizar sessão do WhatsApp');
         }
@@ -149,9 +161,22 @@ export class WhatsappSessionController {
                 // Pausado: mantém a sessão viva (sem enviar) para não gerar ciclos de reconexão
                 return;
             }
-            if (session.pausedAt) {
+            const currentPausedAt = session.pausedAt ? session.pausedAt.getTime() : null;
+            const currentUpdatedAt = session.updatedAt ? session.updatedAt.getTime() : null;
+            if (currentPausedAt !== null) {
+                this.lastObservedPausedAt = currentPausedAt;
+                this.lastObservedUpdatedAt = currentUpdatedAt;
                 // Circuit breaker / pausa técnica: só sai com "retomar" no painel (que limpa pausedAt)
                 return;
+            }
+            const resumedFromPause = this.lastObservedPausedAt !== null;
+            const externallyUpdatedWhileIdle =
+                !this.clientStarted && this.lastObservedUpdatedAt !== null && currentUpdatedAt !== null && currentUpdatedAt > this.lastObservedUpdatedAt;
+            this.lastObservedPausedAt = null;
+            this.lastObservedUpdatedAt = currentUpdatedAt;
+            if (resumedFromPause || externallyUpdatedWhileIdle) {
+                this.reconnectAttempts = 0;
+                this.nextReconnectAt = 0;
             }
             if (this.clientStarted) {
                 // Retomada após pausa técnica/circuit breaker: o cliente já está pronto, restaura o status exibido no painel

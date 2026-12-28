@@ -196,6 +196,8 @@ export function TvDisplayScreen({
         setActivating(true);
         try {
             await onActivate();
+        } catch {
+            // falha ao ativar áudio/tela cheia não deve gerar rejeição não tratada
         } finally {
             setActivating(false);
         }

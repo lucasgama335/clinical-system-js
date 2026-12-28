@@ -1,7 +1,7 @@
 import { AppError } from '@/common/exceptions/AppError';
 import { logger } from '@/common/utils/logger';
 import { sanitizeBody } from '@/common/utils/sanitize-body';
-import { sanitizeSensitiveErrorText } from '@/common/utils/sanitize-sentry-event';
+import { sanitizeSensitiveErrorText, redactSensitiveUrlPath } from '@/common/utils/sanitize-sentry-event';
 import { env } from '@/env';
 import * as Sentry from '@sentry/node';
 import { NextFunction, Request, Response } from 'express';
@@ -122,7 +122,12 @@ function toSafeUnhandledError(err: Error): Error {
     return safeError;
 }
 
-export function errorHandler(err: Error, req: Request, res: Response, _next: NextFunction) {
+export function errorHandler(err: Error, req: Request, res: Response, next: NextFunction) {
+    if (res.headersSent) {
+        next(err);
+        return;
+    }
+
     // 1. É um erro operacional previsto pelas nossas regras de negócio?
     if (err instanceof AppError) {
         return res.status(err.statusCode).json({
@@ -177,7 +182,7 @@ export function errorHandler(err: Error, req: Request, res: Response, _next: Nex
         });
     }
 
-    const safePath = req.originalUrl.split('?')[0];
+    const safePath = redactSensitiveUrlPath(req.originalUrl.split('?')[0]);
 
     // 6. Erro do PostgreSQL (direto do `pg` ou embrulhado em `DrizzleQueryError.cause`)
     const pgError = unwrapPostgresError(err);
@@ -204,7 +209,8 @@ export function errorHandler(err: Error, req: Request, res: Response, _next: Nex
             });
         }
 
-        const sentryExtra = env.NODE_ENV === 'production' ? { params: req.params } : { body: sanitizeBody(req.body), params: req.params, query: sanitizeBody(req.query) };
+        const safeParams = sanitizeBody(req.params);
+        const sentryExtra = env.NODE_ENV === 'production' ? { params: safeParams } : { body: sanitizeBody(req.body), params: safeParams, query: sanitizeBody(req.query) };
 
         Sentry.captureException(toSafePostgresSentryError(pgError), {
             extra: sentryExtra,
@@ -221,7 +227,8 @@ export function errorHandler(err: Error, req: Request, res: Response, _next: Nex
     // 7. Erros não tratados (Bugs inesperados de código, falha no banco, etc.)
     const safeError = toSafeUnhandledError(err);
     const safeBody = env.NODE_ENV === 'production' ? undefined : sanitizeBody(req.body);
-    const sentryExtra = env.NODE_ENV === 'production' ? { params: req.params } : { body: safeBody, params: req.params, query: sanitizeBody(req.query) };
+    const safeParams = sanitizeBody(req.params);
+    const sentryExtra = env.NODE_ENV === 'production' ? { params: safeParams } : { body: safeBody, params: safeParams, query: sanitizeBody(req.query) };
 
     Sentry.captureException(safeError, {
         extra: sentryExtra,

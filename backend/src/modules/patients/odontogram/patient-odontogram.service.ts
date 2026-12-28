@@ -228,6 +228,9 @@ export class PatientOdontogramService {
             if (!existing) {
                 throw new AppError('Odontograma não encontrado.', 404);
             }
+            if (data.expectedUpdatedAt && existing.updatedAt.getTime() !== new Date(data.expectedUpdatedAt).getTime()) {
+                throw new AppError('Este registro foi alterado por outro usuário. Recarregue antes de salvar.', 409, 'STALE_VERSION');
+            }
             const title = data.title ?? buildDefaultTitle(data.dentitionMode);
             const recordedAt = data.recordedAt ?? existing.recordedAt;
             const updated = await this.odontogramRepository.update(

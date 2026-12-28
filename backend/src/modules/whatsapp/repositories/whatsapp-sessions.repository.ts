@@ -12,6 +12,7 @@ export interface IWhatsappSessionsRepository {
     getOrCreateDefault(db?: TransactionClient): Promise<WhatsappSession>;
     findBySessionKey(sessionKey: string): Promise<WhatsappSession | null>;
     updateBySessionKey(sessionKey: string, data: WhatsappSessionUpdate, db?: TransactionClient): Promise<WhatsappSession | null>;
+    touchHeartbeat?(sessionKey: string, heartbeatAt: Date): Promise<void>;
 }
 
 export class DrizzleWhatsappSessionsRepository implements IWhatsappSessionsRepository {
@@ -43,5 +44,9 @@ export class DrizzleWhatsappSessionsRepository implements IWhatsappSessionsRepos
             .where(eq(whatsappSessions.sessionKey, sessionKey))
             .returning();
         return updated ?? null;
+    }
+
+    async touchHeartbeat(sessionKey: string, heartbeatAt: Date): Promise<void> {
+        await this.db.update(whatsappSessions).set({ lastHeartbeatAt: heartbeatAt }).where(eq(whatsappSessions.sessionKey, sessionKey));
     }
 }

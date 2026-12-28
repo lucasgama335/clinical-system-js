@@ -195,7 +195,9 @@ export function Odontogram3DViewport({
                 scene.setDentition(dentitionMode, models);
                 scene.setTeeth(teethRef.current);
                 scene.setSelectedTooth(selectedCodeRef.current);
-                scene.setIsolatedTooth(isolatedCodeRef.current);
+                isolatedCodeRef.current = null;
+                setIsolatedToothCode(null);
+                scene.setIsolatedTooth(null);
                 scene.setEditable(canEditRef.current);
                 scene.setBrushing(isBrushingRef.current);
                 setIsLoadingModels(false);

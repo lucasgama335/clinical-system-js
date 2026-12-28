@@ -105,20 +105,67 @@ async function readEntryBuffer(
     let entryBytes = 0;
     let totalUncompressed = limits.totalUncompressed;
 
-    for await (const chunk of entry as AsyncIterable<Buffer | Uint8Array | string>) {
-        const bufferChunk = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-        entryBytes += bufferChunk.byteLength;
-        totalUncompressed += bufferChunk.byteLength;
-        if (entryBytes > limits.maxEntryBytes) {
-            throw new TomographyImportFatalError('DICOM_ENTRY_TOO_LARGE', 'Um arquivo DICOM excede o tamanho máximo permitido por arquivo.');
+    const onEntryError = () => undefined;
+    entry.on('error', onEntryError);
+
+    try {
+        for await (const chunk of entry as AsyncIterable<Buffer | Uint8Array | string>) {
+            const bufferChunk = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+            entryBytes += bufferChunk.byteLength;
+            totalUncompressed += bufferChunk.byteLength;
+            if (entryBytes > limits.maxEntryBytes) {
+                throw new TomographyImportFatalError('DICOM_ENTRY_TOO_LARGE', 'Um arquivo DICOM excede o tamanho máximo permitido por arquivo.');
+            }
+            if (totalUncompressed > limits.maxUncompressedBytes) {
+                throw new TomographyImportFatalError('ARCHIVE_UNCOMPRESSED_TOO_LARGE', 'O conteúdo descompactado excede o limite máximo permitido.');
+            }
+            chunks.push(bufferChunk);
         }
-        if (totalUncompressed > limits.maxUncompressedBytes) {
-            throw new TomographyImportFatalError('ARCHIVE_UNCOMPRESSED_TOO_LARGE', 'O conteúdo descompactado excede o limite máximo permitido.');
+    } finally {
+        if (!entry.destroyed) {
+            entry.destroy();
         }
-        chunks.push(bufferChunk);
+        entry.removeListener('error', onEntryError);
     }
 
     return { buffer: Buffer.concat(chunks, entryBytes), totalUncompressed };
+}
+
+async function drainEntryBounded(
+    entry: unzipper.Entry,
+    limits: { maxEntryBytes: number; maxUncompressedBytes: number; totalUncompressed: number },
+): Promise<number> {
+    let entryBytes = 0;
+    let totalUncompressed = limits.totalUncompressed;
+
+    const onEntryError = () => undefined;
+    entry.on('error', onEntryError);
+
+    try {
+        for await (const chunk of entry as AsyncIterable<Buffer | Uint8Array | string>) {
+            const chunkLen = Buffer.isBuffer(chunk) ? chunk.byteLength : Buffer.byteLength(chunk);
+            entryBytes += chunkLen;
+            totalUncompressed += chunkLen;
+            if (entryBytes > limits.maxEntryBytes) {
+                throw new TomographyImportFatalError('DICOM_ENTRY_TOO_LARGE', 'Um arquivo ignorado no pacote excede o tamanho máximo permitido.');
+            }
+            if (totalUncompressed > limits.maxUncompressedBytes) {
+                throw new TomographyImportFatalError('ARCHIVE_UNCOMPRESSED_TOO_LARGE', 'O conteúdo descompactado excede o limite máximo permitido.');
+            }
+        }
+    } catch (error) {
+        if (error instanceof TomographyImportFatalError) {
+            throw error;
+        }
+        return totalUncompressed;
+    } finally {
+        if (!entry.destroyed) {
+            entry.destroy();
+        }
+        entry.removeListener('error', onEntryError);
+    }
+
+    return totalUncompressed;
 }
 
 async function deleteObjectBestEffort(storageProvider: IStorageProvider, storageDriver: string, storageKey: string): Promise<void> {
@@ -257,7 +304,18 @@ export async function processPatientTomographyImport(
         }
 
         const parser = unzipper.Parse({ forceStream: true });
-        archive.stream.on('error', (error) => parser.destroy(error));
+        let streamError: unknown = null;
+        const onArchiveError = (error: unknown) => {
+            streamError = error;
+            if (!parser.destroyed) {
+                parser.destroy(error instanceof Error ? error : new Error(String(error)));
+            }
+        };
+        const onParserError = (error: unknown) => {
+            streamError = error;
+        };
+        archive.stream.on('error', onArchiveError);
+        parser.on('error', onParserError);
         archive.stream.pipe(parser);
 
         const studyBuckets = new Map<string, StudyBucket>();
@@ -267,57 +325,83 @@ export async function processPatientTomographyImport(
         let invalidDicomFiles = 0;
         let totalUncompressed = 0;
 
-        for await (const rawEntry of parser) {
-            const entry = rawEntry as unzipper.Entry;
-            entryCount += 1;
-            if (entryCount > deps.config.maxArchiveFiles) {
-                throw new TomographyImportFatalError('ARCHIVE_TOO_MANY_FILES', 'O arquivo compactado contém arquivos demais.');
+        try {
+            for await (const rawEntry of parser) {
+                const entry = rawEntry as unzipper.Entry;
+                entryCount += 1;
+                if (entryCount > deps.config.maxArchiveFiles) {
+                    if (!entry.destroyed) entry.destroy();
+                    throw new TomographyImportFatalError('ARCHIVE_TOO_MANY_FILES', 'O arquivo compactado contém arquivos demais.');
+                }
+
+                const entryPath = entry.path ?? '';
+                if (entry.type !== 'File' || isIgnoredZipEntry(entryPath)) {
+                    skippedEntries += 1;
+                    totalUncompressed = await drainEntryBounded(entry, {
+                        maxEntryBytes: deps.config.maxEntryBytes,
+                        maxUncompressedBytes: deps.config.maxUncompressedBytes,
+                        totalUncompressed,
+                    });
+                    continue;
+                }
+
+                const { buffer, totalUncompressed: nextTotal } = await readEntryBuffer(entry, {
+                    maxEntryBytes: deps.config.maxEntryBytes,
+                    maxUncompressedBytes: deps.config.maxUncompressedBytes,
+                    totalUncompressed,
+                });
+                totalUncompressed = nextTotal;
+
+                if (!hasDicomPreamble(buffer)) {
+                    skippedEntries += 1;
+                    continue;
+                }
+
+                let parsed: ReturnType<typeof parseDicomInstanceMetadata>;
+                try {
+                    parsed = parseDicomInstanceMetadata(buffer);
+                } catch {
+                    invalidDicomFiles += 1;
+                    continue;
+                }
+
+                const storageKey = `patient-tomography/${patient.id}/${importRecord.id}/${crypto.randomUUID()}.dcm`;
+                await deps.storageProvider.putObject(storageKey, buffer, 'application/dicom');
+                const artifact = { storageDriver: deps.storageProvider.driver, storageKey };
+                storedArtifacts.push(artifact);
+                await deps.repository.addImportArtifact(importRecord.id, artifact.storageDriver, artifact.storageKey, buffer.byteLength);
+
+                const mismatch = hasDicomPatientDataMismatch(patient, parsed.dicomPatientName, parsed.dicomPatientId);
+                const instance: ParsedTomographyInstanceInput = {
+                    sopInstanceUid: parsed.sopInstanceUid,
+                    instanceNumber: parsed.instanceNumber,
+                    imagePositionPatient: parsed.imagePositionPatient,
+                    storageDriver: artifact.storageDriver,
+                    storageKey: artifact.storageKey,
+                    sizeBytes: buffer.byteLength,
+                };
+                mergeStudyBucket(studyBuckets, parsed, mismatch, instance);
+                validImages += 1;
+
+                // Yield to the event loop between slices so large imports do not starve HTTP requests.
+                await new Promise<void>((resolve) => setImmediate(resolve));
             }
-
-            const entryPath = entry.path ?? '';
-            if (entry.type !== 'File' || isIgnoredZipEntry(entryPath)) {
-                skippedEntries += 1;
-                await entry.autodrain().promise().catch(() => undefined);
-                continue;
+            if (streamError) {
+                throw streamError;
             }
-
-            const { buffer, totalUncompressed: nextTotal } = await readEntryBuffer(entry, {
-                maxEntryBytes: deps.config.maxEntryBytes,
-                maxUncompressedBytes: deps.config.maxUncompressedBytes,
-                totalUncompressed,
-            });
-            totalUncompressed = nextTotal;
-
-            if (!hasDicomPreamble(buffer)) {
-                skippedEntries += 1;
-                continue;
+        } finally {
+            archive.stream.unpipe(parser);
+            const noopError = () => undefined;
+            archive.stream.on('error', noopError);
+            parser.on('error', noopError);
+            archive.stream.removeListener('error', onArchiveError);
+            parser.removeListener('error', onParserError);
+            if (!archive.stream.destroyed) {
+                archive.stream.destroy();
             }
-
-            let parsed: ReturnType<typeof parseDicomInstanceMetadata>;
-            try {
-                parsed = parseDicomInstanceMetadata(buffer);
-            } catch {
-                invalidDicomFiles += 1;
-                continue;
+            if (!parser.destroyed) {
+                parser.destroy();
             }
-
-            const storageKey = `patient-tomography/${patient.id}/${importRecord.id}/${crypto.randomUUID()}.dcm`;
-            await deps.storageProvider.putObject(storageKey, buffer, 'application/dicom');
-            const artifact = { storageDriver: deps.storageProvider.driver, storageKey };
-            storedArtifacts.push(artifact);
-            await deps.repository.addImportArtifact(importRecord.id, artifact.storageDriver, artifact.storageKey, buffer.byteLength);
-
-            const mismatch = hasDicomPatientDataMismatch(patient, parsed.dicomPatientName, parsed.dicomPatientId);
-            const instance: ParsedTomographyInstanceInput = {
-                sopInstanceUid: parsed.sopInstanceUid,
-                instanceNumber: parsed.instanceNumber,
-                imagePositionPatient: parsed.imagePositionPatient,
-                storageDriver: artifact.storageDriver,
-                storageKey: artifact.storageKey,
-                sizeBytes: buffer.byteLength,
-            };
-            mergeStudyBucket(studyBuckets, parsed, mismatch, instance);
-            validImages += 1;
         }
 
         if (validImages === 0) {
@@ -425,10 +509,15 @@ export async function processPatientTomographyImport(
 
 async function cleanupExpiredImports(deps: PatientTomographyImportWorkerDeps): Promise<void> {
     const now = new Date();
-    const expired = await deps.repository.listExpiredPendingImports(now, EXPIRED_CLEANUP_BATCH_SIZE);
+    const expired =
+        typeof deps.repository.claimExpiredPendingImports === 'function'
+            ? await deps.repository.claimExpiredPendingImports(now, EXPIRED_CLEANUP_BATCH_SIZE)
+            : await deps.repository.listExpiredPendingImports(now, EXPIRED_CLEANUP_BATCH_SIZE);
     for (const item of expired) {
         await cleanupArtifacts(deps, item, []);
-        await deps.repository.markImportCancelled(item.id, 'IMPORT_EXPIRED', 'O prazo para envio da importação expirou.');
+        if (typeof deps.repository.claimExpiredPendingImports !== 'function') {
+            await deps.repository.markImportCancelled(item.id, 'IMPORT_EXPIRED', 'O prazo para envio da importação expirou.');
+        }
     }
     const stale = await deps.repository.recoverStaleProcessing(new Date(now.getTime() - STALE_PROCESSING_TIMEOUT_MS));
     for (const item of stale) {

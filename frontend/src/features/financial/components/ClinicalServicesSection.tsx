@@ -11,6 +11,7 @@ import { Select } from '@/shared/components/ui/FormFields';
 import { Pagination } from '@/shared/components/ui/Pagination';
 import { SearchInput } from '@/shared/components/ui/SearchInput';
 import { PERMISSIONS } from '@/shared/constants/permissions';
+import { useDebounce } from '@/shared/hooks/useDebounce';
 import { useAppStore } from '@/shared/stores/appStore';
 import { cn } from '@/shared/utils/cn';
 import { Building2, Edit2, Loader2, Plus, ShieldAlert, Stethoscope, Trash2 } from 'lucide-react';
@@ -44,6 +45,7 @@ export function ClinicalServicesSection() {
     const canManage = can(PERMISSIONS.SERVICES_MANAGE);
     const [page, setPage] = useState(1);
     const [search, setSearch] = useState('');
+    const debouncedSearch = useDebounce(search, 300);
     const [categoryFilter, setCategoryFilter] = useState<'' | ClinicalServiceCategory>('');
     const [serviceTypeFilter, setServiceTypeFilter] = useState<'' | ClinicalServiceType>('');
     const [departmentFilter, setDepartmentFilter] = useState('');
@@ -73,7 +75,7 @@ export function ClinicalServicesSection() {
     const queryParams = {
         page,
         limit: 15,
-        search: search.trim() || undefined,
+        search: debouncedSearch.trim() || undefined,
         category: categoryFilter || undefined,
         serviceType: serviceTypeFilter || undefined,
         departmentId: departmentFilter || undefined,

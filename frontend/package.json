@@ -7,7 +7,7 @@
         "dev": "vite --port=3000 --host=0.0.0.0",
         "build": "vite build",
         "preview": "vite preview",
-        "lint": "tsc --noEmit && eslint .",
+        "lint": "tsc -b --noEmit && eslint .",
         "lint:fix": "eslint . --fix",
         "format": "prettier --write .",
         "format:check": "prettier --check .",

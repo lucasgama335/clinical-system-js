@@ -1,6 +1,9 @@
+import { parseIsoCalendarDate } from '@/modules/patients/registration/patients.schemas';
 import { z } from 'zod';
 
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const MIN_METRICS_DATE = '2000-01-01';
+const MAX_METRICS_DATE = '2100-12-31';
 
 const booleanQuerySchema = z.preprocess((value) => {
     if (value === undefined || value === null || value === '') return undefined;
@@ -10,7 +13,13 @@ const booleanQuerySchema = z.preprocess((value) => {
     return value;
 }, z.boolean());
 
-const dateOnlyOptionalSchema = z.string().trim().regex(DATE_REGEX, 'Use uma data no formato YYYY-MM-DD.').optional();
+const dateOnlyOptionalSchema = z
+    .string()
+    .trim()
+    .regex(DATE_REGEX, 'Use uma data no formato YYYY-MM-DD.')
+    .refine((value) => parseIsoCalendarDate(value) !== null, 'Data de calendário inválida.')
+    .refine((value) => value >= MIN_METRICS_DATE && value <= MAX_METRICS_DATE, `Use uma data entre ${MIN_METRICS_DATE} e ${MAX_METRICS_DATE}.`)
+    .optional();
 
 const datesRefine = (data: { startDate?: string; endDate?: string }, ctx: z.RefinementCtx) => {
     if (!data.startDate || !data.endDate) return;

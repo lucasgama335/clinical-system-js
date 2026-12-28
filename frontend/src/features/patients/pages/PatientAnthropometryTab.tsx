@@ -342,14 +342,16 @@ export function PatientAnthropometryTab() {
         }
     };
 
+    const draftMeasurements = effectiveDraft?.measurements;
+    const draftRecordedAtLocal = effectiveDraft?.recordedAtLocal;
     const currentMetrics = useMemo(() => {
-        if (!effectiveDraft) return null;
+        if (!draftMeasurements || !draftRecordedAtLocal) return null;
         return computeAssessmentMetrics(
-            effectiveDraft.measurements,
+            draftMeasurements,
             patient,
-            new Date(fromLocalDateTimeInputValue(effectiveDraft.recordedAtLocal)),
+            new Date(fromLocalDateTimeInputValue(draftRecordedAtLocal)),
         );
-    }, [effectiveDraft, patient]);
+    }, [draftMeasurements, draftRecordedAtLocal, patient]);
 
     const previousMetrics = useMemo(() => {
         if (!previousRecord) return null;

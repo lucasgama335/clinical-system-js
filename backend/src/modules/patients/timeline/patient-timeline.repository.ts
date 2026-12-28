@@ -91,11 +91,47 @@ function buildVisibilityCondition(allowedVisibilities: readonly PatientTimelineV
     }
     const clinicalBranches: SQL[] = [];
     if (clinicalAccessPolicy.canViewGeneralClinical) {
-        clinicalBranches.push(ne(patientTimelineEvents.entityType, CLINICAL_EVOLUTION_ENTITY_TYPE));
+        clinicalBranches.push(
+            and(
+                ne(patientTimelineEvents.entityType, CLINICAL_EVOLUTION_ENTITY_TYPE),
+                sql`NOT (${patientTimelineEvents.entityType} = 'document_signature_request' AND COALESCE(${patientTimelineEvents.metadata}->>'targetType', '') = 'clinical_evolution')`,
+            )!,
+        );
     }
     const evolutionBranch = buildEvolutionTimelineCondition(clinicalAccessPolicy);
     if (evolutionBranch) {
         clinicalBranches.push(evolutionBranch);
+    }
+    if (clinicalAccessPolicy.evolutionScope === 'all') {
+        clinicalBranches.push(
+            sql`(${patientTimelineEvents.entityType} = 'document_signature_request' AND ${patientTimelineEvents.metadata}->>'targetType' = 'clinical_evolution')`,
+        );
+    } else if (clinicalAccessPolicy.evolutionScope !== 'none' || (clinicalAccessPolicy.grantedAuthorIds?.length ?? 0) > 0 || (clinicalAccessPolicy.grantedDepartmentIds?.length ?? 0) > 0) {
+        const uniqueDepartmentIds = [...new Set(clinicalAccessPolicy.departmentIds)];
+        const allowedAuthorIds = [...new Set([...(clinicalAccessPolicy.evolutionScope !== 'none' ? [clinicalAccessPolicy.actorId] : []), ...(clinicalAccessPolicy.grantedAuthorIds ?? [])])];
+        const allowedDepartmentIds = [...new Set([...(clinicalAccessPolicy.evolutionScope === 'department' ? uniqueDepartmentIds : []), ...(clinicalAccessPolicy.grantedDepartmentIds ?? [])])];
+        const matchParts: SQL[] = [];
+        if (allowedAuthorIds.length > 0) {
+            matchParts.push(
+                sql`pce.author_id IN (${sql.join(
+                    allowedAuthorIds.map((id) => sql`${id}`),
+                    sql`, `,
+                )})`,
+            );
+        }
+        if (allowedDepartmentIds.length > 0) {
+            matchParts.push(
+                sql`pce.department_id IN (${sql.join(
+                    allowedDepartmentIds.map((id) => sql`${id}`),
+                    sql`, `,
+                )})`,
+            );
+        }
+        if (matchParts.length > 0) {
+            clinicalBranches.push(
+                sql`(${patientTimelineEvents.entityType} = 'document_signature_request' AND ${patientTimelineEvents.metadata}->>'targetType' = 'clinical_evolution' AND EXISTS (SELECT 1 FROM document_signature_requests dsr INNER JOIN patient_clinical_evolutions pce ON pce.id = dsr.clinical_evolution_id WHERE dsr.id = ${patientTimelineEvents.entityId} AND (${or(...matchParts)})))`,
+            );
+        }
     }
     const clinicalCondition =
         clinicalBranches.length === 0

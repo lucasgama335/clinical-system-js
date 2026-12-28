@@ -1,4 +1,5 @@
 import { AppError } from '@/common/exceptions/AppError';
+import { escapeHtml } from '@/common/utils/escape-html';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import { composeMessage, renderTemplate, type WhatsappTemplateVariables } from '../domain/template-renderer';
@@ -196,13 +197,16 @@ export class WhatsappTemplatesService {
             const session = await this.sessionsRepository.findBySessionKey(DEFAULT_WHATSAPP_SESSION_KEY);
             footerText = session?.footerText ?? null;
         }
+        const escapedMerged = Object.fromEntries(
+            Object.entries(merged).map(([key, value]) => [key, typeof value === 'string' ? escapeHtml(value) : value]),
+        ) as WhatsappTemplateVariables;
         return {
             template,
             preview: {
                 whatsappVariants: template.variants.map((variant) => composeMessage({ body: renderTemplate(variant, merged), footerText })),
                 guardianVariants: template.guardianVariants.map((variant) => composeMessage({ body: renderTemplate(variant, merged), footerText })),
                 emailSubject: template.emailSubject ? renderTemplate(template.emailSubject, merged) : null,
-                emailHtmlBody: template.emailHtmlBody ? renderTemplate(template.emailHtmlBody, merged) : null,
+                emailHtmlBody: template.emailHtmlBody ? renderTemplate(template.emailHtmlBody, escapedMerged) : null,
             },
         };
     }

@@ -39,14 +39,16 @@ export function Anthropometry3DViewport({
     const sceneRef = useRef<Anthropometry3DScene | null>(null);
     const [sceneError, setSceneError] = useState<string | null>(null);
 
+    const bmiValue = bmi?.value ?? null;
+
     const profile = useMemo(
         () =>
             buildAnthropometryBodyProfile({
                 biologicalSex,
-                bmi,
+                bmi: bmiValue !== null ? { value: bmiValue } : null,
                 measurements,
             }),
-        [biologicalSex, bmi, measurements],
+        [biologicalSex, bmiValue, measurements],
     );
     useEffect(() => {
         const container = containerRef.current;

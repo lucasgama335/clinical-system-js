@@ -117,10 +117,11 @@ export interface IWhatsappAutomationRepository {
     findRecommendationCandidates(input: { completedAtFrom: Date; completedAtTo: Date }): Promise<WhatsappReminderCandidate[]>;
     findCreatedCandidates(input: { createdAtFrom: Date; createdAtTo: Date; startsAtAfter: Date }): Promise<WhatsappReminderCandidate[]>;
     findBirthdayCandidates(input: { month: number; day: number }): Promise<WhatsappBirthdayCandidate[]>;
-    findPatientsForCampaign(filters: WhatsappCampaignFilters, now: Date): Promise<WhatsappCampaignPatient[]>;
+    findPatientsForCampaign(filters: WhatsappCampaignFilters, now: Date, options?: { eligibleOnly?: boolean; limit?: number }): Promise<WhatsappCampaignPatient[]>;
     findAppointmentContextById(appointmentId: string): Promise<AppointmentContext | null>;
     findPendingAppointmentMessages(limit?: number): Promise<PendingAppointmentOutboxRow[]>;
     findPatientByPhoneForOptOut(localDigits: string): Promise<{ id: string; whatsappOptIn: boolean } | null>;
+    findPatientsForOptOut(fromWid: string, localDigits: string): Promise<Array<{ id: string; whatsappOptIn: boolean }>>;
     markNumberChecked(patientId: string, input: { valid: boolean; wid: string | null; checkedAt: Date }): Promise<void>;
     markCategorySent(patientId: string, category: WhatsappMessageCategory, sentAt: Date): Promise<void>;
     markReviewRequestSent(patientId: string, sentAt: Date): Promise<void>;
@@ -208,8 +209,14 @@ export class DrizzleWhatsappAutomationRepository implements IWhatsappAutomationR
             .orderBy(asc(appointments.completedAt));
     }
 
-    async findPatientsForCampaign(filters: WhatsappCampaignFilters, now: Date): Promise<WhatsappCampaignPatient[]> {
+    async findPatientsForCampaign(filters: WhatsappCampaignFilters, now: Date, options?: { eligibleOnly?: boolean; limit?: number }): Promise<WhatsappCampaignPatient[]> {
         const conditions: SQL[] = [];
+
+        if (options?.eligibleOnly) {
+            conditions.push(eq(patients.whatsappOptIn, true));
+            conditions.push(sql`${patients.whatsappOptOutAt} IS NULL`);
+            conditions.push(sql`${patients.whatsappInvalidNumberAt} IS NULL`);
+        }
 
         if (typeof filters.inactiveDaysMin === 'number' && filters.inactiveDaysMin > 0) {
             const minDate = new Date(now.getTime() - filters.inactiveDaysMin * 86_400_000);
@@ -238,6 +245,7 @@ export class DrizzleWhatsappAutomationRepository implements IWhatsappAutomationR
                 .where(and(eq(appointments.patientId, patients.id), inArray(appointments.status, ['scheduled', 'rescheduled', 'confirmed']), gte(appointments.startsAt, now))),
         );
 
+        const rowLimit = Math.max(1, Math.min(options?.limit ?? 5000, 10_000));
         const rows = await this.db
             .select({
                 id: patients.id,
@@ -259,7 +267,8 @@ export class DrizzleWhatsappAutomationRepository implements IWhatsappAutomationR
             })
             .from(patients)
             .where(conditions.length > 0 ? and(...conditions) : undefined)
-            .orderBy(asc(patients.fullName));
+            .orderBy(asc(patients.fullName))
+            .limit(rowLimit);
 
         return rows.map((row) => ({ ...row, hasFutureAppointment: Boolean(row.hasFutureAppointment) }));
     }
@@ -294,6 +303,34 @@ export class DrizzleWhatsappAutomationRepository implements IWhatsappAutomationR
             .where(or(eq(patients.phone, localDigits), eq(patients.legalGuardianPhone, localDigits)))
             .limit(1);
         return row ?? null;
+    }
+
+    async findPatientsForOptOut(fromWid: string, localDigits: string): Promise<Array<{ id: string; whatsappOptIn: boolean }>> {
+        const candidates = new Set<string>();
+        if (localDigits) {
+            candidates.add(localDigits);
+            if (localDigits.length === 10) {
+                candidates.add(`${localDigits.slice(0, 2)}9${localDigits.slice(2)}`);
+            } else if (localDigits.length === 11 && localDigits[2] === '9') {
+                candidates.add(`${localDigits.slice(0, 2)}${localDigits.slice(3)}`);
+            }
+        }
+        const candidateList = Array.from(candidates);
+        const matchConditions: SQL[] = [];
+        if (fromWid) {
+            matchConditions.push(eq(patients.whatsappWid, fromWid));
+        }
+        if (candidateList.length > 0) {
+            matchConditions.push(inArray(patients.phone, candidateList));
+            matchConditions.push(inArray(patients.legalGuardianPhone, candidateList));
+        }
+        if (matchConditions.length === 0) {
+            return [];
+        }
+        return this.db
+            .select({ id: patients.id, whatsappOptIn: patients.whatsappOptIn })
+            .from(patients)
+            .where(and(eq(patients.whatsappOptIn, true), or(...matchConditions)));
     }
 
     /** Não altera `updated_at` de propósito: evita conflito 409 com a recepção editando o cadastro. */

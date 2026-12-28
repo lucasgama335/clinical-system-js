@@ -4,7 +4,7 @@ import { Textarea } from '@/shared/components/ui/FormFields';
 import { useAppStore } from '@/shared/stores/appStore';
 import { formatDateTime } from '@/shared/utils/date';
 import { MessageSquarePlus, Send } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useAddDentalFollowupNote } from '../api/dentalFollowupsApi';
 import type { DentalFollowupNote } from '../types';
 
@@ -22,11 +22,14 @@ export function FollowUpNotesSection({
     const addToast = useAppStore((s) => s.addToast);
     const addNoteMutation = useAddDentalFollowupNote();
     const [content, setContent] = useState('');
+    const submittingRef = useRef(false);
 
     const handleSubmit = async (event: FormEvent) => {
         event.preventDefault();
+        if (submittingRef.current || addNoteMutation.isPending) return;
         const trimmed = content.trim();
         if (!trimmed) return;
+        submittingRef.current = true;
         try {
             await addNoteMutation.mutateAsync({ id: caseId, content: trimmed });
             setContent('');
@@ -41,6 +44,8 @@ export function FollowUpNotesSection({
                 title: 'Não foi possível adicionar a anotação',
                 description: getApiErrorMessage(error),
             });
+        } finally {
+            submittingRef.current = false;
         }
     };
 
@@ -56,6 +61,7 @@ export function FollowUpNotesSection({
                         value={content}
                         rows={3}
                         maxLength={5000}
+                        disabled={addNoteMutation.isPending}
                         placeholder="Escreva uma anotação sobre o andamento do serviço..."
                         onChange={(event) => setContent(event.target.value)}
                     />

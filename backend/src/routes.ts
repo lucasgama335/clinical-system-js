@@ -39,14 +39,14 @@ routes.use('/userAccess', authMiddleware, authenticatedUserApiLimiter.middleware
 routes.use('/audit-logs', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, auditLogsRoutes);
 // Streaming de instâncias DICOM e envio binário de arquivos grandes usam limitador próprio
 // e ficam antes do limitador geral de /patients para não bloquear o carregamento de centenas de cortes.
-const tomographyFilePathPattern = /\/patients\/[^/?#]+\/tomographies\/[^/?#]+\/instances\/[^/?#]+\/file(?:\?|$)/;
+const tomographyFilePathPattern = /^\/[^/]+\/tomographies\/[^/]+\/instances\/[^/]+\/file\/?$/;
 routes.use(
     '/patients',
     authMiddleware,
     emailConfirmationMiddleware,
     consentsComplianceMiddleware,
     (req, res, next) => {
-        if (tomographyFilePathPattern.test(req.originalUrl)) {
+        if (req.method === 'GET' && tomographyFilePathPattern.test(req.path)) {
             next();
             return;
         }
@@ -58,7 +58,14 @@ routes.use(
 routes.use('/appointments', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, appointmentsRoutes);
 routes.use('/dental-followups', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, dentalFollowupsRoutes);
 routes.use('/dashboard', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, dashboardRoutes);
-routes.use('/', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, queuePanelRoutes);
+routes.use(
+    ['/service-locations', '/tv-displays', '/queue'],
+    authMiddleware,
+    authenticatedUserApiLimiter.middleware,
+    emailConfirmationMiddleware,
+    consentsComplianceMiddleware,
+);
+routes.use(queuePanelRoutes);
 routes.use('/financial', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, financialRoutes);
 routes.use('/metrics', authMiddleware, authenticatedUserApiLimiter.middleware, emailConfirmationMiddleware, consentsComplianceMiddleware, metricsRoutes);
 routes.use('/uploads', authMiddleware, authenticatedUserApiLimiter.middleware, consentsComplianceMiddleware, uploadsRoutes);

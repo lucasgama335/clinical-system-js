@@ -557,6 +557,14 @@ export class AppointmentsService {
             });
             throw new AppError('Acesso negado. Você não possui permissão para visualizar este agendamento.', 403);
         }
+        const canReadPatientRecord =
+            hasGlobalPatients ||
+            (detail.patientId !== null &&
+                ((detail.professionalId === actorId && detail.status !== 'cancelled') ||
+                    (typeof this.patientsRepository.hasDirectLinkToPatient === 'function'
+                        ? await this.patientsRepository.hasDirectLinkToPatient(actorId, detail.patientId)
+                        : false)));
+
         const shouldAudit = await shouldAuditPatientView(this.viewDedupeCache, `audit:appointment-view:${actorId}:${detail.id}`);
         if (shouldAudit) {
             await this.auditLogger.recordBestEffort({
@@ -566,35 +574,19 @@ export class AppointmentsService {
                 entityId: detail.id,
                 subjectId: detail.patientId,
                 metadata: {
-                    includesLinkedPatient: detail.linkedPatient !== null,
+                    includesLinkedPatient: canReadPatientRecord && detail.linkedPatient !== null,
                 },
             });
         }
         const ticketSummaries = this.queueSync ? await this.queueSync.findActiveTicketSummaries([detail.id]) : null;
         const enrichedDetail: AppointmentDetailView = ticketSummaries ? { ...detail, queueTicket: ticketSummaries.get(detail.id) ?? null } : detail;
-        const hasAnyPatientAvatar = enrichedDetail.patientAvatarUrl !== null || (enrichedDetail.linkedPatient?.avatarUrl ?? null) !== null;
-        if (!hasAnyPatientAvatar) {
-            return enrichedDetail;
-        }
-        const canReadPatientAvatar =
-            enrichedDetail.patientId !== null &&
-            (hasGlobalPatients ||
-                (enrichedDetail.professionalId === actorId && enrichedDetail.status !== 'cancelled') ||
-                (typeof this.patientsRepository.hasDirectLinkToPatient === 'function'
-                    ? await this.patientsRepository.hasDirectLinkToPatient(actorId, enrichedDetail.patientId)
-                    : false));
-        if (canReadPatientAvatar) {
+        if (canReadPatientRecord) {
             return enrichedDetail;
         }
         return {
             ...enrichedDetail,
             patientAvatarUrl: null,
-            linkedPatient: enrichedDetail.linkedPatient
-                ? {
-                      ...enrichedDetail.linkedPatient,
-                      avatarUrl: null,
-                  }
-                : null,
+            linkedPatient: null,
         };
     }
 
@@ -1072,6 +1064,17 @@ export class AppointmentsService {
             throw new AppError('Agendamento não encontrado.', 404);
         }
         await this.assertCanManageSchedule(policy, actorPermissions, existing.professionalId, PERMISSIONS.APPOINTMENTS_UPDATE, actorId, 'whatsapp_confirmation', existing.id);
+        const hasGlobalPatients = hasGlobalPatientAccess(actorPermissions);
+        const canAccessPatient =
+            hasGlobalPatients ||
+            (existing.patientId !== null &&
+                ((existing.professionalId === actorId && existing.status !== 'cancelled') ||
+                    (typeof this.patientsRepository.hasDirectLinkToPatient === 'function'
+                        ? await this.patientsRepository.hasDirectLinkToPatient(actorId, existing.patientId)
+                        : false)));
+        if (!canAccessPatient) {
+            throw new AppError('Acesso negado. Você não possui vínculo com o paciente deste agendamento para acessar o telefone de confirmação.', 403);
+        }
         return existing;
     }
 

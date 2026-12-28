@@ -41,7 +41,10 @@ export class TvPanelService {
     }
 
     async getPairingStatus(pairingId: string): Promise<{ status: 'pending' | 'approved' | 'expired'; deviceToken?: string }> {
-        const record = await this.pairingStore.findByPairingId(pairingId);
+        const record =
+            typeof this.pairingStore.consumeApproved === 'function'
+                ? await this.pairingStore.consumeApproved(pairingId)
+                : await this.pairingStore.findByPairingId(pairingId);
         if (!record) return { status: 'expired' };
         if (record.status === 'approved' && record.deviceToken) {
             return { status: 'approved', deviceToken: record.deviceToken };
@@ -81,6 +84,27 @@ export class TvPanelService {
 
     private async buildSnapshot(display: TvDisplayView): Promise<TvPanelSnapshot> {
         const clinicDate = toClinicIsoDate(new Date());
+        if (!display.isActive) {
+            return {
+                panel: {
+                    id: display.id,
+                    name: display.name,
+                    patientDisplayMode: display.patientDisplayMode,
+                    showProfessionalName: display.showProfessionalName,
+                    showUpcomingQueue: display.showUpcomingQueue,
+                    soundEnabled: display.soundEnabled,
+                    ttsEnabled: display.ttsEnabled,
+                    theme: display.theme,
+                    footerMessage: display.footerMessage,
+                    isActive: false,
+                },
+                clinicDate,
+                serverTime: new Date().toISOString(),
+                currentCall: null,
+                recentCalls: [],
+                upcomingQueue: [],
+            };
+        }
         const tickets = await this.repository.listQueueTickets({ clinicDate });
         const departmentIds = new Set(display.departmentIds);
         const locationIds = new Set(display.locationIds);

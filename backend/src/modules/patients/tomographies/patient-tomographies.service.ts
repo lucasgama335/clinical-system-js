@@ -2,6 +2,7 @@ import type { IStorageProvider, UploadTarget } from '@/common/infra/providers/st
 import { PERMISSIONS } from '@/common/constants/permissions';
 import { AppError } from '@/common/exceptions/AppError';
 import { assertActorId } from '@/common/utils/assert-actor-id';
+import { logger } from '@/common/utils/logger';
 import { TransactionClient } from '@/database';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
@@ -125,8 +126,8 @@ export class PatientTomographiesService {
         }
         try {
             await this.storageProvider.deleteObject(storageKey);
-        } catch {
-            // A falha de remoção do objeto não deve desfazer a operação já confirmada no banco.
+        } catch (error) {
+            logger.warn({ err: error, storageDriver, storageKey }, '[PatientTomographies] Falha ao remover objeto do armazenamento.');
         }
     }
 
@@ -499,6 +500,9 @@ export class PatientTomographiesService {
             if (!existing) {
                 throw new AppError('Tomografia não encontrada.', 404);
             }
+            if (data.expectedUpdatedAt && existing.updatedAt.getTime() !== new Date(data.expectedUpdatedAt).getTime()) {
+                throw new AppError('Este registro foi alterado por outro usuário. Recarregue antes de salvar.', 409, 'STALE_VERSION');
+            }
             return this.repository.updateAnnotations(patientId, tomographyId, annotations, tx);
         });
         if (!updated) {
@@ -569,6 +573,14 @@ export class PatientTomographiesService {
             return deleted.storageRefs;
         });
 
-        await Promise.all(storageRefs.map((ref) => this.deleteStorageRefBestEffort(ref.storageDriver, ref.storageKey)));
+        const deleteConcurrency = 15;
+        let nextIndex = 0;
+        const workers = Array.from({ length: Math.min(deleteConcurrency, storageRefs.length) }, async () => {
+            while (nextIndex < storageRefs.length) {
+                const ref = storageRefs[nextIndex++];
+                await this.deleteStorageRefBestEffort(ref.storageDriver, ref.storageKey);
+            }
+        });
+        await Promise.all(workers);
     }
 }

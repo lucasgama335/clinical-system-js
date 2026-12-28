@@ -228,6 +228,9 @@ export class PatientAnthropometryService {
             if (!existing) {
                 throw new AppError('Avaliação antropométrica não encontrada.', 404);
             }
+            if (data.expectedUpdatedAt && existing.updatedAt.getTime() !== new Date(data.expectedUpdatedAt).getTime()) {
+                throw new AppError('Este registro foi alterado por outro usuário. Recarregue antes de salvar.', 409, 'STALE_VERSION');
+            }
             const title = data.title ?? 'Avaliação Antropométrica';
             const recordedAt = data.recordedAt ?? existing.recordedAt;
             const updated = await this.anthropometryRepository.update(

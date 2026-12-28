@@ -1,3 +1,4 @@
+import { AppError } from '@/common/exceptions/AppError';
 import { escapeLikePattern } from '@/common/utils/escape-like';
 import { DatabaseType, TransactionClient } from '@/database';
 import { financialOrderItems, financialOrders, financialPayments } from '@/database/schema';
@@ -27,6 +28,7 @@ export interface PersistFinancialOrderPayload {
 
 export interface IFinancialOrdersRepository {
     findById(id: string): Promise<FinancialOrderView | null>;
+    findByIdForUpdate(id: string, db: TransactionClient): Promise<FinancialOrderView | null>;
     findActiveByAppointmentId(appointmentId: string): Promise<FinancialOrderView | null>;
     findManyAndSummarize(filters: FinancialOrdersListFilters, scope: 'all' | 'own'): Promise<{ orders: FinancialOrderView[]; total: number; summary: FinancialOrdersKpiSummary }>;
     create(data: PersistFinancialOrderPayload, db?: TransactionClient): Promise<FinancialOrderView>;
@@ -59,6 +61,11 @@ export class DrizzleFinancialOrdersRepository implements IFinancialOrdersReposit
 
     async findById(id: string, db: DatabaseType | TransactionClient = this.db): Promise<FinancialOrderView | null> {
         const [orderRow] = await db.select().from(financialOrders).where(eq(financialOrders.id, id)).limit(1);
+        return this.hydrateOrder(orderRow, db);
+    }
+
+    async findByIdForUpdate(id: string, db: TransactionClient): Promise<FinancialOrderView | null> {
+        const [orderRow] = await db.select().from(financialOrders).where(eq(financialOrders.id, id)).for('update').limit(1);
         return this.hydrateOrder(orderRow, db);
     }
 
@@ -285,6 +292,15 @@ export class DrizzleFinancialOrdersRepository implements IFinancialOrdersReposit
 
         if (!updated) return null;
 
+        const paidOutItems = await db
+            .select({ id: financialOrderItems.id })
+            .from(financialOrderItems)
+            .where(and(eq(financialOrderItems.orderId, id), sql`${financialOrderItems.payoutId} IS NOT NULL`))
+            .limit(1);
+        if (paidOutItems.length > 0) {
+            throw new AppError('Este lançamento pertence a um lote de repasse fechado. Estorne o lote de repasse para realizar alterações.', 409);
+        }
+
         await db.delete(financialOrderItems).where(eq(financialOrderItems.orderId, id));
         await db.delete(financialPayments).where(eq(financialPayments.orderId, id));
 
@@ -311,6 +327,14 @@ export class DrizzleFinancialOrdersRepository implements IFinancialOrdersReposit
     }
 
     async delete(id: string, db: TransactionClient = this.db as unknown as TransactionClient): Promise<void> {
+        const paidOutItems = await db
+            .select({ id: financialOrderItems.id })
+            .from(financialOrderItems)
+            .where(and(eq(financialOrderItems.orderId, id), sql`${financialOrderItems.payoutId} IS NOT NULL`))
+            .limit(1);
+        if (paidOutItems.length > 0) {
+            throw new AppError('Este lançamento pertence a um lote de repasse fechado e não pode ser excluído.', 409);
+        }
         await db.delete(financialOrders).where(eq(financialOrders.id, id));
     }
 

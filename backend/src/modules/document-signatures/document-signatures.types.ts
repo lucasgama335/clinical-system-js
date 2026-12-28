@@ -111,12 +111,20 @@ export interface DocumentSignatureDeleteOptions {
 }
 
 export interface DocumentSignatureDeleteGuard {
+    assertCanUpdateTarget?(
+        patientId: string,
+        targetType: DocumentSignatureTargetType,
+        targetId: string,
+        tx?: TransactionClient,
+    ): Promise<void>;
     assertCanDeleteTarget(
         patientId: string,
         targetType: DocumentSignatureTargetType,
         targetId: string,
         options?: DocumentSignatureDeleteOptions,
-    ): Promise<void>;
+        tx?: TransactionClient,
+    ): Promise<{ autentiqueDocumentIdToDelete: string | null } | void>;
+    deleteExternalDocumentBestEffort?(autentiqueDocumentId: string | null): Promise<void>;
     releaseUploadsForDeletedTarget(
         patientId: string,
         targetType: DocumentSignatureTargetType,

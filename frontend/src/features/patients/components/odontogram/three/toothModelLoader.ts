@@ -18,7 +18,8 @@ export async function loadToothModels(
     const loader = new GLTFLoader();
     let completed = 0;
 
-    const entries = await Promise.all(
+    const loadedGeometries: THREE.BufferGeometry[] = [];
+    const results = await Promise.allSettled(
         uniqueKeys.map(async (key) => {
             const gltf = await loader.loadAsync(TOOTH_MODEL_URLS[key]);
             const geometries: THREE.BufferGeometry[] = [];
@@ -32,6 +33,9 @@ export async function loadToothModels(
                 }
                 if (geometries.length === 0) {
                     geometries.push(object.geometry);
+                    loadedGeometries.push(object.geometry);
+                } else {
+                    object.geometry.dispose();
                 }
             });
             const geometry = geometries[0];
@@ -56,5 +60,18 @@ export async function loadToothModels(
         }),
     );
 
+    const rejected = results.find(
+        (result): result is PromiseRejectedResult => result.status === 'rejected',
+    );
+    if (rejected) {
+        for (const geometry of loadedGeometries) {
+            geometry.dispose();
+        }
+        throw rejected.reason;
+    }
+
+    const entries = results.map(
+        (result) => (result as PromiseFulfilledResult<readonly [ToothModelKey, LoadedToothModel]>).value,
+    );
     return Object.fromEntries(entries) as Partial<Record<ToothModelKey, LoadedToothModel>>;
 }

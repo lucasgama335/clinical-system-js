@@ -7,6 +7,7 @@ const SENSITIVE_KEYS = new Set([
     'token',
     'refreshtoken',
     'resetpasswordtoken',
+    'pairingid',
     'totpsecret',
     'code',
     'recoverycode',

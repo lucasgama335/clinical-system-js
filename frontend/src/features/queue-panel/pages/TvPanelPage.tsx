@@ -49,6 +49,8 @@ export function TvPanelPage() {
     const callTrackingInitializedRef = useRef(false);
     const seenCallKeysRef = useRef<Set<string>>(new Set());
     const syncInFlightRef = useRef(false);
+    const syncPendingRef = useRef(false);
+    const sessionEpochRef = useRef(0);
 
     useEffect(() => {
         announcerRef.current = new TvAnnouncer();
@@ -109,6 +111,8 @@ export function TvPanelPage() {
     }, []);
 
     const handleUnauthorized = useCallback((message: string) => {
+        sessionEpochRef.current += 1;
+        syncPendingRef.current = false;
         announcerRef.current?.clear();
         callTrackingInitializedRef.current = false;
         seenCallKeysRef.current.clear();
@@ -120,13 +124,23 @@ export function TvPanelPage() {
     }, []);
 
     const syncSnapshot = useCallback(async () => {
-        if (syncInFlightRef.current) return;
+        if (syncInFlightRef.current) {
+            syncPendingRef.current = true;
+            return;
+        }
+        const epoch = sessionEpochRef.current;
         syncInFlightRef.current = true;
         try {
             const nextSnapshot = await fetchTvPanelSnapshot();
+            if (epoch !== sessionEpochRef.current) {
+                return;
+            }
             applySnapshot(nextSnapshot);
             setConnection('online');
         } catch (error) {
+            if (epoch !== sessionEpochRef.current) {
+                return;
+            }
             if (isTvDeviceUnauthorizedError(error)) {
                 handleUnauthorized('Esta TV foi desconectada do painel. Gere um novo pareamento.');
             } else {
@@ -134,6 +148,10 @@ export function TvPanelPage() {
             }
         } finally {
             syncInFlightRef.current = false;
+            if (syncPendingRef.current && epoch === sessionEpochRef.current) {
+                syncPendingRef.current = false;
+                void syncSnapshot();
+            }
         }
     }, [applySnapshot, handleUnauthorized]);
 
@@ -262,36 +280,60 @@ export function TvPanelPage() {
         };
     }, [phase, applySnapshot]);
 
-    // Tempo real: SSE + ressincronização periódica fail-open.
+    // Tempo real: SSE + ressincronização periódica fail-open com reconexão automática após CLOSED.
     useEffect(() => {
         if (phase !== 'paired') return;
         let cancelled = false;
-        const source = new EventSource(buildTvPanelStreamUrl(), { withCredentials: true });
+        let source: EventSource | null = null;
+        let reconnectTimer: number | null = null;
+        let reconnectDelayMs = 2000;
 
         const requestSync = () => {
             if (!cancelled) void syncSnapshot();
-        };
-        const handleOpen = () => {
-            if (cancelled) return;
-            setConnection('online');
-            requestSync();
-        };
-        const handleError = () => {
-            if (cancelled) return;
-            setConnection('reconnecting');
-            requestSync();
         };
         const handleRevoked = () => {
             if (cancelled) return;
             handleUnauthorized('Esta TV foi revogada do painel. Gere um novo pareamento.');
         };
 
-        source.onopen = handleOpen;
-        source.onerror = handleError;
-        source.addEventListener('panel.called', requestSync);
-        source.addEventListener('panel.updated', requestSync);
-        source.addEventListener('panel.config_changed', requestSync);
-        source.addEventListener('panel.revoked', handleRevoked);
+        const connectStream = () => {
+            if (cancelled) return;
+            const currentSource = new EventSource(buildTvPanelStreamUrl(), {
+                withCredentials: true,
+            });
+            source = currentSource;
+
+            currentSource.onopen = () => {
+                if (cancelled || source !== currentSource) return;
+                reconnectDelayMs = 2000;
+                setConnection('online');
+                requestSync();
+            };
+            currentSource.onerror = () => {
+                if (cancelled || source !== currentSource) return;
+                setConnection('reconnecting');
+                requestSync();
+                if (currentSource.readyState === EventSource.CLOSED) {
+                    currentSource.close();
+                    source = null;
+                    if (reconnectTimer !== null) {
+                        window.clearTimeout(reconnectTimer);
+                    }
+                    const delay = reconnectDelayMs;
+                    reconnectDelayMs = Math.min(reconnectDelayMs * 2, 30_000);
+                    reconnectTimer = window.setTimeout(() => {
+                        reconnectTimer = null;
+                        connectStream();
+                    }, delay);
+                }
+            };
+            currentSource.addEventListener('panel.called', requestSync);
+            currentSource.addEventListener('panel.updated', requestSync);
+            currentSource.addEventListener('panel.config_changed', requestSync);
+            currentSource.addEventListener('panel.revoked', handleRevoked);
+        };
+
+        connectStream();
 
         const pollId = window.setInterval(requestSync, 15000);
         const handleVisibility = () => {
@@ -303,7 +345,13 @@ export function TvPanelPage() {
 
         return () => {
             cancelled = true;
-            source.close();
+            sessionEpochRef.current += 1;
+            syncPendingRef.current = false;
+            if (reconnectTimer !== null) {
+                window.clearTimeout(reconnectTimer);
+            }
+            source?.close();
+            source = null;
             window.clearInterval(pollId);
             document.removeEventListener('visibilitychange', handleVisibility);
             window.removeEventListener('online', requestSync);

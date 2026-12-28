@@ -59,12 +59,23 @@ export class AppointmentServicesService {
     }
 
     async getAppointmentSummary(appointmentId: string, actorId: string): Promise<AppointmentFinancialSummaryView> {
-        await this.assertAppointmentReadAccess(appointmentId, actorId);
+        const { actorPermissions } = await this.assertAppointmentReadAccess(appointmentId, actorId);
 
-        const [services, order] = await Promise.all([
+        const canReadAllFinancial = FINANCIAL_READ_SUMMARY_PERMISSIONS.some((perm) => actorPermissions.includes(perm));
+        const canReadOwnFinancial = actorPermissions.includes(PERMISSIONS.FINANCIAL_SHOW);
+
+        const [services, rawOrder] = await Promise.all([
             this.appointmentServicesRepository.findByAppointmentId(appointmentId),
-            this.financialOrdersRepository.findActiveByAppointmentId(appointmentId),
+            canReadAllFinancial || canReadOwnFinancial ? this.financialOrdersRepository.findActiveByAppointmentId(appointmentId) : Promise.resolve(null),
         ]);
+
+        let order = rawOrder;
+        if (order && !canReadAllFinancial) {
+            const ownItems = order.items
+                .filter((item) => item.professionalId === actorId)
+                .map((item) => ({ ...item, clinicAmountCents: 0 }));
+            order = ownItems.length > 0 ? { ...order, items: ownItems } : null;
+        }
 
         return { services, order };
     }

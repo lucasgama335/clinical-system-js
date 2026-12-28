@@ -14,7 +14,7 @@ import { Button } from '@/shared/components/ui/Button';
 import { buttonVariants } from '@/shared/components/ui/buttonVariants';
 import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useAppStore } from '@/shared/stores/appStore';
-import { formatDateTime } from '@/shared/utils/date';
+import { formatDateTime, getTodayIsoDate } from '@/shared/utils/date';
 import { CalendarPlus, CheckCircle2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -46,7 +46,7 @@ export function FollowUpAppointmentSection({
     const { data: currentUser } = useCurrentUser();
     const updateLinksMutation = useUpdateDentalFollowupLinks();
     const [schedulerOpen, setSchedulerOpen] = useState(false);
-    const [defaultDate] = useState(() => new Date().toISOString().slice(0, 10));
+    const [defaultDate] = useState(() => getTodayIsoDate());
     const [defaultStartTime] = useState(getDefaultStartTime);
 
     const canCreateAppointment = !loadingPermissions && can(PERMISSIONS.APPOINTMENTS_CREATE);

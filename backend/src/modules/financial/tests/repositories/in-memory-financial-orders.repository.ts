@@ -6,6 +6,10 @@ import type { FinancialOrderView, FinancialOrdersKpiSummary, FinancialOrdersList
 export class InMemoryFinancialOrdersRepository implements IFinancialOrdersRepository {
     public orders = new Map<string, FinancialOrderView>();
 
+    async findByIdForUpdate(id: string): Promise<FinancialOrderView | null> {
+        return this.orders.get(id) ?? null;
+    }
+
     async findById(id: string): Promise<FinancialOrderView | null> {
         return this.orders.get(id) ?? null;
     }

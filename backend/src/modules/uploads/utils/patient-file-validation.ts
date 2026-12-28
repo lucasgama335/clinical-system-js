@@ -47,7 +47,7 @@ export async function validatePatientFileContent(buffer: Buffer, declaredMimeTyp
 
     let metadata: sharp.Metadata;
     try {
-        metadata = await sharp(buffer).metadata();
+        metadata = await sharp(buffer, { limitInputPixels: 40_000_000 }).metadata();
     } catch {
         throw new AppError('Não foi possível processar a imagem enviada. Ela pode estar corrompida.', 400, 'UPLOAD_CORRUPTED_IMAGE');
     }

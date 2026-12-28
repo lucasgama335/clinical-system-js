@@ -27,21 +27,31 @@ export class TvAnnouncer {
     private queue: QueuedAnnouncement[] = [];
     private processing = false;
     private armed = false;
+    private disposed = false;
+    private generation = 0;
 
     async arm(): Promise<void> {
+        if (this.disposed) return;
         const Ctor = getAudioContextConstructor();
         if (Ctor) {
-            if (!this.audioContext) {
-                this.audioContext = new Ctor();
-            }
             try {
+                if (!this.audioContext) {
+                    this.audioContext = new Ctor();
+                }
                 if (this.audioContext.state === 'suspended') {
                     await this.audioContext.resume();
                 }
+                if (this.disposed) {
+                    void this.audioContext.close().catch(() => undefined);
+                    this.audioContext = null;
+                    return;
+                }
             } catch {
-                // navegador pode recusar; o stream continua funcional
+                // navegador/TV pode bloquear AudioContext; mantém o painel funcional em modo visual
+                this.audioContext = null;
             }
         }
+        if (this.disposed) return;
         this.armed = true;
     }
 
@@ -53,12 +63,13 @@ export class TvAnnouncer {
         panel: TvPanelNestedConfig,
         call: { ticketCode: string; locationName: string | null; isRecall: boolean },
     ): void {
-        if (!panel.soundEnabled && !panel.ttsEnabled) return;
+        if (this.disposed || (!panel.soundEnabled && !panel.ttsEnabled)) return;
         this.queue.push({ panel, spokenText: buildPatientAnnouncement(call) });
         void this.processQueue();
     }
 
     clear(): void {
+        this.generation += 1;
         this.queue = [];
         if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
             try {
@@ -70,6 +81,7 @@ export class TvAnnouncer {
     }
 
     dispose(): void {
+        this.disposed = true;
         this.clear();
         try {
             void this.audioContext?.close();
@@ -81,17 +93,22 @@ export class TvAnnouncer {
     }
 
     private async processQueue(): Promise<void> {
-        if (this.processing) return;
+        if (this.processing || this.disposed) return;
         this.processing = true;
         try {
-            while (this.queue.length > 0) {
+            while (this.queue.length > 0 && !this.disposed) {
+                const runGeneration = this.generation;
                 const next = this.queue.shift();
                 if (!next) break;
                 try {
                     if (next.panel.soundEnabled) {
+                        if (this.disposed) break;
+                        if (runGeneration !== this.generation) continue;
                         this.playChime();
                         await delay(950);
                     }
+                    if (this.disposed) break;
+                    if (runGeneration !== this.generation) continue;
                     if (next.panel.ttsEnabled) {
                         await this.speak(next.spokenText);
                         await delay(250);
@@ -104,6 +121,9 @@ export class TvAnnouncer {
             }
         } finally {
             this.processing = false;
+            if (!this.disposed && this.queue.length > 0) {
+                void this.processQueue();
+            }
         }
     }
 

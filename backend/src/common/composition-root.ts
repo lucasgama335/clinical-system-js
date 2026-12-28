@@ -10,8 +10,11 @@ import {
     appointmentGrantsRepository,
     auditLogsRepository,
     consentsRepository,
+    documentSignaturesRepository,
     mailOutboxRepository,
     patientAccessGrantsRepository,
+    patientClinicalEvolutionGrantsRepository,
+    patientClinicalEvolutionsRepository,
     patientsRepository,
     refreshTokenRepository,
     uploadsRepository,
@@ -26,6 +29,7 @@ import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import { OtpAuthTotpProvider } from '@/modules/authentication/providers/totp.provider';
 import { TwoFactorStateProvider } from '@/modules/authentication/providers/two-factor-state.provider';
 import { UserConsentsComplianceProvider } from '@/modules/consents/providers/consents-compliance-cache.provider';
+import { canReadEvolution, resolveEvolutionReadPolicy } from '@/modules/patients/clinical-evolutions/evolution-access-policy';
 import { PatientAccessPolicy } from '@/modules/patients/shared/patient-access-policy';
 import type { UploadReadAuthorizerRegistry } from '@/modules/uploads/types/uploads.types';
 import { type ActorEmailConfirmationContext, UploadsService } from '@/modules/uploads/uploads.service';
@@ -52,14 +56,16 @@ export const tokenProvider = new JsonWebTokenProvider();
 export const geolocationProvider = new GeoipLiteProvider();
 export const userAgentProvider = new UaParserJsProvider();
 export const userConsentsComplianceProvider = new UserConsentsComplianceProvider(consentsRepository, redisClient);
+export const userEmailConfirmationProvider = new UserEmailConfirmationProvider(userRepository, redisClient);
 export const userSessionRevocationProvider = new UserSessionsRevocationProvider(
     userRepository,
     redisClient,
     refreshTokenRepository,
     userConsentsComplianceProvider.getFingerprint(),
+    (userId) => userEmailConfirmationProvider.hasPending(userId),
+    (userId) => userConsentsComplianceProvider.hasPending(userId),
 );
 export const userPermissionsProvider = new UserPermissionsProvider(userPermissionsRepository, userDepartmentsRepository, redisClient);
-export const userEmailConfirmationProvider = new UserEmailConfirmationProvider(userRepository, redisClient);
 export const totpProvider = new OtpAuthTotpProvider();
 export const refreshGraceCacheProvider = new RefreshGraceCacheProvider(redisClient);
 export const twoFactorStateProvider = new TwoFactorStateProvider(redisClient);
@@ -155,17 +161,70 @@ const uploadReadAuthorizers: UploadReadAuthorizerRegistry = {
             throw new Error(`Upload de documento assinado "${upload.id}" está em estado inconsistente.`);
         }
 
+        await patientAccessPolicy.assertCanAccessPatient(actorId, upload.ownerEntityId, 'document_signature_file_read');
+
+        const signatureRequest = await documentSignaturesRepository.findByUploadId(upload.id);
+        if (!signatureRequest || signatureRequest.request.patientId !== upload.ownerEntityId) {
+            await auditLogsService.recordBestEffort({
+                actorId,
+                action: AUDIT_ACTIONS.ACCESS_DENIED,
+                status: 'failure',
+                entityType: 'upload',
+                entityId: upload.id,
+                subjectId: upload.ownerEntityId,
+                metadata: { reason: 'document_signature_file_owner_not_found', purpose: upload.purpose },
+            });
+            throw new AppError('Acesso negado. Você não possui permissão para acessar este arquivo.', 403);
+        }
+
+        if (signatureRequest.request.targetType === 'clinical_evolution') {
+            if (!signatureRequest.request.clinicalEvolutionId) {
+                throw new AppError('Acesso negado. Você não possui permissão para acessar este arquivo.', 403);
+            }
+            const evolution = await patientClinicalEvolutionsRepository.findByIdAndPatientId(signatureRequest.request.clinicalEvolutionId, upload.ownerEntityId);
+            if (!evolution) {
+                throw new AppError('Arquivo não encontrado.', 404);
+            }
+            const { policy } = await resolveEvolutionReadPolicy(
+                {
+                    userPermissionsProvider,
+                    userDepartmentsRepository,
+                    auditLogger: auditLogsService,
+                    grantsRepository: patientClinicalEvolutionGrantsRepository,
+                },
+                actorId,
+                upload.ownerEntityId,
+                'document_signature_file_read',
+            );
+            if (
+                !canReadEvolution(
+                    {
+                        authorId: evolution.author?.id ?? null,
+                        departmentId: evolution.department?.id ?? null,
+                    },
+                    policy,
+                )
+            ) {
+                await auditLogsService.recordBestEffort({
+                    actorId,
+                    action: AUDIT_ACTIONS.ACCESS_DENIED,
+                    status: 'failure',
+                    entityType: 'upload',
+                    entityId: upload.id,
+                    subjectId: upload.ownerEntityId,
+                    metadata: { reason: 'document_signature_file_evolution_scope_denied', purpose: upload.purpose },
+                });
+                throw new AppError('Acesso negado. Você não possui permissão para acessar este arquivo.', 403);
+            }
+            return;
+        }
+
         const actorPermissions = await userPermissionsProvider.getPermissions(actorId);
-        const canReadClinical =
+        const canReadDocument =
             actorPermissions.includes(PERMISSIONS.ALL) ||
             actorPermissions.includes(PERMISSIONS.MEDICAL_RECORDS_SHOW) ||
-            actorPermissions.includes(PERMISSIONS.MEDICAL_RECORDS_UPDATE) ||
-            actorPermissions.includes(PERMISSIONS.CLINICAL_EVOLUTIONS_SHOW) ||
-            actorPermissions.includes(PERMISSIONS.CLINICAL_EVOLUTIONS_SHOW_DEPARTMENT) ||
-            actorPermissions.includes(PERMISSIONS.CLINICAL_EVOLUTIONS_SHOW_ALL) ||
-            actorPermissions.includes(PERMISSIONS.CLINICAL_EVOLUTIONS_UPDATE) ||
-            actorPermissions.includes(PERMISSIONS.CLINICAL_EVOLUTIONS_UPDATE_ALL);
-        if (!canReadClinical) {
+            actorPermissions.includes(PERMISSIONS.MEDICAL_RECORDS_UPDATE);
+        if (!canReadDocument) {
             await auditLogsService.recordBestEffort({
                 actorId,
                 action: AUDIT_ACTIONS.ACCESS_DENIED,
@@ -177,8 +236,6 @@ const uploadReadAuthorizers: UploadReadAuthorizerRegistry = {
             });
             throw new AppError('Acesso negado. Você não possui permissão para acessar este arquivo.', 403);
         }
-
-        await patientAccessPolicy.assertCanAccessPatient(actorId, upload.ownerEntityId, 'document_signature_file_read');
     },
     patient_file: async ({ upload, actorId }) => {
         if (upload.ownerEntityType !== 'patient' || !upload.ownerEntityId) {

@@ -59,29 +59,39 @@ async function runDispatcherCycle(deps: WhatsappCampaignDispatcherDeps): Promise
             const remainingSlots = campaign.maxRecipients - statsBefore.total;
             if (remainingSlots <= 0) {
                 if (statsBefore.unfinished === 0) {
-                    await deps.campaignsRepository.update(campaign.id, { status: 'completed', completedAt: new Date(now.getTime()) });
-                    completed += 1;
+                    const closed = deps.campaignsRepository.updateIfStatusIn
+                        ? await deps.campaignsRepository.updateIfStatusIn(campaign.id, ['running'], { status: 'completed', completedAt: new Date(now.getTime()) })
+                        : await deps.campaignsRepository.update(campaign.id, { status: 'completed', completedAt: new Date(now.getTime()) });
+                    if (closed) completed += 1;
                 }
                 continue;
             }
 
             const sublimit = category === 'recall' ? session.dailyRecallLimit : session.dailyRecommendationLimit;
             const sentTodayCategory = usage.todayByCategory[category];
-            const remainingQuota = Math.max(0, sublimit - sentTodayCategory);
+            const pendingInCampaign = statsBefore.pending + statsBefore.processing;
+            const remainingQuota = Math.max(0, sublimit - sentTodayCategory - pendingInCampaign);
             if (remainingQuota <= 0) {
                 continue;
             }
 
-            const patients = await deps.automationRepository.findPatientsForCampaign(campaign.filters, now);
+            const patients = await deps.automationRepository.findPatientsForCampaign(campaign.filters, now, { eligibleOnly: true, limit: 1000 });
             const { eligible } = classifyCampaignPatients(patients, { category, filters: campaign.filters, now });
             const alreadyEnqueued = await deps.campaignsRepository.findEnqueuedPatientIds(campaign.id);
             const remainingEligible = eligible.filter((patient) => !alreadyEnqueued.has(patient.id));
 
             if (remainingEligible.length === 0) {
                 if (statsBefore.unfinished === 0) {
-                    await deps.campaignsRepository.update(campaign.id, { status: 'completed', completedAt: new Date(now.getTime()) });
-                    completed += 1;
+                    const closed = deps.campaignsRepository.updateIfStatusIn
+                        ? await deps.campaignsRepository.updateIfStatusIn(campaign.id, ['running'], { status: 'completed', completedAt: new Date(now.getTime()) })
+                        : await deps.campaignsRepository.update(campaign.id, { status: 'completed', completedAt: new Date(now.getTime()) });
+                    if (closed) completed += 1;
                 }
+                continue;
+            }
+
+            const latestCampaign = await deps.campaignsRepository.findById(campaign.id);
+            if (!latestCampaign || latestCampaign.status !== 'running') {
                 continue;
             }
 
@@ -104,6 +114,7 @@ async function runDispatcherCycle(deps: WhatsappCampaignDispatcherDeps): Promise
                 }
             }
             if (createdCount > 0) {
+                usage.todayByCategory[category] += createdCount;
                 await deps.campaignsRepository.incrementEnqueued(campaign.id, createdCount);
                 enqueued += createdCount;
                 logger.info({ campaignId: campaign.id, category, enqueued: createdCount }, '[WhatsappCampaignDispatcher] Itens da campanha enfileirados.');
@@ -113,9 +124,13 @@ async function runDispatcherCycle(deps: WhatsappCampaignDispatcherDeps): Promise
             const allEligibleEnqueued = remainingEligible.length <= createdCount;
             const reachedMaxRecipients = statsAfter.total >= campaign.maxRecipients;
             if (statsAfter.unfinished === 0 && (allEligibleEnqueued || reachedMaxRecipients)) {
-                await deps.campaignsRepository.update(campaign.id, { status: 'completed', completedAt: new Date(now.getTime()) });
-                completed += 1;
-                logger.info({ campaignId: campaign.id }, '[WhatsappCampaignDispatcher] Campanha concluída.');
+                const closed = deps.campaignsRepository.updateIfStatusIn
+                    ? await deps.campaignsRepository.updateIfStatusIn(campaign.id, ['running'], { status: 'completed', completedAt: new Date(now.getTime()) })
+                    : await deps.campaignsRepository.update(campaign.id, { status: 'completed', completedAt: new Date(now.getTime()) });
+                if (closed) {
+                    completed += 1;
+                    logger.info({ campaignId: campaign.id }, '[WhatsappCampaignDispatcher] Campanha concluída.');
+                }
             }
         } catch (error) {
             logger.error({ err: error, campaignId: campaign.id }, '[WhatsappCampaignDispatcher] Falha ao processar campanha.');

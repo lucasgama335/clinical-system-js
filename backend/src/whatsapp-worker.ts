@@ -58,7 +58,14 @@ async function bootstrapWorker(): Promise<void> {
     await testDatabaseConnection();
     logger.info('Conexão com PostgreSQL estabelecida no worker do WhatsApp.');
 
-    const lock = await acquireAdvisoryLock(ADVISORY_LOCK_NAME);
+    let triggerShutdown: ((signal: string) => void) | null = null;
+    const lock = await acquireAdvisoryLock(ADVISORY_LOCK_NAME, {
+        onLost: (error) => {
+            logger.error({ err: error }, '[WhatsAppWorker] Conexão do advisory lock perdida; encerrando worker para evitar split-brain.');
+            Sentry.captureException(error, { tags: { component: 'whatsapp-worker-lock' } });
+            triggerShutdown?.('advisory_lock_lost');
+        },
+    });
     if (!lock) {
         logger.warn('[WhatsAppWorker] Outra instância do worker do WhatsApp já está em execução (advisory lock). Encerrando.');
         process.exit(0);
@@ -197,6 +204,10 @@ async function bootstrapWorker(): Promise<void> {
             await Promise.allSettled([Sentry.flush(2_000), flushLogger()]);
             process.exit(1);
         }
+    };
+
+    triggerShutdown = (signal: string) => {
+        void shutdown(signal);
     };
 
     process.on('SIGINT', () => void shutdown('SIGINT'));

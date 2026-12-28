@@ -59,7 +59,7 @@ export interface AdvisoryLockHandle {
  * Adquire um advisory lock de sessão em uma conexão dedicada do pool.
  * Retorna null se outra instância já detém o lock. O lock é liberado ao chamar `release()` ou ao fechar a conexão.
  */
-export const acquireAdvisoryLock = async (lockName: string): Promise<AdvisoryLockHandle | null> => {
+export const acquireAdvisoryLock = async (lockName: string, options?: { onLost?: (error: Error) => void }): Promise<AdvisoryLockHandle | null> => {
     const client = await pool.connect();
     try {
         const result = await client.query<{ locked: boolean }>('SELECT pg_try_advisory_lock(hashtext($1)) AS locked', [lockName]);
@@ -72,16 +72,27 @@ export const acquireAdvisoryLock = async (lockName: string): Promise<AdvisoryLoc
         throw error;
     }
     let released = false;
+    let connectionBroken = false;
+    const onError = (error: Error) => {
+        connectionBroken = true;
+        options?.onLost?.(error);
+    };
+    client.on('error', onError);
     return {
         async release(): Promise<void> {
             if (released) {
                 return;
             }
             released = true;
+            client.removeListener('error', onError);
             try {
-                await client.query('SELECT pg_advisory_unlock(hashtext($1))', [lockName]);
+                if (!connectionBroken) {
+                    await client.query('SELECT pg_advisory_unlock(hashtext($1))', [lockName]);
+                }
+            } catch {
+                connectionBroken = true;
             } finally {
-                client.release();
+                client.release(connectionBroken ? true : undefined);
             }
         },
     };

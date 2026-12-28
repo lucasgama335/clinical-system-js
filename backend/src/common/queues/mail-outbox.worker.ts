@@ -19,6 +19,7 @@ export interface MailOutboxWorkerOptions {
     baseBackoffMs?: number;
     markSentRetryDelayMs?: number;
     workerId?: string;
+    keepProcessAlive?: boolean;
 }
 
 export interface MailOutboxWorkerHandle {
@@ -114,6 +115,7 @@ export function startMailOutboxWorker(mailOutboxRepository: IMailOutboxRepositor
     const staleRecoveryIntervalMs = options.staleRecoveryIntervalMs ?? DEFAULT_STALE_RECOVERY_INTERVAL_MS;
     const baseBackoffMs = options.baseBackoffMs ?? DEFAULT_BASE_BACKOFF_MS;
     const workerId = (options.workerId ?? buildDefaultWorkerId()).slice(0, MAX_WORKER_ID_LENGTH);
+    const keepProcessAlive = options.keepProcessAlive ?? false;
 
     let stopped = false;
     let pollTimer: NodeJS.Timeout | null = null;
@@ -252,7 +254,9 @@ export function startMailOutboxWorker(mailOutboxRepository: IMailOutboxRepositor
         pollTimer = setTimeout(() => {
             void tick();
         }, delayMs);
-        pollTimer.unref();
+        if (!keepProcessAlive) {
+            pollTimer.unref();
+        }
     };
 
     const tick = async () => {

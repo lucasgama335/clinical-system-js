@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { AppError } from '@/common/exceptions/AppError';
+import { redisClient } from '@/common/infra/redis-client.provider';
 import { env } from '@/env';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
@@ -229,6 +230,21 @@ export class WhatsappAppointmentConfirmationService {
         const prepared = await this.prepare(record);
         const now = this.now();
         const startsAtEpoch = Math.floor(record.startsAt.getTime() / 1000);
+        const cooldownKey = `wa:confirm-cooldown:${record.id}:${startsAtEpoch}`;
+        let cooldownAcquired = true;
+        try {
+            const setResult = await redisClient.set(cooldownKey, '1', 'EX', 300, 'NX');
+            cooldownAcquired = setResult === 'OK';
+        } catch {
+            // Fail-open caso o Redis esteja temporariamente indisponível
+        }
+        if (!cooldownAcquired) {
+            throw new AppError(
+                'Uma confirmação para este agendamento já foi enviada recentemente. Aguarde alguns minutos antes de reenviar.',
+                429,
+                'WHATSAPP_CONFIRMATION_COOLDOWN',
+            );
+        }
         const nonce = crypto.randomUUID().slice(0, 8);
         // Chave no formato `alert:<nonce>:<appointmentId>:<startsAtEpoch>`:
         // é única por envio (permite reenviar), o worker revalida consulta/horário e remarcar invalida o envio.

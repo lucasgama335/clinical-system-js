@@ -81,41 +81,46 @@ export class WhatsappEventsHandler {
             if (!localDigits) {
                 return;
             }
-            const patient = await this.deps.automationRepository.findPatientByPhoneForOptOut(localDigits);
-            if (!patient || !patient.whatsappOptIn) {
+            const matchedPatients = await this.deps.automationRepository.findPatientsForOptOut(event.fromWid, localDigits);
+            if (matchedPatients.length === 0) {
                 return;
             }
             const now = new Date();
-            await this.deps.automationRepository.revokeWhatsappConsentByReply(patient.id, now);
-            const cancelled = await this.deps.outboxRepository.cancelPendingByPatient(patient.id);
+            for (const patient of matchedPatients) {
+                if (!patient.whatsappOptIn) {
+                    continue;
+                }
+                await this.deps.automationRepository.revokeWhatsappConsentByReply(patient.id, now);
+                const cancelled = await this.deps.outboxRepository.cancelPendingByPatient(patient.id);
 
-            try {
-                await this.deps.timelineRecorder.record({
-                    patientId: patient.id,
+                try {
+                    await this.deps.timelineRecorder.record({
+                        patientId: patient.id,
+                        actorId: null,
+                        actorName: 'Sistema',
+                        category: 'communication',
+                        visibility: 'administrative',
+                        action: PATIENT_TIMELINE_ACTIONS.WHATSAPP_OPT_OUT,
+                        title: 'Consentimento revogado por mensagem no WhatsApp',
+                        summary: 'O paciente respondeu com pedido de descadastro; os envios foram bloqueados automaticamente.',
+                        entityType: 'patient',
+                        entityId: patient.id,
+                        metadata: { via: 'whatsapp_keyword' },
+                        occurredAt: now,
+                    });
+                } catch (error) {
+                    logger.error({ err: error, patientId: patient.id }, '[WhatsappEventsHandler] Falha ao gravar timeline do opt-out.');
+                }
+                await this.deps.auditLogger.recordBestEffort({
                     actorId: null,
-                    actorName: 'Sistema',
-                    category: 'communication',
-                    visibility: 'administrative',
-                    action: PATIENT_TIMELINE_ACTIONS.WHATSAPP_OPT_OUT,
-                    title: 'Consentimento revogado por mensagem no WhatsApp',
-                    summary: 'O paciente respondeu com pedido de descadastro; os envios foram bloqueados automaticamente.',
+                    action: AUDIT_ACTIONS.PATIENT_WHATSAPP_OPT_OUT,
                     entityType: 'patient',
                     entityId: patient.id,
-                    metadata: { via: 'whatsapp_keyword' },
-                    occurredAt: now,
+                    subjectId: patient.id,
+                    metadata: { source: 'whatsapp_reply' },
                 });
-            } catch (error) {
-                logger.error({ err: error, patientId: patient.id }, '[WhatsappEventsHandler] Falha ao gravar timeline do opt-out.');
+                logger.info({ patientId: patient.id, cancelledPending: cancelled }, '[WhatsappEventsHandler] Opt-out passivo registrado por palavra-chave.');
             }
-            await this.deps.auditLogger.recordBestEffort({
-                actorId: null,
-                action: AUDIT_ACTIONS.PATIENT_WHATSAPP_OPT_OUT,
-                entityType: 'patient',
-                entityId: patient.id,
-                subjectId: patient.id,
-                metadata: { source: 'whatsapp_reply' },
-            });
-            logger.info({ patientId: patient.id, cancelledPending: cancelled }, '[WhatsappEventsHandler] Opt-out passivo registrado por palavra-chave.');
         } catch (error) {
             logger.error({ err: error }, '[WhatsappEventsHandler] Falha ao processar mensagem recebida.');
             Sentry.captureException(error, { tags: { component: 'whatsapp-events-handler', event: 'incoming' } });

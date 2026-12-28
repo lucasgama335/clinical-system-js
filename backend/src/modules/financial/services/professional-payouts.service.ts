@@ -63,7 +63,15 @@ export class ProfessionalPayoutsService {
 
     async getStatement(filters: PayoutStatementFilters, actorId: string): Promise<PayoutStatementResult> {
         const scope = await this.resolveScope(actorId);
-        const effectiveFilters: PayoutStatementFilters = scope === 'all' ? filters : { ...filters, professionalId: actorId };
+        const now = new Date();
+        const defaultStart = !filters.startDate && !filters.endDate ? new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000) : filters.startDate;
+        const defaultEnd = !filters.startDate && !filters.endDate ? now : filters.endDate;
+        const effectiveFilters: PayoutStatementFilters = {
+            ...filters,
+            startDate: defaultStart,
+            endDate: defaultEnd,
+            ...(scope === 'all' ? {} : { professionalId: actorId }),
+        };
 
         const rows = await this.professionalPayoutsRepository.findStatementRows(effectiveFilters);
         const hideClinicMargin = scope === 'own';
@@ -214,8 +222,8 @@ export class ProfessionalPayoutsService {
         const endBoundary = clinicDateBoundaryToDate(input.periodEnd, 'end');
         const paidAt = input.paidAt ?? new Date();
 
-        return this.professionalPayoutsRepository.transaction(async (tx) => {
-            const created = await this.professionalPayoutsRepository.closePayoutBatch(
+        const created = await this.professionalPayoutsRepository.transaction(async (tx) => {
+            const payout = await this.professionalPayoutsRepository.closePayoutBatch(
                 {
                     professionalId: professional.id,
                     professionalName: professional.name,
@@ -236,24 +244,25 @@ export class ProfessionalPayoutsService {
                     actorId,
                     action: AUDIT_ACTIONS.PROFESSIONAL_PAYOUT_CREATED,
                     entityType: 'professional_payout',
-                    entityId: created.id,
-                    subjectId: created.professionalId,
+                    entityId: payout.id,
+                    subjectId: payout.professionalId,
                     metadata: {
-                        periodStart: created.periodStart,
-                        periodEnd: created.periodEnd,
-                        itemsCount: created.itemsCount,
-                        grossTotalCents: created.grossTotalCents,
-                        feeTotalCents: created.feeTotalCents,
-                        materialCostTotalCents: created.materialCostTotalCents,
-                        professionalTotalCents: created.professionalTotalCents,
+                        periodStart: payout.periodStart,
+                        periodEnd: payout.periodEnd,
+                        itemsCount: payout.itemsCount,
+                        grossTotalCents: payout.grossTotalCents,
+                        feeTotalCents: payout.feeTotalCents,
+                        materialCostTotalCents: payout.materialCostTotalCents,
+                        professionalTotalCents: payout.professionalTotalCents,
                     },
                 },
                 tx,
             );
 
-            return created;
+            return payout;
         });
         this.metricsVersionInvalidator.invalidateFinancial();
+        return created;
     }
 
     async reopen(id: string, input: ReopenProfessionalPayoutInput, actorId: string): Promise<ProfessionalPayoutDetailView> {
@@ -268,9 +277,9 @@ export class ProfessionalPayoutsService {
             throw new AppError('Este lote de repasse já foi estornado.', 409);
         }
 
-        return this.professionalPayoutsRepository.transaction(async (tx) => {
-            const reopened = await this.professionalPayoutsRepository.reopenPayoutBatch(id, { actorId, reason: input.reason }, tx);
-            if (!reopened) {
+        const reopened = await this.professionalPayoutsRepository.transaction(async (tx) => {
+            const payout = await this.professionalPayoutsRepository.reopenPayoutBatch(id, { actorId, reason: input.reason }, tx);
+            if (!payout) {
                 throw new AppError('Este lote de repasse já foi estornado ou não existe.', 409);
             }
 
@@ -279,19 +288,20 @@ export class ProfessionalPayoutsService {
                     actorId,
                     action: AUDIT_ACTIONS.PROFESSIONAL_PAYOUT_REOPENED,
                     entityType: 'professional_payout',
-                    entityId: reopened.id,
-                    subjectId: reopened.professionalId,
+                    entityId: payout.id,
+                    subjectId: payout.professionalId,
                     metadata: {
                         reason: input.reason,
-                        itemsUnlockedCount: reopened.itemsCount,
-                        professionalTotalCents: reopened.professionalTotalCents,
+                        itemsUnlockedCount: payout.itemsCount,
+                        professionalTotalCents: payout.professionalTotalCents,
                     },
                 },
                 tx,
             );
 
-            return reopened;
+            return payout;
         });
         this.metricsVersionInvalidator.invalidateFinancial();
+        return reopened;
     }
 }

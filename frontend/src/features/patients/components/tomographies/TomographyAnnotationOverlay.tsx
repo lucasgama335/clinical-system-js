@@ -354,11 +354,14 @@ export function TomographyAnnotationOverlay({
                 view === 'stack'
                     ? undefined
                     : (currentViewport as cornerstone.Types.IVolumeViewport).getVolumeId();
-            cornerstone.utilities.scroll(currentViewport, {
-                delta: direction,
-                debounceLoading: true,
-                volumeId,
-            });
+            cornerstone.utilities.scroll(
+                currentViewport as Parameters<typeof cornerstone.utilities.scroll>[0],
+                {
+                    delta: direction,
+                    debounceLoading: true,
+                    volumeId,
+                },
+            );
             forceRender();
         };
         svg.addEventListener('wheel', handleWheel, { passive: false });

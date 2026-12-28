@@ -4,7 +4,7 @@ import { Textarea } from '@/shared/components/ui/FormFields';
 import { Modal } from '@/shared/components/ui/Modal';
 import { useAppStore } from '@/shared/stores/appStore';
 import { Info } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useCreateDentalFollowup } from '../api/dentalFollowupsApi';
 import type { DentalFollowupOptions } from '../types';
 import {
@@ -33,44 +33,51 @@ function CreateFollowUpForm({
     const [description, setDescription] = useState('');
     const [formError, setFormError] = useState<string | null>(null);
 
+    const submittingRef = useRef(false);
     const professionals = options?.professionals ?? [];
     const services = options?.services ?? [];
 
     const handleSubmit = async (event: FormEvent) => {
         event.preventDefault();
-        setFormError(null);
-        if (!patient) {
-            setFormError('Selecione o paciente.');
-            return;
-        }
-        if (!professionalId) {
-            setFormError('Selecione o profissional responsável.');
-            return;
-        }
-        if (!serviceId) {
-            setFormError('Selecione um serviço odontológico.');
-            return;
-        }
-        if (description.trim().length < 2) {
-            setFormError('Informe a descrição do serviço com pelo menos 2 caracteres.');
-            return;
-        }
+        if (submittingRef.current || createMutation.isPending) return;
+        submittingRef.current = true;
         try {
-            const created = await createMutation.mutateAsync({
-                patientId: patient.id,
-                professionalId,
-                serviceId,
-                description: description.trim(),
-            });
-            addToast({
-                variant: 'success',
-                title: 'Serviço adicionado ao FollowUp',
-                description: `${patient.name} · ${created.serviceName} foi criado em Pré-laboratório.`,
-            });
-            onCreated(created.id);
-            onClose();
-        } catch (error) {
-            setFormError(getApiErrorMessage(error));
+            setFormError(null);
+            if (!patient) {
+                setFormError('Selecione o paciente.');
+                return;
+            }
+            if (!professionalId) {
+                setFormError('Selecione o profissional responsável.');
+                return;
+            }
+            if (!serviceId) {
+                setFormError('Selecione um serviço odontológico.');
+                return;
+            }
+            if (description.trim().length < 2) {
+                setFormError('Informe a descrição do serviço com pelo menos 2 caracteres.');
+                return;
+            }
+            try {
+                const created = await createMutation.mutateAsync({
+                    patientId: patient.id,
+                    professionalId,
+                    serviceId,
+                    description: description.trim(),
+                });
+                addToast({
+                    variant: 'success',
+                    title: 'Serviço adicionado ao FollowUp',
+                    description: `${patient.name} · ${created.serviceName} foi criado em Pré-laboratório.`,
+                });
+                onCreated(created.id);
+                onClose();
+            } catch (error) {
+                setFormError(getApiErrorMessage(error));
+            }
+        } finally {
+            submittingRef.current = false;
         }
     };
 

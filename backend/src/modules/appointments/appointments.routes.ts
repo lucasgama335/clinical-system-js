@@ -84,6 +84,7 @@ appointmentsRoutes.post(
 
 appointmentsRoutes.post(
     '/:id/whatsapp-confirmation/send',
+    authorize([PERMISSIONS.WHATSAPP_MESSAGES_SEND]),
     appointmentsLimiters.writeUser.middleware,
     validateParamsMiddleware(idParamSchema),
     appointmentsController.whatsappConfirmationSend,

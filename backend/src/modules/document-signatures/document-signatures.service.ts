@@ -12,6 +12,9 @@ import type { IPatientDocumentsRepository } from '@/modules/patients/documents/p
 import type { PatientDocumentItem } from '@/modules/patients/documents/patient-documents.types';
 import type { IPatientsRepository } from '@/modules/patients/registration/patients.repository';
 import type { Patient } from '@/modules/patients/registration/patients.types';
+import type { IUserDepartmentsRepository } from '@/modules/departments/repositories/user-departments.repository';
+import { canReadEvolution, resolveEvolutionReadPolicy } from '@/modules/patients/clinical-evolutions/evolution-access-policy';
+import type { IPatientClinicalEvolutionGrantsRepository } from '@/modules/patients/grants/patient-clinical-evolution-grants.repository';
 import { PatientAccessPolicy } from '@/modules/patients/shared/patient-access-policy';
 import { IPatientTimelineRecorder, noopPatientTimelineRecorder } from '@/modules/patients/timeline/patient-timeline.service';
 import { PATIENT_TIMELINE_ACTIONS } from '@/modules/patients/timeline/patient-timeline.types';
@@ -50,6 +53,8 @@ export interface DocumentSignatureServiceDeps {
     patientsRepository: Pick<IPatientsRepository, 'findById'>;
     usersRepository: Pick<IUsersRepository, 'findById'>;
     userPermissionsProvider: IUserPermissionsProvider;
+    userDepartmentsRepository?: Pick<IUserDepartmentsRepository, 'getDepartmentsIdsByUserId'>;
+    evolutionGrantsRepository?: IPatientClinicalEvolutionGrantsRepository;
     patientAccessPolicy?: PatientAccessPolicy;
     auditLogger?: IAuditLogger;
     timelineRecorder?: IPatientTimelineRecorder;
@@ -86,6 +91,8 @@ export interface ReceivedWebhookResult {
 }
 
 const SIGNATURE_ACTIVE_STATUSES: DocumentSignatureStatus[] = ['pending', 'partially_signed'];
+const SIGNATURE_RECONCILABLE_STATUSES: DocumentSignatureStatus[] = ['creating', 'pending', 'partially_signed'];
+const TERMINAL_NON_SIGNED_STATUSES: ReadonlySet<DocumentSignatureStatus> = new Set(['cancelled', 'failed', 'expired']);
 
 const ROLE_LABELS: Record<CreateSignatureSignerPersistenceInput['role'], string> = {
     patient: 'Assinatura do paciente',
@@ -371,27 +378,34 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
         return result;
     }
 
+    async assertCanUpdateTarget(
+        _patientId: string,
+        targetType: DocumentSignatureTargetType,
+        targetId: string,
+        tx?: TransactionClient,
+    ): Promise<void> {
+        const blocked = await this.deps.repository.hasBlockingSignature(targetType, targetId, tx);
+        if (!blocked) return;
+        const label = targetType === 'clinical_evolution' ? 'evolução clínica' : 'documento';
+        throw new AppError(
+            `Este ${label} possui assinatura digital ativa ou concluída e não pode ser alterado.`,
+            409,
+            'DOCUMENT_SIGNATURE_LOCKED',
+        );
+    }
+
     async assertCanDeleteTarget(
         patientId: string,
         targetType: DocumentSignatureTargetType,
         targetId: string,
         options?: { allowSigned?: boolean; actorId?: string },
-    ): Promise<void> {
-        const blocked = await this.deps.repository.hasBlockingSignature(targetType, targetId);
+        tx?: TransactionClient,
+    ): Promise<{ autentiqueDocumentIdToDelete: string | null } | void> {
+        const blocked = await this.deps.repository.hasBlockingSignature(targetType, targetId, tx);
         if (!blocked) return;
         if (options?.allowSigned) {
             const active = await this.deps.repository.findActiveByTarget(targetType, targetId);
-            if (active?.request.autentiqueDocumentId) {
-                try {
-                    await this.deps.autentiqueClient.deleteDocument(active.request.autentiqueDocumentId);
-                } catch (error) {
-                    logger.warn(
-                        { err: error, requestId: active.request.id },
-                        '[DocumentSignatures] Falha ao remover documento na Autentique durante exclusão do alvo.',
-                    );
-                }
-            }
-            return;
+            return { autentiqueDocumentIdToDelete: active?.request.autentiqueDocumentId ?? null };
         }
         const label = targetType === 'clinical_evolution' ? 'evolução clínica' : 'documento';
         await this.auditLogger.recordBestEffort({
@@ -408,6 +422,18 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
             409,
             'DOCUMENT_SIGNATURE_LOCKED',
         );
+    }
+
+    async deleteExternalDocumentBestEffort(autentiqueDocumentId: string | null): Promise<void> {
+        if (!autentiqueDocumentId) return;
+        try {
+            await this.deps.autentiqueClient.deleteDocument(autentiqueDocumentId);
+        } catch (error) {
+            logger.warn(
+                { err: error, autentiqueDocumentId },
+                '[DocumentSignatures] Falha ao remover documento na Autentique após exclusão do alvo.',
+            );
+        }
     }
 
     async releaseUploadsForDeletedTarget(
@@ -498,6 +524,9 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
         const patient = await this.loadPatient(patientId);
         const document = await this.deps.documentsRepository.findById(patientId, documentId);
         if (!document) throw new AppError('Documento não encontrado.', 404);
+        if (mode === 'mutate' && !permissions.includes(PERMISSIONS.ALL) && document.professional.id !== actorId) {
+            throw new AppError('Acesso negado. Apenas o profissional autor do documento pode alterar sua assinatura.', 403);
+        }
         return { patient, document };
     }
 
@@ -513,6 +542,37 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
         const patient = await this.loadPatient(patientId);
         const evolution = await this.deps.evolutionsRepository.findByIdAndPatientId(evolutionId, patientId);
         if (!evolution) throw new AppError('Evolução clínica não encontrada.', 404);
+
+        const hasGlobalUpdate = permissions.includes(PERMISSIONS.ALL) || permissions.includes(PERMISSIONS.CLINICAL_EVOLUTIONS_UPDATE_ALL);
+        if (this.deps.userDepartmentsRepository) {
+            const { policy } = await resolveEvolutionReadPolicy(
+                {
+                    userPermissionsProvider: this.deps.userPermissionsProvider,
+                    userDepartmentsRepository: this.deps.userDepartmentsRepository,
+                    auditLogger: this.auditLogger,
+                    grantsRepository: this.deps.evolutionGrantsRepository,
+                },
+                actorId,
+                patientId,
+                `evolution_signature_${mode}`,
+            );
+            if (
+                !canReadEvolution(
+                    {
+                        authorId: evolution.author?.id ?? null,
+                        departmentId: evolution.department?.id ?? null,
+                    },
+                    policy,
+                )
+            ) {
+                throw new AppError('Acesso negado. Você não possui permissão para acessar esta evolução clínica.', 403);
+            }
+        } else if (!hasGlobalUpdate && evolution.author?.id !== actorId) {
+            throw new AppError('Acesso negado. Você não possui permissão para acessar esta evolução clínica.', 403);
+        }
+        if (mode === 'mutate' && !hasGlobalUpdate && evolution.author?.id !== actorId) {
+            throw new AppError('Acesso negado. Apenas o autor da evolução clínica ou um administrador pode alterar sua assinatura.', 403);
+        }
         return { patient, evolution };
     }
 
@@ -750,22 +810,34 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
         }
 
         const pdf = await input.renderPdf(input.signers.map((signer) => signer.pdfLine));
-        let entry = await this.deps.repository.createRequest(
-            {
-                patientId: input.patient.id,
-                targetType: input.targetType,
-                clinicalEvolutionId: input.targetType === 'clinical_evolution' ? input.targetId : null,
-                patientDocumentId: input.targetType === 'patient_document' ? input.targetId : null,
-                documentType: input.documentType,
-                method: 'autentique',
-                status: 'creating',
-                title: input.title,
-                originalFilename: input.originalFilename,
-                autentiqueSandbox: this.sandbox,
-                createdById: input.actorId,
-            },
-            input.signers.map((signer) => this.toPersistenceSigner(signer)),
-        );
+        let entry: DocumentSignatureRequestWithSigners;
+        try {
+            entry = await this.deps.repository.createRequest(
+                {
+                    patientId: input.patient.id,
+                    targetType: input.targetType,
+                    clinicalEvolutionId: input.targetType === 'clinical_evolution' ? input.targetId : null,
+                    patientDocumentId: input.targetType === 'patient_document' ? input.targetId : null,
+                    documentType: input.documentType,
+                    method: 'autentique',
+                    status: 'creating',
+                    title: input.title,
+                    originalFilename: input.originalFilename,
+                    autentiqueSandbox: this.sandbox,
+                    createdById: input.actorId,
+                },
+                input.signers.map((signer) => this.toPersistenceSigner(signer)),
+            );
+        } catch (error) {
+            const pgCode =
+                typeof error === 'object' && error !== null
+                    ? ((error as { code?: unknown; cause?: { code?: unknown } }).code ?? (error as { cause?: { code?: unknown } }).cause?.code)
+                    : undefined;
+            if (pgCode === '23505') {
+                throw new AppError('Já existe uma solicitação de assinatura em andamento para este documento.', 409, 'DOCUMENT_SIGNATURE_ACTIVE');
+            }
+            throw error;
+        }
 
         let createdDocumentId: string;
         let createdSignatures: AutentiqueSignaturePayload[];
@@ -905,31 +977,39 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
         if (latest?.request.status === 'signed' && latest.request.method === 'autentique') {
             throw new AppError('Este documento já foi assinado pela Autentique e não pode ser substituído por upload.', 409, 'DOCUMENT_SIGNATURE_ALREADY_SIGNED');
         }
-        const claimed = await this.deps.uploadsService.claimUpload({
-            uploadId: input.uploadId,
-            actorId: input.actorId,
-            expectedPurpose: 'document_signature_file',
-            ownerEntityType: 'patient',
-            ownerEntityId: input.patientId,
-        });
-        const entry = await this.deps.repository.createRequest(
-            {
-                patientId: input.patientId,
-                targetType: input.targetType,
-                clinicalEvolutionId: input.evolutionId,
-                patientDocumentId: input.documentId,
-                documentType: input.documentType,
-                method: 'upload',
-                status: 'signed',
-                title: input.title,
-                originalFilename: claimed.originalFilename,
-                autentiqueSandbox: false,
-                signedFileUploadId: claimed.id,
-                signedAt: this.now(),
-                createdById: input.actorId,
-            },
-            [],
-        );
+        const persistUploadedRequest = async (tx?: TransactionClient) => {
+            const claimParams = {
+                uploadId: input.uploadId,
+                actorId: input.actorId,
+                expectedPurpose: 'document_signature_file' as const,
+                ownerEntityType: 'patient' as const,
+                ownerEntityId: input.patientId,
+            };
+            const claimed = tx ? await this.deps.uploadsService.claimUpload(claimParams, tx) : await this.deps.uploadsService.claimUpload(claimParams);
+            const created = await this.deps.repository.createRequest(
+                {
+                    patientId: input.patientId,
+                    targetType: input.targetType,
+                    clinicalEvolutionId: input.evolutionId,
+                    patientDocumentId: input.documentId,
+                    documentType: input.documentType,
+                    method: 'upload',
+                    status: 'signed',
+                    title: input.title,
+                    originalFilename: claimed.originalFilename,
+                    autentiqueSandbox: false,
+                    signedFileUploadId: claimed.id,
+                    signedAt: this.now(),
+                    createdById: input.actorId,
+                },
+                [],
+                tx,
+            );
+            return { claimed, entry: created };
+        };
+        const { claimed, entry } = this.deps.repository.transaction
+            ? await this.deps.repository.transaction((tx) => persistUploadedRequest(tx))
+            : await persistUploadedRequest();
         const entityType = input.targetType === 'clinical_evolution' ? 'patient_clinical_evolution' : 'patient_document';
         await this.auditLogger.recordBestEffort({
             actorId: input.actorId,
@@ -956,7 +1036,7 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
             summary: `${input.title} recebeu o arquivo assinado ${claimed.originalFilename}.`,
             entityType: 'document_signature_request',
             entityId: entry.request.id,
-            metadata: { targetType: input.targetType, targetId, uploadId: claimed.id },
+            metadata: { targetType: input.targetType, targetId },
             occurredAt: this.now(),
         });
         return this.mapSummaryWithCurrentMode(entry);
@@ -1061,6 +1141,9 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
         if (entry.request.method !== 'autentique' || !entry.request.autentiqueDocumentId) {
             throw new AppError('Esta solicitação não possui documento na Autentique para sincronizar.', 400, 'DOCUMENT_SIGNATURE_NOT_SYNCABLE');
         }
+        if (TERMINAL_NON_SIGNED_STATUSES.has(entry.request.status)) {
+            throw new AppError('Solicitações canceladas, expiradas ou com falha não podem ser sincronizadas.', 409, 'DOCUMENT_SIGNATURE_TERMINAL');
+        }
         const payload = await this.deps.autentiqueClient.getDocument(entry.request.autentiqueDocumentId);
         await this.reconcileRequest(entry.request.id, payload, actorId);
         const refreshed = (await this.deps.repository.findById(entry.request.id)) ?? entry;
@@ -1076,7 +1159,10 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
         if (entry.request.autentiqueDocumentId) {
             await this.deps.autentiqueClient.deleteDocument(entry.request.autentiqueDocumentId);
         }
-        await this.deps.repository.updateRequest(entry.request.id, { status: 'cancelled', lastError: null });
+        const cancelled = await this.deps.repository.updateRequestIfStatusIn(entry.request.id, SIGNATURE_ACTIVE_STATUSES, { status: 'cancelled', lastError: null });
+        if (!cancelled) {
+            throw new AppError('A solicitação já foi finalizada ou cancelada e não pode mais ser cancelada.', 409, 'DOCUMENT_SIGNATURE_NOT_CANCELLABLE');
+        }
         await this.auditLogger.recordBestEffort({
             actorId,
             action: AUDIT_ACTIONS.DOCUMENT_SIGNATURE_CANCELLED,
@@ -1239,6 +1325,7 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
     private async reconcileRequest(requestId: string, payload: AutentiqueDocumentPayload, actorId: string | null, allowDownload = true): Promise<void> {
         const entry = await this.deps.repository.findById(requestId);
         if (!entry) return;
+        if (TERMINAL_NON_SIGNED_STATUSES.has(entry.request.status)) return;
         const previousStatus = entry.request.status;
         for (const signature of payload.signatures) {
             let signer: DocumentSignatureSignerRecord | undefined = entry.signers.find((item) => item.autentiqueSignaturePublicId === signature.publicId);
@@ -1267,11 +1354,11 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
                 : null;
 
         if (nextStatus === 'signed') {
-            await this.deps.repository.updateRequest(requestId, { status: 'signed', signedAt });
+            const transitioned = await this.deps.repository.updateRequestIfStatusIn(requestId, SIGNATURE_RECONCILABLE_STATUSES, { status: 'signed', signedAt });
             if (allowDownload) {
                 await this.downloadSignedArtifacts(refreshed, payload.files);
             }
-            if (previousStatus !== 'signed') {
+            if (transitioned) {
                 await this.auditLogger.recordBestEffort({
                     actorId,
                     action: AUDIT_ACTIONS.DOCUMENT_SIGNATURE_SIGNED,
@@ -1296,7 +1383,11 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
                     summary: `Todas as assinaturas de "${refreshed.request.title}" foram concluídas.`,
                     entityType: 'document_signature_request',
                     entityId: requestId,
-                    metadata: { autentiqueDocumentId: refreshed.request.autentiqueDocumentId },
+                    metadata: {
+                        autentiqueDocumentId: refreshed.request.autentiqueDocumentId,
+                        targetType: refreshed.request.targetType,
+                        targetId: refreshed.request.targetType === 'clinical_evolution' ? refreshed.request.clinicalEvolutionId : refreshed.request.patientDocumentId,
+                    },
                     occurredAt: signedAt ?? this.now(),
                 });
             }
@@ -1311,14 +1402,18 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
                     entityType: 'document_signature_request',
                     entityId: requestId,
                     subjectId: refreshed.request.patientId,
-                    metadata: { autentiqueDocumentId: refreshed.request.autentiqueDocumentId },
+                    metadata: {
+                        autentiqueDocumentId: refreshed.request.autentiqueDocumentId,
+                        targetType: refreshed.request.targetType,
+                        targetId: refreshed.request.targetType === 'clinical_evolution' ? refreshed.request.clinicalEvolutionId : refreshed.request.patientDocumentId,
+                    },
                 });
             }
             return;
         }
         if (nextStatus === 'partially_signed' || nextStatus === 'pending') {
             const targetStatus = nextStatus === 'pending' && refreshed.request.status === 'partially_signed' ? 'pending' : nextStatus;
-            await this.deps.repository.updateRequest(requestId, { status: targetStatus });
+            await this.deps.repository.updateRequestIfStatusIn(requestId, SIGNATURE_RECONCILABLE_STATUSES, { status: targetStatus });
         }
     }
 
@@ -1336,7 +1431,15 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
                     mimeType: 'application/pdf',
                     buffer,
                 });
-                await this.deps.repository.updateRequest(request.id, { signedFileUploadId: upload.id });
+                const saved = await this.deps.repository.setSignedFileUploadIdIfUnset(request.id, upload.id);
+                if (!saved) {
+                    const released = await this.deps.uploadsService.releaseUpload({
+                        uploadId: upload.id,
+                        expectedOwnerEntityType: 'patient',
+                        expectedOwnerEntityId: request.patientId,
+                    });
+                    await this.deps.uploadsService.deleteObjectAfterCommit(released);
+                }
             }
             if (!request.certificateFileUploadId && files.certified) {
                 const buffer = await this.deps.autentiqueClient.downloadFile(files.certified);
@@ -1348,7 +1451,15 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
                     mimeType: 'application/pdf',
                     buffer,
                 });
-                await this.deps.repository.updateRequest(request.id, { certificateFileUploadId: upload.id });
+                const saved = await this.deps.repository.setCertificateFileUploadIdIfUnset(request.id, upload.id);
+                if (!saved) {
+                    const released = await this.deps.uploadsService.releaseUpload({
+                        uploadId: upload.id,
+                        expectedOwnerEntityType: 'patient',
+                        expectedOwnerEntityId: request.patientId,
+                    });
+                    await this.deps.uploadsService.deleteObjectAfterCommit(released);
+                }
             }
             if (!files.signed) {
                 lastError = 'Documento assinado, mas o PDF assinado ainda não está disponível na Autentique.';

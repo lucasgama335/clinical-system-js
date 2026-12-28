@@ -111,6 +111,13 @@ export class InMemoryDocumentSignaturesRepository implements IDocumentSignatures
         return match ? this.hydrate(match) : null;
     }
 
+    async findByUploadId(uploadId: string): Promise<DocumentSignatureRequestWithSigners | null> {
+        const match = this.requests.find(
+            (request) => request.originalPdfUploadId === uploadId || request.signedFileUploadId === uploadId || request.certificateFileUploadId === uploadId,
+        );
+        return match ? this.hydrate(match) : null;
+    }
+
     async hasBlockingSignature(targetType: DocumentSignatureTargetType, targetIdValue: string): Promise<boolean> {
         return this.requests.some(
             (request) => request.targetType === targetType && targetId(request) === targetIdValue && ['creating', 'pending', 'partially_signed', 'signed'].includes(request.status),
@@ -132,6 +139,44 @@ export class InMemoryDocumentSignaturesRepository implements IDocumentSignatures
         const request = this.requests.find((item) => item.id === requestId);
         if (!request) return null;
         Object.assign(request, patch, { updatedAt: new Date() });
+        return { ...request };
+    }
+
+    async updateRequestIfStatusIn(
+        requestId: string,
+        allowedStatuses: readonly DocumentSignatureRequestRecord['status'][],
+        patch: UpdateSignatureRequestPatch,
+    ): Promise<DocumentSignatureRequestRecord | null> {
+        const request = this.requests.find((item) => item.id === requestId && allowedStatuses.includes(item.status));
+        if (!request) return null;
+        Object.assign(request, patch, { updatedAt: new Date() });
+        return { ...request };
+    }
+
+    async updateRequestIfStatusNot(
+        requestId: string,
+        excludedStatus: DocumentSignatureRequestRecord['status'],
+        patch: UpdateSignatureRequestPatch,
+    ): Promise<DocumentSignatureRequestRecord | null> {
+        const request = this.requests.find((item) => item.id === requestId && item.status !== excludedStatus);
+        if (!request) return null;
+        Object.assign(request, patch, { updatedAt: new Date() });
+        return { ...request };
+    }
+
+    async setSignedFileUploadIdIfUnset(requestId: string, uploadId: string): Promise<DocumentSignatureRequestRecord | null> {
+        const request = this.requests.find((item) => item.id === requestId && item.signedFileUploadId === null);
+        if (!request) return null;
+        request.signedFileUploadId = uploadId;
+        request.updatedAt = new Date();
+        return { ...request };
+    }
+
+    async setCertificateFileUploadIdIfUnset(requestId: string, uploadId: string): Promise<DocumentSignatureRequestRecord | null> {
+        const request = this.requests.find((item) => item.id === requestId && item.certificateFileUploadId === null);
+        if (!request) return null;
+        request.certificateFileUploadId = uploadId;
+        request.updatedAt = new Date();
         return { ...request };
     }
 

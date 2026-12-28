@@ -8,7 +8,7 @@ import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useDebounce } from '@/shared/hooks/useDebounce';
 import { useAppStore } from '@/shared/stores/appStore';
 import { ClipboardList, Loader2, Plus, RefreshCw, Settings2, ShieldAlert } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import {
     useDentalFollowupBoard,
@@ -46,6 +46,7 @@ export function DentalFollowUpPage() {
         expectedUpdatedAt: string;
     } | null>(null);
     const [stageDatesError, setStageDatesError] = useState<string | null>(null);
+    const movingRef = useRef(false);
 
     const debouncedPatient = useDebounce(filters.patient?.trim() ?? '', 300);
     const debouncedTreatment = useDebounce(filters.treatment?.trim() ?? '', 300);
@@ -87,6 +88,7 @@ export function DentalFollowUpPage() {
     }
 
     const handleMoveCase = async (caseId: string, stage: DentalFollowupStage) => {
+        if (movingRef.current || movingCaseId === caseId || stageMutation.isPending) return;
         const target = boardQuery.data?.find((item) => item.id === caseId);
         if (!target || target.stage === stage) return;
         if (stageRequiresDates(stage) && (!target.sentDate || !target.deliveryDueDate)) {
@@ -100,6 +102,7 @@ export function DentalFollowUpPage() {
             });
             return;
         }
+        movingRef.current = true;
         setMovingCaseId(caseId);
         try {
             await stageMutation.mutateAsync({
@@ -113,6 +116,7 @@ export function DentalFollowUpPage() {
                 description: getApiErrorMessage(error),
             });
         } finally {
+            movingRef.current = false;
             setMovingCaseId((current) => (current === caseId ? null : current));
         }
     };
