@@ -119,6 +119,7 @@ export interface IWhatsappAutomationRepository {
     findBirthdayCandidates(input: { month: number; day: number }): Promise<WhatsappBirthdayCandidate[]>;
     findPatientsForCampaign(filters: WhatsappCampaignFilters, now: Date, options?: { eligibleOnly?: boolean; limit?: number }): Promise<WhatsappCampaignPatient[]>;
     findAppointmentContextById(appointmentId: string): Promise<AppointmentContext | null>;
+    hasActiveFutureAppointment?(patientId: string, now: Date): Promise<boolean>;
     findPendingAppointmentMessages(limit?: number): Promise<PendingAppointmentOutboxRow[]>;
     findPatientByPhoneForOptOut(localDigits: string): Promise<{ id: string; whatsappOptIn: boolean } | null>;
     findPatientsForOptOut(fromWid: string, localDigits: string): Promise<Array<{ id: string; whatsappOptIn: boolean }>>;
@@ -281,6 +282,15 @@ export class DrizzleWhatsappAutomationRepository implements IWhatsappAutomationR
             .where(eq(appointments.id, appointmentId))
             .limit(1);
         return row ?? null;
+    }
+
+    async hasActiveFutureAppointment(patientId: string, now: Date): Promise<boolean> {
+        const [row] = await this.db
+            .select({ id: appointments.id })
+            .from(appointments)
+            .where(and(eq(appointments.patientId, patientId), inArray(appointments.status, [...ACTIVE_APPOINTMENT_STATUSES]), gte(appointments.startsAt, now)))
+            .limit(1);
+        return Boolean(row);
     }
 
     async findPendingAppointmentMessages(limit = 200): Promise<PendingAppointmentOutboxRow[]> {

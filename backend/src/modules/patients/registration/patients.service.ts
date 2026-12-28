@@ -1,10 +1,13 @@
+import type { IStorageProvider } from '@/common/infra/providers/storage/storage.provider';
 import { AppError } from '@/common/exceptions/AppError';
 import { assertActorId } from '@/common/utils/assert-actor-id';
 import { maskCpfForList } from '@/common/utils/cpf';
+import { logger } from '@/common/utils/logger';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import type { UploadsService } from '@/modules/uploads/uploads.service';
 import type { IPatientFilesRepository } from '../files/patient-files.repository';
+import type { IPatientTomographiesRepository } from '../tomographies/patient-tomographies.repository';
 import { PatientAccessPolicy, PatientAccessSummary } from '../shared/patient-access-policy';
 import { IPatientViewDedupeCache, PATIENT_VIEW_DEDUPE_TTL_SECONDS, shouldAuditPatientView } from '../shared/view-dedupe';
 import { IPatientTimelineRecorder, noopPatientTimelineRecorder } from '../timeline/patient-timeline.service';
@@ -28,6 +31,8 @@ export class PatientsService {
         private readonly patientAccessPolicy?: PatientAccessPolicy,
         private readonly uploadsService?: IPatientAvatarUploadManager,
         private readonly patientFilesRepository?: Pick<IPatientFilesRepository, 'findUploadIdsByPatient'>,
+        private readonly patientTomographiesRepository?: Pick<IPatientTomographiesRepository, 'findImportStorageRefsByPatient'>,
+        private readonly tomographyStorageProvider?: Pick<IStorageProvider, 'driver' | 'deleteObject'>,
     ) {}
 
     private requireUploadsService(): IPatientAvatarUploadManager {
@@ -477,6 +482,7 @@ export class PatientsService {
         await this.patientAccessPolicy?.assertCanAccessPatient(actorId, id, 'patient_delete');
 
         const releasedRefs: Array<Awaited<ReturnType<IPatientAvatarUploadManager['releaseUpload']>>> = [];
+        let tomographyImportStorageRefs: Array<{ storageDriver: string; storageKey: string }> = [];
         await this.patientsRepository.transaction(async (tx) => {
             const existing = await this.patientsRepository.findByIdForUpdate(id, tx);
             if (!existing) {
@@ -485,6 +491,9 @@ export class PatientsService {
             const hasClinicalRecords = await this.patientsRepository.hasClinicalRecords(id, tx);
             if (hasClinicalRecords) {
                 throw new AppError('Não é possível excluir este paciente pois existem registros clínicos vinculados ao prontuário.', 409);
+            }
+            if (this.patientTomographiesRepository) {
+                tomographyImportStorageRefs = await this.patientTomographiesRepository.findImportStorageRefsByPatient(id, tx);
             }
             const released =
                 existing.avatarUploadId && this.uploadsService
@@ -540,6 +549,29 @@ export class PatientsService {
                     await this.uploadsService.deleteObjectAfterCommit(releasedRef);
                 }
             }
+        }
+
+        if (this.tomographyStorageProvider && tomographyImportStorageRefs.length > 0) {
+            const storageProvider = this.tomographyStorageProvider;
+            const deleteConcurrency = 15;
+            let nextIndex = 0;
+            const workers = Array.from({ length: Math.min(deleteConcurrency, tomographyImportStorageRefs.length) }, async () => {
+                while (nextIndex < tomographyImportStorageRefs.length) {
+                    const ref = tomographyImportStorageRefs[nextIndex++];
+                    if (ref.storageDriver !== storageProvider.driver) {
+                        continue;
+                    }
+                    try {
+                        await storageProvider.deleteObject(ref.storageKey);
+                    } catch (error) {
+                        logger.warn(
+                            { err: error, storageDriver: ref.storageDriver, storageKey: ref.storageKey, patientId: id },
+                            '[Patients] Falha ao remover artefato de importação de tomografia após exclusão do paciente.',
+                        );
+                    }
+                }
+            });
+            await Promise.all(workers);
         }
     }
 }

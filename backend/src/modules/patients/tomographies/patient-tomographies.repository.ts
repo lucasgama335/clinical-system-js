@@ -7,7 +7,7 @@ import {
     patientTomographySeries,
     users,
 } from '@/database/schema';
-import { and, asc, count, desc, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, lt, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import {
     CreateTomographyImportInput,
@@ -77,6 +77,7 @@ export interface IPatientTomographiesRepository {
         studies: ParsedTomographyStudyInput[],
     ): Promise<PersistImportedStudiesResult>;
     findStudyStorageRefs(patientId: string, studyIds: string[]): Promise<Array<{ storageDriver: TomographyStorageDriver; storageKey: string }>>;
+    findImportStorageRefsByPatient(patientId: string, tx?: TransactionClient): Promise<Array<{ storageDriver: TomographyStorageDriver; storageKey: string }>>;
     transaction<T>(fn: (db: TransactionClient) => Promise<T>): Promise<T>;
 }
 
@@ -583,103 +584,80 @@ export class DrizzlePatientTomographiesRepository implements IPatientTomographie
             let totalInstances = 0;
             let skippedDuplicateInstances = 0;
 
-            for (const study of studies) {
-                const now = new Date();
-                const [existingStudy] = await tx
-                    .select()
-                    .from(patientTomographies)
-                    .where(and(eq(patientTomographies.patientId, patientId), eq(patientTomographies.studyInstanceUid, study.studyInstanceUid)))
-                    .limit(1);
+            const sortedStudies = [...studies].sort((a, b) => a.studyInstanceUid.localeCompare(b.studyInstanceUid));
 
-                let studyRecord: PatientTomographyRecord;
-                if (existingStudy) {
-                    const [updatedStudy] = await tx
-                        .update(patientTomographies)
-                        .set({
-                            description: study.description ?? existingStudy.description,
-                            modality: study.modality ?? existingStudy.modality,
-                            studyDate: study.studyDate ?? existingStudy.studyDate,
-                            bodyPartExamined: study.bodyPartExamined ?? existingStudy.bodyPartExamined,
-                            dicomPatientName: study.dicomPatientName ?? existingStudy.dicomPatientName,
-                            dicomPatientId: study.dicomPatientId ?? existingStudy.dicomPatientId,
-                            hasPatientDataMismatch: existingStudy.hasPatientDataMismatch || study.hasPatientDataMismatch,
+            for (const study of sortedStudies) {
+                const now = new Date();
+                const [studyRecord] = await tx
+                    .insert(patientTomographies)
+                    .values({
+                        patientId,
+                        studyInstanceUid: study.studyInstanceUid,
+                        title: study.title,
+                        description: study.description,
+                        modality: study.modality,
+                        studyDate: study.studyDate,
+                        bodyPartExamined: study.bodyPartExamined,
+                        dicomPatientName: study.dicomPatientName,
+                        dicomPatientId: study.dicomPatientId,
+                        hasPatientDataMismatch: study.hasPatientDataMismatch,
+                        uploadedById: uploaderId,
+                        uploadedByName: uploaderName,
+                        createdAt: now,
+                        updatedAt: now,
+                    })
+                    .onConflictDoUpdate({
+                        target: [patientTomographies.patientId, patientTomographies.studyInstanceUid],
+                        set: {
+                            description: sql`COALESCE(EXCLUDED.description, ${patientTomographies.description})`,
+                            modality: sql`COALESCE(EXCLUDED.modality, ${patientTomographies.modality})`,
+                            studyDate: sql`COALESCE(EXCLUDED.study_date, ${patientTomographies.studyDate})`,
+                            bodyPartExamined: sql`COALESCE(EXCLUDED.body_part_examined, ${patientTomographies.bodyPartExamined})`,
+                            dicomPatientName: sql`COALESCE(EXCLUDED.dicom_patient_name, ${patientTomographies.dicomPatientName})`,
+                            dicomPatientId: sql`COALESCE(EXCLUDED.dicom_patient_id, ${patientTomographies.dicomPatientId})`,
+                            hasPatientDataMismatch: sql`${patientTomographies.hasPatientDataMismatch} OR EXCLUDED.has_patient_data_mismatch`,
                             updatedAt: now,
-                        })
-                        .where(eq(patientTomographies.id, existingStudy.id))
-                        .returning();
-                    studyRecord = updatedStudy ?? existingStudy;
-                } else {
-                    const [createdStudy] = await tx
-                        .insert(patientTomographies)
-                        .values({
-                            patientId,
-                            studyInstanceUid: study.studyInstanceUid,
-                            title: study.title,
-                            description: study.description,
-                            modality: study.modality,
-                            studyDate: study.studyDate,
-                            bodyPartExamined: study.bodyPartExamined,
-                            dicomPatientName: study.dicomPatientName,
-                            dicomPatientId: study.dicomPatientId,
-                            hasPatientDataMismatch: study.hasPatientDataMismatch,
-                            uploadedById: uploaderId,
-                            uploadedByName: uploaderName,
-                            createdAt: now,
-                            updatedAt: now,
-                        })
-                        .returning();
-                    if (!createdStudy) {
-                        throw new Error('Falha ao persistir tomografia.');
-                    }
-                    studyRecord = createdStudy;
+                        },
+                    })
+                    .returning();
+                if (!studyRecord) {
+                    throw new Error('Falha ao persistir tomografia.');
                 }
                 studyIds.push(studyRecord.id);
 
-                for (const series of study.series) {
+                const sortedSeries = [...study.series].sort((a, b) => a.seriesInstanceUid.localeCompare(b.seriesInstanceUid));
+                for (const series of sortedSeries) {
                     totalSeries += 1;
-                    const [existingSeries] = await tx
-                        .select()
-                        .from(patientTomographySeries)
-                        .where(and(eq(patientTomographySeries.tomographyId, studyRecord.id), eq(patientTomographySeries.seriesInstanceUid, series.seriesInstanceUid)))
-                        .limit(1);
-
-                    let seriesRecord;
-                    if (existingSeries) {
-                        const [updatedSeries] = await tx
-                            .update(patientTomographySeries)
-                            .set({
-                                description: series.description ?? existingSeries.description,
-                                protocolName: series.protocolName ?? existingSeries.protocolName,
-                                modality: series.modality ?? existingSeries.modality,
-                                seriesNumber: series.seriesNumber ?? existingSeries.seriesNumber,
-                                bodyPartExamined: series.bodyPartExamined ?? existingSeries.bodyPartExamined,
-                                sliceThickness: series.sliceThickness ?? existingSeries.sliceThickness,
-                                rows: series.rows ?? existingSeries.rows,
-                                columns: series.columns ?? existingSeries.columns,
-                            })
-                            .where(eq(patientTomographySeries.id, existingSeries.id))
-                            .returning();
-                        seriesRecord = updatedSeries ?? existingSeries;
-                    } else {
-                        const [createdSeries] = await tx
-                            .insert(patientTomographySeries)
-                            .values({
-                                tomographyId: studyRecord.id,
-                                seriesInstanceUid: series.seriesInstanceUid,
-                                description: series.description,
-                                protocolName: series.protocolName,
-                                modality: series.modality,
-                                seriesNumber: series.seriesNumber,
-                                bodyPartExamined: series.bodyPartExamined,
-                                sliceThickness: series.sliceThickness,
-                                rows: series.rows,
-                                columns: series.columns,
-                            })
-                            .returning();
-                        if (!createdSeries) {
-                            throw new Error('Falha ao persistir série da tomografia.');
-                        }
-                        seriesRecord = createdSeries;
+                    const [seriesRecord] = await tx
+                        .insert(patientTomographySeries)
+                        .values({
+                            tomographyId: studyRecord.id,
+                            seriesInstanceUid: series.seriesInstanceUid,
+                            description: series.description,
+                            protocolName: series.protocolName,
+                            modality: series.modality,
+                            seriesNumber: series.seriesNumber,
+                            bodyPartExamined: series.bodyPartExamined,
+                            sliceThickness: series.sliceThickness,
+                            rows: series.rows,
+                            columns: series.columns,
+                        })
+                        .onConflictDoUpdate({
+                            target: [patientTomographySeries.tomographyId, patientTomographySeries.seriesInstanceUid],
+                            set: {
+                                description: sql`COALESCE(EXCLUDED.description, ${patientTomographySeries.description})`,
+                                protocolName: sql`COALESCE(EXCLUDED.protocol_name, ${patientTomographySeries.protocolName})`,
+                                modality: sql`COALESCE(EXCLUDED.modality, ${patientTomographySeries.modality})`,
+                                seriesNumber: sql`COALESCE(EXCLUDED.series_number, ${patientTomographySeries.seriesNumber})`,
+                                bodyPartExamined: sql`COALESCE(EXCLUDED.body_part_examined, ${patientTomographySeries.bodyPartExamined})`,
+                                sliceThickness: sql`COALESCE(EXCLUDED.slice_thickness, ${patientTomographySeries.sliceThickness})`,
+                                rows: sql`COALESCE(EXCLUDED.rows, ${patientTomographySeries.rows})`,
+                                columns: sql`COALESCE(EXCLUDED.columns, ${patientTomographySeries.columns})`,
+                            },
+                        })
+                        .returning();
+                    if (!seriesRecord) {
+                        throw new Error('Falha ao persistir série da tomografia.');
                     }
 
                     let insertedForSeries = 0;
@@ -773,6 +751,51 @@ export class DrizzlePatientTomographiesRepository implements IPatientTomographie
             .innerJoin(patientTomographySeries, eq(patientTomographyInstances.seriesId, patientTomographySeries.id))
             .innerJoin(patientTomographies, eq(patientTomographySeries.tomographyId, patientTomographies.id))
             .where(and(eq(patientTomographies.patientId, patientId), inArray(patientTomographies.id, studyIds)));
+    }
+
+    async findImportStorageRefsByPatient(patientId: string, tx?: TransactionClient): Promise<Array<{ storageDriver: TomographyStorageDriver; storageKey: string }>> {
+        if (!UUID_REGEX.test(patientId)) {
+            return [];
+        }
+        const executor = tx ?? this.db;
+        const archiveRows = await executor
+            .select({
+                storageDriver: patientTomographyImports.archiveStorageDriver,
+                storageKey: patientTomographyImports.archiveStorageKey,
+            })
+            .from(patientTomographyImports)
+            .where(
+                and(
+                    eq(patientTomographyImports.patientId, patientId),
+                    isNotNull(patientTomographyImports.archiveStorageDriver),
+                    isNotNull(patientTomographyImports.archiveStorageKey),
+                ),
+            );
+        const artifactRows = await executor
+            .select({
+                storageDriver: patientTomographyImportArtifacts.storageDriver,
+                storageKey: patientTomographyImportArtifacts.storageKey,
+            })
+            .from(patientTomographyImportArtifacts)
+            .innerJoin(patientTomographyImports, eq(patientTomographyImportArtifacts.importId, patientTomographyImports.id))
+            .where(eq(patientTomographyImports.patientId, patientId));
+
+        const deduped = new Map<string, { storageDriver: TomographyStorageDriver; storageKey: string }>();
+        for (const row of archiveRows) {
+            if (row.storageDriver && row.storageKey) {
+                deduped.set(`${row.storageDriver}:${row.storageKey}`, {
+                    storageDriver: row.storageDriver,
+                    storageKey: row.storageKey,
+                });
+            }
+        }
+        for (const row of artifactRows) {
+            deduped.set(`${row.storageDriver}:${row.storageKey}`, {
+                storageDriver: row.storageDriver,
+                storageKey: row.storageKey,
+            });
+        }
+        return Array.from(deduped.values());
     }
 
     async transaction<T>(fn: (db: TransactionClient) => Promise<T>): Promise<T> {

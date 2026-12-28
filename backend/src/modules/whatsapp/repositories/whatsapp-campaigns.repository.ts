@@ -44,6 +44,7 @@ export interface IWhatsappCampaignsRepository {
     incrementEnqueued(id: string, amount: number): Promise<void>;
     getStatusCounts(campaignId: string): Promise<WhatsappCampaignStatusCounts>;
     findEnqueuedPatientIds(campaignId: string): Promise<Set<string>>;
+    transaction?<T>(fn: (tx: TransactionClient) => Promise<T>): Promise<T>;
 }
 
 const EMPTY_COUNTS: WhatsappCampaignStatusCounts = {
@@ -146,5 +147,9 @@ export class DrizzleWhatsappCampaignsRepository implements IWhatsappCampaignsRep
             if (row.patientId) ids.add(row.patientId);
         }
         return ids;
+    }
+
+    async transaction<T>(fn: (tx: TransactionClient) => Promise<T>): Promise<T> {
+        return this.db.transaction(fn);
     }
 }

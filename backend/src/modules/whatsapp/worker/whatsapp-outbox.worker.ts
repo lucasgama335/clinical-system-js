@@ -11,6 +11,7 @@ import * as Sentry from '@sentry/node';
 import crypto from 'node:crypto';
 import os from 'node:os';
 import type { IWhatsappAutomationRepository } from '../repositories/whatsapp-automation.repository';
+import type { IWhatsappCampaignsRepository } from '../repositories/whatsapp-campaigns.repository';
 import type { IWhatsappOutboxRepository, WhatsappMessageCategory, WhatsappOutboxRecord } from '../repositories/whatsapp-outbox.repository';
 import { DEFAULT_WHATSAPP_SESSION_KEY, type IWhatsappSessionsRepository, type WhatsappSession } from '../repositories/whatsapp-sessions.repository';
 import type { IWhatsappTemplatesRepository, WhatsappTemplate } from '../repositories/whatsapp-templates.repository';
@@ -74,6 +75,7 @@ export interface WhatsappOutboxWorkerDeps {
     templatesRepository: IWhatsappTemplatesRepository;
     patientsRepository: Pick<IPatientsRepository, 'findById' | 'update'>;
     automationRepository: IWhatsappAutomationRepository;
+    campaignsRepository?: Pick<IWhatsappCampaignsRepository, 'findById'>;
     timelineRecorder: IPatientTimelineRecorder;
     auditLogger: IAuditLogger;
     emailFallbackService?: WhatsappEmailFallbackService;
@@ -137,8 +139,18 @@ const TIMELINE_TITLES: Record<WhatsappMessageCategory, string> = {
  * (getNumberId), circuit breaker e entrega no máximo uma vez (nunca reenvia após possível aceite do WhatsApp).
  */
 export function startWhatsappOutboxWorker(deps: WhatsappOutboxWorkerDeps): WhatsappOutboxWorkerHandle {
-    const { provider, outboxRepository, sessionsRepository, templatesRepository, patientsRepository, automationRepository, timelineRecorder, auditLogger, emailFallbackService } =
-        deps;
+    const {
+        provider,
+        outboxRepository,
+        sessionsRepository,
+        templatesRepository,
+        patientsRepository,
+        automationRepository,
+        campaignsRepository,
+        timelineRecorder,
+        auditLogger,
+        emailFallbackService,
+    } = deps;
     const options = deps.options ?? {};
     const pollIntervalMs = options.pollIntervalMs ?? env.WHATSAPP_WORKER_POLL_INTERVAL_MS ?? DEFAULT_POLL_INTERVAL_MS;
     const developmentGuardEnabled = options.developmentGuardEnabled ?? env.NODE_ENV === 'development';
@@ -397,6 +409,14 @@ export function startWhatsappOutboxWorker(deps: WhatsappOutboxWorkerDeps): Whats
                 const cooldownMs = REMINDER_FATIGUE_DAYS.recall * 86_400_000;
                 if (now.getTime() - patient.whatsappLastRecallAt.getTime() < cooldownMs) {
                     await markSkipped(job, session, 'fatigue_cooldown');
+                    return 'handled';
+                }
+            }
+            if (job.campaignId && automationRepository.hasActiveFutureAppointment) {
+                const campaign = campaignsRepository ? await campaignsRepository.findById(job.campaignId) : null;
+                const excludeWithFutureAppointment = campaign ? campaign.filters?.excludeWithFutureAppointment !== false : true;
+                if (excludeWithFutureAppointment && (await automationRepository.hasActiveFutureAppointment(patient.id, now))) {
+                    await markSkipped(job, session, 'has_future_appointment');
                     return 'handled';
                 }
             }

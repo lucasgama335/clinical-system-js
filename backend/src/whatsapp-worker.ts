@@ -131,6 +131,7 @@ async function bootstrapWorker(): Promise<void> {
         templatesRepository: whatsappTemplatesRepository,
         patientsRepository,
         automationRepository: whatsappAutomationRepository,
+        campaignsRepository: whatsappCampaignsRepository,
         timelineRecorder,
         auditLogger,
         emailFallbackService,

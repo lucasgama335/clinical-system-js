@@ -103,7 +103,17 @@ const documentSignatureService = new DocumentSignatureService({
     sessionsRepository: whatsappSessionsRepository,
     sandbox: env.AUTENTIQUE_SANDBOX === 'true',
 });
-const patientsService = new PatientsService(patientsRepository, auditLogsService, redisClient, patientTimelineService, patientAccessPolicy, uploadsService, patientFilesRepository);
+const patientsService = new PatientsService(
+    patientsRepository,
+    auditLogsService,
+    redisClient,
+    patientTimelineService,
+    patientAccessPolicy,
+    uploadsService,
+    patientFilesRepository,
+    patientTomographiesRepository,
+    storageProvider,
+);
 const patientFilesService = new PatientFilesService(
     patientFilesRepository,
     patientsRepository,

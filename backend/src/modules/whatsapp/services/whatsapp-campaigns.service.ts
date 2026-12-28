@@ -1,4 +1,5 @@
 import { AppError } from '@/common/exceptions/AppError';
+import type { TransactionClient } from '@/database';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import type { WhatsappCampaignFilters } from '@/database/schemas/whatsapp.schema';
@@ -235,13 +236,25 @@ export class WhatsappCampaignsService {
             throw new AppError('A campanha já foi encerrada.', 400);
         }
         const now = this.now();
-        const updated = this.campaignsRepository.updateIfStatusIn
-            ? await this.campaignsRepository.updateIfStatusIn(id, ['draft', 'running', 'paused'], { status: 'cancelled', completedAt: now, updatedById: actorId })
-            : await this.campaignsRepository.update(id, { status: 'cancelled', completedAt: now, updatedById: actorId });
-        if (!updated) {
-            throw new AppError('A campanha já foi encerrada.', 409);
-        }
-        const cancelledPending = await this.outboxRepository.cancelPendingByCampaign(id);
+        const runCancel = async (tx?: TransactionClient): Promise<{ updated: WhatsappCampaign; cancelledPending: number }> => {
+            const updateData = { status: 'cancelled' as const, completedAt: now, updatedById: actorId };
+            const updated = this.campaignsRepository.updateIfStatusIn
+                ? tx !== undefined
+                    ? await this.campaignsRepository.updateIfStatusIn(id, ['draft', 'running', 'paused'], updateData, tx)
+                    : await this.campaignsRepository.updateIfStatusIn(id, ['draft', 'running', 'paused'], updateData)
+                : tx !== undefined
+                  ? await this.campaignsRepository.update(id, updateData, tx)
+                  : await this.campaignsRepository.update(id, updateData);
+            if (!updated) {
+                throw new AppError('A campanha já foi encerrada.', 409);
+            }
+            const cancelledPending =
+                tx !== undefined ? await this.outboxRepository.cancelPendingByCampaign(id, tx) : await this.outboxRepository.cancelPendingByCampaign(id);
+            return { updated, cancelledPending };
+        };
+        const { updated, cancelledPending } = this.campaignsRepository.transaction
+            ? await this.campaignsRepository.transaction((tx) => runCancel(tx))
+            : await runCancel();
         await this.auditLogger.recordBestEffort({
             actorId,
             action: AUDIT_ACTIONS.WHATSAPP_CAMPAIGN_CANCELLED,
