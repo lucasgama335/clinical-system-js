@@ -54,10 +54,23 @@ export interface BreadcrumbSegment {
 }
 export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
     {
-        id: 'general',
-        ariaLabel: 'Navegação geral',
+        id: 'overview',
+        label: 'Visão geral',
         items: [
             { to: APP_ROUTES.home, label: 'Início', icon: LayoutDashboard, end: true },
+            {
+                to: APP_ROUTES.metrics,
+                label: 'Métricas',
+                icon: ChartNoAxesCombined,
+                end: false,
+                permissionsAny: [PERMISSIONS.METRICS_SHOW, PERMISSIONS.METRICS_PATIENTS_INACTIVE],
+            },
+        ],
+    },
+    {
+        id: 'care',
+        label: 'Atendimento',
+        items: [
             {
                 to: APP_ROUTES.patients,
                 label: 'Pacientes',
@@ -92,6 +105,23 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
                 ],
             },
             {
+                to: APP_ROUTES.queuePanel,
+                label: 'Painel TV',
+                icon: MonitorPlay,
+                end: false,
+                permissionsAny: [
+                    PERMISSIONS.QUEUE_SHOW,
+                    PERMISSIONS.QUEUE_MANAGE,
+                    PERMISSIONS.TV_DISPLAYS_MANAGE,
+                ],
+            },
+        ],
+    },
+    {
+        id: 'financial',
+        label: 'Gestão financeira',
+        items: [
+            {
                 to: APP_ROUTES.financial,
                 label: 'Financeiro',
                 icon: Wallet,
@@ -106,43 +136,11 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
                     PERMISSIONS.SERVICES_MANAGE,
                 ],
             },
-            {
-                to: APP_ROUTES.queuePanel,
-                label: 'Painel TV',
-                icon: MonitorPlay,
-                end: false,
-                permissionsAny: [
-                    PERMISSIONS.QUEUE_SHOW,
-                    PERMISSIONS.QUEUE_MANAGE,
-                    PERMISSIONS.TV_DISPLAYS_MANAGE,
-                ],
-            },
-            {
-                to: APP_ROUTES.metrics,
-                label: 'Métricas',
-                icon: ChartNoAxesCombined,
-                end: false,
-                permissionsAny: [PERMISSIONS.METRICS_SHOW, PERMISSIONS.METRICS_PATIENTS_INACTIVE],
-            },
-            {
-                to: APP_ROUTES.whatsapp,
-                label: 'WhatsApp',
-                icon: MessageCircle,
-                end: false,
-                permissionsAny: [
-                    PERMISSIONS.WHATSAPP_SESSION_MANAGE,
-                    PERMISSIONS.WHATSAPP_TEMPLATES_MANAGE,
-                    PERMISSIONS.WHATSAPP_RULES_MANAGE,
-                    PERMISSIONS.WHATSAPP_CAMPAIGNS_MANAGE,
-                    PERMISSIONS.WHATSAPP_MESSAGES_SHOW,
-                    PERMISSIONS.WHATSAPP_MESSAGES_SEND,
-                ],
-            },
         ],
     },
     {
-        id: 'access-control',
-        label: 'Controle de acesso',
+        id: 'administration',
+        label: 'Administração',
         items: [
             {
                 to: APP_ROUTES.departments,
@@ -164,6 +162,20 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
                 icon: Users,
                 end: false,
                 permission: PERMISSIONS.USERS_SHOW,
+            },
+            {
+                to: APP_ROUTES.whatsapp,
+                label: 'WhatsApp',
+                icon: MessageCircle,
+                end: false,
+                permissionsAny: [
+                    PERMISSIONS.WHATSAPP_SESSION_MANAGE,
+                    PERMISSIONS.WHATSAPP_TEMPLATES_MANAGE,
+                    PERMISSIONS.WHATSAPP_RULES_MANAGE,
+                    PERMISSIONS.WHATSAPP_CAMPAIGNS_MANAGE,
+                    PERMISSIONS.WHATSAPP_MESSAGES_SHOW,
+                    PERMISSIONS.WHATSAPP_MESSAGES_SEND,
+                ],
             },
             {
                 to: APP_ROUTES.auditLogs,

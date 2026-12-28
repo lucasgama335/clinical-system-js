@@ -2,6 +2,7 @@ import { buildRoute } from '@/app/router/routeMeta';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Avatar } from '@/shared/components/ui/Avatar';
 import { Button } from '@/shared/components/ui/Button';
+import { cn } from '@/shared/utils/cn';
 import { formatDateBr } from '@/shared/utils/date';
 import { Cake, ChevronDown, ChevronUp, Loader2, RefreshCw, ShieldAlert } from 'lucide-react';
 import { useState } from 'react';
@@ -94,12 +95,18 @@ export function BirthdaysCard() {
 
     const total = (data?.professionals.length ?? 0) + (data?.patients.length ?? 0);
     const isEmpty = Boolean(data) && total === 0;
+    const hasBirthdays = Boolean(data) && total > 0;
     const isCollapsed = isEmpty && !isEmptyExpanded;
 
     return (
         <section
             aria-label="Aniversariantes do dia"
-            className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-5 dark:border-slate-800 dark:bg-slate-900"
+            data-has-birthdays={hasBirthdays ? 'true' : 'false'}
+            className={cn(
+                'rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-5 dark:border-slate-800 dark:bg-slate-900',
+                hasBirthdays &&
+                    'birthday-card-glow border-pink-200/90 dark:border-pink-500/40',
+            )}
         >
             <header
                 className={
