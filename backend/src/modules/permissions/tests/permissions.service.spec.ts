@@ -149,6 +149,71 @@ describe('[UNIT TEST]: Módulo de Permissões - Service', () => {
         });
     });
 
+    describe('[method]: #listCatalog', () => {
+        it('ordena por código, pagina e calcula metadados com totalPages mínimo 1 quando vazio', async () => {
+            const empty = await permissionsService.listCatalog(1, 25);
+            expect(empty).toEqual({
+                permissions: [],
+                meta: { page: 1, limit: 25, total: 0, totalPages: 1 },
+                resources: [],
+            });
+
+            await permissionsRepository.create({ code: 'users:show', description: 'Ver usuários' });
+            await permissionsRepository.create({ code: 'departments:show', description: 'Ver departamentos' });
+            await permissionsRepository.create({ code: 'financial:show', description: 'Ver financeiro' });
+
+            const pageTwo = await permissionsService.listCatalog(2, 2);
+            expect(pageTwo.permissions.map((item) => item.code)).toEqual(['users:show']);
+            expect(pageTwo.meta).toEqual({ page: 2, limit: 2, total: 3, totalPages: 2 });
+            expect(pageTwo.resources).toEqual([
+                { resource: 'departments', total: 1 },
+                { resource: 'financial', total: 1 },
+                { resource: 'users', total: 1 },
+            ]);
+        });
+
+        it('busca por código ou descrição sem diferenciar maiúsculas e mantém contagens de todos os recursos', async () => {
+            await permissionsRepository.create({ code: 'users:show', description: 'Ver usuários' });
+            await permissionsRepository.create({ code: 'financial:show', description: 'Ver financeiro' });
+            await permissionsRepository.create({ code: 'reports:view', description: 'Relatório financeiro consolidado' });
+            await permissionsRepository.create({ code: 'patients:show', description: 'Ver pacientes' });
+
+            const result = await permissionsService.listCatalog(1, 25, { search: 'FINANCEIRO' });
+
+            expect(result.permissions.map((item) => item.code)).toEqual([
+                'financial:show',
+                'reports:view',
+            ]);
+            expect(result.meta.total).toBe(2);
+            expect(result.resources).toEqual([
+                { resource: 'financial', total: 1 },
+                { resource: 'reports', total: 1 },
+            ]);
+        });
+
+        it('aplica filtro de recurso à lista, mas preserva as contagens dos demais recursos para a busca atual', async () => {
+            await permissionsRepository.create({ code: 'financial:create', description: 'Criar financeiro' });
+            await permissionsRepository.create({ code: 'financial:show', description: 'Ver financeiro' });
+            await permissionsRepository.create({ code: 'reports:view', description: 'Relatório financeiro' });
+            await permissionsRepository.create({ code: 'users:show', description: 'Ver usuários' });
+
+            const result = await permissionsService.listCatalog(1, 25, {
+                search: 'financeiro',
+                resource: 'financial',
+            });
+
+            expect(result.permissions.map((item) => item.code)).toEqual([
+                'financial:create',
+                'financial:show',
+            ]);
+            expect(result.meta).toEqual({ page: 1, limit: 25, total: 2, totalPages: 1 });
+            expect(result.resources).toEqual([
+                { resource: 'financial', total: 2 },
+                { resource: 'reports', total: 1 },
+            ]);
+        });
+    });
+
     describe('[method]: #show', () => {
         it('deve lançar AppError 404 quando a permissão não for encontrada', async () => {
             const nonExistentId = 'id-inexistente';

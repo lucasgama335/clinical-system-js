@@ -29,3 +29,15 @@ export const permissionsListQuerySchema = createPaginationSchema().extend({
     endDate: z.coerce.date().optional(),
 });
 export type PermissionsListQuery = z.infer<typeof permissionsListQuerySchema>;
+
+export const permissionsCatalogQuerySchema = createPaginationSchema(25, 100).extend({
+    search: z.string().trim().max(150, 'A busca deve ter no máximo 150 caracteres').optional(),
+    resource: z
+        .string()
+        .trim()
+        .toLowerCase()
+        .max(150, 'O filtro de recurso deve ter no máximo 150 caracteres')
+        .regex(/^[a-z0-9-]+$/, 'Recurso inválido. Use apenas letras minúsculas, números e hífen.')
+        .optional(),
+});
+export type PermissionsCatalogQuery = z.infer<typeof permissionsCatalogQuerySchema>;

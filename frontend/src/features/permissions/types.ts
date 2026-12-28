@@ -19,6 +19,24 @@ export interface PermissionsListParams {
     code?: string;
 }
 
+export interface PermissionResourceCount {
+    resource: string;
+    total: number;
+}
+
+export interface PermissionsCatalogParams {
+    page?: number;
+    limit?: number;
+    search?: string;
+    resource?: string;
+}
+
+export interface PaginatedPermissionsCatalogResponse {
+    permissions: ApiPermission[];
+    meta: PaginationMeta;
+    resources: PermissionResourceCount[];
+}
+
 export interface PermissionMutationPayload {
     code: string;
     description: string;

@@ -6,11 +6,17 @@ import { validateQueryMiddleware } from '@/common/http/middlewares/validate-quer
 import { idParamSchema } from '@/common/schemas/common.schemas';
 import { Router } from 'express';
 import { permissionsController } from './permissions.composition';
-import { permissionsCreateSchema, permissionsListQuerySchema, permissionsUpdateSchema } from './schemas/permissions.schemas';
+import { permissionsCatalogQuerySchema, permissionsCreateSchema, permissionsListQuerySchema, permissionsUpdateSchema } from './schemas/permissions.schemas';
 
 export const permissionsRoutes = Router();
 
 permissionsRoutes.get('/', authorize([PERMISSIONS.PERMISSIONS_SHOW]), validateQueryMiddleware(permissionsListQuerySchema), permissionsController.list);
+permissionsRoutes.get(
+    '/catalog',
+    authorize([PERMISSIONS.PERMISSIONS_SHOW]),
+    validateQueryMiddleware(permissionsCatalogQuerySchema),
+    permissionsController.catalog,
+);
 permissionsRoutes.get('/:id', authorize([PERMISSIONS.PERMISSIONS_SHOW]), validateParamsMiddleware(idParamSchema), permissionsController.show);
 permissionsRoutes.post('/', authorize([PERMISSIONS.ALL]), validateDataMiddleware(permissionsCreateSchema), permissionsController.create);
 permissionsRoutes.patch(

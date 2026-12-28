@@ -3,10 +3,15 @@ import { apiClient } from '@/shared/api/httpClient';
 import { useAuthStore } from '@/shared/stores/authStore';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+    paginatedPermissionsCatalogResponseSchema,
     paginatedPermissionsResponseSchema,
     permissionDetailResponseSchema,
 } from '../schemas/permissionResponseSchemas';
-import type { PermissionMutationPayload, PermissionsListParams } from '../types';
+import type {
+    PermissionMutationPayload,
+    PermissionsCatalogParams,
+    PermissionsListParams,
+} from '../types';
 import { permissionKeys } from './permissionKeys';
 
 export { permissionKeys };
@@ -35,25 +40,29 @@ export function usePermissionsList(params: PermissionsListParams, enabled = true
     });
 }
 
-export function usePermissionOptions(search = '', enabled = true) {
+export function usePermissionCatalog(params: PermissionsCatalogParams = {}, enabled = true) {
     const status = useAuthStore((s) => s.status);
-    const code = search.trim() || undefined;
+    const page = params.page ?? 1;
+    const limit = params.limit ?? 25;
+    const search = params.search?.trim() || undefined;
+    const resource = params.resource?.trim() || undefined;
 
     return useQuery({
-        queryKey: permissionKeys.options(code),
+        queryKey: permissionKeys.catalog({ page, limit, search: search ?? '', resource: resource ?? '' }),
         queryFn: async () => {
-            const { data } = await apiClient.get<unknown>('/permissions', {
+            const { data } = await apiClient.get<unknown>('/permissions/catalog', {
                 params: {
-                    page: 1,
-                    limit: 30,
-                    ...(code ? { code } : {}),
+                    page,
+                    limit,
+                    ...(search ? { search } : {}),
+                    ...(resource ? { resource } : {}),
                 },
             });
-            return paginatedPermissionsResponseSchema.parse(data).permissions;
+            return paginatedPermissionsCatalogResponseSchema.parse(data);
         },
         enabled: status === 'authenticated' && enabled,
         placeholderData: keepPreviousData,
-        staleTime: 60 * 1000,
+        staleTime: 30 * 1000,
     });
 }
 

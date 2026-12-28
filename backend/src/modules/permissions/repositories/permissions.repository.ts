@@ -1,11 +1,20 @@
 import { escapeLikePattern } from '@/common/utils/escape-like';
 import { DatabaseType, TransactionClient } from '@/database';
 import { permissions } from '@/database/schema';
-import { and, count, desc, eq, gte, ilike, lte } from 'drizzle-orm';
-import { CreatePermissionDTO, Permission, PermissionsFilters, PermissionsFindMany, UpdatePermissionDTO } from '../types/permissions.types';
+import { and, asc, count, desc, eq, gte, ilike, like, lte, or, sql, type SQL } from 'drizzle-orm';
+import {
+    CreatePermissionDTO,
+    Permission,
+    PermissionsCatalogFilters,
+    PermissionsCatalogFindMany,
+    PermissionsFilters,
+    PermissionsFindMany,
+    UpdatePermissionDTO,
+} from '../types/permissions.types';
 
 export interface IPermissionsRepository {
     findMany(page: number, limit: number, filters?: PermissionsFilters): Promise<PermissionsFindMany>;
+    findCatalog(page: number, limit: number, filters?: PermissionsCatalogFilters): Promise<PermissionsCatalogFindMany>;
     findById(id: string): Promise<Permission | null>;
     findByCode(code: string): Promise<Permission | null>;
     create(data: CreatePermissionDTO, db?: TransactionClient): Promise<Permission>;
@@ -46,6 +55,60 @@ export class DrizzlePermissionsRepository implements IPermissionsRepository {
         return {
             permissions: items,
             total,
+        };
+    }
+
+    async findCatalog(page: number, limit: number, filters?: PermissionsCatalogFilters): Promise<PermissionsCatalogFindMany> {
+        const offset = (page - 1) * limit;
+        const search = filters?.search?.trim();
+        const searchCondition: SQL | undefined = search
+            ? or(
+                  ilike(permissions.code, `%${escapeLikePattern(search)}%`),
+                  ilike(permissions.description, `%${escapeLikePattern(search)}%`),
+              )
+            : undefined;
+
+        const conditions: SQL[] = [];
+        if (searchCondition) {
+            conditions.push(searchCondition);
+        }
+        if (filters?.resource) {
+            conditions.push(like(permissions.code, `${filters.resource}:%`));
+        }
+        const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+        const [countResult] = await this.db.select({ count: count() }).from(permissions).where(whereClause);
+        const total = Number(countResult?.count ?? 0);
+
+        const resourceExpression = sql<string>`split_part(${permissions.code}, ':', 1)`;
+        const resourceRows = await this.db
+            .select({
+                resource: resourceExpression,
+                total: count(),
+            })
+            .from(permissions)
+            .where(searchCondition)
+            .groupBy(resourceExpression);
+        const resources = resourceRows
+            .map((row) => ({ resource: row.resource, total: Number(row.total) }))
+            .sort((a, b) => a.resource.localeCompare(b.resource));
+
+        if (total === 0 || offset >= total) {
+            return { permissions: [], total, resources };
+        }
+
+        const items = await this.db
+            .select()
+            .from(permissions)
+            .where(whereClause)
+            .orderBy(asc(permissions.code))
+            .limit(limit)
+            .offset(offset);
+
+        return {
+            permissions: items,
+            total,
+            resources,
         };
     }
 

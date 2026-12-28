@@ -15,6 +15,7 @@ describe('[UNIT TEST]: Módulo de Permissões - Controller', () => {
     beforeEach(() => {
         mockPermissionsService = {
             list: vi.fn(),
+            listCatalog: vi.fn(),
             show: vi.fn(),
             create: vi.fn(),
             update: vi.fn(),
@@ -51,6 +52,32 @@ describe('[UNIT TEST]: Módulo de Permissões - Controller', () => {
                 startDate: undefined,
                 endDate: undefined,
             });
+        });
+    });
+
+    describe('[method]: #catalog', () => {
+        it('deve repassar paginação, busca e recurso validados para o service e retornar 200', async () => {
+            const result = {
+                permissions: [],
+                meta: { page: 2, limit: 25, total: 73, totalPages: 3 },
+                resources: [{ resource: 'users', total: 10 }],
+            };
+            mockReq.query = {
+                page: 2,
+                limit: 25,
+                search: 'usuários',
+                resource: 'users',
+            } as any;
+            mockPermissionsService.listCatalog.mockResolvedValue(result);
+
+            await permissionsController.catalog(mockReq as Request, mockRes as Response);
+
+            expect(mockPermissionsService.listCatalog).toHaveBeenCalledWith(2, 25, {
+                search: 'usuários',
+                resource: 'users',
+            });
+            expect(mockRes.status).toHaveBeenCalledWith(200);
+            expect(mockRes.json).toHaveBeenCalledWith(result);
         });
     });
 

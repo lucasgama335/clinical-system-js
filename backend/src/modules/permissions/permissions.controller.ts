@@ -1,7 +1,7 @@
 import { getValidatedQuery } from '@/common/http/typed-request';
 import { Request, Response } from 'express';
 import { PermissionsService } from './permissions.service';
-import { PermissionsListQuery } from './schemas/permissions.schemas';
+import { PermissionsCatalogQuery, PermissionsListQuery } from './schemas/permissions.schemas';
 
 export class PermissionsController {
     constructor(private readonly permissionsService: PermissionsService) {}
@@ -13,6 +13,13 @@ export class PermissionsController {
         const permissions = await this.permissionsService.list(page, limit, filters);
 
         return res.status(200).json(permissions);
+    };
+
+    catalog = async (req: Request, res: Response): Promise<Response> => {
+        const { page, limit, search, resource } = getValidatedQuery<PermissionsCatalogQuery>(req);
+        const result = await this.permissionsService.listCatalog(page, limit, { search, resource });
+
+        return res.status(200).json(result);
     };
 
     show = async (req: Request, res: Response): Promise<Response> => {

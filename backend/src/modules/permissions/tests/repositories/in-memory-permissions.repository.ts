@@ -1,6 +1,14 @@
 import { TransactionClient } from '@/database';
 import { IPermissionsRepository } from '../../repositories/permissions.repository';
-import { CreatePermissionDTO, Permission, PermissionsFilters, PermissionsFindMany, UpdatePermissionDTO } from '../../types/permissions.types';
+import {
+    CreatePermissionDTO,
+    Permission,
+    PermissionsCatalogFilters,
+    PermissionsCatalogFindMany,
+    PermissionsFilters,
+    PermissionsFindMany,
+    UpdatePermissionDTO,
+} from '../../types/permissions.types';
 
 export class InMemoryPermissionsRepository implements IPermissionsRepository {
     private items: Permission[] = [];
@@ -28,6 +36,38 @@ export class InMemoryPermissionsRepository implements IPermissionsRepository {
         return {
             permissions: paginatedItems,
             total,
+        };
+    }
+
+    async findCatalog(page: number, limit: number, filters?: PermissionsCatalogFilters): Promise<PermissionsCatalogFindMany> {
+        const search = filters?.search?.trim().toLowerCase();
+        const sortedItems = [...this.items].sort((a, b) => a.code.localeCompare(b.code));
+        const searchedItems = sortedItems.filter(
+            (item) =>
+                !search ||
+                item.code.toLowerCase().includes(search) ||
+                item.description.toLowerCase().includes(search),
+        );
+
+        const resourceTotals = new Map<string, number>();
+        for (const item of searchedItems) {
+            const resource = item.code.split(':')[0] ?? '';
+            resourceTotals.set(resource, (resourceTotals.get(resource) ?? 0) + 1);
+        }
+        const resources = [...resourceTotals.entries()]
+            .map(([resource, total]) => ({ resource, total }))
+            .sort((a, b) => a.resource.localeCompare(b.resource));
+
+        const filteredItems = filters?.resource
+            ? searchedItems.filter((item) => item.code.startsWith(`${filters.resource}:`))
+            : searchedItems;
+        const total = filteredItems.length;
+        const offset = (page - 1) * limit;
+
+        return {
+            permissions: filteredItems.slice(offset, offset + limit),
+            total,
+            resources,
         };
     }
 

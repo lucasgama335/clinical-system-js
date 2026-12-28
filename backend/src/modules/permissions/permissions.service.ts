@@ -4,7 +4,15 @@ import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.s
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
 import { IPermissionsRepository } from './repositories/permissions.repository';
-import { CreatePermissionDTO, PaginatedPermissionsResponse, Permission, PermissionsFilters, UpdatePermissionDTO } from './types/permissions.types';
+import {
+    CreatePermissionDTO,
+    PaginatedPermissionsCatalogResponse,
+    PaginatedPermissionsResponse,
+    Permission,
+    PermissionsCatalogFilters,
+    PermissionsFilters,
+    UpdatePermissionDTO,
+} from './types/permissions.types';
 
 export class PermissionsService {
     constructor(
@@ -26,6 +34,22 @@ export class PermissionsService {
                 total,
                 totalPages,
             },
+        };
+    }
+
+    async listCatalog(page: number, limit: number, filters?: PermissionsCatalogFilters): Promise<PaginatedPermissionsCatalogResponse> {
+        const { permissions: items, total, resources } = await this.permissionsRepository.findCatalog(page, limit, filters);
+        const totalPages = Math.ceil(total / limit) || 1;
+
+        return {
+            permissions: items,
+            meta: {
+                page,
+                limit,
+                total,
+                totalPages,
+            },
+            resources,
         };
     }
 

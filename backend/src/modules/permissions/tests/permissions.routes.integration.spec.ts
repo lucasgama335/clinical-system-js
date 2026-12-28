@@ -26,6 +26,7 @@ const authState = vi.hoisted(() => ({
 
 const controllerMock = vi.hoisted(() => ({
     list: vi.fn((_req, res) => res.status(200).json({ permissions: [], meta: {} })),
+    catalog: vi.fn((_req, res) => res.status(200).json({ permissions: [], meta: {}, resources: [] })),
     show: vi.fn((_req, res) => res.status(200).json({ permission: { id: PERM_UUID } })),
     create: vi.fn((_req, res) => res.status(201).json({ permission: { id: PERM_UUID } })),
     update: vi.fn((_req, res) => res.status(200).json({ permission: { id: PERM_UUID } })),
@@ -105,6 +106,47 @@ describe('[INTEGRATION TEST]: Permissions Routes - RBAC & Validação Zod', () =
         });
         expect((await request(server).patch(`/api/permissions/${PERM_UUID}`).send({ description: 'Descrição atualizada' })).status).toBe(200);
         expect((await request(server).delete(`/api/permissions/${PERM_UUID}`)).status).toBe(204);
+    });
+
+    it('CATÁLOGO: /catalog deve ser roteado antes de /:id, exigir permissions:show e validar paginação, busca e recurso', async () => {
+        expect((await request(server).get('/api/permissions/catalog')).status).toBe(403);
+        expect(controllerMock.catalog).not.toHaveBeenCalled();
+
+        authState.permissions = ['permissions:show'];
+        const defaultRes = await request(server).get('/api/permissions/catalog');
+        expect(defaultRes.status).toBe(200);
+        expect(controllerMock.catalog).toHaveBeenCalledOnce();
+        expect(controllerMock.catalog.mock.calls[0]?.[0]?.query).toEqual({
+            page: 1,
+            limit: 25,
+        });
+        expect(controllerMock.show).not.toHaveBeenCalled();
+
+        const filteredRes = await request(server).get(
+            '/api/permissions/catalog?page=2&limit=50&search=financeiro&resource=Financial',
+        );
+        expect(filteredRes.status).toBe(200);
+        expect(controllerMock.catalog.mock.calls[1]?.[0]?.query).toEqual({
+            page: 2,
+            limit: 50,
+            search: 'financeiro',
+            resource: 'financial',
+        });
+        expect(controllerMock.show).not.toHaveBeenCalled();
+
+        controllerMock.catalog.mockClear();
+        const invalidQueries = [
+            'page=0',
+            'limit=0',
+            'limit=101',
+            `search=${'a'.repeat(151)}`,
+            'resource=Users!',
+            'resource=users_extra',
+        ];
+        for (const query of invalidQueries) {
+            expect((await request(server).get(`/api/permissions/catalog?${query}`)).status).toBe(400);
+        }
+        expect(controllerMock.catalog).not.toHaveBeenCalled();
     });
 
     it('VALIDAÇÃO ZOD: deve barrar código fora de recurso:acao, descrição curta e UUID inválido com HTTP 400', async () => {

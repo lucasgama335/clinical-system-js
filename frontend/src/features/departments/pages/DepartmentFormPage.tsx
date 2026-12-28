@@ -2,9 +2,12 @@ import { APP_ROUTES } from '@/app/router/routeMeta';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import {
     permissionKeys,
-    usePermissionOptions,
+    usePermissionCatalog,
 } from '@/features/permissions/api/permissionsQueries';
-import type { ApiPermission } from '@/features/permissions/types';
+import type {
+    ApiPermission,
+    PaginatedPermissionsCatalogResponse,
+} from '@/features/permissions/types';
 import { extractPermissionResource } from '@/features/permissions/utils/permissionUtils';
 import { getApiErrorMessage, isApiErrorStatus } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
@@ -64,12 +67,34 @@ function DepartmentFormContent({
     const [activeTab, setActiveTab] = useState<DepartmentTab>('identification');
     const [permSearch, setPermSearch] = useState('');
     const debouncedPermSearch = useDebounce(permSearch.trim(), 250);
+    const [permissionResource, setPermissionResource] = useState('all');
+    const [permissionsPage, setPermissionsPage] = useState(1);
 
     const {
-        data: optionPermissions = [],
+        data: catalogData,
         isLoading: loadingOptions,
         isFetching: fetchingOptions,
-    } = usePermissionOptions(debouncedPermSearch, canViewPermissions);
+        isError: optionsError,
+        error: optionsErrorObj,
+        refetch: refetchOptions,
+    } = usePermissionCatalog(
+        {
+            page: permissionsPage,
+            limit: 25,
+            search: debouncedPermSearch,
+            resource: permissionResource === 'all' ? undefined : permissionResource,
+        },
+        canViewPermissions,
+    );
+    const optionPermissions = useMemo(
+        () => catalogData?.permissions ?? [],
+        [catalogData?.permissions],
+    );
+    const permissionsMeta = catalogData?.meta;
+    const permissionResources = useMemo(
+        () => catalogData?.resources ?? [],
+        [catalogData?.resources],
+    );
 
     const createMutation = useCreateDepartment();
     const updateMutation = useUpdateDepartment();
@@ -105,16 +130,16 @@ function DepartmentFormContent({
         useWatch({ control: form.control, name: 'hideInExternalMessages' }) ?? false;
     const selectedPermissionIds = useMemo(() => watchedPermissions ?? [], [watchedPermissions]);
 
-    // Combina permissões do detalhe, da busca atual e das buscas anteriores no cache do TanStack Query
+    // Combina permissões do detalhe com todas as páginas do catálogo já carregadas no cache
     const knownPermissionsById = useMemo(() => {
         const map = new Map<string, ApiPermission>();
-        const cachedOptionQueries = queryClient.getQueriesData<ApiPermission[]>({
-            queryKey: [...permissionKeys.all, 'options'],
+        const cachedCatalogQueries = queryClient.getQueriesData<PaginatedPermissionsCatalogResponse>({
+            queryKey: permissionKeys.catalogAll(),
         });
 
-        for (const [, perms] of cachedOptionQueries) {
-            for (const p of perms ?? []) {
-                map.set(p.id, p);
+        for (const [, pageData] of cachedCatalogQueries) {
+            for (const permission of pageData?.permissions ?? []) {
+                map.set(permission.id, permission);
             }
         }
         for (const p of departmentDetail?.permissions ?? []) {
@@ -125,6 +150,14 @@ function DepartmentFormContent({
         }
         return map;
     }, [queryClient, departmentDetail?.permissions, optionPermissions]);
+
+    const selectedKnownPermissions = useMemo(
+        () =>
+            selectedPermissionIds
+                .map((id) => knownPermissionsById.get(id))
+                .filter((permission): permission is ApiPermission => Boolean(permission)),
+        [selectedPermissionIds, knownPermissionsById],
+    );
 
     const selectedSummaryByResource = useMemo(() => {
         const counts = new Map<string, number>();
@@ -398,12 +431,26 @@ function DepartmentFormContent({
                             canViewPermissions={canViewPermissions}
                             can={can}
                             searchInput={permSearch}
-                            debouncedSearch={debouncedPermSearch}
-                            onSearchChange={setPermSearch}
+                            onSearchChange={(value) => {
+                                setPermSearch(value);
+                                setPermissionsPage(1);
+                            }}
                             optionPermissions={optionPermissions}
+                            meta={permissionsMeta}
+                            resources={permissionResources}
+                            resourceFilter={permissionResource}
+                            onResourceFilterChange={(resource) => {
+                                setPermissionResource(resource);
+                                setPermissionsPage(1);
+                            }}
+                            onPageChange={setPermissionsPage}
                             isLoading={loadingOptions}
                             isFetching={fetchingOptions}
+                            isError={optionsError}
+                            errorMessage={getApiErrorMessage(optionsErrorObj)}
+                            onRetry={() => void refetchOptions()}
                             selectedPermissionIds={selectedPermissionIds}
+                            selectedPermissions={selectedKnownPermissions}
                             onTogglePermission={togglePermissionId}
                             onToggleResourceGroup={toggleResourceGroup}
                         />

@@ -17,3 +17,14 @@ export const paginatedPermissionsResponseSchema = z.object({
 export const permissionDetailResponseSchema = z.object({
     permission: apiPermissionSchema,
 });
+
+export const permissionResourceCountSchema = z.object({
+    resource: z.string(),
+    total: z.number().int().nonnegative(),
+});
+
+export const paginatedPermissionsCatalogResponseSchema = z.object({
+    permissions: z.array(apiPermissionSchema),
+    meta: paginationMetaSchema,
+    resources: z.array(permissionResourceCountSchema),
+});

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { permissionsCreateSchema, permissionsListQuerySchema, permissionsUpdateSchema } from '../schemas/permissions.schemas';
+import {
+    permissionsCatalogQuerySchema,
+    permissionsCreateSchema,
+    permissionsListQuerySchema,
+    permissionsUpdateSchema,
+} from '../schemas/permissions.schemas';
 
 describe('[UNIT TEST]: Módulo de Permissões - Schemas', () => {
     describe('permissionsCreateSchema', () => {
@@ -104,6 +109,44 @@ describe('[UNIT TEST]: Módulo de Permissões - Schemas', () => {
         it('deve aceitar filtro code até 150 caracteres e rejeitar acima de 150 caracteres (anti-DoS trigrama)', () => {
             expect(permissionsListQuerySchema.safeParse({ code: 'a'.repeat(150) }).success).toBe(true);
             expect(permissionsListQuerySchema.safeParse({ code: 'a'.repeat(151) }).success).toBe(false);
+        });
+    });
+
+    describe('permissionsCatalogQuerySchema', () => {
+        it('aplica paginação padrão de 25 itens e aceita busca e recurso normalizados', () => {
+            expect(permissionsCatalogQuerySchema.parse({})).toEqual({ page: 1, limit: 25 });
+
+            const parsed = permissionsCatalogQuerySchema.parse({
+                page: '2',
+                limit: '50',
+                search: '  financeiro  ',
+                resource: '  Financial  ',
+            });
+            expect(parsed).toEqual({
+                page: 2,
+                limit: 50,
+                search: 'financeiro',
+                resource: 'financial',
+            });
+        });
+
+        it('aceita recursos com letras minúsculas, números e hífen', () => {
+            expect(
+                permissionsCatalogQuerySchema.safeParse({ resource: 'clinic-2' }).success,
+            ).toBe(true);
+        });
+
+        it.each([
+            { page: 0 },
+            { page: 1.5 },
+            { limit: 0 },
+            { limit: 101 },
+            { search: 'a'.repeat(151) },
+            { resource: 'Users!' },
+            { resource: 'users_extra' },
+            { resource: 'users extra' },
+        ])('rejeita parâmetro inválido (%o)', (input) => {
+            expect(permissionsCatalogQuerySchema.safeParse(input).success).toBe(false);
         });
     });
 });
