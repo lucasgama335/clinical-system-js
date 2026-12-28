@@ -43,10 +43,8 @@ export default defineConfig(({ mode }) => {
             ],
         },
         server: {
-            // Permite que o servidor de dev do Vite aceite requisições vindas dos domínios do ngrok
             allowedHosts: ['.ngrok-free.app', '.ngrok-free.dev', '.ngrok.io'],
             proxy: {
-                // Encaminha todas as chamadas /api para o backend rodando localmente na porta 3333
                 '/api': { target: 'http://localhost:3333', changeOrigin: true },
             },
         },
