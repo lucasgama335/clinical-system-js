@@ -304,7 +304,7 @@ export function BudgetActionsMenu({
                         role="menu"
                         aria-label={`Ações do orçamento nº ${safeNumber}`}
                         style={{ top: `${position.top}px`, left: `${position.left}px` }}
-                        className="fixed z-[80] w-56 rounded-xl border border-slate-200 bg-white p-1.5 text-left shadow-xl ring-1 ring-slate-900/5 dark:border-slate-700 dark:bg-slate-900 dark:ring-black/30"
+                        className="fixed z-80 w-56 rounded-xl border border-slate-200 bg-white p-1.5 text-left shadow-xl ring-1 ring-slate-900/5 dark:border-slate-700 dark:bg-slate-900 dark:ring-black/30"
                     >
                         {actions.map((action) => {
                             const previous = actions[actions.indexOf(action) - 1];
