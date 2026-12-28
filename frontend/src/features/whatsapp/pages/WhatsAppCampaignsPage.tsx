@@ -846,7 +846,9 @@ export function WhatsAppCampaignsPage() {
                                 <p className="text-sm text-slate-600 dark:text-slate-300">
                                     {estimate.eligible === 0
                                         ? '— nenhum paciente atende aos filtros escolhidos.'
-                                        : `devem receber a mensagem. O envio deve levar cerca de ${estimate.estimatedDays} dia(s), respeitando o limite diário de ${estimate.dailyLimit} mensagens.`}
+                                        : estimate.dailyLimit === null
+                                          ? `devem receber a mensagem. O envio leva cerca de ${estimate.estimatedDays} dia(s); esta categoria está sem limite diário próprio.`
+                                          : `devem receber a mensagem. O envio deve levar cerca de ${estimate.estimatedDays} dia(s), respeitando o limite diário de ${estimate.dailyLimit} mensagens.`}
                                 </p>
                             </div>
                             {excludedItems.length > 0 && (

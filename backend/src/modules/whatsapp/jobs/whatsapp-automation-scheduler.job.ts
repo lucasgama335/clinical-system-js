@@ -2,7 +2,7 @@ import { logger } from '@/common/utils/logger';
 import type { WhatsappBusinessHours } from '@/database/schemas/whatsapp.schema';
 import * as Sentry from '@sentry/node';
 import { adjustToBusinessHoursBefore, findNextWindowStart, getZonedParts, isWithinBusinessHours, zonedDateTimeToUtc } from '../domain/business-hours';
-import { buildReminderIdempotencyKey, isMinorBirthDate, isReminderStillValid, REMINDER_EXPIRES_BEFORE_MINUTES } from '../domain/appointment-reminder';
+import { buildReminderIdempotencyKey, isAppointmentAlertStillValid, isMinorBirthDate, REMINDER_EXPIRES_BEFORE_MINUTES } from '../domain/appointment-reminder';
 import { normalizeBrazilianPhone } from '../domain/phone';
 import type { AppointmentConfirmationSource, WhatsappAppointmentConfirmationService } from '../services/whatsapp-appointment-confirmation.service';
 import type { IWhatsappAutomationRepository, WhatsappBirthdayCandidate, WhatsappReminderCandidate } from '../repositories/whatsapp-automation.repository';
@@ -156,19 +156,18 @@ async function runSchedulerCycle(deps: WhatsappAutomationSchedulerDeps): Promise
     // 0) Pacientes com novo agendamento ativo voltam a ser elegíveis para chamadas de retorno
     await deps.automationRepository.resetIgnoredRecallsForScheduledPatients(now);
 
-    // 1) Reconciliação: cancelar pendências de consultas canceladas/remarcadas/excluídas ou já não confirmáveis
+    // 1) Reconciliação: cancelar pendências de consultas canceladas/remarcadas/excluídas ou que
+    // deixaram de fazer sentido para a situação atual (ex.: lembrete após voltar para Agendado,
+    // pedido de confirmação após a consulta já estar Confirmada).
     const pending = await deps.automationRepository.findPendingAppointmentMessages();
     for (const row of pending) {
         if (row.category === 'alert') {
             const appointment = await deps.automationRepository.findAppointmentContextById(row.appointmentId);
-            const key = row.idempotencyKey ?? '';
-            const valid = isReminderStillValid(appointment ? { appointmentStatus: appointment.appointmentStatus, startsAt: appointment.startsAt } : null, row.idempotencyKey);
-            let shouldCancel = !valid;
-            if (!shouldCancel && key.startsWith('alert:confirm-') && appointment) {
-                // Pedido de confirmação não faz mais sentido se a consulta já foi confirmada ou saiu de "agendado"
-                shouldCancel = appointment.appointmentStatus !== 'scheduled' && appointment.appointmentStatus !== 'rescheduled';
-            }
-            if (shouldCancel) {
+            const valid = isAppointmentAlertStillValid(
+                appointment ? { appointmentStatus: appointment.appointmentStatus, startsAt: appointment.startsAt } : null,
+                row.idempotencyKey,
+            );
+            if (!valid) {
                 if (await deps.outboxRepository.cancelPending(row.id)) {
                     cancelled += 1;
                 }

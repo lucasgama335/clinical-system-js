@@ -147,7 +147,7 @@ export function WhatsAppConnectionStatusCard({
             icon={<MessageCircle className="h-5 w-5" aria-hidden="true" />}
         >
             <div className="space-y-5">
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div className="space-y-4">
                     <div className="flex items-start gap-4">
                         <span
                             className={cn(
@@ -160,7 +160,7 @@ export function WhatsAppConnectionStatusCard({
                                 aria-hidden="true"
                             />
                         </span>
-                        <div className="space-y-1">
+                        <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
                                 <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
                                     {ui.title}
@@ -180,45 +180,47 @@ export function WhatsAppConnectionStatusCard({
                         </div>
                     </div>
 
-                    <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
-                        {canConnect && (
-                            <Button
-                                type="button"
-                                size="sm"
-                                onClick={onConnect}
-                                loading={connecting}
-                                disabled={sessionBusy}
-                                leftIcon={<Power className="h-3.5 w-3.5" aria-hidden="true" />}
-                            >
-                                Conectar WhatsApp
-                            </Button>
-                        )}
-                        {canPause && (
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                onClick={onPause}
-                                disabled={sessionBusy}
-                                leftIcon={<Pause className="h-3.5 w-3.5" aria-hidden="true" />}
-                            >
-                                Pausar envios
-                            </Button>
-                        )}
-                        {canLogout && (
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                size="sm"
-                                onClick={onLogout}
-                                disabled={sessionBusy}
-                                leftIcon={<LogOut className="h-3.5 w-3.5" aria-hidden="true" />}
-                                className="text-red-700 hover:border-red-200 hover:bg-red-50 dark:text-red-300 dark:hover:border-red-900 dark:hover:bg-red-950/30"
-                            >
-                                Desconectar número
-                            </Button>
-                        )}
-                    </div>
+                    {(canConnect || canPause || canLogout) && (
+                        <div className="flex flex-wrap gap-2 sm:justify-end">
+                            {canConnect && (
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    onClick={onConnect}
+                                    loading={connecting}
+                                    disabled={sessionBusy}
+                                    leftIcon={<Power className="h-3.5 w-3.5" aria-hidden="true" />}
+                                >
+                                    Conectar WhatsApp
+                                </Button>
+                            )}
+                            {canPause && (
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={onPause}
+                                    disabled={sessionBusy}
+                                    leftIcon={<Pause className="h-3.5 w-3.5" aria-hidden="true" />}
+                                >
+                                    Pausar envios
+                                </Button>
+                            )}
+                            {canLogout && (
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={onLogout}
+                                    disabled={sessionBusy}
+                                    leftIcon={<LogOut className="h-3.5 w-3.5" aria-hidden="true" />}
+                                    className="text-red-700 hover:border-red-200 hover:bg-red-50 dark:text-red-300 dark:hover:border-red-900 dark:hover:bg-red-950/30"
+                                >
+                                    Desconectar número
+                                </Button>
+                            )}
+                        </div>
+                    )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-300">

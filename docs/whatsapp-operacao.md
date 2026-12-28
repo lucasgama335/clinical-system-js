@@ -13,7 +13,6 @@ Além das variáveis já usadas pela API (banco, SMTP, e-mail), o worker precisa
 | `WHATSAPP_AUTH_DATA_PATH` | Diretório da sessão (`LocalAuth`). Use um caminho persistente, ex.: `/var/lib/clinical/whatsapp/session`, permissão `700`, dono o usuário do serviço. **Nunca** versione nem coloque em backup público. |
 | `WHATSAPP_PUPPETEER_EXECUTABLE_PATH` | Caminho do Chromium do sistema (ex.: `/usr/bin/chromium`). Se vazio, usa o Chromium baixado pelo Puppeteer. |
 | `WHATSAPP_WORKER_POLL_INTERVAL_MS` | Intervalo de polling quando o worker está ocioso (padrão 15000). |
-| `WHATSAPP_MAX_DAILY_HARD_CAP` | Trava final de envios por dia (padrão 100). Nem o painel consegue passar disso. |
 | `WHATSAPP_OUTBOX_RETENTION_DAYS` | Expurgo de itens finalizados do outbox (padrão 90 dias). |
 | `WHATSAPP_TEST_ALLOWED_NUMBERS` | Em `NODE_ENV=development`, o worker só envia para números desta lista (CSV). |
 
@@ -75,7 +74,7 @@ Boas práticas:
 - **Pausa de emergência**: botão "Pausar envios" mantém a sessão conectada e para toda a fila. Use em suspeita de bloqueio, denúncias ou manutenção.
 - **Circuit breaker**: 3 falhas consecutivas de envio (ou reconexão esgotada após 1/5/15 min) pausam a sessão automaticamente com o motivo no painel. Investigue antes de clicar em **Retomar**.
 - **Enviar teste**: use antes de ativar regras/campanhas, sempre para um número de homologação.
-- **Configurações** (card inicia colapsado; clique em **Expandir configurações**): rodapé obrigatório em toda mensagem ("Mensagem automática… não recebe respostas… telefone da recepção"), **link de avaliação do Google** (usado na automação de avaliação pós-consulta), janela de envio por dia da semana, limites diário/horário e por categoria (o teto diário efetivo é o menor entre o limite configurado e a trava do ambiente `WHATSAPP_MAX_DAILY_HARD_CAP`), intervalo aleatório e opt-out passivo. Não há mais perfil de aquecimento.
+- **Configurações** (card inicia colapsado; clique em **Expandir configurações**): rodapé obrigatório em toda mensagem ("Mensagem automática… não recebe respostas… telefone da recepção"), **link de avaliação do Google** (usado na automação de avaliação pós-consulta), janela de envio por dia da semana, limites diário/horário e por categoria (cada limite diário pode ser numérico ou ilimitado; mensagens por dia aceita até 1000 ou ilimitado), intervalo aleatório e opt-out passivo. Não há mais perfil de aquecimento.
 - **Opt-out**: respostas com `PARAR`, `SAIR`, `CANCELAR`, `STOP`, `PARE` ou `DESCADASTRAR` revogam o consentimento na hora, cancelam pendências e registram evento no prontuário. O bot não responde a nenhuma mensagem. A mensagem de ausência nativa do WhatsApp Business no celular deve apontar para o telefone da recepção.
 
 ## 5. Consentimento e conteúdo

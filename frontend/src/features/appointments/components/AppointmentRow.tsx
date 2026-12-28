@@ -11,7 +11,12 @@ import {
     formatDurationLabel,
     getDurationMinutes,
 } from '../utils/scheduleUtils';
-import { APPOINTMENT_ROW_TINT_STYLES, APPOINTMENT_STATUS_TEXT_STYLES } from './scheduleStyles';
+import {
+    APPOINTMENT_ROW_ACCENT_STYLES,
+    APPOINTMENT_ROW_TINT_STYLES,
+    APPOINTMENT_STATUS_BADGE_STYLES,
+    APPOINTMENT_STATUS_DOT_STYLES,
+} from './scheduleStyles';
 
 // Situações "Agendado"/"Remarcado" não têm confirmação manual aqui: a confirmação é feita
 // pelo paciente através do link enviado por WhatsApp (botão "Confirmar por WhatsApp").
@@ -63,12 +68,21 @@ export function AppointmentRow({
 
     return (
         <div
+            data-status={appointment.status}
             className={cn(
-                'group flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 px-4 sm:px-5 py-3 transition-colors',
+                'group relative flex flex-col gap-2 py-3 pl-5 pr-4 transition-colors sm:flex-row sm:items-center sm:gap-3 sm:pl-6 sm:pr-5',
                 APPOINTMENT_ROW_TINT_STYLES[appointment.status],
-                isSelected && 'opacity-100 bg-brand-50/70 dark:bg-brand-500/15',
+                isSelected &&
+                    'opacity-100 bg-brand-50/70 ring-1 ring-inset ring-brand-200/70 dark:bg-brand-500/15 dark:ring-brand-500/25',
             )}
         >
+            <span
+                aria-hidden="true"
+                className={cn(
+                    'absolute inset-y-0 left-0 w-1',
+                    APPOINTMENT_ROW_ACCENT_STYLES[appointment.status],
+                )}
+            />
             <button
                 type="button"
                 onClick={() => onSelect(appointment)}
@@ -121,18 +135,21 @@ export function AppointmentRow({
                                 </span>
                             )}
                             <span
-                                aria-hidden="true"
-                                className="text-slate-300 dark:text-slate-600 text-xs"
-                            >
-                                ·
-                            </span>
-                            <span
                                 className={cn(
-                                    'text-xs font-semibold',
-                                    APPOINTMENT_STATUS_TEXT_STYLES[appointment.status],
+                                    'inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold leading-none',
+                                    APPOINTMENT_STATUS_BADGE_STYLES[appointment.status],
                                 )}
                             >
-                                {APPOINTMENT_STATUS_LABELS[appointment.status]}
+                                <span
+                                    aria-hidden="true"
+                                    className={cn(
+                                        'h-1.5 w-1.5 shrink-0 rounded-full',
+                                        APPOINTMENT_STATUS_DOT_STYLES[appointment.status],
+                                        appointment.status === 'in_progress' &&
+                                            'motion-safe:animate-pulse',
+                                    )}
+                                />
+                                <span>{APPOINTMENT_STATUS_LABELS[appointment.status]}</span>
                             </span>
                             {appointment.status === 'completed' &&
                                 appointment.attendanceDurationSeconds !== null && (

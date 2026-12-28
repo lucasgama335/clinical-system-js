@@ -1,0 +1,2 @@
+ALTER TABLE "whatsapp_sessions" DROP CONSTRAINT "whatsapp_sessions_daily_limit_chk";--> statement-breakpoint
+ALTER TABLE "whatsapp_sessions" ADD CONSTRAINT "whatsapp_sessions_daily_limit_chk" CHECK ("whatsapp_sessions"."daily_limit" >= 0 AND "whatsapp_sessions"."daily_limit" <= 1000);

@@ -22,9 +22,15 @@ export function WhatsAppDailyUsageCard({
     onOpenSettings,
     className,
 }: WhatsAppDailyUsageCardProps) {
-    const dailyTotal = session.limits.effectiveDaily;
+    const dailyLimit = session.limits.daily;
     const dailyPercent =
-        dailyTotal > 0 ? Math.min(100, Math.round((session.usage.today / dailyTotal) * 100)) : 0;
+        dailyLimit === null
+            ? null
+            : dailyLimit > 0
+              ? Math.min(100, Math.round((session.usage.today / dailyLimit) * 100))
+              : session.usage.today > 0
+                ? 100
+                : 0;
     const hourlyTotal = session.limits.hourly;
     const hourlyPercent =
         hourlyTotal > 0
@@ -50,28 +56,39 @@ export function WhatsAppDailyUsageCard({
                         <p className="text-3xl font-semibold tracking-tight text-slate-900 tabular-nums dark:text-white">
                             {session.usage.today}
                             <span className="ml-1.5 text-sm font-normal text-slate-500 dark:text-slate-400">
-                                de {dailyTotal} mensagens
+                                {dailyLimit === null
+                                    ? 'mensagens enviadas hoje'
+                                    : `de ${dailyLimit} mensagens`}
                             </span>
                         </p>
-                        <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                            {dailyPercent}%
-                        </span>
+                        {dailyPercent !== null && (
+                            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                                {dailyPercent}%
+                            </span>
+                        )}
                     </div>
-                    <div className="h-2.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                        <div
-                            className={cn(
-                                'h-full rounded-full transition-all',
-                                dailyPercent >= 100
-                                    ? 'bg-red-500'
-                                    : 'bg-brand-600 dark:bg-brand-500',
-                            )}
-                            style={{ width: `${dailyPercent}%` }}
-                        />
-                    </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                        Limite diário configurado: {session.limits.daily} · máximo permitido pelo
-                        sistema: {session.limits.hardCap}
-                    </p>
+                    {dailyPercent !== null ? (
+                        <>
+                            <div className="h-2.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                                <div
+                                    className={cn(
+                                        'h-full rounded-full transition-all',
+                                        dailyPercent >= 100
+                                            ? 'bg-red-500'
+                                            : 'bg-brand-600 dark:bg-brand-500',
+                                    )}
+                                    style={{ width: `${dailyPercent}%` }}
+                                />
+                            </div>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                                Limite diário configurado: {dailyLimit}
+                            </p>
+                        </>
+                    ) : (
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                            Limite diário ilimitado — sem teto configurado.
+                        </p>
+                    )}
                 </div>
 
                 <div className="rounded-xl border border-slate-200 px-3.5 py-2.5 dark:border-slate-800">

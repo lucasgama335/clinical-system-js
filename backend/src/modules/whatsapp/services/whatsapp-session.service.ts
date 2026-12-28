@@ -1,9 +1,8 @@
 import { AppError } from '@/common/exceptions/AppError';
-import { env } from '@/env';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import { getZonedParts, isWithinBusinessHours, findNextWindowStart, zonedDateTimeToUtc } from '../domain/business-hours';
-import { computeEffectiveDailyLimit } from '../domain/quota';
+import { MAX_DAILY_MESSAGE_LIMIT } from '../domain/quota';
 import { DEFAULT_WHATSAPP_SESSION_KEY, type IWhatsappSessionsRepository, type WhatsappSession, type WhatsappSessionUpdate } from '../repositories/whatsapp-sessions.repository';
 import type { IWhatsappOutboxRepository } from '../repositories/whatsapp-outbox.repository';
 import { normalizeBrazilianPhone } from '../domain/phone';
@@ -38,12 +37,11 @@ export interface WhatsappSessionView {
     pausedAt: string | null;
     consecutiveFailures: number;
     limits: {
-        daily: number;
+        daily: number | null;
         hourly: number;
-        recommendation: number;
-        recall: number;
-        effectiveDaily: number;
-        hardCap: number;
+        recommendation: number | null;
+        recall: number | null;
+        maxDaily: number;
     };
     usage: {
         today: number;
@@ -76,7 +74,6 @@ export class WhatsappSessionService {
         private readonly sessionsRepository: IWhatsappSessionsRepository,
         private readonly outboxRepository: IWhatsappOutboxRepository,
         private readonly auditLogger: IAuditLogger = noopAuditLogger,
-        private readonly hardCap: number = env.WHATSAPP_MAX_DAILY_HARD_CAP,
     ) {}
 
     private validatePacing(current: WhatsappSession, data: UpdateWhatsappSessionSettingsDTO): void {
@@ -126,8 +123,7 @@ export class WhatsappSessionService {
                 hourly: session.hourlyLimit,
                 recommendation: session.dailyRecommendationLimit,
                 recall: session.dailyRecallLimit,
-                effectiveDaily: computeEffectiveDailyLimit(session.dailyLimit, this.hardCap),
-                hardCap: this.hardCap,
+                maxDaily: MAX_DAILY_MESSAGE_LIMIT,
             },
             usage: {
                 today: dayUsage.today,

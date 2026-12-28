@@ -27,6 +27,8 @@ export interface IWhatsAppProvider {
     initialize(): Promise<void>;
     destroy(): Promise<void>;
     logout(): Promise<void>;
+    /** Remove os dados locais da sessão (perfil do navegador e sessão do WhatsApp Web). */
+    resetAuthSession(): Promise<void>;
     isReady(): boolean;
     /** Retorna o WID serializado (ex.: 5511999999999@c.us) ou null se o número não tiver conta no WhatsApp. */
     resolveNumberId(e164Digits: string): Promise<string | null>;

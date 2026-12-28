@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { Client, LocalAuth, MessageAck } from 'whatsapp-web.js';
 import { logger } from '@/common/utils/logger';
 import {
@@ -173,6 +175,26 @@ export class WhatsAppWebJsProvider implements IWhatsAppProvider {
         }
         this.ready = false;
         await client.logout();
+    }
+
+    private getSessionDir(): string {
+        const clientId = this.options.clientId ?? 'clinic-default';
+        return path.join(path.resolve(this.options.dataPath || './.wwebjs_auth'), `session-${clientId}`);
+    }
+
+    /**
+     * Remove o perfil local usado pelo LocalAuth. Necessário quando não há número vinculado
+     * (ou após logout) para evitar reaproveitar cache/sessão antiga do WhatsApp Web que
+     * redireciona para /login/ e trava a inicialização com timeout.
+     */
+    async resetAuthSession(): Promise<void> {
+        const sessionDir = this.getSessionDir();
+        try {
+            await fs.promises.rm(sessionDir, { recursive: true, force: true, maxRetries: 4, retryDelay: 200 });
+        } catch (error) {
+            logger.warn({ err: error, sessionDir }, '[WhatsAppWebJsProvider] Falha ao limpar sessão local do WhatsApp');
+            throw error;
+        }
     }
 
     private requireReadyClient(): Client {

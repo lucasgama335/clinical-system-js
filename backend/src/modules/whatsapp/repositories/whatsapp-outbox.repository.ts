@@ -1,6 +1,6 @@
 import { DatabaseType, TransactionClient } from '@/database';
 import { patients, whatsappCampaigns, whatsappMessageCategory, whatsappOutbox, whatsappTemplates } from '@/database/schema';
-import { and, asc, count, desc, eq, exists, gte, inArray, isNotNull, isNull, lt, lte, notInArray, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, exists, gte, inArray, isNotNull, isNull, like, lt, lte, ne, notInArray, or, sql } from 'drizzle-orm';
 
 export type WhatsappOutboxRecord = typeof whatsappOutbox.$inferSelect;
 export type WhatsappMessageCategory = (typeof whatsappMessageCategory.enumValues)[number];
@@ -101,6 +101,10 @@ const ALL_OUTBOX_STATUSES: WhatsappOutboxStatus[] = ['pending', 'processing', 's
 
 export interface IWhatsappOutboxRepository {
     enqueue(data: EnqueueWhatsappOutboxInput, tx?: TransactionClient): Promise<WhatsappOutboxRecord | null>;
+    /** Já existe solicitação de confirmação (manual ou automática) para este agendamento/horário? */
+    hasConfirmationRequest(appointmentId: string, startsAtEpoch: number): Promise<boolean>;
+    /** Cancela confirmações automáticas ainda pendentes do agendamento/horário (ex.: após um envio manual). */
+    cancelPendingConfirmationRequests(appointmentId: string, startsAtEpoch: number, excludeId?: string): Promise<number>;
     findById(id: string): Promise<WhatsappOutboxRecord | null>;
     claimNext(input: ClaimNextWhatsappOutboxInput): Promise<WhatsappOutboxRecord | null>;
     markSent(id: string, workerId: string, data: MarkWhatsappOutboxSentInput): Promise<boolean>;
@@ -159,6 +163,37 @@ export class DrizzleWhatsappOutboxRepository implements IWhatsappOutboxRepositor
             .onConflictDoNothing()
             .returning();
         return created ?? null;
+    }
+
+    async hasConfirmationRequest(appointmentId: string, startsAtEpoch: number): Promise<boolean> {
+        const [row] = await this.db
+            .select({ id: whatsappOutbox.id })
+            .from(whatsappOutbox)
+            .where(
+                and(
+                    eq(whatsappOutbox.appointmentId, appointmentId),
+                    like(whatsappOutbox.idempotencyKey, `alert:confirm-%:${appointmentId}:${startsAtEpoch}`),
+                ),
+            )
+            .limit(1);
+        return Boolean(row);
+    }
+
+    async cancelPendingConfirmationRequests(appointmentId: string, startsAtEpoch: number, excludeId?: string): Promise<number> {
+        const conditions = [
+            eq(whatsappOutbox.appointmentId, appointmentId),
+            eq(whatsappOutbox.status, 'pending'),
+            like(whatsappOutbox.idempotencyKey, `alert:confirm-%:${appointmentId}:${startsAtEpoch}`),
+        ];
+        if (excludeId) {
+            conditions.push(ne(whatsappOutbox.id, excludeId));
+        }
+        const updated = await this.db
+            .update(whatsappOutbox)
+            .set({ status: 'cancelled', encryptedPayload: null, updatedAt: new Date() })
+            .where(and(...conditions))
+            .returning({ id: whatsappOutbox.id });
+        return updated.length;
     }
 
     async findById(id: string): Promise<WhatsappOutboxRecord | null> {

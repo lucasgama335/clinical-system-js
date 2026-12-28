@@ -14,7 +14,14 @@ import type { IWhatsappAutomationRepository } from '../repositories/whatsapp-aut
 import type { IWhatsappOutboxRepository, WhatsappMessageCategory, WhatsappOutboxRecord } from '../repositories/whatsapp-outbox.repository';
 import { DEFAULT_WHATSAPP_SESSION_KEY, type IWhatsappSessionsRepository, type WhatsappSession } from '../repositories/whatsapp-sessions.repository';
 import type { IWhatsappTemplatesRepository, WhatsappTemplate } from '../repositories/whatsapp-templates.repository';
-import { isReminderStillValid, isMinorBirthDate, MAX_CONSECUTIVE_IGNORED_RECALLS, REMINDER_FATIGUE_DAYS } from '../domain/appointment-reminder';
+import {
+    getAppointmentAlertKind,
+    isAppointmentAlertStillValid,
+    isMinorBirthDate,
+    isReminderStillValid,
+    MAX_CONSECUTIVE_IGNORED_RECALLS,
+    REMINDER_FATIGUE_DAYS,
+} from '../domain/appointment-reminder';
 import { getZonedParts, isWithinBusinessHours, zonedDateTimeToUtc } from '../domain/business-hours';
 import { pickBatchPauseMs, pickBatchSize, pickSendDelayMs, pickTypingMs } from '../domain/pacing';
 import { getPhoneLast4, normalizeBrazilianPhone } from '../domain/phone';
@@ -46,7 +53,6 @@ const ALL_CATEGORIES: readonly WhatsappMessageCategory[] = ['alert', 'recommenda
 
 export interface WhatsappOutboxWorkerOptions {
     pollIntervalMs?: number;
-    hardCap?: number;
     testAllowedNumbers?: readonly string[];
     /** Em development, bloqueia destinatários fora de WHATSAPP_TEST_ALLOWED_NUMBERS. */
     developmentGuardEnabled?: boolean;
@@ -135,7 +141,6 @@ export function startWhatsappOutboxWorker(deps: WhatsappOutboxWorkerDeps): Whats
         deps;
     const options = deps.options ?? {};
     const pollIntervalMs = options.pollIntervalMs ?? env.WHATSAPP_WORKER_POLL_INTERVAL_MS ?? DEFAULT_POLL_INTERVAL_MS;
-    const hardCap = options.hardCap ?? env.WHATSAPP_MAX_DAILY_HARD_CAP;
     const developmentGuardEnabled = options.developmentGuardEnabled ?? env.NODE_ENV === 'development';
     const workerId = (options.workerId ?? buildDefaultWorkerId()).slice(0, MAX_WORKER_ID_LENGTH);
     const sessionKey = options.sessionKey ?? DEFAULT_WHATSAPP_SESSION_KEY;
@@ -335,20 +340,23 @@ export function startWhatsappOutboxWorker(deps: WhatsappOutboxWorkerDeps): Whats
         }
 
         const jobKey = job.idempotencyKey ?? '';
-        const isConfirmationRequest = jobKey.startsWith('alert:confirm-');
         const isReviewJob = jobKey.startsWith('review:');
         const isBirthdayJob = jobKey.startsWith('birthday:');
 
         let appointment: PreparedPatientMessage['appointment'] = null;
         if (job.category === 'alert' && job.appointmentId) {
             appointment = await automationRepository.findAppointmentContextById(job.appointmentId);
-            if (!isReminderStillValid(appointment ? { appointmentStatus: appointment.appointmentStatus, startsAt: appointment.startsAt } : null, job.idempotencyKey)) {
-                await markSkipped(job, session, 'appointment_changed');
-                return 'handled';
-            }
-            if (isConfirmationRequest && appointment && appointment.appointmentStatus !== 'scheduled' && appointment.appointmentStatus !== 'rescheduled') {
-                // Consulta já confirmada (ou fora do fluxo de confirmação): não faz sentido pedir confirmação de novo
-                await markSkipped(job, session, 'appointment_already_confirmed');
+            const appointmentSnapshot = appointment ? { appointmentStatus: appointment.appointmentStatus, startsAt: appointment.startsAt } : null;
+            if (!isAppointmentAlertStillValid(appointmentSnapshot, job.idempotencyKey)) {
+                const kind = getAppointmentAlertKind(job.idempotencyKey);
+                const statusChangedButStillActive = appointment !== null && isReminderStillValid(appointmentSnapshot, job.idempotencyKey);
+                const skipReason =
+                    statusChangedButStillActive && kind === 'confirmation'
+                        ? 'appointment_already_confirmed'
+                        : statusChangedButStillActive && kind === 'reminder'
+                          ? 'appointment_not_confirmed'
+                          : 'appointment_changed';
+                await markSkipped(job, session, skipReason);
                 return 'handled';
             }
         } else if (job.category === 'recommendation' && job.appointmentId) {
@@ -637,7 +645,6 @@ export function startWhatsappOutboxWorker(deps: WhatsappOutboxWorkerDeps): Whats
             hourlyLimit: session.hourlyLimit,
             dailyRecommendationLimit: session.dailyRecommendationLimit,
             dailyRecallLimit: session.dailyRecallLimit,
-            hardCap,
         };
         const usage: QuotaUsage = {
             today: dayUsage.today,

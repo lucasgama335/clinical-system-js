@@ -42,6 +42,40 @@ export function isReminderStillValid(appointment: Pick<AppointmentContext, 'appo
     return Math.floor(appointment.startsAt.getTime() / 1000) === expectedEpoch;
 }
 
+export type AppointmentAlertKind = 'confirmation' | 'notice' | 'reminder';
+
+export function getAppointmentAlertKind(idempotencyKey: string | null | undefined): AppointmentAlertKind {
+    if (idempotencyKey?.startsWith('alert:confirm-')) {
+        return 'confirmation';
+    }
+    if (idempotencyKey?.startsWith('alert:notice-')) {
+        return 'notice';
+    }
+    return 'reminder';
+}
+
+/**
+ * Valida se uma mensagem automática de consulta (aviso, confirmação ou lembrete) ainda faz sentido
+ * para o estado atual do agendamento. Avisos valem para qualquer situação ativa; pedidos de
+ * confirmação só valem para Agendado/Remarcado; lembretes só valem para Confirmado.
+ */
+export function isAppointmentAlertStillValid(
+    appointment: Pick<AppointmentContext, 'appointmentStatus' | 'startsAt'> | null,
+    idempotencyKey: string | null | undefined,
+): boolean {
+    if (!appointment || !isReminderStillValid(appointment, idempotencyKey)) {
+        return false;
+    }
+    const kind = getAppointmentAlertKind(idempotencyKey);
+    if (kind === 'confirmation') {
+        return appointment.appointmentStatus === 'scheduled' || appointment.appointmentStatus === 'rescheduled';
+    }
+    if (kind === 'reminder') {
+        return appointment.appointmentStatus === 'confirmed';
+    }
+    return true;
+}
+
 export function isMinorBirthDate(birthDate: string | null | undefined, now: Date = new Date()): boolean {
     if (!birthDate) {
         return false;

@@ -225,7 +225,8 @@ export function WhatsAppConnectionPage() {
     const canConnect =
         !isPaused &&
         (session.desiredState !== 'running' || ['disconnected', 'error'].includes(session.status));
-    const canPause = session.desiredState === 'running' && !session.pausedAt;
+    const canPause =
+        hasConnectedNumber && session.desiredState === 'running' && !session.pausedAt;
     const canLogout = session.desiredState === 'running' && !session.pausedAt;
     const sessionBusy =
         connectMutation.isPending ||

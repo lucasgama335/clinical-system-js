@@ -26,6 +26,16 @@ function backoffMsForAttempt(attempt: number): number {
     return RECONNECT_BACKOFF_MINUTES[index] * 60_000;
 }
 
+function normalizeInitError(error: unknown): string {
+    if (error instanceof Error) {
+        if (/Waiting failed: \d+ms exceeded/i.test(error.message)) {
+            return 'Tempo esgotado ao carregar o WhatsApp Web. Verifique a conexão do servidor e tente conectar novamente.';
+        }
+        return error.message;
+    }
+    return 'Falha ao inicializar o cliente do WhatsApp';
+}
+
 /**
  * Aplica o `desired_state` da sessão (escrito pela API), mantém o cliente do WhatsApp vivo,
  * grava status/QR/heartbeat no PostgreSQL e controla reconexão com backoff (1, 5 e 15 minutos).
@@ -45,6 +55,7 @@ export class WhatsappSessionController {
     private heartbeatTimer: NodeJS.Timeout | null = null;
     private lastObservedPausedAt: number | null = null;
     private lastObservedUpdatedAt: number | null = null;
+    private loggedOutCleaned = false;
 
     constructor(deps: WhatsappSessionControllerDeps) {
         this.provider = deps.provider;
@@ -137,11 +148,17 @@ export class WhatsappSessionController {
             const session = await this.sessionsRepository.getOrCreateDefault();
 
             if (session.desiredState === 'logged_out') {
-                if (this.clientStarted) {
-                    await this.provider.logout().catch(() => undefined);
+                if (!this.loggedOutCleaned || this.clientStarted) {
+                    if (this.clientStarted) {
+                        await this.provider.logout().catch(() => undefined);
+                    }
                     await this.provider.destroy();
-                    this.clientStarted = false;
+                    await this.provider.resetAuthSession().catch((error) => {
+                        logger.warn({ err: error }, '[WhatsAppSessionController] Falha ao limpar sessão local após logout');
+                    });
+                    this.loggedOutCleaned = true;
                 }
+                this.clientStarted = false;
                 this.reconnectAttempts = 0;
                 this.nextReconnectAt = 0;
                 if (session.status !== 'disconnected' || session.qrCode || session.connectedPhoneLast4 || session.lastReadyAt) {
@@ -156,6 +173,7 @@ export class WhatsappSessionController {
                 }
                 return;
             }
+            this.loggedOutCleaned = false;
 
             if (session.desiredState !== 'running') {
                 // Pausado: mantém a sessão viva (sem enviar) para não gerar ciclos de reconexão
@@ -189,6 +207,13 @@ export class WhatsappSessionController {
                 return;
             }
 
+            // Sem número vinculado, descarta qualquer perfil/cache antigo do navegador antes de iniciar:
+            // um perfil obsoleto pode redirecionar para /login/ e travar a inicialização em timeout.
+            if (!session.connectedPhoneLast4) {
+                await this.provider.destroy();
+                await this.provider.resetAuthSession();
+            }
+
             this.clientStarted = true;
             await this.updateSession({
                 status: 'initializing',
@@ -197,7 +222,9 @@ export class WhatsappSessionController {
                 pausedReason: null,
             });
             void this.provider.initialize().catch((error: unknown) => {
-                void this.handleConnectionLoss('init_error', error instanceof Error ? error.message : 'Falha ao inicializar o cliente do WhatsApp');
+                const reason = normalizeInitError(error);
+                logger.warn({ err: error }, '[WhatsAppSessionController] Falha ao inicializar o cliente do WhatsApp.');
+                void this.handleConnectionLoss('init_error', reason);
             });
         } catch (error) {
             logger.error({ err: error }, '[WhatsAppSessionController] Falha ao reconciliar estado da sessão');
@@ -217,7 +244,9 @@ export class WhatsappSessionController {
             status,
             qrCode: null,
             qrExpiresAt: null,
-            connectedPhoneLast4: null,
+            // Falha de inicialização pode ser transitória (rede/lentidão): mantém o vínculo para
+            // tentar reconectar sem apagar a sessão local de um número já conectado.
+            ...(kind === 'init_error' ? {} : { connectedPhoneLast4: null }),
             ...(exhausted
                 ? {
                       pausedAt: new Date(),

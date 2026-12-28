@@ -5,7 +5,7 @@ import * as Sentry from '@sentry/node';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import type { IPatientsRepository } from '@/modules/patients/registration/patients.repository';
-import { isReminderStillValid } from '../domain/appointment-reminder';
+import { isAppointmentAlertStillValid } from '../domain/appointment-reminder';
 import { renderTemplate } from '../domain/template-renderer';
 import { buildTemplateVariables } from '../domain/template-variables';
 import type { IWhatsappAutomationRepository } from '../repositories/whatsapp-automation.repository';
@@ -76,7 +76,12 @@ export class WhatsappEmailFallbackService {
                 if (!job.appointmentId) {
                     return false;
                 }
-                if (!isReminderStillValid(appointment ? { appointmentStatus: appointment.appointmentStatus, startsAt: appointment.startsAt } : null, job.idempotencyKey)) {
+                if (
+                    !isAppointmentAlertStillValid(
+                        appointment ? { appointmentStatus: appointment.appointmentStatus, startsAt: appointment.startsAt } : null,
+                        job.idempotencyKey,
+                    )
+                ) {
                     return false;
                 }
                 const cutoff = appointment!.startsAt.getTime() - ALERT_FALLBACK_CUTOFF_MINUTES * 60_000;

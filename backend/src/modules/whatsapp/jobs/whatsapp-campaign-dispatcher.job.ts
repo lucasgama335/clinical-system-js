@@ -70,7 +70,8 @@ async function runDispatcherCycle(deps: WhatsappCampaignDispatcherDeps): Promise
             const sublimit = category === 'recall' ? session.dailyRecallLimit : session.dailyRecommendationLimit;
             const sentTodayCategory = usage.todayByCategory[category];
             const pendingInCampaign = statsBefore.pending + statsBefore.processing;
-            const remainingQuota = Math.max(0, sublimit - sentTodayCategory - pendingInCampaign);
+            const remainingQuota =
+                sublimit === null ? Number.POSITIVE_INFINITY : Math.max(0, sublimit - sentTodayCategory - pendingInCampaign);
             if (remainingQuota <= 0) {
                 continue;
             }

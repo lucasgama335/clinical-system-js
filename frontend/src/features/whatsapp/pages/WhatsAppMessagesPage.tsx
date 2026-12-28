@@ -85,6 +85,7 @@ const SKIP_REASON_LABELS: Record<string, string> = {
     ignored_recalls_limit: 'Limite de chamadas ignoradas',
     appointment_changed: 'Consulta alterada ou cancelada',
     appointment_already_confirmed: 'Consulta já confirmada',
+    appointment_not_confirmed: 'Consulta não está confirmada',
     expired: 'Expirou antes do envio',
     patient_deleted: 'Paciente excluído',
     dev_recipient_not_allowed: 'Número bloqueado em testes',

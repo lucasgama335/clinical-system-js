@@ -1,11 +1,13 @@
 export type WhatsappMessageCategoryName = 'alert' | 'recommendation' | 'recall';
 
+/** Maior valor numérico aceito no campo "Mensagens por dia" (null continua sendo ilimitado). */
+export const MAX_DAILY_MESSAGE_LIMIT = 1000;
+
 export interface QuotaLimits {
-    dailyLimit: number;
+    dailyLimit: number | null;
     hourlyLimit: number;
-    dailyRecommendationLimit: number;
-    dailyRecallLimit: number;
-    hardCap: number;
+    dailyRecommendationLimit: number | null;
+    dailyRecallLimit: number | null;
 }
 
 export interface QuotaUsage {
@@ -19,31 +21,34 @@ export type QuotaBlockReason = 'daily_limit' | 'hourly_limit' | 'category_daily_
 export type QuotaDecision = { allowed: true } | { allowed: false; reason: QuotaBlockReason };
 
 export interface QuotaSummary {
-    effectiveDaily: number;
+    effectiveDaily: number | null;
     remainingDaily: number;
     remainingHourly: number;
 }
 
-/** Teto diário efetivo = menor valor entre o limite diário da sessão e a trava do ambiente. */
-export function computeEffectiveDailyLimit(sessionDailyLimit: number, hardCap: number): number {
-    return Math.max(0, Math.min(sessionDailyLimit, hardCap));
+/** Limite diário efetivo da sessão; `null` representa ilimitado. */
+export function computeEffectiveDailyLimit(sessionDailyLimit: number | null): number | null {
+    if (sessionDailyLimit === null) {
+        return null;
+    }
+    return Math.max(0, sessionDailyLimit);
 }
 
 export function getCategoryDailyCap(limits: QuotaLimits, category: WhatsappMessageCategoryName): number {
     if (category === 'recommendation') {
-        return limits.dailyRecommendationLimit;
+        return limits.dailyRecommendationLimit ?? Number.POSITIVE_INFINITY;
     }
     if (category === 'recall') {
-        return limits.dailyRecallLimit;
+        return limits.dailyRecallLimit ?? Number.POSITIVE_INFINITY;
     }
     return Number.POSITIVE_INFINITY;
 }
 
 export function computeQuotaSummary(limits: QuotaLimits, usage: QuotaUsage): QuotaSummary {
-    const effectiveDaily = computeEffectiveDailyLimit(limits.dailyLimit, limits.hardCap);
+    const effectiveDaily = computeEffectiveDailyLimit(limits.dailyLimit);
     return {
         effectiveDaily,
-        remainingDaily: Math.max(0, effectiveDaily - usage.today),
+        remainingDaily: effectiveDaily === null ? Number.POSITIVE_INFINITY : Math.max(0, effectiveDaily - usage.today),
         remainingHourly: Math.max(0, limits.hourlyLimit - usage.thisHour),
     };
 }

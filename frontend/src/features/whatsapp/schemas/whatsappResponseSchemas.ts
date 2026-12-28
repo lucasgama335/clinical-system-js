@@ -45,12 +45,11 @@ export const whatsappSessionViewSchema = z.object({
     pausedAt: z.string().nullable(),
     consecutiveFailures: z.number(),
     limits: z.object({
-        daily: z.number(),
+        daily: z.number().nullable(),
         hourly: z.number(),
-        recommendation: z.number(),
-        recall: z.number(),
-        effectiveDaily: z.number(),
-        hardCap: z.number(),
+        recommendation: z.number().nullable(),
+        recall: z.number().nullable(),
+        maxDaily: z.number(),
     }),
     usage: z.object({
         today: z.number(),
@@ -264,7 +263,7 @@ export const whatsappCampaignEstimateResponseSchema = z.object({
     eligible: z.number(),
     excluded: whatsappCampaignExcludedSchema,
     estimatedDays: z.number(),
-    dailyLimit: z.number(),
+    dailyLimit: z.number().nullable(),
 });
 
 export const whatsappOutboxStatusSchema = z.enum([

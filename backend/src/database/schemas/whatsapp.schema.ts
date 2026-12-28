@@ -68,10 +68,11 @@ export const whatsappSessions = pgTable(
         qrCode: text('qr_code'),
         qrExpiresAt: timestamp('qr_expires_at', { withTimezone: true }),
         connectedPhoneLast4: varchar('connected_phone_last4', { length: 4 }),
-        dailyLimit: integer('daily_limit').default(20).notNull(),
+        // null = sem limite próprio (ilimitado), respeitando apenas a trava diária do ambiente
+        dailyLimit: integer('daily_limit').default(20),
         hourlyLimit: integer('hourly_limit').default(15).notNull(),
-        dailyRecommendationLimit: integer('daily_recommendation_limit').default(25).notNull(),
-        dailyRecallLimit: integer('daily_recall_limit').default(30).notNull(),
+        dailyRecommendationLimit: integer('daily_recommendation_limit').default(25),
+        dailyRecallLimit: integer('daily_recall_limit').default(30),
         minDelaySeconds: integer('min_delay_seconds').default(45).notNull(),
         maxDelaySeconds: integer('max_delay_seconds').default(120).notNull(),
         batchPauseEveryMin: integer('batch_pause_every_min').default(8).notNull(),
@@ -96,7 +97,7 @@ export const whatsappSessions = pgTable(
     },
     (table) => [
         uniqueIndex('whatsapp_sessions_session_key_uidx').on(table.sessionKey),
-        check('whatsapp_sessions_daily_limit_chk', sql`${table.dailyLimit} >= 0 AND ${table.dailyLimit} <= 100`),
+        check('whatsapp_sessions_daily_limit_chk', sql`${table.dailyLimit} >= 0 AND ${table.dailyLimit} <= 1000`),
         check('whatsapp_sessions_hourly_limit_chk', sql`${table.hourlyLimit} >= 0 AND ${table.hourlyLimit} <= 30`),
         check('whatsapp_sessions_delays_chk', sql`${table.minDelaySeconds} >= 20 AND ${table.maxDelaySeconds} > ${table.minDelaySeconds}`),
         check('whatsapp_sessions_batch_every_chk', sql`${table.batchPauseEveryMin} >= 1 AND ${table.batchPauseEveryMax} >= ${table.batchPauseEveryMin}`),

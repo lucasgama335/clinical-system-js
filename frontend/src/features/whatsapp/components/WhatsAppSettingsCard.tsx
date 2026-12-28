@@ -8,6 +8,7 @@ import { ChevronDown, ChevronUp, Settings2 } from 'lucide-react';
 import { useState } from 'react';
 import { useUpdateWhatsAppSettings, type UpdateWhatsAppSettingsPayload } from '../api/whatsappApi';
 import type { WhatsappSessionView } from '../schemas/whatsappResponseSchemas';
+import { WhatsAppLimitSlider } from './WhatsAppLimitSlider';
 import { WhatsAppFormSection } from './WhatsAppPage';
 
 const WEEKDAY_OPTIONS: readonly { key: string; label: string; shortLabel: string }[] = [
@@ -31,10 +32,10 @@ interface SettingsFormState {
     clinicContactPhone: string;
     googleReviewUrl: string;
     footerText: string;
-    dailyLimit: string;
-    hourlyLimit: string;
-    dailyRecommendationLimit: string;
-    dailyRecallLimit: string;
+    dailyLimit: number | null;
+    hourlyLimit: number;
+    dailyRecommendationLimit: number | null;
+    dailyRecallLimit: number | null;
     minDelaySeconds: string;
     maxDelaySeconds: string;
     passiveOptOutEnabled: boolean;
@@ -57,10 +58,10 @@ function buildSettingsForm(session: WhatsappSessionView): SettingsFormState {
         clinicContactPhone: session.settings.clinicContactPhone ?? '',
         googleReviewUrl: session.settings.googleReviewUrl ?? '',
         footerText: session.settings.footerText ?? '',
-        dailyLimit: String(session.limits.daily),
-        hourlyLimit: String(session.limits.hourly),
-        dailyRecommendationLimit: String(session.limits.recommendation),
-        dailyRecallLimit: String(session.limits.recall),
+        dailyLimit: session.limits.daily,
+        hourlyLimit: session.limits.hourly,
+        dailyRecommendationLimit: session.limits.recommendation,
+        dailyRecallLimit: session.limits.recall,
         minDelaySeconds: String(session.pacing.minDelaySeconds),
         maxDelaySeconds: String(session.pacing.maxDelaySeconds),
         passiveOptOutEnabled: session.settings.passiveOptOutEnabled,
@@ -87,10 +88,6 @@ export function WhatsAppSettingsCard({
 
     const handleSaveSettings = async () => {
         const numericFields: Array<[string, string, number]> = [
-            ['Mensagens por dia', form.dailyLimit, 0],
-            ['Mensagens por hora', form.hourlyLimit, 0],
-            ['Recomendações por dia', form.dailyRecommendationLimit, 0],
-            ['Retornos por dia', form.dailyRecallLimit, 0],
             ['Intervalo mínimo (s)', form.minDelaySeconds, 20],
             ['Intervalo máximo (s)', form.maxDelaySeconds, 21],
         ];
@@ -131,10 +128,10 @@ export function WhatsAppSettingsCard({
             clinicContactPhone: form.clinicContactPhone.trim() || null,
             googleReviewUrl: form.googleReviewUrl.trim() || null,
             footerText: form.footerText.trim() || null,
-            dailyLimit: parsed['Mensagens por dia'],
-            hourlyLimit: parsed['Mensagens por hora'],
-            dailyRecommendationLimit: parsed['Recomendações por dia'],
-            dailyRecallLimit: parsed['Retornos por dia'],
+            dailyLimit: form.dailyLimit,
+            hourlyLimit: form.hourlyLimit,
+            dailyRecommendationLimit: form.dailyRecommendationLimit,
+            dailyRecallLimit: form.dailyRecallLimit,
             minDelaySeconds: parsed['Intervalo mínimo (s)'],
             maxDelaySeconds: parsed['Intervalo máximo (s)'],
             passiveOptOutEnabled: form.passiveOptOutEnabled,
@@ -263,54 +260,60 @@ export function WhatsAppSettingsCard({
 
                     <WhatsAppFormSection
                         title="Limites de envio"
-                        description={`Quantidade máxima de mensagens que o sistema pode enviar. O máximo permitido é ${session.limits.hardCap} por dia.`}
+                        description="Defina os tetos de envio. Campos marcados como Ilimitado não aplicam limite próprio."
                     >
-                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                            <Input
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                            <WhatsAppLimitSlider
+                                id="whatsapp-daily-limit"
                                 label="Mensagens por dia"
-                                type="number"
-                                min={0}
-                                max={session.limits.hardCap}
+                                description="Total de envios por dia."
                                 value={form.dailyLimit}
-                                helperText={`Máximo: ${session.limits.hardCap} por dia.`}
-                                onChange={(event) =>
-                                    setForm({ ...form, dailyLimit: event.target.value })
-                                }
+                                min={0}
+                                max={session.limits.maxDaily}
+                                defaultValue={20}
+                                unit="dia"
+                                allowUnlimited
+                                onChange={(value) => setForm({ ...form, dailyLimit: value })}
                             />
-                            <Input
+                            <WhatsAppLimitSlider
+                                id="whatsapp-hourly-limit"
                                 label="Mensagens por hora"
-                                type="number"
+                                description="Envios em qualquer intervalo de 60 minutos."
+                                value={form.hourlyLimit}
                                 min={0}
                                 max={30}
-                                value={form.hourlyLimit}
-                                helperText="Máximo: 30 por hora."
-                                onChange={(event) =>
-                                    setForm({ ...form, hourlyLimit: event.target.value })
+                                defaultValue={15}
+                                unit="hora"
+                                onChange={(value) =>
+                                    setForm({ ...form, hourlyLimit: value ?? 15 })
                                 }
                             />
-                            <Input
+                            <WhatsAppLimitSlider
+                                id="whatsapp-recommendation-limit"
                                 label="Recomendações por dia"
-                                type="number"
+                                description="Aniversários, avaliações e campanhas."
+                                value={form.dailyRecommendationLimit}
                                 min={0}
                                 max={100}
-                                value={form.dailyRecommendationLimit}
-                                helperText="Aniversários e avaliações."
-                                onChange={(event) =>
-                                    setForm({
-                                        ...form,
-                                        dailyRecommendationLimit: event.target.value,
-                                    })
+                                defaultValue={25}
+                                unit="dia"
+                                allowUnlimited
+                                onChange={(value) =>
+                                    setForm({ ...form, dailyRecommendationLimit: value })
                                 }
                             />
-                            <Input
+                            <WhatsAppLimitSlider
+                                id="whatsapp-recall-limit"
                                 label="Retornos por dia"
-                                type="number"
+                                description="Campanhas de retorno de pacientes."
+                                value={form.dailyRecallLimit}
                                 min={0}
                                 max={100}
-                                value={form.dailyRecallLimit}
-                                helperText="Campanhas de retorno."
-                                onChange={(event) =>
-                                    setForm({ ...form, dailyRecallLimit: event.target.value })
+                                defaultValue={30}
+                                unit="dia"
+                                allowUnlimited
+                                onChange={(value) =>
+                                    setForm({ ...form, dailyRecallLimit: value })
                                 }
                             />
                         </div>

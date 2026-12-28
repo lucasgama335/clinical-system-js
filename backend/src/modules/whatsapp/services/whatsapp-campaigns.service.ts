@@ -18,7 +18,7 @@ export interface WhatsappCampaignEstimateResult {
     eligible: number;
     excluded: CampaignExclusionCounts;
     estimatedDays: number;
-    dailyLimit: number;
+    dailyLimit: number | null;
 }
 
 export interface CampaignFiltersInput {
@@ -79,11 +79,11 @@ export class WhatsappCampaignsService {
         const { eligible, excluded } = classifyCampaignPatients(patients, { category: data.category, filters, now });
         const session = await this.sessionsRepository.getOrCreateDefault();
         const sessionLimit = data.category === 'recall' ? session.dailyRecallLimit : session.dailyRecommendationLimit;
-        const dailyLimit = Math.max(1, sessionLimit);
+        const dailyLimit = sessionLimit === null ? null : Math.max(1, sessionLimit);
         return {
             eligible: eligible.length,
             excluded,
-            estimatedDays: eligible.length === 0 ? 0 : Math.ceil(eligible.length / dailyLimit),
+            estimatedDays: eligible.length === 0 ? 0 : dailyLimit === null ? 1 : Math.ceil(eligible.length / dailyLimit),
             dailyLimit,
         };
     }

@@ -358,6 +358,20 @@
       "when": 1798410440295,
       "tag": "0050_add_patient_files",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1798431308057,
+      "tag": "0051_whatsapp_unlimited_session_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1798431851725,
+      "tag": "0052_whatsapp_daily_limit_above_hard_cap",
+      "breakpoints": true
     }
   ]
 }

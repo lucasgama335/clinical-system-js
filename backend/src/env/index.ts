@@ -162,7 +162,6 @@ export const envSchema = z
         WHATSAPP_AUTH_DATA_PATH: emptyToUndefined(z.string().trim().min(1).default('./storage/wwebjs_auth')),
         WHATSAPP_PUPPETEER_EXECUTABLE_PATH: emptyOrWhitespaceToUndefined(z.string().trim().min(1).optional()),
         WHATSAPP_WORKER_POLL_INTERVAL_MS: emptyToUndefined(z.coerce.number().int().min(1000).max(60_000).default(15_000)),
-        WHATSAPP_MAX_DAILY_HARD_CAP: emptyToUndefined(z.coerce.number().int().min(1).max(100).default(100)),
         WHATSAPP_OUTBOX_RETENTION_DAYS: emptyToUndefined(z.coerce.number().int().min(30).max(365).default(90)),
         WHATSAPP_TEST_ALLOWED_NUMBERS: z
             .string()

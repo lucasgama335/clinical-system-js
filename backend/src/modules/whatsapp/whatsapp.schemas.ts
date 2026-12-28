@@ -1,4 +1,5 @@
 import { createPaginationSchema } from '@/common/schemas/common.schemas';
+import { MAX_DAILY_MESSAGE_LIMIT } from './domain/quota';
 import { WHATSAPP_TEMPLATE_VARIABLES } from './domain/template-renderer';
 import z from 'zod';
 
@@ -52,12 +53,20 @@ const nullableTrimmed = (max: number, label: string) =>
         z.union([z.string().trim().max(max, `${label} deve ter no máximo ${max} caracteres.`), z.null()]).optional(),
     );
 
+const nullableDailyLimit = (max: number) =>
+    z
+        .preprocess(
+            (value) => (value === '' || value === null ? null : value),
+            z.union([z.null(), z.coerce.number().int().min(0).max(max)]),
+        )
+        .optional();
+
 export const updateWhatsappSessionSettingsSchema = z
     .object({
-        dailyLimit: z.coerce.number().int().min(0).max(100).optional(),
+        dailyLimit: nullableDailyLimit(MAX_DAILY_MESSAGE_LIMIT),
         hourlyLimit: z.coerce.number().int().min(0).max(30).optional(),
-        dailyRecommendationLimit: z.coerce.number().int().min(0).max(100).optional(),
-        dailyRecallLimit: z.coerce.number().int().min(0).max(100).optional(),
+        dailyRecommendationLimit: nullableDailyLimit(100),
+        dailyRecallLimit: nullableDailyLimit(100),
         minDelaySeconds: z.coerce.number().int().min(20).max(3600).optional(),
         maxDelaySeconds: z.coerce.number().int().min(21).max(7200).optional(),
         batchPauseEveryMin: z.coerce.number().int().min(1).max(100).optional(),

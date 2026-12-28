@@ -70,7 +70,7 @@ export interface WhatsappAppointmentConfirmationDeps {
     templatesRepository: Pick<IWhatsappTemplatesRepository, 'findBySlug'>;
     patientsRepository: Pick<IPatientsRepository, 'findById'>;
     departmentsRepository?: Pick<IDepartmentsRepository, 'findById'>;
-    outboxRepository: Pick<IWhatsappOutboxRepository, 'enqueue'>;
+    outboxRepository: Pick<IWhatsappOutboxRepository, 'enqueue' | 'hasConfirmationRequest' | 'cancelPendingConfirmationRequests'>;
     sessionsRepository: Pick<IWhatsappSessionsRepository, 'getOrCreateDefault'>;
     auditLogger?: IAuditLogger;
     now?: () => Date;
@@ -226,6 +226,11 @@ export class WhatsappAppointmentConfirmationService {
         };
     }
 
+    /**
+     * Envio manual pelo botão "Confirmar por WhatsApp". Continua livre para reenvios (sujeito apenas
+     * ao cooldown), mas registra uma solicitação de confirmação que impede o envio automático posterior
+     * para o mesmo agendamento e horário.
+     */
     async send(record: AppointmentConfirmationSource, actorId: string): Promise<AppointmentWhatsappConfirmationSendResult> {
         const prepared = await this.prepare(record);
         const now = this.now();
@@ -268,6 +273,9 @@ export class WhatsappAppointmentConfirmationService {
         if (!created) {
             throw new AppError('Não foi possível enfileirar a solicitação de confirmação.', 500);
         }
+        // O envio manual já atende a solicitação de confirmação: evita que uma confirmação
+        // automática que já estava pendente para o mesmo horário seja enviada depois.
+        await this.deps.outboxRepository.cancelPendingConfirmationRequests(record.id, startsAtEpoch, created.id);
 
         await this.auditLogger.recordBestEffort({
             actorId,
@@ -295,14 +303,18 @@ export class WhatsappAppointmentConfirmationService {
 
     /**
      * Usado pela automação "Confirmação de consulta": enfileira a solicitação com link assinado
-     * respeitando a antecedência configurada na regra. Retorna null quando já existe item com a mesma chave.
+     * respeitando a antecedência configurada na regra. Retorna null quando já existe solicitação de
+     * confirmação (manual ou automática) para o mesmo agendamento e horário.
      */
     async enqueueAutomated(
         source: AppointmentConfirmationSource,
         options: { ruleId: string; template: WhatsappTemplate; scheduledFor: Date; expiresAt: Date },
     ): Promise<{ id: string } | null> {
-        const prepared = await this.prepare(source, options.template);
         const startsAtEpoch = Math.floor(source.startsAt.getTime() / 1000);
+        if (await this.deps.outboxRepository.hasConfirmationRequest(source.id, startsAtEpoch)) {
+            return null;
+        }
+        const prepared = await this.prepare(source, options.template);
         // Formato reconhecido pelo worker/agendador: alert:confirm-<ruleId>:<appointmentId>:<startsAtEpoch>
         const idempotencyKey = `alert:confirm-${options.ruleId}:${source.id}:${startsAtEpoch}`;
         const encryptedPayload = encryptWhatsappPayload({ phone: prepared.normalizedPhone, text: prepared.message });

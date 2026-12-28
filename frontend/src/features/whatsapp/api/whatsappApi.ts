@@ -42,7 +42,9 @@ export function useWhatsAppSession(enabled = true) {
         refetchOnWindowFocus: true,
         refetchInterval: (query) => {
             const status = query.state.data?.status;
-            return status === 'initializing' || status === 'qr_ready'
+            return status === 'initializing' ||
+                status === 'qr_ready' ||
+                status === 'authenticated'
                 ? SESSION_FAST_POLL_MS
                 : SESSION_SLOW_POLL_MS;
         },
@@ -80,7 +82,27 @@ function useSessionMutation<TVariables>(
 }
 
 export function useConnectWhatsApp() {
-    return useSessionMutation<void>(() => apiClient.post('/whatsapp/session/connect'));
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async () => {
+            const { data } = await apiClient.post<unknown>('/whatsapp/session/connect');
+            return whatsappSessionViewSchema.parse(data);
+        },
+        onSuccess: (session) => {
+            // A API só registra o comando; o worker muda o status para "initializing" no próximo ciclo.
+            // Reflete isso imediatamente na UI para não exibir os botões de uma sessão desconectada
+            // enquanto a conexão é preparada.
+            const shouldShowInitializing =
+                (session.status === 'disconnected' || session.status === 'error') &&
+                session.desiredState === 'running';
+            queryClient.setQueryData(whatsappKeys.session(), {
+                ...session,
+                ...(shouldShowInitializing
+                    ? { status: 'initializing' as const, qrCode: null, qrExpiresAt: null }
+                    : {}),
+            });
+        },
+    });
 }
 
 export function usePauseWhatsApp() {
@@ -98,10 +120,10 @@ export function useLogoutWhatsApp() {
 }
 
 export interface UpdateWhatsAppSettingsPayload {
-    dailyLimit?: number;
+    dailyLimit?: number | null;
     hourlyLimit?: number;
-    dailyRecommendationLimit?: number;
-    dailyRecallLimit?: number;
+    dailyRecommendationLimit?: number | null;
+    dailyRecallLimit?: number | null;
     minDelaySeconds?: number;
     maxDelaySeconds?: number;
     batchPauseEveryMin?: number;
