@@ -8,6 +8,7 @@ import type {
     ApiPermission,
     PaginatedPermissionsCatalogResponse,
 } from '@/features/permissions/types';
+import { PermissionTemplateApplyModal } from '@/features/permissions/components/PermissionTemplateApplyModal';
 import { extractPermissionResource } from '@/features/permissions/utils/permissionUtils';
 import { getApiErrorMessage, isApiErrorStatus } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
@@ -69,6 +70,7 @@ function DepartmentFormContent({
     const debouncedPermSearch = useDebounce(permSearch.trim(), 250);
     const [permissionResource, setPermissionResource] = useState('all');
     const [permissionsPage, setPermissionsPage] = useState(1);
+    const [templateModalOpen, setTemplateModalOpen] = useState(false);
 
     const {
         data: catalogData,
@@ -222,6 +224,19 @@ function DepartmentFormContent({
         form.setValue('permissions', Array.from(current), {
             shouldDirty: true,
             shouldValidate: true,
+        });
+    };
+
+    const handleApplyTemplate = (permissions: ApiPermission[]) => {
+        form.setValue(
+            'permissions',
+            permissions.map((permission) => permission.id),
+            { shouldDirty: true, shouldValidate: true },
+        );
+        addToast({
+            variant: 'success',
+            title: 'Modelo aplicado',
+            description: `${permissions.length} ${permissions.length === 1 ? 'permissão copiada' : 'permissões copiadas'} para o departamento. Salve para confirmar.`,
         });
     };
 
@@ -453,6 +468,9 @@ function DepartmentFormContent({
                             selectedPermissions={selectedKnownPermissions}
                             onTogglePermission={togglePermissionId}
                             onToggleResourceGroup={toggleResourceGroup}
+                            onApplyTemplate={
+                                canViewPermissions ? () => setTemplateModalOpen(true) : undefined
+                            }
                         />
                     </div>
 
@@ -517,6 +535,16 @@ function DepartmentFormContent({
                     summaryByResource={selectedSummaryByResource}
                 />
             </div>
+
+            {templateModalOpen && (
+                <PermissionTemplateApplyModal
+                    open
+                    mode="department"
+                    canManagePermission={can}
+                    onClose={() => setTemplateModalOpen(false)}
+                    onApply={handleApplyTemplate}
+                />
+            )}
         </div>
     );
 }

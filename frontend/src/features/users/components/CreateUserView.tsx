@@ -29,6 +29,7 @@ import {
     Loader2,
     Lock,
     Plus,
+    ShieldCheck,
     Stethoscope,
     User,
 } from 'lucide-react';
@@ -37,13 +38,16 @@ import { Controller, useForm, useWatch, type Control, type FieldErrors } from 'r
 import { useNavigate } from 'react-router';
 import { useRegisterUser } from '../api/usersQueries';
 import { createUserSchema, type CreateUserFormValues } from '../schemas/userSchemas';
+import { InitialUserPermissionsSection } from './InitialUserPermissionsSection';
 import { UserSummaryAside } from './UserSummaryAside';
 
 interface CreateUserViewProps {
     canViewDepartments: boolean;
+    canViewPermissions: boolean;
+    can: (permissionCode: string) => boolean;
 }
 
-type CreateUserTab = 'profile' | 'professional' | 'credentials' | 'departments';
+type CreateUserTab = 'profile' | 'professional' | 'credentials' | 'departments' | 'permissions';
 
 function CreateProfessionalPreview({ control }: { control: Control<CreateUserFormValues> }) {
     const [
@@ -250,7 +254,11 @@ function InitialDepartmentsSection({
     );
 }
 
-export function CreateUserView({ canViewDepartments }: CreateUserViewProps) {
+export function CreateUserView({
+    canViewDepartments,
+    canViewPermissions,
+    can,
+}: CreateUserViewProps) {
     const navigate = useNavigate();
     const addToast = useAppStore((s) => s.addToast);
     const registerMutation = useRegisterUser();
@@ -267,6 +275,7 @@ export function CreateUserView({ canViewDepartments }: CreateUserViewProps) {
             password: '',
             passwordConfirmation: '',
             departments: [],
+            permissions: [],
             professionalCouncilType: '',
             professionalCouncilState: '',
             professionalCouncilNumber: '',
@@ -275,6 +284,7 @@ export function CreateUserView({ canViewDepartments }: CreateUserViewProps) {
     });
 
     const watchedDepartments = useWatch({ control: form.control, name: 'departments' }) ?? [];
+    const watchedPermissions = useWatch({ control: form.control, name: 'permissions' }) ?? [];
     const { onBlur: handleFirstNameBlur, ...firstNameField } = form.register('firstName');
     const { onBlur: handleLastNameBlur, ...lastNameField } = form.register('lastName');
 
@@ -345,6 +355,9 @@ export function CreateUserView({ canViewDepartments }: CreateUserViewProps) {
                 password: values.password,
                 passwordConfirmation: values.passwordConfirmation,
                 ...(values.departments.length > 0 ? { departments: values.departments } : {}),
+                ...(canViewPermissions && values.permissions.length > 0
+                    ? { permissions: values.permissions }
+                    : {}),
                 professionalCouncilType: values.professionalCouncilType.trim() || null,
                 professionalCouncilState: values.professionalCouncilState.trim()
                     ? values.professionalCouncilState.trim().toUpperCase()
@@ -375,9 +388,13 @@ export function CreateUserView({ canViewDepartments }: CreateUserViewProps) {
         }
     };
 
-    const tabsOrder: CreateUserTab[] = canViewDepartments
-        ? ['profile', 'professional', 'credentials', 'departments']
-        : ['profile', 'professional', 'credentials'];
+    const tabsOrder: CreateUserTab[] = [
+        'profile',
+        'professional',
+        'credentials',
+        ...(canViewDepartments ? (['departments'] as const) : []),
+        ...(canViewPermissions ? (['permissions'] as const) : []),
+    ];
     const currentIndex = tabsOrder.indexOf(activeTab);
     const prevTab = currentIndex > 0 ? tabsOrder[currentIndex - 1] : null;
     const nextTab =
@@ -498,6 +515,27 @@ export function CreateUserView({ canViewDepartments }: CreateUserViewProps) {
                                 <span>Departamentos</span>
                                 <span className="rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-mono font-semibold leading-none text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                                     {watchedDepartments.length}
+                                </span>
+                            </button>
+                        )}
+
+                        {canViewPermissions && (
+                            <button
+                                type="button"
+                                role="tab"
+                                aria-selected={activeTab === 'permissions'}
+                                onClick={() => setActiveTab('permissions')}
+                                className={cn(
+                                    'inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap',
+                                    activeTab === 'permissions'
+                                        ? 'bg-white text-brand-800 shadow-xs ring-1 ring-inset ring-brand-200 dark:bg-slate-900 dark:text-brand-200 dark:ring-brand-500/40'
+                                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100',
+                                )}
+                            >
+                                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Permissões iniciais</span>
+                                <span className="rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-mono font-semibold leading-none text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                                    {watchedPermissions.length}
                                 </span>
                             </button>
                         )}
@@ -706,6 +744,20 @@ export function CreateUserView({ canViewDepartments }: CreateUserViewProps) {
                             <InitialDepartmentsSection
                                 control={form.control}
                                 onToggleDepartment={toggleDepartment}
+                            />
+                        </div>
+                    )}
+
+                    {/* Aba 4: Permissões iniciais */}
+                    {canViewPermissions && (
+                        <div
+                            role="tabpanel"
+                            className={cn(activeTab !== 'permissions' && 'hidden')}
+                        >
+                            <InitialUserPermissionsSection
+                                control={form.control}
+                                can={can}
+                                canViewPermissions={canViewPermissions}
                             />
                         </div>
                     )}

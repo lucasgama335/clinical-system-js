@@ -372,6 +372,13 @@
       "when": 1798431851725,
       "tag": "0052_whatsapp_daily_limit_above_hard_cap",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1798432528645,
+      "tag": "0053_add_permission_templates",
+      "breakpoints": true
     }
   ]
 }

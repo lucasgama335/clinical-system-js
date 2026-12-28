@@ -10,11 +10,21 @@ import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useDebounce } from '@/shared/hooks/useDebounce';
 import { useAppStore } from '@/shared/stores/appStore';
 import { formatDate } from '@/shared/utils/date';
-import { Loader2, Lock, Pencil, Plus, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
+import {
+    ListChecks,
+    Loader2,
+    Lock,
+    Pencil,
+    Plus,
+    ShieldAlert,
+    ShieldCheck,
+    Trash2,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useDeletePermission, usePermissionsList } from '../api/permissionsQueries';
 import { PermissionFormModal } from '../components/PermissionFormModal';
+import { PermissionTemplatesSection } from '../components/PermissionTemplatesSection';
 import type { ApiPermission } from '../types';
 import { extractPermissionResource } from '../utils/permissionUtils';
 
@@ -26,7 +36,9 @@ export function PermissionsPage() {
 
     const canView = can(PERMISSIONS.PERMISSIONS_SHOW);
     const canManage = Boolean(myPermissions?.isSuperUser || can(PERMISSIONS.ALL));
+    const canManageTemplates = can(PERMISSIONS.PERMISSION_TEMPLATES_MANAGE);
 
+    const [activeTab, setActiveTab] = useState<'catalog' | 'templates'>('catalog');
     const [page, setPage] = useState(1);
     const [searchInput, setSearchInput] = useState('');
     const debouncedCode = useDebounce(searchInput.trim(), 300);
@@ -125,12 +137,12 @@ export function PermissionsPage() {
                     </h1>
                     <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
                         Catálogo de códigos granulares (
-                        <span className="font-mono">recurso:ação</span>) atribuídos a departamentos
-                        e exceções de usuários.
+                        <span className="font-mono">recurso:ação</span>) e modelos reutilizáveis
+                        de permissões para departamentos e usuários.
                     </p>
                 </div>
 
-                {canManage && (
+                {activeTab === 'catalog' && canManage && (
                     <Button
                         onClick={openCreateModal}
                         leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
@@ -141,6 +153,45 @@ export function PermissionsPage() {
                 )}
             </section>
 
+            <nav
+                role="tablist"
+                aria-label="Seções de permissões"
+                className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900"
+            >
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'catalog'}
+                    onClick={() => setActiveTab('catalog')}
+                    className={
+                        activeTab === 'catalog'
+                            ? 'inline-flex min-h-9 cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg bg-brand-700 px-3.5 text-xs font-semibold text-brand-fg shadow-xs dark:bg-brand-600 dark:text-white'
+                            : 'inline-flex min-h-9 cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg px-3.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100'
+                    }
+                >
+                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    Catálogo de permissões
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'templates'}
+                    onClick={() => setActiveTab('templates')}
+                    className={
+                        activeTab === 'templates'
+                            ? 'inline-flex min-h-9 cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg bg-brand-700 px-3.5 text-xs font-semibold text-brand-fg shadow-xs dark:bg-brand-600 dark:text-white'
+                            : 'inline-flex min-h-9 cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg px-3.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100'
+                    }
+                >
+                    <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
+                    Modelos de permissões
+                </button>
+            </nav>
+
+            {activeTab === 'templates' ? (
+                <PermissionTemplatesSection canManage={canManageTemplates} />
+            ) : (
+                <>
             {!canManage && (
                 <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
                     <Lock className="h-4 w-4 shrink-0 mt-0.5 text-slate-400" aria-hidden="true" />
@@ -379,6 +430,8 @@ export function PermissionsPage() {
                             ariaLabel="Paginação de permissões"
                         />
                     )}
+                </>
+            )}
                 </>
             )}
 

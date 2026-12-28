@@ -4,6 +4,7 @@ import {
 } from '@/features/permissions/api/permissionsQueries';
 import { PermissionCatalogPagination } from '@/features/permissions/components/PermissionCatalogPagination';
 import { PermissionResourceChips } from '@/features/permissions/components/PermissionResourceChips';
+import { PermissionTemplateApplyModal } from '@/features/permissions/components/PermissionTemplateApplyModal';
 import type { ApiPermission, PaginatedPermissionsCatalogResponse } from '@/features/permissions/types';
 import {
     extractPermissionResource,
@@ -16,7 +17,7 @@ import { useDebounce } from '@/shared/hooks/useDebounce';
 import { useAppStore } from '@/shared/stores/appStore';
 import { cn } from '@/shared/utils/cn';
 import { useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Loader2, RotateCcw, Save, ShieldOff } from 'lucide-react';
+import { CheckCircle2, ListChecks, Loader2, RotateCcw, Save, ShieldOff } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
     useSetUserDeniedPermissions,
@@ -68,6 +69,8 @@ export function UserPermissionOverridesCard({
         direct: string[];
         denied: string[];
     } | null>(null);
+    const [extraKnownPermissions, setExtraKnownPermissions] = useState<ApiPermission[]>([]);
+    const [templateModalOpen, setTemplateModalOpen] = useState(false);
 
     const effectiveViewMode: PermissionViewMode = canViewPermissions ? viewMode : 'configured';
 
@@ -134,6 +137,7 @@ export function UserPermissionOverridesCard({
         }
         for (const list of [
             optionPermissions,
+            extraKnownPermissions,
             access.directPermissions,
             access.departmentPermissions,
             access.deniedPermissions,
@@ -149,6 +153,7 @@ export function UserPermissionOverridesCard({
         access.deniedPermissions,
         access.directPermissions,
         access.effectivePermissions,
+        extraKnownPermissions,
         optionPermissions,
         queryClient,
     ]);
@@ -214,6 +219,26 @@ export function UserPermissionOverridesCard({
         setDraftOverrides({
             direct: Array.from(nextDirect),
             denied: Array.from(nextDenied),
+        });
+    };
+
+    const handleApplyTemplate = (permissions: ApiPermission[]) => {
+        const directIds = permissions.map((permission) => permission.id);
+        const directSet = new Set(directIds);
+        const nextDenied = selectedDeniedIds.filter((id) => !directSet.has(id));
+
+        setExtraKnownPermissions((current) => {
+            const byId = new Map(current.map((permission) => [permission.id, permission]));
+            for (const permission of permissions) {
+                byId.set(permission.id, permission);
+            }
+            return Array.from(byId.values());
+        });
+        setDraftOverrides({ direct: directIds, denied: nextDenied });
+        addToast({
+            variant: 'success',
+            title: 'Modelo aplicado',
+            description: `${permissions.length} ${permissions.length === 1 ? 'permissão copiada' : 'permissões copiadas'} para Permitir. Salve para confirmar.`,
         });
     };
 
@@ -347,10 +372,22 @@ export function UserPermissionOverridesCard({
                             <strong>Bloquear</strong> para negar explicitamente.
                         </p>
                     </div>
-                    <span className="shrink-0 font-mono text-xs tabular-nums text-slate-600 dark:text-slate-400">
-                        {access.effectivePermissions.length} efetiva
-                        {access.effectivePermissions.length === 1 ? '' : 's'}
-                    </span>
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        {canManageTarget && canViewPermissions && (
+                            <button
+                                type="button"
+                                onClick={() => setTemplateModalOpen(true)}
+                                className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-brand-200 bg-white px-2.5 text-xs font-medium text-brand-800 transition-colors hover:bg-brand-50 dark:border-brand-500/40 dark:bg-slate-900 dark:text-brand-200 dark:hover:bg-brand-500/15"
+                            >
+                                <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
+                                Aplicar modelo
+                            </button>
+                        )}
+                        <span className="font-mono text-xs tabular-nums text-slate-600 dark:text-slate-400">
+                            {access.effectivePermissions.length} efetiva
+                            {access.effectivePermissions.length === 1 ? '' : 's'}
+                        </span>
+                    </div>
                 </div>
 
                 {canViewPermissions && effectiveViewMode === 'catalog' && loadingPermissions ? (
@@ -518,6 +555,16 @@ export function UserPermissionOverridesCard({
                     </div>
                 )}
             </div>
+
+            {templateModalOpen && (
+                <PermissionTemplateApplyModal
+                    open
+                    mode="user"
+                    canManagePermission={can}
+                    onClose={() => setTemplateModalOpen(false)}
+                    onApply={handleApplyTemplate}
+                />
+            )}
 
             {canManageTarget && (
                 <div className="flex flex-col gap-3 border-t border-slate-200 bg-slate-50/80 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-6 dark:border-slate-800 dark:bg-slate-900/80">

@@ -99,6 +99,7 @@ export const createUserSchema = z
         password: strongPasswordSchema,
         passwordConfirmation: z.string().min(1, 'Confirme a senha.'),
         departments: z.array(z.uuid('Cada departamento deve ter um ID válido.')),
+        permissions: z.array(z.uuid('Cada permissão deve ter um ID válido.')),
         ...professionalCouncilShape,
     })
     .refine((data) => data.password === data.passwordConfirmation, {

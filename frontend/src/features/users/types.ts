@@ -30,6 +30,7 @@ export interface RegisterUserPayload {
     password: string;
     passwordConfirmation: string;
     departments?: string[];
+    permissions?: string[];
     professionalCouncilType?: string | null;
     professionalCouncilState?: string | null;
     professionalCouncilNumber?: string | null;

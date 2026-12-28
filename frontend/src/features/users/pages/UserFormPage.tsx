@@ -25,6 +25,7 @@ export function UserFormPage() {
     const canChangeUserEmail = can(PERMISSIONS.USERS_CHANGE_EMAIL);
     const canViewAccess = can(PERMISSIONS.USER_ACCESS_SHOW);
     const canViewDepartments = can(PERMISSIONS.DEPARTMENTS_SHOW);
+    const canViewPermissions = can(PERMISSIONS.PERMISSIONS_SHOW);
 
     const canAccessPage = isEditing
         ? canViewUser && (canUpdateUser || canViewAccess)
@@ -126,7 +127,12 @@ export function UserFormPage() {
                     canViewAccess={canViewAccess}
                 />
             ) : (
-                <CreateUserView key="create-user" canViewDepartments={canViewDepartments} />
+                <CreateUserView
+                    key="create-user"
+                    canViewDepartments={canViewDepartments}
+                    canViewPermissions={canViewPermissions}
+                    can={can}
+                />
             )}
         </div>
     );

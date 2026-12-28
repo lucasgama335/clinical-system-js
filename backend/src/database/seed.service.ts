@@ -1,9 +1,10 @@
+import { HEALTH_COUNCIL_CODES, type HealthCouncilCode } from '@/common/constants/health-councils';
 import { ARGON2_HASH_OPTIONS } from '@/common/infra/providers/hash.provider';
 import { emailSchema, strongPasswordSchema } from '@/common/schemas/common.schemas';
 import { DatabaseType } from '@/database';
-import { departments, paymentMethodFees, paymentMethods, permissions, users } from '@/database/schema';
+import { departments, paymentMethodFees, paymentMethods, permissionTemplatePermissions, permissionTemplates, permissions, users } from '@/database/schema';
 import argon2 from 'argon2';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 export interface RequiredPermissionDefinition {
     code: string;
@@ -12,6 +13,11 @@ export interface RequiredPermissionDefinition {
 export interface RequiredDepartmentDefinition {
     name: string;
     description: string;
+}
+export interface RequiredPermissionTemplateDefinition {
+    name: string;
+    description: string | null;
+    permissionCodes: readonly string[];
 }
 export const REQUIRED_PERMISSIONS: readonly RequiredPermissionDefinition[] = [
     { code: 'users:show', description: 'Listar e visualizar usuários e seus consentimentos' },
@@ -24,6 +30,7 @@ export const REQUIRED_PERMISSIONS: readonly RequiredPermissionDefinition[] = [
     { code: 'departments:update', description: 'Editar departamentos e suas permissões vinculadas' },
     { code: 'departments:delete', description: 'Excluir departamentos' },
     { code: 'permissions:show', description: 'Listar e visualizar o catálogo de permissões' },
+    { code: 'permission-templates:manage', description: 'Criar, editar e excluir modelos de permissões' },
     { code: 'user-access:show', description: 'Visualizar acessos, permissões e departamentos de um usuário' },
     { code: 'user-access:manage', description: 'Gerenciar permissões concedidas, negadas e departamentos de usuários' },
     { code: 'audit-logs:show', description: 'Consultar registros da trilha de auditoria LGPD' },
@@ -108,6 +115,90 @@ export const REQUIRED_PERMISSIONS: readonly RequiredPermissionDefinition[] = [
     { code: 'whatsapp:messages-show', description: 'Visualizar o histórico, a fila e as métricas de mensagens do WhatsApp' },
     { code: 'whatsapp:messages-send', description: 'Enviar mensagens de teste pelo WhatsApp da clínica' },
 ] as const;
+const RECEPTION_PERMISSION_TEMPLATE_CODES = [
+    'appointments:create',
+    'appointments:delete',
+    'appointments:show-all',
+    'appointments:update',
+    'financial:create',
+    'financial:delete',
+    'financial:discount',
+    'financial:show-all',
+    'financial:update',
+    'medical-records:update',
+    'patients:create',
+    'patients:delete',
+    'patients:grants-manage',
+    'patients:show-all',
+    'patients:update',
+    'queue:manage',
+    'queue:show',
+] as const;
+
+const MEDICAL_PERMISSION_TEMPLATE_CODES = [
+    'appointments:create',
+    'appointments:delete',
+    'appointments:show',
+    'appointments:update',
+    'clinical-evolutions:create',
+    'clinical-evolutions:delete',
+    'clinical-evolutions:show',
+    'clinical-evolutions:update',
+    'medical-records:show',
+    'medical-records:update',
+    'patient-files:delete',
+    'patient-files:show',
+    'patient-files:upload',
+    'patients:show',
+    'tomographies:delete',
+    'tomographies:edit',
+    'tomographies:show',
+    'tomographies:upload',
+] as const;
+
+const DENTAL_PERMISSION_TEMPLATE_CODES = [...MEDICAL_PERMISSION_TEMPLATE_CODES, 'dental-followups:manage', 'dental-followups:show'] as const;
+
+const COUNCIL_PROFESSION_LABELS: Record<HealthCouncilCode, string> = {
+    CRM: 'Médico',
+    COREN: 'Enfermeiro',
+    CRO: 'Dentista',
+    CRP: 'Psicólogo',
+    CRN: 'Nutricionista',
+    CREFITO: 'Fisioterapeuta e Terapeuta Ocupacional',
+    CRF: 'Farmacêutico',
+    CRFa: 'Fonoaudiólogo',
+    CRBM: 'Biomédico',
+    CREF: 'Profissional de Educação Física',
+    CRESS: 'Assistente Social',
+    CRBio: 'Biólogo',
+    CRMV: 'Médico Veterinário',
+    CRTR: 'Técnico em Radiologia',
+    CRQ: 'Químico',
+};
+
+export const REQUIRED_PERMISSION_TEMPLATES: readonly RequiredPermissionTemplateDefinition[] = [
+    {
+        name: 'Recepção',
+        description: null,
+        permissionCodes: RECEPTION_PERMISSION_TEMPLATE_CODES,
+    },
+    {
+        name: 'Médico',
+        description: null,
+        permissionCodes: MEDICAL_PERMISSION_TEMPLATE_CODES,
+    },
+    {
+        name: 'Dentista',
+        description: null,
+        permissionCodes: DENTAL_PERMISSION_TEMPLATE_CODES,
+    },
+    ...HEALTH_COUNCIL_CODES.map((code) => ({
+        name: `${COUNCIL_PROFESSION_LABELS[code]}`,
+        description: null,
+        permissionCodes: MEDICAL_PERMISSION_TEMPLATE_CODES,
+    })),
+];
+
 export interface RequiredPaymentMethodDefinition {
     name: string;
     pricingMode: 'cash' | 'installment';
@@ -196,6 +287,7 @@ export type SeedEnv = z.infer<typeof seedEnvSchema>;
 export interface ISeedStore {
     insertPermissionsIdempotent(items: readonly RequiredPermissionDefinition[]): Promise<string[]>;
     insertDepartmentsIdempotent(items: readonly RequiredDepartmentDefinition[], createdById?: string | null): Promise<string[]>;
+    insertPermissionTemplatesIdempotent(items: readonly RequiredPermissionTemplateDefinition[], createdById?: string | null): Promise<string[]>;
     insertPaymentMethodsIdempotent(items: readonly RequiredPaymentMethodDefinition[], createdById?: string | null): Promise<string[]>;
     findUserByEmail(email: string): Promise<{ id: string; isSuperUser: boolean } | null>;
     insertSuperAdminIdempotent(data: { firstName: string; lastName: string; email: string; passwordHash: string }): Promise<string | null>;
@@ -230,6 +322,64 @@ export class DrizzleSeedStore implements ISeedStore {
             .returning({ name: departments.name });
         return inserted.map((row) => row.name);
     }
+    async insertPermissionTemplatesIdempotent(items: readonly RequiredPermissionTemplateDefinition[], createdById: string | null = null): Promise<string[]> {
+        if (items.length === 0) {
+            return [];
+        }
+        return this.db.transaction(async (tx) => {
+            const existingRows = await tx.select({ name: permissionTemplates.name }).from(permissionTemplates);
+            const existingNames = new Set(existingRows.map((row) => row.name.trim().toLowerCase()));
+            const allCodes = [...new Set(items.flatMap((item) => item.permissionCodes))];
+            const permissionRows =
+                allCodes.length > 0 ? await tx.select({ id: permissions.id, code: permissions.code }).from(permissions).where(inArray(permissions.code, allCodes)) : [];
+            const permissionIdByCode = new Map(permissionRows.map((row) => [row.code, row.id]));
+            const insertedNames: string[] = [];
+
+            for (const item of items) {
+                const normalizedName = item.name.trim().toLowerCase();
+                if (existingNames.has(normalizedName)) {
+                    continue;
+                }
+                const uniqueCodes = [...new Set(item.permissionCodes)];
+                const missingCodes = uniqueCodes.filter((code) => !permissionIdByCode.has(code));
+                if (missingCodes.length > 0) {
+                    throw new Error(`Modelo de permissões "${item.name}" referencia permissões inexistentes no seed: ${missingCodes.join(', ')}.`);
+                }
+
+                const [created] = await tx
+                    .insert(permissionTemplates)
+                    .values({
+                        name: item.name,
+                        description: item.description,
+                        createdById,
+                    })
+                    .onConflictDoNothing()
+                    .returning({ id: permissionTemplates.id, name: permissionTemplates.name });
+
+                if (!created) {
+                    continue;
+                }
+
+                if (uniqueCodes.length > 0) {
+                    await tx
+                        .insert(permissionTemplatePermissions)
+                        .values(
+                            uniqueCodes.map((code) => ({
+                                templateId: created.id,
+                                permissionId: permissionIdByCode.get(code)!,
+                            })),
+                        )
+                        .onConflictDoNothing();
+                }
+
+                existingNames.add(normalizedName);
+                insertedNames.push(created.name);
+            }
+
+            return insertedNames;
+        });
+    }
+
     async insertPaymentMethodsIdempotent(items: readonly RequiredPaymentMethodDefinition[], createdById: string | null = null): Promise<string[]> {
         if (items.length === 0) {
             return [];
@@ -307,6 +457,9 @@ export interface SeedResult {
     departmentsTotal: number;
     departmentsInserted: number;
     insertedDepartmentNames: string[];
+    permissionTemplatesTotal: number;
+    permissionTemplatesInserted: number;
+    insertedPermissionTemplateNames: string[];
     paymentMethodsTotal: number;
     paymentMethodsInserted: number;
     insertedPaymentMethodNames: string[];
@@ -358,6 +511,7 @@ export async function runSeed(
     const superAdmin = await seedSuperAdmin(parsedEnv, store, hashPassword);
     const departmentCreatorId = superAdmin.status === 'created' || superAdmin.status === 'already_exists' ? (superAdmin.userId ?? null) : null;
     const insertedDepartmentNames = await store.insertDepartmentsIdempotent(REQUIRED_DEPARTMENTS, departmentCreatorId);
+    const insertedPermissionTemplateNames = await store.insertPermissionTemplatesIdempotent(REQUIRED_PERMISSION_TEMPLATES, departmentCreatorId);
     const insertedPaymentMethodNames = await store.insertPaymentMethodsIdempotent(REQUIRED_PAYMENT_METHODS, departmentCreatorId);
     return {
         permissionsTotal: REQUIRED_PERMISSIONS.length,
@@ -366,6 +520,9 @@ export async function runSeed(
         departmentsTotal: REQUIRED_DEPARTMENTS.length,
         departmentsInserted: insertedDepartmentNames.length,
         insertedDepartmentNames,
+        permissionTemplatesTotal: REQUIRED_PERMISSION_TEMPLATES.length,
+        permissionTemplatesInserted: insertedPermissionTemplateNames.length,
+        insertedPermissionTemplateNames,
         paymentMethodsTotal: REQUIRED_PAYMENT_METHODS.length,
         paymentMethodsInserted: insertedPaymentMethodNames.length,
         insertedPaymentMethodNames,

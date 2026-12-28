@@ -1,4 +1,8 @@
-import type { PermissionsCatalogParams, PermissionsListParams } from '../types';
+import type {
+    PermissionsCatalogParams,
+    PermissionsListParams,
+    PermissionTemplatesListParams,
+} from '../types';
 
 export const permissionKeys = {
     all: ['permissions'] as const,
@@ -8,4 +12,9 @@ export const permissionKeys = {
     catalogAll: () => [...permissionKeys.all, 'catalog'] as const,
     catalog: (params: Required<PermissionsCatalogParams>) =>
         [...permissionKeys.catalogAll(), params] as const,
+    templatesAll: () => [...permissionKeys.all, 'templates'] as const,
+    templatesList: (params: PermissionTemplatesListParams) =>
+        [...permissionKeys.templatesAll(), 'list', params] as const,
+    templateDetail: (id: string) =>
+        [...permissionKeys.templatesAll(), 'detail', id] as const,
 };

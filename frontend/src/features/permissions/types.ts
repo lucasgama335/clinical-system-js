@@ -41,3 +41,38 @@ export interface PermissionMutationPayload {
     code: string;
     description: string;
 }
+
+export interface ApiPermissionTemplateSummary {
+    id: string;
+    name: string;
+    description: string | null;
+    permissionCount: number;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface ApiPermissionTemplate {
+    id: string;
+    name: string;
+    description: string | null;
+    permissions: ApiPermission[];
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface PermissionTemplatesListParams {
+    page?: number;
+    limit?: number;
+    search?: string;
+}
+
+export interface PaginatedPermissionTemplatesResponse {
+    templates: ApiPermissionTemplateSummary[];
+    meta: PaginationMeta;
+}
+
+export interface SavePermissionTemplatePayload {
+    name: string;
+    description: string | null;
+    permissionIds: string[];
+}

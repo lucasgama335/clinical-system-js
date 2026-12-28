@@ -31,6 +31,7 @@ import { DrizzlePatientOdontogramRepository } from '@/modules/patients/odontogra
 import { DrizzlePatientTomographiesRepository } from '@/modules/patients/tomographies/patient-tomographies.repository';
 import { DrizzlePatientsRepository } from '@/modules/patients/registration/patients.repository';
 import { DrizzlePatientTimelineRepository } from '@/modules/patients/timeline/patient-timeline.repository';
+import { DrizzlePermissionTemplatesRepository } from '@/modules/permissions/repositories/permission-templates.repository';
 import { DrizzlePermissionsRepository } from '@/modules/permissions/repositories/permissions.repository';
 import { DrizzleQueuePanelRepository } from '@/modules/queue-panel/queue-panel.repository';
 import { DrizzleUploadsRepository } from '@/modules/uploads/repositories/uploads.repository';
@@ -49,6 +50,7 @@ export const userRepository = new DrizzleUsersRepository(databaseInstance);
 export const refreshTokenRepository = new DrizzleRefreshsTokenRepository(databaseInstance);
 export const loginAttemptRepository = new DrizzleLoginAttemptsRepository(databaseInstance);
 export const permissionsRepository = new DrizzlePermissionsRepository(databaseInstance);
+export const permissionTemplatesRepository = new DrizzlePermissionTemplatesRepository(databaseInstance);
 export const departmentsRepository = new DrizzleDepartmentsRepository(databaseInstance);
 export const userPermissionsRepository = new DrizzleUserPermissionsRepository(databaseInstance);
 export const userDeniedPermissionsRepository = new DrizzleUserDeniedPermissionsRepository(databaseInstance);

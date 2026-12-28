@@ -10,6 +10,7 @@ import { InMemoryRefreshTokensRepository } from '@/modules/authentication/tests/
 import { IAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
+import type { IUserPermissionsRepository } from '@/modules/user-access/repositories/user-permissions.repository';
 import type { IUserAvatarUploadManager } from '../services/user-avatar.service';
 import { Request, Response } from 'express';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -29,8 +30,14 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
     let tokenProvider: ITokenProvider;
     let mailProvider: IMailProvider;
     let userPermissionsProvider: IUserPermissionsProvider;
+    let userPermissionsRepository: {
+        checkPermissionsExist: ReturnType<typeof vi.fn>;
+        getPermissionCodesByIds: ReturnType<typeof vi.fn>;
+        setPermissions: ReturnType<typeof vi.fn>;
+    };
     let userSessionRevocationProvider: IUserSessionsRevocationProvider;
     let userEmailConfirmationProvider: IUserEmailConfirmationProvider;
+    let auditLogger: IAuditLogger & { record: ReturnType<typeof vi.fn> };
 
     let usersService: UserService;
 
@@ -71,6 +78,12 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
             invalidatePermissionsByPermission: vi.fn().mockResolvedValue(undefined),
         };
 
+        userPermissionsRepository = {
+            checkPermissionsExist: vi.fn().mockResolvedValue(true),
+            getPermissionCodesByIds: vi.fn().mockResolvedValue(['users:show']),
+            setPermissions: vi.fn().mockResolvedValue(null),
+        };
+
         userSessionRevocationProvider = {
             getSessionValidationState: vi.fn().mockResolvedValue({
                 isActive: true,
@@ -94,16 +107,26 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
             invalidate: vi.fn().mockResolvedValue(undefined),
         };
 
+        auditLogger = {
+            record: vi.fn().mockResolvedValue(undefined),
+            recordBestEffort: vi.fn().mockResolvedValue(undefined),
+        } as unknown as IAuditLogger & { record: ReturnType<typeof vi.fn> };
+
         usersService = new UserService({
             userRepository: usersRepository,
             hashProvider,
             tokenProvider,
             mailProvider,
             userPermissionsProvider,
+            userPermissionsRepository: userPermissionsRepository as unknown as Pick<
+                IUserPermissionsRepository,
+                'checkPermissionsExist' | 'getPermissionCodesByIds' | 'setPermissions'
+            >,
             userSessionRevocationProvider,
             refreshTokenRepository,
             loginAttemptsRepository,
             userEmailConfirmationProvider,
+            auditLogger,
         });
     });
 
@@ -251,6 +274,48 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
                 expect.stringContaining(`${env.FRONTEND_URL}/confirmar-email?token=email-confirmation-token`),
             );
             expect(mailProvider.notifyEnqueued).toHaveBeenCalledOnce();
+        });
+
+        it('deve salvar permissões diretas iniciais na mesma transação e auditar os IDs', async () => {
+            const permissionId = '44444444-4444-4444-8444-444444444441';
+
+            const created = await usersService.registerUser(
+                makeCreateUserDTO({ permissions: [permissionId, permissionId] }),
+                SUPER_ADMIN_ID,
+            );
+
+            expect(userPermissionsRepository.checkPermissionsExist).toHaveBeenCalledWith([permissionId]);
+            expect(userPermissionsRepository.setPermissions).toHaveBeenCalledWith(
+                created.id,
+                [permissionId],
+                SUPER_ADMIN_ID,
+                undefined,
+            );
+            expect(auditLogger.record).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    action: AUDIT_ACTIONS.USER_CREATED,
+                    metadata: expect.objectContaining({ permissionIds: [permissionId] }),
+                }),
+                undefined,
+            );
+        });
+
+        it('deve bloquear permissões iniciais inexistentes (400) e que o ator não possui (403)', async () => {
+            const permissionId = '44444444-4444-4444-8444-444444444442';
+            userPermissionsRepository.checkPermissionsExist.mockResolvedValueOnce(false);
+
+            await expect(
+                usersService.registerUser(makeCreateUserDTO({ permissions: [permissionId] }), SUPER_ADMIN_ID),
+            ).rejects.toMatchObject({ statusCode: 400 });
+
+            userPermissionsRepository.checkPermissionsExist.mockResolvedValueOnce(true);
+            vi.mocked(userPermissionsProvider.getPermissions).mockResolvedValueOnce(['users:create']);
+            userPermissionsRepository.getPermissionCodesByIds.mockResolvedValueOnce(['patients:show']);
+
+            await expect(
+                usersService.registerUser(makeCreateUserDTO({ permissions: [permissionId] }), 'actor-id'),
+            ).rejects.toMatchObject({ statusCode: 403 });
+            expect(userPermissionsRepository.setPermissions).not.toHaveBeenCalled();
         });
 
         it('deve propagar erro e não notificar o worker se falhar ao enfileirar o e-mail na outbox dentro da transação', async () => {

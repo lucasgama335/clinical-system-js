@@ -112,7 +112,7 @@ export function ActiveAttendanceBar() {
 
     return (
         <>
-            <div className="lg:px-6 lg:pb-2 lg:bg-slate-100/90 lg:dark:bg-slate-950/90 lg:backdrop-blur-sm">
+            <div className="lg:pb-2 mx-auto w-full max-w-[1600px] lg:bg-slate-100/90 lg:dark:bg-slate-950/90 lg:backdrop-blur-sm">
                 <section
                     role="region"
                     aria-label="Atendimento em andamento"

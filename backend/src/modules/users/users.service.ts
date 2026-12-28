@@ -15,6 +15,7 @@ import { IUserDepartmentsRepository } from '@/modules/departments/repositories/u
 import { Department } from '@/modules/departments/types/departments.types';
 import { assertActorCoversTargetUserPermissions } from '@/modules/user-access/helpers/assert-actor-covers-target';
 import { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
+import type { IUserPermissionsRepository } from '@/modules/user-access/repositories/user-permissions.repository';
 import { PaginatedUsersResponse, SafeUser, toSafeUser, UpdateOwnProfileDTO, UpdateUserDTO, User, UsersFilters } from '@/modules/users/types/users.types';
 import { IUserEmailConfirmationProvider, persistEmailUnconfirmedInCache } from './providers/email-confirmation-cache.provider';
 import { IUsersRepository } from './repositories/users.repository';
@@ -29,6 +30,7 @@ export interface UserServiceDeps {
     tokenProvider: ITokenProvider;
     mailProvider: IMailProvider;
     userPermissionsProvider: IUserPermissionsProvider;
+    userPermissionsRepository?: Pick<IUserPermissionsRepository, 'checkPermissionsExist' | 'getPermissionCodesByIds' | 'setPermissions'>;
     userSessionRevocationProvider?: IUserSessionsRevocationProvider;
     refreshTokenRepository?: IRefreshTokensRepository;
     loginAttemptsRepository?: ILoginAttemptsRepository;
@@ -53,6 +55,7 @@ export class UserService {
     private readonly tokenProvider: ITokenProvider;
     private readonly mailProvider: IMailProvider;
     private readonly userPermissionsProvider: IUserPermissionsProvider;
+    private readonly userPermissionsRepository?: Pick<IUserPermissionsRepository, 'checkPermissionsExist' | 'getPermissionCodesByIds' | 'setPermissions'>;
     private readonly userSessionRevocationProvider?: IUserSessionsRevocationProvider;
     private readonly refreshTokenRepository?: IRefreshTokensRepository;
     private readonly loginAttemptsRepository?: ILoginAttemptsRepository;
@@ -70,6 +73,7 @@ export class UserService {
         this.tokenProvider = deps.tokenProvider;
         this.mailProvider = deps.mailProvider;
         this.userPermissionsProvider = deps.userPermissionsProvider;
+        this.userPermissionsRepository = deps.userPermissionsRepository;
         this.userSessionRevocationProvider = deps.userSessionRevocationProvider;
         this.refreshTokenRepository = deps.refreshTokenRepository;
         this.loginAttemptsRepository = deps.loginAttemptsRepository;
@@ -206,11 +210,17 @@ export class UserService {
 
     async registerUser(data: RegisterUserDTO, actorId: string): Promise<SafeUser> {
         assertActorId(actorId);
-        const { password: rawPassword, passwordConfirmation: _passwordConfirmation, ...userData } = data;
+        const {
+            password: rawPassword,
+            passwordConfirmation: _passwordConfirmation,
+            permissions: requestedPermissions,
+            ...userData
+        } = data;
         const userAlreadyExists = await this.userRepository.findByEmail(data.email);
         if (userAlreadyExists) {
             throw new AppError('Esse e-mail já está vinculado a uma conta cadastrada no sistema.', 409);
         }
+        const uniquePermissions = requestedPermissions ? [...new Set(requestedPermissions)] : [];
         if (data.departments && data.departments.length > 0) {
             const departmentsExists = await this.userRepository.checkDepartmentsExist(data.departments);
             if (!departmentsExists) {
@@ -225,6 +235,23 @@ export class UserService {
                 }
             }
         }
+        if (uniquePermissions.length > 0) {
+            if (!this.userPermissionsRepository) {
+                throw new AppError('Repositório de permissões de usuário não configurado.', 500);
+            }
+            const permissionsExist = await this.userPermissionsRepository.checkPermissionsExist(uniquePermissions);
+            if (!permissionsExist) {
+                throw new AppError('Um ou mais IDs de permissão informados são inválidos ou não existem.', 400);
+            }
+            const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
+            if (!actorPermissions.includes(PERMISSIONS.ALL)) {
+                const requestedPermissionCodes = await this.userPermissionsRepository.getPermissionCodesByIds(uniquePermissions);
+                const hasAllPermissions = requestedPermissionCodes.every((code) => actorPermissions.includes(code));
+                if (!hasAllPermissions) {
+                    throw new AppError('Você não pode conceder permissões que você não possui.', 403);
+                }
+            }
+        }
         const hashedPassword = await this.hashProvider.hash(rawPassword);
         const createdUser = await this.userRepository.transaction(async (tx) => {
             const user = await this.userRepository.create(
@@ -235,6 +262,9 @@ export class UserService {
                 actorId,
                 tx,
             );
+            if (uniquePermissions.length > 0) {
+                await this.userPermissionsRepository!.setPermissions(user.id, uniquePermissions, actorId, tx);
+            }
             const confirmationToken = this.tokenProvider.generateEmailConfirmationToken(user.id, user.email, false);
             await this.emailVerificationService.sendConfirmationEmail(user, confirmationToken, 'EMAIL CONFIRMATION - LINK', tx);
             await this.auditLogger.record(
@@ -244,7 +274,10 @@ export class UserService {
                     entityType: 'user',
                     entityId: user.id,
                     subjectId: user.id,
-                    metadata: { departmentIds: data.departments ?? [] },
+                    metadata: {
+                        departmentIds: data.departments ?? [],
+                        ...(uniquePermissions.length > 0 ? { permissionIds: uniquePermissions } : {}),
+                    },
                 },
                 tx,
             );

@@ -126,6 +126,7 @@ export const registerUserSchema = z
             error: 'O campo de confirmação de senha é obrigatório, mas não foi encontrado',
         }),
         departments: z.array(z.uuid('O ID dos departamentos não são UUIDs válidos.')).max(100, 'Máximo de 100 departamentos permitidos.').optional(),
+        permissions: z.array(z.uuid('O ID das permissões não são UUIDs válidos.')).max(100, 'Máximo de 100 permissões permitidas.').optional(),
         professionalCouncilType: optionalCouncilTypeSchema,
         professionalCouncilState: optionalCouncilStateSchema,
         professionalCouncilNumber: optionalCouncilNumberSchema,

@@ -41,3 +41,51 @@ export const permissionsCatalogQuerySchema = createPaginationSchema(25, 100).ext
         .optional(),
 });
 export type PermissionsCatalogQuery = z.infer<typeof permissionsCatalogQuerySchema>;
+
+const permissionTemplateNameField = z
+    .string({ error: 'O nome do modelo é obrigatório.' })
+    .trim()
+    .min(2, 'O nome do modelo deve ter no mínimo 2 caracteres.')
+    .max(100, 'O nome do modelo deve ter no máximo 100 caracteres.');
+
+const permissionTemplateDescriptionField = z
+    .preprocess(
+        (value) => (typeof value === 'string' && value.trim() === '' ? null : value),
+        z
+            .union([
+                z
+                    .string()
+                    .trim()
+                    .max(500, 'A descrição do modelo deve ter no máximo 500 caracteres.'),
+                z.null(),
+            ])
+            .optional(),
+    );
+
+const permissionTemplateIdsField = z
+    .array(z.uuid('Cada ID de permissão deve ser um UUID válido.'))
+    .min(1, 'Selecione ao menos uma permissão para o modelo.')
+    .max(100, 'Máximo de 100 permissões por modelo.');
+
+export const permissionTemplatesListQuerySchema = createPaginationSchema(20, 100).extend({
+    search: z.string().trim().max(100, 'A busca deve ter no máximo 100 caracteres').optional(),
+});
+export type PermissionTemplatesListQuery = z.infer<typeof permissionTemplatesListQuerySchema>;
+
+export const permissionTemplateCreateSchema = z.object({
+    name: permissionTemplateNameField.nonoptional(),
+    description: permissionTemplateDescriptionField,
+    permissionIds: permissionTemplateIdsField.nonoptional(),
+});
+export type CreatePermissionTemplateDTO = z.infer<typeof permissionTemplateCreateSchema>;
+
+export const permissionTemplateUpdateSchema = z
+    .object({
+        name: permissionTemplateNameField.optional(),
+        description: permissionTemplateDescriptionField,
+        permissionIds: permissionTemplateIdsField.optional(),
+    })
+    .refine((data) => Object.values(data).some((value) => value !== undefined), {
+        message: 'Nenhum campo foi enviado para atualização.',
+    });
+export type UpdatePermissionTemplateDTO = z.infer<typeof permissionTemplateUpdateSchema>;

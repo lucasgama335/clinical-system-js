@@ -33,6 +33,14 @@ const controllerMock = vi.hoisted(() => ({
     delete: vi.fn((_req, res) => res.status(204).send()),
 }));
 
+const templateControllerMock = vi.hoisted(() => ({
+    list: vi.fn((_req, res) => res.status(200).json({ templates: [], meta: {} })),
+    show: vi.fn((_req, res) => res.status(200).json({ template: { id: PERM_UUID } })),
+    create: vi.fn((_req, res) => res.status(201).json({ template: { id: PERM_UUID } })),
+    update: vi.fn((_req, res) => res.status(200).json({ template: { id: PERM_UUID } })),
+    delete: vi.fn((_req, res) => res.status(204).send()),
+}));
+
 vi.mock('@/common/composition-root', async () => {
     const { AppError } = await import('@/common/exceptions/AppError');
 
@@ -58,6 +66,7 @@ vi.mock('@/common/composition-root', async () => {
 
 vi.mock('../permissions.composition', () => ({
     permissionsController: controllerMock,
+    permissionTemplatesController: templateControllerMock,
 }));
 
 import { errorHandler } from '@/common/http/middlewares/error-handler-middleware';
@@ -147,6 +156,57 @@ describe('[INTEGRATION TEST]: Permissions Routes - RBAC & Validação Zod', () =
             expect((await request(server).get(`/api/permissions/catalog?${query}`)).status).toBe(400);
         }
         expect(controllerMock.catalog).not.toHaveBeenCalled();
+    });
+
+    it('MODELOS: /templates exige permissões corretas, fica antes de /:id e valida payload', async () => {
+        expect((await request(server).get('/api/permissions/templates')).status).toBe(403);
+
+        authState.permissions = ['permissions:show'];
+        const listRes = await request(server).get('/api/permissions/templates?page=2&limit=10&search=recepcao');
+        expect(listRes.status).toBe(200);
+        expect(templateControllerMock.list).toHaveBeenCalledOnce();
+        expect(templateControllerMock.list.mock.calls[0]?.[0]?.query).toEqual({
+            page: 2,
+            limit: 10,
+            search: 'recepcao',
+        });
+        expect(controllerMock.show).not.toHaveBeenCalled();
+
+        expect((await request(server).get(`/api/permissions/templates/${PERM_UUID}`)).status).toBe(200);
+        expect(templateControllerMock.show).toHaveBeenCalledOnce();
+
+        expect(
+            (
+                await request(server)
+                    .post('/api/permissions/templates')
+                    .send({ name: 'Recepção', permissionIds: [PERM_UUID] })
+            ).status,
+        ).toBe(403);
+
+        authState.permissions = ['permission-templates:manage'];
+        const createRes = await request(server)
+            .post('/api/permissions/templates')
+            .send({ name: '  Recepção  ', description: '  Atendimento  ', permissionIds: [PERM_UUID] });
+        expect(createRes.status).toBe(201);
+        expect(templateControllerMock.create.mock.calls[0]?.[0]?.body).toEqual({
+            name: 'Recepção',
+            description: 'Atendimento',
+            permissionIds: [PERM_UUID],
+        });
+
+        expect(
+            (await request(server).patch(`/api/permissions/templates/${PERM_UUID}`).send({ permissionIds: [] })).status,
+        ).toBe(400);
+        expect(
+            (
+                await request(server)
+                    .patch(`/api/permissions/templates/${PERM_UUID}`)
+                    .send({ name: 'Novo nome' })
+            ).status,
+        ).toBe(200);
+        expect((await request(server).delete(`/api/permissions/templates/${PERM_UUID}`)).status).toBe(204);
+        authState.permissions = ['permissions:show'];
+        expect((await request(server).get('/api/permissions/templates/nao-uuid')).status).toBe(400);
     });
 
     it('VALIDAÇÃO ZOD: deve barrar código fora de recurso:acao, descrição curta e UUID inválido com HTTP 400', async () => {

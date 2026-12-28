@@ -9,15 +9,20 @@ import { UserPermissionOverridesCard } from '../UserPermissionOverridesCard';
 
 const mocks = vi.hoisted(() => ({
     catalog: vi.fn(),
+    templates: vi.fn(),
+    templateDetail: vi.fn(),
     setDirectMutate: vi.fn(),
     setDeniedMutate: vi.fn(),
 }));
 
 vi.mock('@/features/permissions/api/permissionsQueries', () => ({
     usePermissionCatalog: mocks.catalog,
+    usePermissionTemplates: mocks.templates,
+    usePermissionTemplateDetail: mocks.templateDetail,
     permissionKeys: {
         all: ['permissions'],
         catalogAll: () => ['permissions', 'catalog'],
+        templateDetail: (id: string) => ['permissions', 'templates', 'detail', id],
     },
 }));
 
@@ -131,6 +136,33 @@ describe('[INTEGRATION TEST]: UserPermissionOverridesCard paginado', () => {
     beforeEach(() => {
         useAppStore.setState({ toasts: [] });
         mocks.catalog.mockReset();
+        mocks.templates.mockReset().mockReturnValue(
+            queryResult({
+                templates: [
+                    {
+                        id: 'tpl-1',
+                        name: 'Recepção',
+                        description: 'Modelo',
+                        permissionCount: 2,
+                        createdAt: '2026-01-01T10:00:00.000Z',
+                        updatedAt: '2026-01-01T10:00:00.000Z',
+                    },
+                ],
+                meta: { page: 1, limit: 100, total: 1, totalPages: 1 },
+            }),
+        );
+        mocks.templateDetail.mockReset().mockImplementation((id?: string) =>
+            id
+                ? queryResult({
+                      id,
+                      name: 'Recepção',
+                      description: 'Modelo',
+                      permissions: [patientsShow, reportsView],
+                      createdAt: '2026-01-01T10:00:00.000Z',
+                      updatedAt: '2026-01-01T10:00:00.000Z',
+                  })
+                : queryResult(undefined),
+        );
         mocks.setDirectMutate.mockReset().mockResolvedValue({});
         mocks.setDeniedMutate.mockReset().mockResolvedValue({});
         setupCatalogMock();
@@ -262,6 +294,32 @@ describe('[INTEGRATION TEST]: UserPermissionOverridesCard paginado', () => {
         ).toHaveAttribute('aria-pressed', 'true');
         expect(screen.getByRole('button', { name: 'Salvar permissões' })).toBeDisabled();
         expect(mocks.setDirectMutate).not.toHaveBeenCalled();
+    });
+
+    it('aplica modelo substituindo as permissões diretas e removendo conflitos de bloqueio', async () => {
+        renderCard();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Aplicar modelo' }));
+        const dialog = screen.getByRole('dialog');
+        fireEvent.click(within(dialog).getByRole('button', { name: /Recepção/ }));
+
+        await waitFor(() => expect(within(dialog).getByText('patients:show')).toBeInTheDocument());
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Aplicar modelo' }));
+
+        const saveButton = screen.getByRole('button', { name: 'Salvar permissões' });
+        expect(saveButton).toBeEnabled();
+        fireEvent.click(saveButton);
+
+        await waitFor(() =>
+            expect(mocks.setDirectMutate).toHaveBeenCalledWith({
+                id: 'user-1',
+                permissions: [patientsShow.id, reportsView.id],
+            }),
+        );
+        expect(mocks.setDeniedMutate).toHaveBeenCalledWith({
+            id: 'user-1',
+            permissions: [],
+        });
     });
 
     it('sem permissions:show exibe apenas permissões conhecidas e desabilita o catálogo', () => {

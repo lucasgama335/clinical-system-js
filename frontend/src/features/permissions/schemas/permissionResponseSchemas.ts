@@ -28,3 +28,30 @@ export const paginatedPermissionsCatalogResponseSchema = z.object({
     meta: paginationMetaSchema,
     resources: z.array(permissionResourceCountSchema),
 });
+
+export const apiPermissionTemplateSummarySchema = z.object({
+    id: z.string(),
+    name: z.string(),
+    description: z.string().nullable(),
+    permissionCount: z.number().int().nonnegative(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+});
+
+export const apiPermissionTemplateSchema = z.object({
+    id: z.string(),
+    name: z.string(),
+    description: z.string().nullable(),
+    permissions: z.array(apiPermissionSchema),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+});
+
+export const paginatedPermissionTemplatesResponseSchema = z.object({
+    templates: z.array(apiPermissionTemplateSummarySchema),
+    meta: paginationMetaSchema,
+});
+
+export const permissionTemplateDetailResponseSchema = z.object({
+    template: apiPermissionTemplateSchema,
+});

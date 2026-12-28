@@ -5,8 +5,16 @@ import { validateParamsMiddleware } from '@/common/http/middlewares/validate-par
 import { validateQueryMiddleware } from '@/common/http/middlewares/validate-query-middleware';
 import { idParamSchema } from '@/common/schemas/common.schemas';
 import { Router } from 'express';
-import { permissionsController } from './permissions.composition';
-import { permissionsCatalogQuerySchema, permissionsCreateSchema, permissionsListQuerySchema, permissionsUpdateSchema } from './schemas/permissions.schemas';
+import { permissionTemplatesController, permissionsController } from './permissions.composition';
+import {
+    permissionTemplateCreateSchema,
+    permissionTemplatesListQuerySchema,
+    permissionTemplateUpdateSchema,
+    permissionsCatalogQuerySchema,
+    permissionsCreateSchema,
+    permissionsListQuerySchema,
+    permissionsUpdateSchema,
+} from './schemas/permissions.schemas';
 
 export const permissionsRoutes = Router();
 
@@ -17,6 +25,39 @@ permissionsRoutes.get(
     validateQueryMiddleware(permissionsCatalogQuerySchema),
     permissionsController.catalog,
 );
+
+permissionsRoutes.get(
+    '/templates',
+    authorize([PERMISSIONS.PERMISSIONS_SHOW]),
+    validateQueryMiddleware(permissionTemplatesListQuerySchema),
+    permissionTemplatesController.list,
+);
+permissionsRoutes.post(
+    '/templates',
+    authorize([PERMISSIONS.PERMISSION_TEMPLATES_MANAGE]),
+    validateDataMiddleware(permissionTemplateCreateSchema),
+    permissionTemplatesController.create,
+);
+permissionsRoutes.get(
+    '/templates/:id',
+    authorize([PERMISSIONS.PERMISSIONS_SHOW]),
+    validateParamsMiddleware(idParamSchema),
+    permissionTemplatesController.show,
+);
+permissionsRoutes.patch(
+    '/templates/:id',
+    authorize([PERMISSIONS.PERMISSION_TEMPLATES_MANAGE]),
+    validateParamsMiddleware(idParamSchema),
+    validateDataMiddleware(permissionTemplateUpdateSchema),
+    permissionTemplatesController.update,
+);
+permissionsRoutes.delete(
+    '/templates/:id',
+    authorize([PERMISSIONS.PERMISSION_TEMPLATES_MANAGE]),
+    validateParamsMiddleware(idParamSchema),
+    permissionTemplatesController.delete,
+);
+
 permissionsRoutes.get('/:id', authorize([PERMISSIONS.PERMISSIONS_SHOW]), validateParamsMiddleware(idParamSchema), permissionsController.show);
 permissionsRoutes.post('/', authorize([PERMISSIONS.ALL]), validateDataMiddleware(permissionsCreateSchema), permissionsController.create);
 permissionsRoutes.patch(

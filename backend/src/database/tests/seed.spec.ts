@@ -6,10 +6,12 @@ import {
     ISeedStore,
     REQUIRED_DEPARTMENTS,
     REQUIRED_PAYMENT_METHODS,
+    REQUIRED_PERMISSION_TEMPLATES,
     REQUIRED_PERMISSIONS,
     RequiredDepartmentDefinition,
     RequiredPaymentMethodDefinition,
     RequiredPermissionDefinition,
+    RequiredPermissionTemplateDefinition,
     runSeed,
 } from '../seed.service';
 
@@ -31,6 +33,7 @@ interface StoredUser {
 class InMemorySeedStore implements ISeedStore {
     public permissions = new Map<string, RequiredPermissionDefinition>();
     public departments = new Map<string, StoredDepartment>();
+    public permissionTemplates = new Map<string, RequiredPermissionTemplateDefinition & { createdById: string | null }>();
     public paymentMethods = new Map<string, RequiredPaymentMethodDefinition & { createdById: string | null }>();
     public users = new Map<string, StoredUser>();
 
@@ -61,6 +64,32 @@ class InMemorySeedStore implements ISeedStore {
                 });
                 inserted.push(item.name);
             }
+        }
+
+        return inserted;
+    }
+
+    async insertPermissionTemplatesIdempotent(
+        items: readonly RequiredPermissionTemplateDefinition[],
+        createdById: string | null = null,
+    ): Promise<string[]> {
+        const inserted: string[] = [];
+
+        for (const item of items) {
+            const normalizedKey = item.name.trim().toLowerCase();
+            if (this.permissionTemplates.has(normalizedKey)) {
+                continue;
+            }
+            for (const code of item.permissionCodes) {
+                if (!this.permissions.has(code)) {
+                    throw new Error(`Permissão inexistente no seed: ${code}`);
+                }
+            }
+            this.permissionTemplates.set(normalizedKey, {
+                ...item,
+                createdById: createdById ?? null,
+            });
+            inserted.push(item.name);
         }
 
         return inserted;
@@ -147,6 +176,67 @@ describe('[UNIT TEST]: Database Seed Service', () => {
         );
     });
 
+    it('deve definir os modelos de permissões iniciais e um modelo por conselho com as permissões de Médico', () => {
+        const names = REQUIRED_PERMISSION_TEMPLATES.map((template) => template.name);
+        const normalized = names.map((name) => name.toLowerCase());
+        expect(new Set(normalized).size).toBe(REQUIRED_PERMISSION_TEMPLATES.length);
+        expect(names).toEqual(expect.arrayContaining(['Recepção', 'Médico', 'Dentista', 'CRP - Psicólogo']));
+        expect(REQUIRED_PERMISSION_TEMPLATES).toHaveLength(18);
+
+        const permissionCodes = new Set(REQUIRED_PERMISSIONS.map((permission) => permission.code));
+        for (const template of REQUIRED_PERMISSION_TEMPLATES) {
+            expect(new Set(template.permissionCodes).size).toBe(template.permissionCodes.length);
+            for (const code of template.permissionCodes) {
+                expect(permissionCodes.has(code)).toBe(true);
+            }
+        }
+
+        const medical = REQUIRED_PERMISSION_TEMPLATES.find((template) => template.name === 'Médico');
+        const dental = REQUIRED_PERMISSION_TEMPLATES.find((template) => template.name === 'Dentista');
+        const reception = REQUIRED_PERMISSION_TEMPLATES.find((template) => template.name === 'Recepção');
+        expect(medical?.permissionCodes).toHaveLength(18);
+        expect(dental?.permissionCodes).toEqual(
+            expect.arrayContaining([...medical!.permissionCodes, 'dental-followups:show', 'dental-followups:manage']),
+        );
+        expect(reception?.permissionCodes).toHaveLength(17);
+        expect(reception?.permissionCodes).toEqual(
+            expect.arrayContaining([
+                'appointments:show-all',
+                'financial:show-all',
+                'patients:show-all',
+                'queue:manage',
+                'medical-records:update',
+            ]),
+        );
+
+        const councilTemplates = REQUIRED_PERMISSION_TEMPLATES.filter(
+            (template) => template.name !== 'Recepção' && template.name !== 'Médico' && template.name !== 'Dentista',
+        );
+        expect(councilTemplates).toHaveLength(15);
+        expect(councilTemplates.map((template) => template.name)).toEqual(
+            expect.arrayContaining([
+                'CRM - Médico',
+                'COREN - Enfermeiro',
+                'CRO - Dentista',
+                'CRP - Psicólogo',
+                'CRN - Nutricionista',
+                'CREFITO - Fisioterapeuta e Terapeuta Ocupacional',
+                'CRF - Farmacêutico',
+                'CRFa - Fonoaudiólogo',
+                'CRBM - Biomédico',
+                'CREF - Profissional de Educação Física',
+                'CRESS - Assistente Social',
+                'CRBio - Biólogo',
+                'CRMV - Médico Veterinário',
+                'CRTR - Técnico em Radiologia',
+                'CRQ - Químico',
+            ]),
+        );
+        for (const template of councilTemplates) {
+            expect([...template.permissionCodes].sort()).toEqual([...medical!.permissionCodes].sort());
+        }
+    });
+
     it('deve garantir que REQUIRED_DEPARTMENTS não contém duplicatas case-insensitive e inclui Dermatologia corrigido', () => {
         const normalizedNames = REQUIRED_DEPARTMENTS.map((dept) => dept.name.toLowerCase());
         expect(new Set(normalizedNames).size).toBe(REQUIRED_DEPARTMENTS.length);
@@ -166,6 +256,10 @@ describe('[UNIT TEST]: Database Seed Service', () => {
         expect(result.paymentMethodsTotal).toBe(REQUIRED_PAYMENT_METHODS.length);
         expect(result.paymentMethodsInserted).toBe(REQUIRED_PAYMENT_METHODS.length);
         expect(result.insertedPaymentMethodNames).toEqual(['Dinheiro', 'Pix', 'Cartão de Débito', 'Cartão de Crédito']);
+        expect(result.permissionTemplatesTotal).toBe(REQUIRED_PERMISSION_TEMPLATES.length);
+        expect(result.permissionTemplatesInserted).toBe(REQUIRED_PERMISSION_TEMPLATES.length);
+        expect(result.insertedPermissionTemplateNames).toHaveLength(REQUIRED_PERMISSION_TEMPLATES.length);
+        expect(store.permissionTemplates.size).toBe(REQUIRED_PERMISSION_TEMPLATES.length);
         expect(result.superAdmin).toEqual({ status: 'skipped_no_credentials' });
 
         expect(mockHashPassword).not.toHaveBeenCalled();
@@ -203,6 +297,9 @@ describe('[UNIT TEST]: Database Seed Service', () => {
         for (const dept of store.departments.values()) {
             expect(dept.createdById).toBe(result.superAdmin.userId);
         }
+        for (const template of store.permissionTemplates.values()) {
+            expect(template.createdById).toBe(result.superAdmin.userId);
+        }
     });
 
     it('deve ser idempotente em re-execuções sem duplicar permissões, departamentos ou Super Admin', async () => {
@@ -214,6 +311,7 @@ describe('[UNIT TEST]: Database Seed Service', () => {
         const firstRun = await runSeed(env, { store, hashPassword: mockHashPassword });
         expect(firstRun.permissionsInserted).toBe(REQUIRED_PERMISSIONS.length);
         expect(firstRun.departmentsInserted).toBe(REQUIRED_DEPARTMENTS.length);
+        expect(firstRun.permissionTemplatesInserted).toBe(REQUIRED_PERMISSION_TEMPLATES.length);
         expect(firstRun.superAdmin.status).toBe('created');
 
         mockHashPassword.mockClear();
@@ -223,6 +321,8 @@ describe('[UNIT TEST]: Database Seed Service', () => {
         expect(secondRun.insertedPermissionCodes).toEqual([]);
         expect(secondRun.departmentsInserted).toBe(0);
         expect(secondRun.insertedDepartmentNames).toEqual([]);
+        expect(secondRun.permissionTemplatesInserted).toBe(0);
+        expect(secondRun.insertedPermissionTemplateNames).toEqual([]);
         expect(secondRun.paymentMethodsInserted).toBe(0);
         expect(secondRun.insertedPaymentMethodNames).toEqual([]);
         expect(secondRun.superAdmin).toEqual({

@@ -8,7 +8,7 @@ import {
     userPermissionsProvider,
     userSessionRevocationProvider,
 } from '@/common/composition-root';
-import { loginAttemptRepository, refreshTokenRepository, trustedDevicesRepository, userDepartmentsRepository, userRepository } from '@/database/repositories';
+import { loginAttemptRepository, refreshTokenRepository, trustedDevicesRepository, userDepartmentsRepository, userPermissionsRepository, userRepository } from '@/database/repositories';
 import { UsersController } from './users.controller';
 import { UserService } from './users.service';
 
@@ -18,6 +18,7 @@ const userService = new UserService({
     tokenProvider,
     mailProvider,
     userPermissionsProvider,
+    userPermissionsRepository,
     userSessionRevocationProvider,
     refreshTokenRepository,
     loginAttemptsRepository: loginAttemptRepository,

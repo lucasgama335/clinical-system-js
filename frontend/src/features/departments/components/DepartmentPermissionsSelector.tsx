@@ -10,7 +10,7 @@ import { SearchInput } from '@/shared/components/ui/SearchInput';
 import { Switch } from '@/shared/components/ui/Switch';
 import type { PaginationMeta } from '@/shared/types/pagination';
 import { cn } from '@/shared/utils/cn';
-import { Loader2, Lock } from 'lucide-react';
+import { ListChecks, Loader2, Lock } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 interface DepartmentPermissionsSelectorProps {
@@ -33,6 +33,7 @@ interface DepartmentPermissionsSelectorProps {
     selectedPermissions: readonly ApiPermission[];
     onTogglePermission: (permissionId: string) => void;
     onToggleResourceGroup: (permissions: readonly ApiPermission[]) => void;
+    onApplyTemplate?: () => void;
     embedded?: boolean;
 }
 
@@ -56,6 +57,7 @@ export function DepartmentPermissionsSelector({
     selectedPermissions,
     onTogglePermission,
     onToggleResourceGroup,
+    onApplyTemplate,
     embedded = false,
 }: DepartmentPermissionsSelectorProps) {
     const [onlySelected, setOnlySelected] = useState(false);
@@ -202,10 +204,22 @@ export function DepartmentPermissionsSelector({
                         selecionadas.
                     </p>
                 </div>
-                <span className="shrink-0 font-mono text-xs tabular-nums text-brand-700 dark:text-brand-300">
-                    {selectedPermissionIds.length} selecionada
-                    {selectedPermissionIds.length === 1 ? '' : 's'}
-                </span>
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    {onApplyTemplate && (
+                        <button
+                            type="button"
+                            onClick={onApplyTemplate}
+                            className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-brand-200 bg-white px-2.5 text-xs font-medium text-brand-800 transition-colors hover:bg-brand-50 dark:border-brand-500/40 dark:bg-slate-900 dark:text-brand-200 dark:hover:bg-brand-500/15"
+                        >
+                            <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
+                            Aplicar modelo
+                        </button>
+                    )}
+                    <span className="font-mono text-xs tabular-nums text-brand-700 dark:text-brand-300">
+                        {selectedPermissionIds.length} selecionada
+                        {selectedPermissionIds.length === 1 ? '' : 's'}
+                    </span>
+                </div>
             </div>
 
             {!canViewPermissions ? (

@@ -53,6 +53,7 @@ export const PERMISSIONS = {
     PATIENTS_SHOW_ALL: 'patients:show-all',
     PATIENTS_UPDATE: 'patients:update',
     PERMISSIONS_SHOW: 'permissions:show',
+    PERMISSION_TEMPLATES_MANAGE: 'permission-templates:manage',
     QUEUE_MANAGE: 'queue:manage',
     QUEUE_SHOW: 'queue:show',
     SERVICES_MANAGE: 'services:manage',

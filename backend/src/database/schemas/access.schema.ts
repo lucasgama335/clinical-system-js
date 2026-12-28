@@ -89,6 +89,44 @@ export const departmentPermissions = pgTable(
     ],
 );
 
+export const permissionTemplates = pgTable(
+    'permission_templates',
+    {
+        id: uuid('id').defaultRandom().primaryKey(),
+        name: varchar('name', { length: 100 }).notNull(),
+        description: text('description'),
+        createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+        updatedById: uuid('updated_by_id').references(() => users.id, { onDelete: 'set null' }),
+        createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+        updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    },
+    (table) => [
+        uniqueIndex('permission_templates_name_lower_uidx').on(sql`lower(${table.name})`),
+        index('permission_templates_created_at_idx').on(table.createdAt),
+    ],
+);
+
+export const permissionTemplatePermissions = pgTable(
+    'permission_template_permissions',
+    {
+        id: uuid('id').defaultRandom().primaryKey(),
+        templateId: uuid('template_id')
+            .references(() => permissionTemplates.id, { onDelete: 'cascade' })
+            .notNull(),
+        permissionId: uuid('permission_id')
+            .references(() => permissions.id, { onDelete: 'cascade' })
+            .notNull(),
+        createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    },
+    (table) => [
+        uniqueIndex('permission_template_permissions_template_id_permission_id_idx').on(
+            table.templateId,
+            table.permissionId,
+        ),
+        index('permission_template_permissions_permission_id_idx').on(table.permissionId),
+    ],
+);
+
 export const userDeniedPermissions = pgTable(
     'user_denied_permissions',
     {
