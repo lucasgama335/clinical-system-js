@@ -25,6 +25,7 @@ export const AUDIT_ENTITY_OPTIONS = [
     { value: 'professional_payout', label: 'Lote de repasse' },
     { value: 'user', label: 'Usuário' },
     { value: 'department', label: 'Departamento' },
+    { value: 'notice', label: 'Aviso' },
     { value: 'permission', label: 'Permissão' },
     { value: 'permission_template', label: 'Modelo de permissões' },
     { value: 'consent', label: 'Consentimento' },
@@ -151,6 +152,9 @@ const ACTION_LABEL_MAP: Record<string, string> = {
     'department.created': 'Departamento criado',
     'department.updated': 'Departamento atualizado',
     'department.deleted': 'Departamento excluído',
+    'notice.created': 'Aviso criado',
+    'notice.updated': 'Aviso atualizado',
+    'notice.deleted': 'Aviso excluído',
     'permission.created': 'Permissão criada',
     'permission.updated': 'Permissão atualizada',
     'permission.deleted': 'Permissão excluída',
@@ -247,6 +251,7 @@ const ACTION_AREA_DEFINITIONS: readonly AuditActionAreaDefinition[] = [
     { key: 'appointments', label: 'Agenda' },
     { key: 'whatsapp', label: 'WhatsApp' },
     { key: 'access', label: 'Usuários e permissões' },
+    { key: 'notices', label: 'Avisos' },
     { key: 'financial', label: 'Financeiro e repasses' },
     { key: 'services', label: 'Serviços, filas e painéis' },
     { key: 'privacy', label: 'Privacidade e consentimentos' },
@@ -272,6 +277,7 @@ function getAuditActionAreaKey(action: string): string {
         return 'dental';
     }
     if (action.startsWith('appointment')) return 'appointments';
+    if (action.startsWith('notice.')) return 'notices';
     if (action.startsWith('whatsapp.')) return 'whatsapp';
     if (
         action.startsWith('user') ||

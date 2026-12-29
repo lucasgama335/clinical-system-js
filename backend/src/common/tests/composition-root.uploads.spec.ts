@@ -64,6 +64,7 @@ vi.mock('@/database/repositories', () => ({
     auditLogsRepository: { create: mocks.auditCreate },
     consentsRepository: {},
     mailOutboxRepository: {},
+    noticesRepository: { hasPendingBlockingNotice: vi.fn() },
     patientAccessGrantsRepository: {},
     patientsRepository: {},
     refreshTokenRepository: {},

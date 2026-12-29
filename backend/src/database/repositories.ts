@@ -2,6 +2,7 @@ import { DrizzleMailOutboxRepository } from '@/common/queues/mail-outbox.reposit
 import { DrizzleAppointmentGrantsRepository } from '@/modules/appointments/repositories/appointment-grants.repository';
 import { DrizzleAppointmentsRepository } from '@/modules/appointments/repositories/appointments.repository';
 import { DrizzleAuditLogsRepository } from '@/modules/audit-logs/repositories/audit-logs.repository';
+import { DrizzleNoticesRepository } from '@/modules/notices/notices.repository';
 import { DrizzleLoginAttemptsRepository } from '@/modules/authentication/repositories/login-attempts.repository';
 import { DrizzleRefreshsTokenRepository } from '@/modules/authentication/repositories/refresh-tokens.repository';
 import { DrizzleTrustedDevicesRepository } from '@/modules/authentication/repositories/trusted-devices.repository';
@@ -63,6 +64,7 @@ export const consentsRepository = new DrizzleConsentsRepository(databaseInstance
 export const userBackupCodesRepository = new DrizzleUserBackupCodesRepository(databaseInstance);
 export const trustedDevicesRepository = new DrizzleTrustedDevicesRepository(databaseInstance);
 export const auditLogsRepository = new DrizzleAuditLogsRepository(databaseInstance);
+export const noticesRepository = new DrizzleNoticesRepository(databaseInstance);
 export const mailOutboxRepository = new DrizzleMailOutboxRepository(databaseInstance);
 export const patientsRepository = new DrizzlePatientsRepository(databaseInstance);
 export const patientTimelineRepository = new DrizzlePatientTimelineRepository(databaseInstance);

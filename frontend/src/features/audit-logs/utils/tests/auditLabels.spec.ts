@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+    AUDIT_ACTION_GROUPED_OPTIONS,
     AUDIT_ENTITY_OPTIONS,
+    getAuditActionAreaLabel,
     getAuditActionLabel,
     getAuditEntityLabel,
     shortenUuid,
@@ -23,11 +25,39 @@ describe('[UNIT TEST]: rótulos de auditoria', () => {
         expect(getAuditActionLabel('upload.completed')).toBe('Upload de arquivo concluído');
         expect(getAuditActionLabel('upload.discarded')).toBe('Upload de arquivo descartado');
         expect(getAuditActionLabel('patient.budget_viewed')).toBe('Orçamento visualizado');
-        expect(getAuditActionLabel('patient.budget_contract_saved')).toBe('Contrato do orçamento salvo');
-        expect(getAuditActionLabel('patient.budgets_listed')).toBe('Orçamentos do paciente consultados');
+        expect(getAuditActionLabel('patient.budget_contract_saved')).toBe(
+            'Contrato do orçamento salvo',
+        );
+        expect(getAuditActionLabel('patient.budgets_listed')).toBe(
+            'Orçamentos do paciente consultados',
+        );
         expect(getAuditActionLabel('patient.budget_approved')).toBe('Orçamento aprovado');
-        expect(getAuditActionLabel('permission_template.created')).toBe('Modelo de permissões criado');
+        expect(getAuditActionLabel('permission_template.created')).toBe(
+            'Modelo de permissões criado',
+        );
+        expect(getAuditActionLabel('notice.created')).toBe('Aviso criado');
+        expect(getAuditActionLabel('notice.updated')).toBe('Aviso atualizado');
+        expect(getAuditActionLabel('notice.deleted')).toBe('Aviso excluído');
         expect(getAuditActionLabel('acao.desconhecida')).toBe('acao.desconhecida');
+    });
+
+    it('agrupa e rotula entidade de avisos na auditoria', () => {
+        expect(getAuditEntityLabel('notice')).toBe('Aviso');
+        expect(AUDIT_ENTITY_OPTIONS).toContainEqual({ value: 'notice', label: 'Aviso' });
+        expect(getAuditActionAreaLabel('notice.created')).toBe('Avisos');
+        expect(getAuditActionAreaLabel('notice.updated')).toBe('Avisos');
+        expect(getAuditActionAreaLabel('notice.deleted')).toBe('Avisos');
+
+        const noticesGroup = AUDIT_ACTION_GROUPED_OPTIONS.find((group) => group.label === 'Avisos');
+        expect(noticesGroup?.options).toHaveLength(3);
+        expect(noticesGroup?.options.map((option) => option.value)).toEqual(
+            expect.arrayContaining(['notice.created', 'notice.updated', 'notice.deleted']),
+        );
+        expect(noticesGroup?.options.map((option) => option.label)).toEqual([
+            'Aviso atualizado',
+            'Aviso criado',
+            'Aviso excluído',
+        ]);
     });
 
     it('traduz entidades de orçamento, arquivos, tomografias e modelos de permissões', () => {

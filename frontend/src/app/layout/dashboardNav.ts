@@ -8,6 +8,7 @@ import {
     ClipboardList,
     HeartPulse,
     LayoutDashboard,
+    Megaphone,
     MessageCircle,
     MonitorPlay,
     ScrollText,
@@ -148,6 +149,13 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
                 icon: Building2,
                 end: false,
                 permission: PERMISSIONS.DEPARTMENTS_SHOW,
+            },
+            {
+                to: APP_ROUTES.notices,
+                label: 'Avisos',
+                icon: Megaphone,
+                end: false,
+                permission: PERMISSIONS.NOTICES_SHOW,
             },
             {
                 to: APP_ROUTES.permissions,
@@ -314,6 +322,18 @@ const BREADCRUMB_RULES: readonly BreadcrumbRule[] = [
             { label: 'Departamentos', to: APP_ROUTES.departments },
             { label: 'Editar departamento' },
         ],
+    },
+    {
+        match: (p) => p === APP_ROUTES.noticesNew,
+        segments: [{ label: 'Avisos', to: APP_ROUTES.notices }, { label: 'Novo aviso' }],
+    },
+    {
+        match: (p) => matchesRoute(APP_ROUTES.noticeEdit, p),
+        segments: [{ label: 'Avisos', to: APP_ROUTES.notices }, { label: 'Editar aviso' }],
+    },
+    {
+        match: (p) => isInsideRoute(APP_ROUTES.notices, p),
+        segments: [{ label: 'Avisos' }],
     },
     {
         match: (p) => p === APP_ROUTES.usersNew,

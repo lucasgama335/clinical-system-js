@@ -36,14 +36,17 @@ describe('[UNIT TEST]: Agrupamento da navegação lateral', () => {
             ['Visão geral', ['Início', 'Métricas']],
             ['Atendimento', ['Pacientes', 'Agenda', 'FollowUp Odontológico', 'Painel TV']],
             ['Gestão financeira', ['Financeiro']],
-            ['Administração', ['Departamentos', 'Permissões', 'Usuários', 'WhatsApp', 'Auditoria']],
+            [
+                'Administração',
+                ['Departamentos', 'Avisos', 'Permissões', 'Usuários', 'WhatsApp', 'Auditoria'],
+            ],
         ]);
 
         const routes = SIDEBAR_NAV_GROUPS.flatMap((group) =>
             group.items.map((item) => (item.type === 'dropdown' ? item.id : item.to)),
         );
         expect(new Set(routes).size).toBe(routes.length);
-        expect(routes).toHaveLength(12);
+        expect(routes).toHaveLength(13);
     });
 
     it('preserva as regras de permissão dos itens ao redistribuir os grupos', () => {
@@ -64,6 +67,7 @@ describe('[UNIT TEST]: Agrupamento da navegação lateral', () => {
             PERMISSIONS.WHATSAPP_CAMPAIGNS_MANAGE,
         );
         expect(findLink(APP_ROUTES.departments).permission).toBe(PERMISSIONS.DEPARTMENTS_SHOW);
+        expect(findLink(APP_ROUTES.notices).permission).toBe(PERMISSIONS.NOTICES_SHOW);
         expect(findLink(APP_ROUTES.auditLogs).permission).toBe(PERMISSIONS.AUDIT_LOGS_SHOW);
     });
 
@@ -84,7 +88,7 @@ describe('[UNIT TEST]: Agrupamento da navegação lateral', () => {
             'financial',
             'administration',
         ]);
-        expect(visible.flatMap((group) => itemLabels(group.items))).toHaveLength(12);
+        expect(visible.flatMap((group) => itemLabels(group.items))).toHaveLength(13);
     });
 
     it('mantém o grupo de visão geral quando somente Métricas está liberada', () => {

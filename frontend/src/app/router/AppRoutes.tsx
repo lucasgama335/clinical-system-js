@@ -76,6 +76,16 @@ const DepartmentFormPage = lazy(() =>
         default: m.DepartmentFormPage,
     })),
 );
+const NoticesPage = lazy(() =>
+    import('@/features/notices/pages/NoticesPage').then((m) => ({
+        default: m.NoticesPage,
+    })),
+);
+const NoticeFormPage = lazy(() =>
+    import('@/features/notices/pages/NoticeFormPage').then((m) => ({
+        default: m.NoticeFormPage,
+    })),
+);
 const PermissionsPage = lazy(() =>
     import('@/features/permissions/pages/PermissionsPage').then((m) => ({
         default: m.PermissionsPage,
@@ -604,6 +614,40 @@ const appRouter = createBrowserRouter([
                                 ]}
                             >
                                 <DepartmentFormPage />
+                            </PermissionRoute>
+                        ),
+                    },
+                    {
+                        path: APP_ROUTES.notices,
+                        element: (
+                            <PermissionRoute requiredPermissions={[PERMISSIONS.NOTICES_SHOW]}>
+                                <NoticesPage />
+                            </PermissionRoute>
+                        ),
+                    },
+                    {
+                        path: APP_ROUTES.noticesNew,
+                        element: (
+                            <PermissionRoute
+                                requiredPermissions={[
+                                    PERMISSIONS.NOTICES_SHOW,
+                                    PERMISSIONS.NOTICES_MANAGE,
+                                ]}
+                            >
+                                <NoticeFormPage />
+                            </PermissionRoute>
+                        ),
+                    },
+                    {
+                        path: APP_ROUTES.noticeEdit,
+                        element: (
+                            <PermissionRoute
+                                requiredPermissions={[
+                                    PERMISSIONS.NOTICES_SHOW,
+                                    PERMISSIONS.NOTICES_MANAGE,
+                                ]}
+                            >
+                                <NoticeFormPage />
                             </PermissionRoute>
                         ),
                     },

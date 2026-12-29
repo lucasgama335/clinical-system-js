@@ -44,6 +44,8 @@ export const PERMISSIONS = {
     METRICS_FINANCIAL: 'metrics:financial',
     METRICS_PATIENTS_INACTIVE: 'metrics:patients-inactive',
     METRICS_SHOW: 'metrics:show',
+    NOTICES_SHOW: 'notices:show',
+    NOTICES_MANAGE: 'notices:manage',
     PATIENTS_CREATE: 'patients:create',
     PATIENTS_DELETE: 'patients:delete',
     TOMOGRAPHIES_SHOW: 'tomographies:show',

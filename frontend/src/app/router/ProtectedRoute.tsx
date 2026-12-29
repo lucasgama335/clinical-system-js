@@ -1,7 +1,14 @@
 import { APP_ROUTES, buildRoute } from '@/app/router/routeMeta';
 import { useCurrentUser } from '@/features/auth/api/authQueries';
 import { useMyConsents } from '@/features/consents/api/consentsQueries';
-import { CONSENTS_COMPLIANCE_REQUIRED_EVENT, getApiErrorStatus } from '@/shared/api/httpClient';
+import { useMyNotices } from '@/features/notices/api/noticesQueries';
+import { BlockingNoticeScreen } from '@/features/notices/components/BlockingNoticeScreen';
+import { splitUserNotices } from '@/features/notices/utils/notices';
+import {
+    BLOCKING_NOTICE_PENDING_EVENT,
+    CONSENTS_COMPLIANCE_REQUIRED_EVENT,
+    getApiErrorStatus,
+} from '@/shared/api/httpClient';
 import { FullScreenSpinner } from '@/shared/components/feedback/FullScreenSpinner';
 import { useAuthStore } from '@/shared/stores/authStore';
 import { useEffect, type ReactNode } from 'react';
@@ -18,6 +25,13 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
         error: consentsError,
         refetch: refetchConsents,
     } = useMyConsents(Boolean(currentUser?.isEmailConfirmed));
+    const {
+        data: myNotices,
+        isLoading: isLoadingNotices,
+        isError: isNoticesError,
+        error: noticesError,
+        refetch: refetchNotices,
+    } = useMyNotices(myConsents?.isCompliant === true);
 
     useEffect(() => {
         if (typeof window === 'undefined') return;
@@ -37,6 +51,19 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
             );
         };
     }, [refetchConsents]);
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+
+        const handleBlockingNoticePending = () => {
+            void refetchNotices();
+        };
+
+        window.addEventListener(BLOCKING_NOTICE_PENDING_EVENT, handleBlockingNoticePending);
+        return () => {
+            window.removeEventListener(BLOCKING_NOTICE_PENDING_EVENT, handleBlockingNoticePending);
+        };
+    }, [refetchNotices]);
 
     if (status === 'loading') return <FullScreenSpinner />;
     if (status === 'unauthenticated') {
@@ -61,6 +88,17 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
     }
     if (!myConsents.isCompliant) {
         return <Navigate to={APP_ROUTES.acceptConsents} replace />;
+    }
+    if (isLoadingNotices) return <FullScreenSpinner />;
+    if (isNoticesError && getApiErrorStatus(noticesError) === 401) {
+        return <Navigate to={APP_ROUTES.login} replace />;
+    }
+    if (!myNotices) {
+        return <Navigate to={buildRoute('errorPage', { code: '503' })} replace />;
+    }
+    const pendingBlockingNotice = splitUserNotices(myNotices).pendingBlocking[0];
+    if (pendingBlockingNotice) {
+        return <BlockingNoticeScreen notice={pendingBlockingNotice} />;
     }
 
     return <>{children}</>;

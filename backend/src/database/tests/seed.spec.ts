@@ -172,6 +172,8 @@ describe('[UNIT TEST]: Database Seed Service', () => {
                 'financial:discount',
                 'financial:settings-manage',
                 'financial:payouts-manage',
+                'notices:show',
+                'notices:manage',
             ]),
         );
     });

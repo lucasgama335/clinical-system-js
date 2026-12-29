@@ -115,6 +115,7 @@ vi.mock('@/common/composition-root', async () => {
         authMiddleware,
         emailConfirmationMiddleware,
         consentsComplianceMiddleware,
+        blockingNoticesMiddleware: (_req: express.Request, _res: express.Response, next: express.NextFunction) => next(),
         authorize: (required: string[]) => checkPermissions('all', required),
         authorizeAny: (required: string[]) => checkPermissions('any', required),
     };

@@ -1,5 +1,6 @@
 import { APP_ROUTES } from '@/app/router/routeMeta';
 import { WaitingQueueWidget } from '@/features/appointments/components/WaitingQueueWidget';
+import { NoticesBell } from '@/features/notices/components/NoticesBell';
 import { SeasonalLogoAccent } from '@/features/seasonal/components/SeasonalLogoAccent';
 import { useEffectiveSeasonalOverride } from '@/features/seasonal/hooks/useEffectiveSeasonalOverride';
 import { resolveActiveSeasonalTheme } from '@/features/seasonal/utils/seasonal';
@@ -110,6 +111,7 @@ export function DashboardTopbar({ mobileSidebarOpen, onOpenMobileSidebar }: Dash
                     </nav>
                 </div>
                 <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    <NoticesBell />
                     <WaitingQueueWidget />
                     <button
                         type="button"

@@ -12,6 +12,7 @@ import {
     consentsRepository,
     documentSignaturesRepository,
     mailOutboxRepository,
+    noticesRepository,
     patientBudgetContractsRepository,
     patientAccessGrantsRepository,
     patientClinicalEvolutionGrantsRepository,
@@ -30,6 +31,7 @@ import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import { OtpAuthTotpProvider } from '@/modules/authentication/providers/totp.provider';
 import { TwoFactorStateProvider } from '@/modules/authentication/providers/two-factor-state.provider';
 import { UserConsentsComplianceProvider } from '@/modules/consents/providers/consents-compliance-cache.provider';
+import { NoticesBlockingProvider } from '@/modules/notices/providers/notices-blocking.provider';
 import { canReadEvolution, resolveEvolutionReadPolicy } from '@/modules/patients/clinical-evolutions/evolution-access-policy';
 import { resolveBudgetCapabilities } from '@/modules/patients/budgets/patient-budgets.domain';
 import { PatientAccessPolicy } from '@/modules/patients/shared/patient-access-policy';
@@ -42,6 +44,7 @@ import { UserPermissionsProvider } from '../modules/user-access/providers/user-a
 import { ensureAuthorizedMiddleware } from './http/middlewares/ensure-authorized-middleware';
 import { ensureConsentsAcceptedMiddleware } from './http/middlewares/ensure-consents-accepted-middleware';
 import { ensureEmailConfirmedMiddleware } from './http/middlewares/ensure-email-confirmed-middleware';
+import { ensureNoPendingBlockingNoticesMiddleware } from './http/middlewares/ensure-no-pending-blocking-notices-middleware';
 import { createRateLimiterFactory } from './http/middlewares/rate-limiter.middleware';
 import { OutboxMailProvider } from './infra/providers/outbox-mail.provider';
 import { createStorageProvider } from './infra/providers/storage/storage-provider.factory';
@@ -157,11 +160,7 @@ const uploadReadAuthorizers: UploadReadAuthorizerRegistry = {
             return;
         }
         const actorPermissions = await userPermissionsProvider.getPermissions(actorId);
-        if (
-            actorPermissions.includes(PERMISSIONS.ALL) ||
-            actorPermissions.includes(PERMISSIONS.USERS_SHOW) ||
-            actorPermissions.includes(PERMISSIONS.USERS_UPDATE)
-        ) {
+        if (actorPermissions.includes(PERMISSIONS.ALL) || actorPermissions.includes(PERMISSIONS.USERS_SHOW) || actorPermissions.includes(PERMISSIONS.USERS_UPDATE)) {
             return;
         }
         await auditLogsService.recordBestEffort({
@@ -394,3 +393,5 @@ export const emailConfirmationMiddleware = ensureEmailConfirmedMiddleware(userEm
 export const authorize = (requiredPermissions: string[]) => ensureAuthorizedMiddleware(userPermissionsProvider, requiredPermissions, auditLogsService, redisClient, 'all');
 export const authorizeAny = (requiredPermissions: string[]) => ensureAuthorizedMiddleware(userPermissionsProvider, requiredPermissions, auditLogsService, redisClient, 'any');
 export const consentsComplianceMiddleware = ensureConsentsAcceptedMiddleware(userConsentsComplianceProvider);
+export const noticesBlockingProvider = new NoticesBlockingProvider(noticesRepository);
+export const blockingNoticesMiddleware = ensureNoPendingBlockingNoticesMiddleware(noticesBlockingProvider);

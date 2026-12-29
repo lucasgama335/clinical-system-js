@@ -21,6 +21,8 @@ const defaultHeaders = { 'X-Requested-With': 'XMLHttpRequest' } as const;
 
 const CONSENTS_COMPLIANCE_REQUIRED_CODE = 'CONSENTS_COMPLIANCE_REQUIRED';
 export const CONSENTS_COMPLIANCE_REQUIRED_EVENT = 'vertice:consents-compliance-required';
+const BLOCKING_NOTICE_PENDING_CODE = 'BLOCKING_NOTICE_PENDING';
+export const BLOCKING_NOTICE_PENDING_EVENT = 'vertice:blocking-notice-pending';
 
 export const apiClient = axios.create({
     baseURL,
@@ -37,8 +39,7 @@ const refreshClient = axios.create({
 });
 
 type AuthBroadcastMessage =
-    | { type: 'TOKEN_REFRESHED'; accessToken: string; userId?: string }
-    | { type: 'LOGOUT' };
+    { type: 'TOKEN_REFRESHED'; accessToken: string; userId?: string } | { type: 'LOGOUT' };
 
 const authChannel =
     typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('vertice-auth') : null;
@@ -252,6 +253,16 @@ apiClient.interceptors.response.use(
         ) {
             if (typeof window !== 'undefined') {
                 window.dispatchEvent(new Event(CONSENTS_COMPLIANCE_REQUIRED_EVENT));
+            }
+            return Promise.reject(error);
+        }
+
+        if (
+            error.response?.status === 403 &&
+            getApiErrorCode(error) === BLOCKING_NOTICE_PENDING_CODE
+        ) {
+            if (typeof window !== 'undefined') {
+                window.dispatchEvent(new Event(BLOCKING_NOTICE_PENDING_EVENT));
             }
             return Promise.reject(error);
         }

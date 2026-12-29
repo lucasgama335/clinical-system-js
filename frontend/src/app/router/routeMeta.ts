@@ -54,6 +54,10 @@ export const APP_ROUTES = {
     departmentsNew: `${APP_ROUTE_ROOT}/departamentos/novo`,
     departmentEdit: `${APP_ROUTE_ROOT}/departamentos/:departmentId/editar`,
 
+    notices: `${APP_ROUTE_ROOT}/avisos`,
+    noticesNew: `${APP_ROUTE_ROOT}/avisos/novo`,
+    noticeEdit: `${APP_ROUTE_ROOT}/avisos/:noticeId/editar`,
+
     permissions: `${APP_ROUTE_ROOT}/permissoes`,
 
     users: `${APP_ROUTE_ROOT}/usuarios`,

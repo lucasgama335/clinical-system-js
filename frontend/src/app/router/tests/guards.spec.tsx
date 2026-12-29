@@ -1,6 +1,6 @@
 import { useAuthStore } from '@/shared/stores/authStore';
 import { PERMISSIONS } from '@/shared/constants/permissions';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +13,9 @@ const mocks = vi.hoisted(() => ({
     useCurrentUser: vi.fn(),
     useMyConsents: vi.fn(),
     useMyPermissions: vi.fn(),
+    useMyNotices: vi.fn(),
+    useMarkNoticeViewed: vi.fn(),
+    useLogout: vi.fn(),
 }));
 
 vi.mock('@/features/auth/api/authQueries', () => ({
@@ -27,6 +30,15 @@ vi.mock('@/features/auth/hooks/useMyPermissions', () => ({
     useMyPermissions: mocks.useMyPermissions,
 }));
 
+vi.mock('@/features/notices/api/noticesQueries', () => ({
+    useMyNotices: mocks.useMyNotices,
+    useMarkNoticeViewed: mocks.useMarkNoticeViewed,
+}));
+
+vi.mock('@/features/auth/hooks/useLogout', () => ({
+    useLogout: mocks.useLogout,
+}));
+
 interface QueryMockInput {
     data?: unknown;
     isLoading?: boolean;
@@ -34,7 +46,21 @@ interface QueryMockInput {
     error?: unknown;
 }
 
-function setProtectedMocks(currentUser: QueryMockInput = {}, consents: QueryMockInput = {}): void {
+function setNoticesMocks(notices: QueryMockInput = {}): void {
+    mocks.useMyNotices.mockReturnValue({
+        data: 'data' in notices ? notices.data : [],
+        isLoading: notices.isLoading ?? false,
+        isError: notices.isError ?? false,
+        error: notices.error ?? null,
+        refetch: vi.fn(),
+    });
+}
+
+function setProtectedMocks(
+    currentUser: QueryMockInput = {},
+    consents: QueryMockInput = {},
+    notices: QueryMockInput = {},
+): void {
     mocks.useCurrentUser.mockReturnValue({
         data: 'data' in currentUser ? currentUser.data : { isEmailConfirmed: true },
         isLoading: currentUser.isLoading ?? false,
@@ -48,6 +74,7 @@ function setProtectedMocks(currentUser: QueryMockInput = {}, consents: QueryMock
         error: consents.error ?? null,
         refetch: vi.fn(),
     });
+    setNoticesMocks(notices);
 }
 
 function setPermissionsMocks(overrides: QueryMockInput & { can?: (code: string) => boolean } = {}) {
@@ -113,6 +140,11 @@ describe('[INTEGRATION TEST]: guardas de rota', () => {
         useAuthStore.setState({ accessToken: null, status: 'loading' });
         setProtectedMocks();
         setPermissionsMocks();
+        mocks.useMarkNoticeViewed.mockReturnValue({
+            mutateAsync: vi.fn().mockResolvedValue(undefined),
+            isPending: false,
+        });
+        mocks.useLogout.mockReturnValue({ logout: vi.fn(), isLoggingOut: false });
     });
 
     describe('ProtectedRoute', () => {
@@ -214,6 +246,91 @@ describe('[INTEGRATION TEST]: guardas de rota', () => {
             useAuthStore.setState({ accessToken: 't', status: 'authenticated' });
             renderGuard(element);
             expect(screen.getByText('conteudo protegido')).toBeInTheDocument();
+        });
+
+        it('exibe carregamento enquanto busca os avisos do usuário', () => {
+            useAuthStore.setState({ accessToken: 't', status: 'authenticated' });
+            setProtectedMocks({}, {}, { isLoading: true });
+            renderGuard(element);
+            expectSpinner();
+        });
+
+        it('redireciona para o login quando os avisos retornam 401', () => {
+            useAuthStore.setState({ accessToken: 't', status: 'authenticated' });
+            setProtectedMocks({}, {}, { isError: true, error: axiosError(401) });
+            renderGuard(element);
+            expect(screen.getByText('tela login')).toBeInTheDocument();
+        });
+
+        it('redireciona para indisponibilidade em erro de avisos sem dados em cache', () => {
+            useAuthStore.setState({ accessToken: 't', status: 'authenticated' });
+            setProtectedMocks({}, {}, { data: null, isError: true, error: axiosError(500) });
+            renderGuard(element);
+            expect(screen.getByText('erro 503')).toBeInTheDocument();
+        });
+
+        it('mantém o conteúdo quando a atualização de avisos falha com dados em cache', () => {
+            useAuthStore.setState({ accessToken: 't', status: 'authenticated' });
+            setProtectedMocks({}, {}, { isError: true, error: axiosError(500) });
+            renderGuard(element);
+            expect(screen.getByText('conteudo protegido')).toBeInTheDocument();
+        });
+
+        it('bloqueia todo o conteúdo quando existe aviso bloqueante pendente', async () => {
+            useAuthStore.setState({ accessToken: 't', status: 'authenticated' });
+            const mutateAsync = vi.fn().mockResolvedValue(undefined);
+            mocks.useMarkNoticeViewed.mockReturnValue({ mutateAsync, isPending: false });
+            setProtectedMocks(
+                {},
+                {},
+                {
+                    data: [
+                        {
+                            id: 'notice-blocking',
+                            title: 'Manutenção obrigatória',
+                            message: 'Leia antes de continuar.',
+                            isBlocking: true,
+                            expiresAt: null,
+                            createdAt: '2026-12-29T12:00:00.000Z',
+                            viewedAt: null,
+                        },
+                    ],
+                },
+            );
+            renderGuard(element);
+
+            expect(screen.queryByText('conteudo protegido')).not.toBeInTheDocument();
+            const dialog = screen.getByRole('alertdialog');
+            expect(dialog).toHaveTextContent('Manutenção obrigatória');
+            expect(dialog).toHaveTextContent('Leia antes de continuar.');
+
+            fireEvent.click(screen.getByRole('button', { name: 'Estou ciente' }));
+            await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith('notice-blocking'));
+        });
+
+        it('libera o conteúdo quando o aviso bloqueante já foi visualizado', () => {
+            useAuthStore.setState({ accessToken: 't', status: 'authenticated' });
+            setProtectedMocks(
+                {},
+                {},
+                {
+                    data: [
+                        {
+                            id: 'notice-blocking',
+                            title: 'Manutenção obrigatória',
+                            message: 'Leia antes de continuar.',
+                            isBlocking: true,
+                            expiresAt: null,
+                            createdAt: '2026-12-29T12:00:00.000Z',
+                            viewedAt: '2026-12-29T12:05:00.000Z',
+                        },
+                    ],
+                },
+            );
+            renderGuard(element);
+
+            expect(screen.getByText('conteudo protegido')).toBeInTheDocument();
+            expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
         });
     });
 
