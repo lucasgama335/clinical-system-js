@@ -267,18 +267,53 @@ describe('[UNIT TEST]: DocumentSignatureService', () => {
         expect(decodeURIComponent(summary.signers[0]?.waMeUrl ?? '')).toContain('https://assina.ae/abc');
     });
 
-    it('bloqueia atestado e receituário de controle especial', async () => {
-        document = makeDocument({
-            type: 'medical_certificate',
-            payload: { purpose: 'work_leave', daysOff: 1, startDate: '2026-12-21', cidCode: null, includeCid: false, observations: null },
-        });
-        await expect(service.createForDocument(PATIENT_ID, DOCUMENT_ID, DOCTOR_ID)).rejects.toMatchObject({ statusCode: 400, code: 'DOCUMENT_NOT_ELIGIBLE' });
+    it('permite solicitar assinatura do atestado apenas pelo profissional e bloqueia receituário de controle especial', async () => {
         document = makeDocument({
             type: 'prescription',
             payload: { prescriptionKind: 'special_control', items: [], generalInstructions: null },
         });
         await expect(service.createForDocument(PATIENT_ID, DOCUMENT_ID, DOCTOR_ID)).rejects.toMatchObject({ statusCode: 400, code: 'DOCUMENT_NOT_ELIGIBLE' });
         expect(autentique.createDocument).not.toHaveBeenCalled();
+
+        patient = makePatient({ birthDate: '2015-01-01', isIncapable: true, legalGuardianName: null, legalGuardianPhone: null, phone: '' });
+        document = makeDocument({
+            type: 'medical_certificate',
+            title: 'Atestado Médico — 3 dias',
+            payload: {
+                purpose: 'work_leave',
+                daysOff: 3,
+                startDate: '2026-12-21',
+                cidCode: 'J06.9',
+                includeCid: true,
+                observations: 'Repouso recomendado.',
+            },
+        });
+        const summary = await service.createForDocument(PATIENT_ID, DOCUMENT_ID, DOCTOR_ID);
+
+        expect(summary.signers).toHaveLength(1);
+        expect(summary.signers[0]).toMatchObject({
+            role: 'professional',
+            name: 'Ana Cardoso',
+            status: 'pending',
+            signatureUrl: 'https://assina.ae/abc',
+        });
+        expect(autentique.createDocument).toHaveBeenCalledWith(
+            expect.objectContaining({ signers: [{ name: 'Ana Cardoso' }] }),
+        );
+        expect(enqueue).toHaveBeenCalledWith(
+            expect.objectContaining({ recipientType: 'signature_professional' }),
+        );
+    });
+
+    it('permite anexar arquivo já assinado para atestado médico', async () => {
+        document = makeDocument({
+            type: 'medical_certificate',
+            payload: { purpose: 'work_leave', daysOff: 1, startDate: '2026-12-21', cidCode: null, includeCid: false, observations: null },
+        });
+
+        const summary = await service.uploadSignedForDocument(PATIENT_ID, DOCUMENT_ID, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', DOCTOR_ID);
+
+        expect(summary).toMatchObject({ method: 'upload', status: 'signed' });
     });
 
     it('usa o responsável legal para menor de idade e inclui o autor da evolução quando solicitado', async () => {

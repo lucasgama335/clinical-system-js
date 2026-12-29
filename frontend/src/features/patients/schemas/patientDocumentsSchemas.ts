@@ -105,10 +105,37 @@ export const patientDocumentSingleResponseSchema = z.object({
     document: apiPatientDocumentSchema,
 });
 
+export const savedPrescriptionMedicationSchema = z.object({
+    id: z.string(),
+    medication: z.string(),
+    dosage: z.string(),
+    route: z.string().nullable(),
+    frequency: z.string(),
+    duration: z.string(),
+    quantity: z.string().nullable(),
+    instructions: z.string().nullable(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+});
+
+export const prescriptionMedicationsListResponseSchema = z.object({
+    medications: z.array(savedPrescriptionMedicationSchema),
+    meta: z.object({
+        page: z.number(),
+        limit: z.number(),
+        total: z.number(),
+        totalPages: z.number(),
+    }),
+});
+
+export const prescriptionMedicationResponseSchema = z.object({
+    medication: savedPrescriptionMedicationSchema,
+});
+
 const CID10_REGEX = /^[A-Z]\d{2}(?:\.\d{1,2})?$/i;
 const TIME_HHMM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-const prescriptionItemFormSchema = z.object({
+export const prescriptionItemFormSchema = z.object({
     medication: z
         .string()
         .trim()

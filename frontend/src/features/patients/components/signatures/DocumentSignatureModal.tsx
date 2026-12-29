@@ -535,7 +535,7 @@ export function DocumentSignatureModal({
                     </p>
                 ) : (
                     <p>
-                        A solicitação será enviada para assinatura do{' '}
+                        A solicitação será enviada apenas para assinatura do{' '}
                         <strong className="text-slate-900 dark:text-white">
                             profissional responsável
                         </strong>{' '}

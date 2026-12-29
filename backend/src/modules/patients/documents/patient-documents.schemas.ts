@@ -101,7 +101,7 @@ const medicalCertificatePayloadFields = {
     observations: optionalNullableTrimmed(1500, 'As observações do atestado devem ter no máximo 1500 caracteres.'),
 };
 
-const prescriptionItemSchema = z.object({
+export const prescriptionItemSchema = z.object({
     medication: z
         .string({ error: 'Informe o nome do medicamento.' })
         .trim()

@@ -421,6 +421,20 @@
       "when": 1798517624097,
       "tag": "0059_set_default_professional_commission",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1798565423634,
+      "tag": "0060_add_budget_contract_templates",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1798568292705,
+      "tag": "0061_add_saved_prescription_medications",
+      "breakpoints": true
     }
   ]
 }

@@ -135,6 +135,50 @@ export interface ApiPatientDocument {
     signature?: ApiDocumentSignature | null;
 }
 
+export interface SavedPrescriptionMedication {
+    id: string;
+    medication: string;
+    dosage: string;
+    route: string | null;
+    frequency: string;
+    duration: string;
+    quantity: string | null;
+    instructions: string | null;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface SavePrescriptionMedicationPayload {
+    medication: string;
+    dosage: string;
+    route: string | null;
+    frequency: string;
+    duration: string;
+    quantity: string | null;
+    instructions: string | null;
+}
+
+export interface UpdatePrescriptionMedicationPayload
+    extends Partial<SavePrescriptionMedicationPayload> {
+    expectedUpdatedAt?: string;
+}
+
+export interface PrescriptionMedicationsListQueryParams {
+    page?: number;
+    limit?: number;
+    search?: string;
+}
+
+export interface PrescriptionMedicationsListResponse {
+    medications: SavedPrescriptionMedication[];
+    meta: {
+        page: number;
+        limit: number;
+        total: number;
+        totalPages: number;
+    };
+}
+
 export type PatientDocumentCountsByType = Record<PatientDocumentType, number>;
 
 export interface PatientDocumentsFilterParams {

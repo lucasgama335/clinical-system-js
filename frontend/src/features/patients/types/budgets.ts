@@ -199,3 +199,38 @@ export interface SaveBudgetContractPayload {
     snapshot: BudgetContractEditableSnapshot;
     expectedUpdatedAt?: string;
 }
+
+export interface BudgetContractTemplateSummary {
+    id: string;
+    name: string;
+    title: string;
+    allowPatientSignature: boolean;
+    allowProfessionalSignature: boolean;
+    isDefault: boolean;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface BudgetContractTemplate extends BudgetContractTemplateSummary {
+    content: BudgetRichTextDocument;
+}
+
+export interface BudgetContractTemplatesListQueryParams {
+    page?: number;
+    limit?: number;
+    search?: string;
+}
+
+export interface SaveBudgetContractTemplatePayload {
+    name: string;
+    title: string;
+    content: BudgetRichTextDocument;
+    allowPatientSignature: boolean;
+    allowProfessionalSignature: boolean;
+    isDefault: boolean;
+}
+
+export interface UpdateBudgetContractTemplatePayload
+    extends Partial<SaveBudgetContractTemplatePayload> {
+    expectedUpdatedAt?: string;
+}

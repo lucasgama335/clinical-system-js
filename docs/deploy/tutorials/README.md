@@ -14,6 +14,7 @@ Cada etapa explica **o que estamos fazendo**, **por que é necessário** e **o q
 - [ci-cd.md](./ci-cd.md) — Guia de CI/CD com GitHub Actions para deploy automático e sequencial nas 2 VPS.
 - [monitoramento.md](./monitoramento.md) — Guia de monitoramento no dia a dia (status dos serviços, leitura de logs, disco/RAM, backups e solução de problemas).
 - [demo-ngrok.md](./demo-ngrok.md) — Guia rápido para demonstrar a aplicação localmente para clientes usando ngrok (sem precisar de VPS).
+- [deploy-sem-dominio.md](./deploy-sem-dominio.md) — Guia de deploy em VPS com HTTPS direto no IP (Caddy + Let's Encrypt shortlived), sem precisar de domínio.
 
 ---
 

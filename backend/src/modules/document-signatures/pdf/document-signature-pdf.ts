@@ -65,6 +65,13 @@ const CONSULTATION_LABELS: Record<string, string> = {
     authorized_follow_up: 'Retorno Autorizado',
 };
 
+const MEDICAL_CERTIFICATE_PURPOSE_LABELS: Record<string, string> = {
+    work_leave: 'Afastamento de atividades laborais',
+    school_leave: 'Afastamento de atividades escolares',
+    physical_activity: 'Dispensa de atividades físicas',
+    other: 'Outros fins clínicos',
+};
+
 function createDocument(title: string, subject: string): PDFKit.PDFDocument {
     const doc = new PDFDocument({
         size: 'A4',
@@ -221,7 +228,33 @@ export function renderPatientDocumentPdf(input: DocumentPdfInput): Promise<Buffe
             addHeader(doc, title, `Emitido em ${formatDateTime(document.issuedAt)}${document.department?.name ? ` • ${document.department.name}` : ''}`);
             addPatientBox(doc, patient);
 
-            if (document.type === 'prescription' && 'items' in payload) {
+            if (document.type === 'medical_certificate' && 'purpose' in payload) {
+                const contentWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
+                const purposeText = MEDICAL_CERTIFICATE_PURPOSE_LABELS[payload.purpose] ?? payload.purpose;
+                const startDate = formatDate(payload.startDate, { day: '2-digit', month: '2-digit', year: 'numeric' });
+                const issuedDate = formatDate(document.issuedAt, { day: '2-digit', month: '2-digit', year: 'numeric' });
+                const daysSentence = payload.daysOff
+                    ? `necessitando de afastamento de suas atividades por ${payload.daysOff} (${payload.daysOff === 1 ? 'um dia' : `${payload.daysOff} dias`}), a contar de ${startDate}`
+                    : `estando em acompanhamento clínico a partir de ${startDate}`;
+                doc.font('Helvetica')
+                    .fontSize(11)
+                    .fillColor(COLOR_TEXT)
+                    .text(
+                        `Atesto, para os devidos fins de ${purposeText.toLowerCase()}, que o(a) paciente ${patientDisplayName(patient)}, inscrito(a) no CPF sob o nº ${formatCpf(patient.cpf)}, foi atendido(a) nesta unidade em ${issuedDate}, ${daysSentence}.`,
+                        { width: contentWidth, align: 'justify' },
+                    );
+                doc.moveDown(0.8);
+                if (payload.includeCid && payload.cidCode) {
+                    addSection(
+                        doc,
+                        `CID-10: ${payload.cidCode}`,
+                        'Diagnóstico informado mediante solicitação e ciência expressa do(a) paciente ou responsável legal (Resolução CFM nº 1.658/2002).',
+                    );
+                }
+                if (payload.observations) {
+                    addSection(doc, 'Observações clínicas', payload.observations);
+                }
+            } else if (document.type === 'prescription' && 'items' in payload) {
                 doc.font('Helvetica-Bold').fontSize(11).fillColor(COLOR_TEXT).text(document.title);
                 doc.moveDown(0.5);
                 payload.items.forEach((item, index) => {

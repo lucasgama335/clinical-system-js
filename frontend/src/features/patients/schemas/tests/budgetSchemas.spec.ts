@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+    budgetContractTemplateResponseSchema,
+    budgetContractTemplatesListResponseSchema,
     patientBudgetContractResponseSchema,
     patientBudgetResponseSchema,
     patientBudgetsListResponseSchema,
@@ -116,5 +118,34 @@ describe('[UNIT TEST]: Orçamentos no frontend - schemas de resposta', () => {
 
     it('rejeita payload de orçamento com status inválido', () => {
         expect(() => patientBudgetsListResponseSchema.parse({ budgets: [{ ...baseSummary, status: 'cancelled' }] })).toThrow();
+    });
+
+    it('valida listagem e detalhe de modelos de contrato', () => {
+        const summary = {
+            id: 'template-1',
+            name: 'Modelo padrão',
+            title: 'Contrato',
+            allowPatientSignature: true,
+            allowProfessionalSignature: false,
+            isDefault: true,
+            createdAt: '2026-12-28T12:00:00.000Z',
+            updatedAt: '2026-12-28T12:00:00.000Z',
+        };
+        const list = budgetContractTemplatesListResponseSchema.parse({
+            templates: [summary],
+            meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+        });
+        expect(list.templates[0]?.isDefault).toBe(true);
+
+        const detail = budgetContractTemplateResponseSchema.parse({
+            template: {
+                ...summary,
+                content: {
+                    type: 'doc',
+                    content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Contrato' }] }],
+                },
+            },
+        });
+        expect(detail.template.content.type).toBe('doc');
     });
 });

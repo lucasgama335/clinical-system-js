@@ -20,12 +20,14 @@ import { DrizzleFinancialOrdersRepository } from '@/modules/financial/repositori
 import { DrizzlePaymentMethodsRepository } from '@/modules/financial/repositories/payment-methods.repository';
 import { DrizzleProfessionalCommissionsRepository } from '@/modules/financial/repositories/professional-commissions.repository';
 import { DrizzleProfessionalPayoutsRepository } from '@/modules/financial/repositories/professional-payouts.repository';
+import { DrizzleBudgetContractTemplatesRepository } from '@/modules/patients/budgets/budget-contract-templates.repository';
 import { DrizzlePatientBudgetsRepository, DrizzlePatientBudgetContractsRepository } from '@/modules/patients/budgets/patient-budgets.repository';
 import { DrizzlePatientAnthropometryRepository } from '@/modules/patients/anthropometry/patient-anthropometry.repository';
 import { DrizzlePatientClinicalEvolutionsRepository } from '@/modules/patients/clinical-evolutions/patient-clinical-evolutions.repository';
 import { DrizzlePatientClinicalProfileRepository } from '@/modules/patients/clinical-profile/patient-clinical-profile.repository';
 import { DrizzlePatientDocumentsRepository } from '@/modules/patients/documents/patient-documents.repository';
 import { DrizzlePatientFilesRepository } from '@/modules/patients/files/patient-files.repository';
+import { DrizzlePrescriptionMedicationsRepository } from '@/modules/patients/prescription-medications/prescription-medications.repository';
 import { DrizzlePatientAccessGrantsRepository } from '@/modules/patients/grants/patient-access-grants.repository';
 import { DrizzlePatientClinicalEvolutionGrantsRepository } from '@/modules/patients/grants/patient-clinical-evolution-grants.repository';
 import { DrizzlePatientOdontogramRepository } from '@/modules/patients/odontogram/patient-odontogram.repository';
@@ -66,6 +68,7 @@ export const patientsRepository = new DrizzlePatientsRepository(databaseInstance
 export const patientTimelineRepository = new DrizzlePatientTimelineRepository(databaseInstance);
 export const patientClinicalProfileRepository = new DrizzlePatientClinicalProfileRepository(databaseInstance);
 export const patientDocumentsRepository = new DrizzlePatientDocumentsRepository(databaseInstance);
+export const prescriptionMedicationsRepository = new DrizzlePrescriptionMedicationsRepository(databaseInstance);
 export const patientFilesRepository = new DrizzlePatientFilesRepository(databaseInstance);
 export const patientOdontogramRepository = new DrizzlePatientOdontogramRepository(databaseInstance);
 export const patientAnthropometryRepository = new DrizzlePatientAnthropometryRepository(databaseInstance);
@@ -74,6 +77,7 @@ export const patientClinicalEvolutionsRepository = new DrizzlePatientClinicalEvo
 export const patientClinicalEvolutionGrantsRepository = new DrizzlePatientClinicalEvolutionGrantsRepository(databaseInstance);
 export const patientBudgetsRepository = new DrizzlePatientBudgetsRepository(databaseInstance);
 export const patientBudgetContractsRepository = new DrizzlePatientBudgetContractsRepository(databaseInstance);
+export const budgetContractTemplatesRepository = new DrizzleBudgetContractTemplatesRepository(databaseInstance);
 export const patientAccessGrantsRepository = new DrizzlePatientAccessGrantsRepository(databaseInstance);
 export const appointmentsRepository = new DrizzleAppointmentsRepository(databaseInstance);
 export const appointmentGrantsRepository = new DrizzleAppointmentGrantsRepository(databaseInstance);

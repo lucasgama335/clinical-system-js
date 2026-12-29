@@ -10,6 +10,8 @@ export const PERMISSIONS = {
     BUDGETS_SHOW: 'budgets:show',
     BUDGETS_MANAGE: 'budgets:manage',
     BUDGETS_MANAGE_ALL: 'budgets:manage-all',
+    BUDGET_CONTRACT_TEMPLATES_SHOW: 'budget-contract-templates:show',
+    BUDGET_CONTRACT_TEMPLATES_MANAGE: 'budget-contract-templates:manage',
     DASHBOARD_ADMIN: 'dashboard:admin',
     DENTAL_FOLLOWUPS_SHOW: 'dental-followups:show',
     DENTAL_FOLLOWUPS_MANAGE: 'dental-followups:manage',

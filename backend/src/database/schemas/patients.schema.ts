@@ -459,6 +459,33 @@ export const patientDocuments = pgTable(
     ],
 );
 
+export const savedPrescriptionMedications = pgTable(
+    'saved_prescription_medications',
+    {
+        id: uuid('id').defaultRandom().primaryKey(),
+        ownerUserId: uuid('owner_user_id')
+            .notNull()
+            .references(() => users.id, { onDelete: 'cascade' }),
+        medication: varchar('medication', { length: 200 }).notNull(),
+        dosage: varchar('dosage', { length: 120 }).notNull(),
+        route: varchar('route', { length: 80 }),
+        frequency: varchar('frequency', { length: 160 }).notNull(),
+        duration: varchar('duration', { length: 120 }).notNull(),
+        quantity: varchar('quantity', { length: 80 }),
+        instructions: varchar('instructions', { length: 500 }),
+        createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+        updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    },
+    (table) => [
+        uniqueIndex('saved_prescription_medications_owner_medication_dosage_uidx').on(
+            table.ownerUserId,
+            sql`lower(${table.medication})`,
+            sql`lower(${table.dosage})`,
+        ),
+        index('saved_prescription_medications_owner_medication_idx').on(table.ownerUserId, table.medication),
+    ],
+);
+
 export const patientOdontograms = pgTable(
     'patient_odontograms',
     {

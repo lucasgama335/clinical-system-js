@@ -80,6 +80,12 @@ const controllerMocks = vi.hoisted(() => ({
         update: vi.fn((_req, res) => res.status(200).json({ evolution: {} })),
         delete: vi.fn((_req, res) => res.status(204).send()),
     },
+    prescriptionMedications: {
+        list: vi.fn((_req, res) => res.status(200).json({ medications: [], meta: {} })),
+        create: vi.fn((_req, res) => res.status(201).json({ medication: {} })),
+        update: vi.fn((_req, res) => res.status(200).json({ medication: {} })),
+        delete: vi.fn((_req, res) => res.status(204).send()),
+    },
     documents: {
         list: vi.fn((_req, res) => res.status(200).json({ documents: [], meta: {} })),
         printOne: vi.fn((_req, res) => res.status(200).json({ document: {} })),
@@ -152,10 +158,22 @@ const controllerMocks = vi.hoisted(() => ({
         getContract: vi.fn((_req, res) => res.status(200).json({ contract: null })),
         saveContract: vi.fn((_req, res) => res.status(200).json({ contract: {} })),
     },
+    budgetContractTemplates: {
+        list: vi.fn((_req, res) => res.status(200).json({ templates: [], meta: {} })),
+        show: vi.fn((_req, res) => res.status(200).json({ template: {} })),
+        create: vi.fn((_req, res) => res.status(201).json({ template: {} })),
+        update: vi.fn((_req, res) => res.status(200).json({ template: {} })),
+        delete: vi.fn((_req, res) => res.status(204).send()),
+    },
 }));
 
 vi.mock('../budgets/patient-budgets.composition', () => ({
     patientBudgetsController: controllerMocks.budgets,
+    budgetContractTemplatesController: controllerMocks.budgetContractTemplates,
+}));
+
+vi.mock('../prescription-medications/prescription-medications.composition', () => ({
+    prescriptionMedicationsController: controllerMocks.prescriptionMedications,
 }));
 
 vi.mock('@/common/composition-root', async () => {
@@ -260,6 +278,85 @@ describe('[INTEGRATION TEST]: Patients Routes - Ordenação de Rotas, RBAC, Vali
         expect(attendanceRes.status).toBe(200);
         expect(controllerMocks.evolutions.attendanceStatus).toHaveBeenCalledOnce();
         expect(controllerMocks.evolutions.show).not.toHaveBeenCalled();
+    });
+
+    it('RBAC modelos de contrato: exige permissões específicas e impede captura pela rota /:id', async () => {
+        const templateBody = {
+            name: 'Modelo',
+            title: 'Contrato',
+            content: {
+                type: 'doc',
+                content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Contrato' }] }],
+            },
+        };
+        authState.permissions = [];
+        expect((await request(server).get('/api/patients/budget-contract-templates')).status).toBe(403);
+        expect((await request(server).post('/api/patients/budget-contract-templates').send(templateBody)).status).toBe(403);
+
+        authState.permissions = ['budget-contract-templates:show'];
+        expect((await request(server).get('/api/patients/budget-contract-templates')).status).toBe(200);
+        expect(
+            (await request(server).get(`/api/patients/budget-contract-templates/${GRANT_UUID}`)).status,
+        ).toBe(200);
+        expect((await request(server).post('/api/patients/budget-contract-templates').send(templateBody)).status).toBe(403);
+        expect(controllerMocks.patients.show).not.toHaveBeenCalled();
+
+        authState.permissions = ['budget-contract-templates:manage'];
+        expect(
+            (await request(server).post('/api/patients/budget-contract-templates').send(templateBody)).status,
+        ).toBe(201);
+        expect(
+            (await request(server).put(`/api/patients/budget-contract-templates/${GRANT_UUID}`).send({ title: 'Novo' })).status,
+        ).toBe(200);
+        expect(
+            (await request(server).delete(`/api/patients/budget-contract-templates/${GRANT_UUID}`)).status,
+        ).toBe(204);
+    });
+
+    it('RBAC medicamentos salvos: exige medical-records:show para listar e show+update para salvar/atualizar/excluir', async () => {
+        const body = {
+            medication: 'Dipirona sódica',
+            dosage: '500 mg',
+            frequency: '1 cp de 6/6h',
+            duration: '5 dias',
+        };
+        authState.permissions = [];
+        expect((await request(server).get('/api/patients/prescription-medications')).status).toBe(403);
+        expect((await request(server).post('/api/patients/prescription-medications').send(body)).status).toBe(403);
+
+        authState.permissions = ['medical-records:show'];
+        expect((await request(server).get('/api/patients/prescription-medications')).status).toBe(200);
+        expect(
+            (await request(server).post('/api/patients/prescription-medications').send(body)).status,
+        ).toBe(403);
+        expect(
+            (await request(server).put(`/api/patients/prescription-medications/${GRANT_UUID}`).send({ duration: '7 dias' })).status,
+        ).toBe(403);
+        expect(
+            (await request(server).delete(`/api/patients/prescription-medications/${GRANT_UUID}`)).status,
+        ).toBe(403);
+
+        authState.permissions = ['medical-records:show', 'medical-records:update'];
+        expect(
+            (await request(server).post('/api/patients/prescription-medications').send(body)).status,
+        ).toBe(201);
+        expect(
+            (await request(server).put(`/api/patients/prescription-medications/${GRANT_UUID}`).send({ duration: '7 dias' })).status,
+        ).toBe(200);
+        expect(
+            (await request(server).delete(`/api/patients/prescription-medications/${GRANT_UUID}`)).status,
+        ).toBe(204);
+        expect((await request(server).get('/api/patients/prescription-medications?limit=101')).status).toBe(400);
+        expect(
+            (await request(server).post('/api/patients/prescription-medications').send({ medication: 'A' })).status,
+        ).toBe(400);
+        expect(
+            (await request(server).put('/api/patients/prescription-medications/nao-uuid').send({ duration: '7 dias' })).status,
+        ).toBe(400);
+        expect(
+            (await request(server).put(`/api/patients/prescription-medications/${GRANT_UUID}`).send({})).status,
+        ).toBe(400);
+        expect(controllerMocks.patients.show).not.toHaveBeenCalled();
     });
 
     it('RBAC Access Grants & Attendance Status: deve exigir patients:grants-manage em /access-grants e clinical-evolutions:create em /attendance-status', async () => {

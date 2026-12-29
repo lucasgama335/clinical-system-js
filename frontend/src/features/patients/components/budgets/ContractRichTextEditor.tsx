@@ -15,7 +15,7 @@ import {
     Underline,
     Undo2,
 } from 'lucide-react';
-import { useId } from 'react';
+import { useEffect, useId, useRef } from 'react';
 
 interface ContractRichTextEditorProps {
     value: BudgetRichTextDocument;
@@ -63,6 +63,7 @@ export function ContractRichTextEditor({
     ariaLabel = 'Conteúdo do contrato',
 }: ContractRichTextEditorProps) {
     const editorId = useId();
+    const latestValueRef = useRef(value);
     const editor: Editor | null = useEditor({
         editable: !readOnly,
         extensions: [
@@ -89,9 +90,23 @@ export function ContractRichTextEditor({
             },
         },
         onUpdate: ({ editor: current }) => {
-            onChange(current.getJSON() as BudgetRichTextDocument);
+            const next = current.getJSON() as BudgetRichTextDocument;
+            if (JSON.stringify(next) === JSON.stringify(latestValueRef.current)) return;
+            onChange(next);
         },
     });
+
+    useEffect(() => {
+        latestValueRef.current = value;
+        if (!editor) return;
+        if (JSON.stringify(editor.getJSON()) === JSON.stringify(value)) return;
+        editor.commands.setContent(value, { emitUpdate: false });
+    }, [editor, value]);
+
+    useEffect(() => {
+        if (!editor) return;
+        editor.setEditable(!readOnly);
+    }, [editor, readOnly]);
 
     if (!editor) {
         return (

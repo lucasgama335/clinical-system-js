@@ -54,9 +54,22 @@ describe('[UNIT TEST]: geração de PDF para assinatura digital', () => {
                 observations: null,
             },
         } as PatientDocumentItem;
+        const medicalCertificate = {
+            ...baseDocument,
+            type: 'medical_certificate',
+            title: 'Atestado Médico — 3 dias',
+            payload: {
+                purpose: 'work_leave',
+                daysOff: 3,
+                startDate: '2026-12-21',
+                cidCode: 'J06.9',
+                includeCid: true,
+                observations: 'Repouso recomendado.',
+            },
+        } as PatientDocumentItem;
         const signatures = [{ name: 'Dra. Ana Cardoso', detail: 'CRM-SP 12345', caption: 'Assinatura do profissional' }];
 
-        for (const document of [prescription, attendance, companion]) {
+        for (const document of [medicalCertificate, prescription, attendance, companion]) {
             const pdf = await renderPatientDocumentPdf({ patient, document, signatures });
             expect(pdf.subarray(0, 4).toString()).toBe('%PDF');
             expect(pdf.byteLength).toBeGreaterThan(1000);

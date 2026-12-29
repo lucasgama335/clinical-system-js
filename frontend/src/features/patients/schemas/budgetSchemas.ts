@@ -218,4 +218,33 @@ export const patientBudgetContractResponseSchema = z.object({
     contract: apiBudgetContractSchema.nullable(),
 });
 
+export const budgetContractTemplateSummarySchema = z.object({
+    id: z.string(),
+    name: z.string(),
+    title: z.string(),
+    allowPatientSignature: z.boolean(),
+    allowProfessionalSignature: z.boolean(),
+    isDefault: z.boolean(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+});
+
+export const budgetContractTemplateSchema = budgetContractTemplateSummarySchema.extend({
+    content: richTextDocumentSchema,
+});
+
+export const budgetContractTemplatesListResponseSchema = z.object({
+    templates: z.array(budgetContractTemplateSummarySchema),
+    meta: z.object({
+        page: z.number(),
+        limit: z.number(),
+        total: z.number(),
+        totalPages: z.number(),
+    }),
+});
+
+export const budgetContractTemplateResponseSchema = z.object({
+    template: budgetContractTemplateSchema,
+});
+
 export type EditableContractSnapshot = BudgetContractEditableSnapshot;

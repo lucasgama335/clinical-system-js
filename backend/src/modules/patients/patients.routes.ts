@@ -23,8 +23,22 @@ import {
     savePatientBudgetContractSchema,
     updatePatientBudgetSchema,
 } from './budgets/patient-budgets.schemas';
-import { patientBudgetsController } from './budgets/patient-budgets.composition';
+import {
+    budgetContractTemplatesController,
+    patientBudgetsController,
+} from './budgets/patient-budgets.composition';
+import {
+    budgetContractTemplatesListQuerySchema,
+    createBudgetContractTemplateSchema,
+    updateBudgetContractTemplateSchema,
+} from './budgets/budget-contract-templates.schemas';
 import { createPatientFileSchema, patientFileParamsSchema, patientFilesListQuerySchema } from './files/patient-files.schemas';
+import { prescriptionMedicationsController } from './prescription-medications/prescription-medications.composition';
+import {
+    prescriptionMedicationsListQuerySchema,
+    savePrescriptionMedicationSchema,
+    updatePrescriptionMedicationSchema,
+} from './prescription-medications/prescription-medications.schemas';
 import { createPatientAccessGrantSchema, listPatientAccessGrantsQuerySchema, patientAccessGrantIdParamSchema } from './grants/patient-access-grants.schemas';
 import { createClinicalEvolutionGrantSchema, grantIdParamSchema, listClinicalEvolutionGrantsQuerySchema } from './grants/patient-clinical-evolution-grants.schemas';
 import { createPatientOdontogramSchema, patientOdontogramParamsSchema, updatePatientOdontogramSchema } from './odontogram/patient-odontogram.schemas';
@@ -62,6 +76,11 @@ const EVOLUTION_AI_IMPROVE_PERMISSIONS = [
     PERMISSIONS.CLINICAL_EVOLUTIONS_UPDATE_ALL,
 ];
 const BUDGET_ACCESS_PERMISSIONS = [PERMISSIONS.BUDGETS_SHOW, PERMISSIONS.BUDGETS_MANAGE, PERMISSIONS.BUDGETS_MANAGE_ALL];
+const BUDGET_CONTRACT_TEMPLATE_VIEW_PERMISSIONS = [
+    PERMISSIONS.BUDGET_CONTRACT_TEMPLATES_SHOW,
+    PERMISSIONS.BUDGET_CONTRACT_TEMPLATES_MANAGE,
+];
+const MEDICAL_RECORD_UPDATE_PERMISSIONS = [PERMISSIONS.MEDICAL_RECORDS_SHOW, PERMISSIONS.MEDICAL_RECORDS_UPDATE];
 
 export const patientsRoutes = Router();
 
@@ -89,6 +108,71 @@ patientsRoutes.delete(
     patientsLimiters.deleteUser.middleware,
     validateParamsMiddleware(patientAccessGrantIdParamSchema),
     patientAccessGrantsController.revoke,
+);
+patientsRoutes.get(
+    '/budget-contract-templates',
+    authorizeAny(BUDGET_CONTRACT_TEMPLATE_VIEW_PERMISSIONS),
+    patientsLimiters.readListUser.middleware,
+    validateQueryMiddleware(budgetContractTemplatesListQuerySchema),
+    budgetContractTemplatesController.list,
+);
+patientsRoutes.get(
+    '/budget-contract-templates/:id',
+    authorizeAny(BUDGET_CONTRACT_TEMPLATE_VIEW_PERMISSIONS),
+    patientsLimiters.readDetailUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    budgetContractTemplatesController.show,
+);
+patientsRoutes.post(
+    '/budget-contract-templates',
+    authorize([PERMISSIONS.BUDGET_CONTRACT_TEMPLATES_MANAGE]),
+    patientsLimiters.writeUser.middleware,
+    validateDataMiddleware(createBudgetContractTemplateSchema),
+    budgetContractTemplatesController.create,
+);
+patientsRoutes.put(
+    '/budget-contract-templates/:id',
+    authorize([PERMISSIONS.BUDGET_CONTRACT_TEMPLATES_MANAGE]),
+    patientsLimiters.writeUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    validateDataMiddleware(updateBudgetContractTemplateSchema),
+    budgetContractTemplatesController.update,
+);
+patientsRoutes.delete(
+    '/budget-contract-templates/:id',
+    authorize([PERMISSIONS.BUDGET_CONTRACT_TEMPLATES_MANAGE]),
+    patientsLimiters.deleteUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    budgetContractTemplatesController.delete,
+);
+patientsRoutes.get(
+    '/prescription-medications',
+    authorize([PERMISSIONS.MEDICAL_RECORDS_SHOW]),
+    patientsLimiters.readListUser.middleware,
+    validateQueryMiddleware(prescriptionMedicationsListQuerySchema),
+    prescriptionMedicationsController.list,
+);
+patientsRoutes.post(
+    '/prescription-medications',
+    authorize(MEDICAL_RECORD_UPDATE_PERMISSIONS),
+    patientsLimiters.writeUser.middleware,
+    validateDataMiddleware(savePrescriptionMedicationSchema),
+    prescriptionMedicationsController.create,
+);
+patientsRoutes.put(
+    '/prescription-medications/:id',
+    authorize(MEDICAL_RECORD_UPDATE_PERMISSIONS),
+    patientsLimiters.writeUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    validateDataMiddleware(updatePrescriptionMedicationSchema),
+    prescriptionMedicationsController.update,
+);
+patientsRoutes.delete(
+    '/prescription-medications/:id',
+    authorize(MEDICAL_RECORD_UPDATE_PERMISSIONS),
+    patientsLimiters.deleteUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    prescriptionMedicationsController.delete,
 );
 patientsRoutes.get('/', patientsLimiters.readListUser.middleware, validateQueryMiddleware(patientsListQuerySchema), patientsController.list);
 patientsRoutes.get('/evolutions/departments', patientsLimiters.readClinicalEvolutionsUser.middleware, patientClinicalEvolutionsController.listDepartments);

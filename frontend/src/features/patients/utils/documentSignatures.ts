@@ -59,7 +59,7 @@ export const SIGNATURE_SIGNER_STATUS_BADGE_CLASSES: Record<DocumentSignatureSign
     };
 
 export function isDocumentEligibleForSignature(document: ApiPatientDocument): boolean {
-    if (document.type === 'medical_certificate') return false;
+    if (document.type === 'medical_certificate') return true;
     if (document.type === 'prescription') {
         const payload = document.payload as { prescriptionKind?: string };
         return payload.prescriptionKind === 'simple';

@@ -1,10 +1,16 @@
 import { useCurrentUser } from '@/features/auth/api/authQueries';
+import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { formatCentsToBRL } from '@/features/financial/utils/money';
+import {
+    fetchBudgetContractTemplate,
+    useBudgetContractTemplates,
+} from '@/features/patients/api/budgetContractTemplatesApi';
 import {
     useDocumentSignature,
     type DocumentSignatureTarget,
 } from '@/features/patients/api/documentSignaturesApi';
 import { useSavePatientBudgetContract } from '@/features/patients/api/budgetsApi';
+import { PERMISSIONS } from '@/shared/constants/permissions';
 import type {
     ApiBudgetContract,
     ApiPatientBudgetDetail,
@@ -46,8 +52,10 @@ import {
     RefreshCw,
     Save,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ContractRichTextEditor } from './ContractRichTextEditor';
+import { ContractTemplateFormModal } from './ContractTemplateFormModal';
+import { ContractTemplatesManagerModal } from './ContractTemplatesManagerModal';
 
 interface BudgetContractModalProps {
     open: boolean;
@@ -83,6 +91,13 @@ function ContractSnapshotSection({
     );
 }
 
+interface ContractDraftBaseline {
+    title: string;
+    content: BudgetRichTextDocument;
+    allowPatientSignature: boolean;
+    allowProfessionalSignature: boolean;
+}
+
 function BudgetContractModalContent({
     open,
     onClose,
@@ -92,14 +107,24 @@ function BudgetContractModalContent({
     onSaved,
 }: BudgetContractModalProps) {
     const addToast = useAppStore((s) => s.addToast);
+    const { can } = useMyPermissions();
     const { data: currentUser } = useCurrentUser();
     const saveMutation = useSavePatientBudgetContract(patient.id, budget.id);
     const guardianRequired = isGuardianRequiredForPatient(patient);
+    const canShowTemplates =
+        can(PERMISSIONS.BUDGET_CONTRACT_TEMPLATES_SHOW) ||
+        can(PERMISSIONS.BUDGET_CONTRACT_TEMPLATES_MANAGE);
+    const canManageTemplates = can(PERMISSIONS.BUDGET_CONTRACT_TEMPLATES_MANAGE);
+    const canUseTemplates = canShowTemplates || canManageTemplates;
 
-    const [title, setTitle] = useState(budget.contract?.title ?? DEFAULT_CONTRACT_TITLE);
-    const [content, setContent] = useState<BudgetRichTextDocument>(
-        budget.contract?.content ?? DEFAULT_CONTRACT_CONTENT,
-    );
+    const [baseline, setBaseline] = useState<ContractDraftBaseline>(() => ({
+        title: budget.contract?.title ?? DEFAULT_CONTRACT_TITLE,
+        content: budget.contract?.content ?? DEFAULT_CONTRACT_CONTENT,
+        allowPatientSignature: budget.contract?.allowPatientSignature ?? false,
+        allowProfessionalSignature: budget.contract?.allowProfessionalSignature ?? false,
+    }));
+    const [title, setTitle] = useState(baseline.title);
+    const [content, setContent] = useState<BudgetRichTextDocument>(baseline.content);
     const [snapshot, setSnapshot] = useState<BudgetContractEditableSnapshot>(() =>
         buildEditableContractSnapshot({
             contract: budget.contract,
@@ -110,10 +135,10 @@ function BudgetContractModalContent({
         }),
     );
     const [allowPatientSignature, setAllowPatientSignature] = useState(
-        budget.contract?.allowPatientSignature ?? false,
+        baseline.allowPatientSignature,
     );
     const [allowProfessionalSignature, setAllowProfessionalSignature] = useState(
-        budget.contract?.allowProfessionalSignature ?? false,
+        baseline.allowProfessionalSignature,
     );
     const [savedContract, setSavedContract] = useState<ApiBudgetContract | null>(
         budget.contract ?? null,
@@ -121,6 +146,127 @@ function BudgetContractModalContent({
     const [confirmIssuesOpen, setConfirmIssuesOpen] = useState(false);
     const [signatureModalOpen, setSignatureModalOpen] = useState(false);
     const [pdfAction, setPdfAction] = useState<'view' | 'download' | null>(null);
+    const [selectedTemplateId, setSelectedTemplateId] = useState(
+        budget.contract ? '' : '__system__',
+    );
+    const [applyingTemplate, setApplyingTemplate] = useState(false);
+    const [pendingTemplateSelection, setPendingTemplateSelection] = useState<string | null>(null);
+    const [saveAsTemplateOpen, setSaveAsTemplateOpen] = useState(false);
+    const [managerOpen, setManagerOpen] = useState(false);
+    const draftTouchedRef = useRef(false);
+    const autoAppliedDefaultRef = useRef(false);
+
+    const templatesQuery = useBudgetContractTemplates(
+        { page: 1, limit: 100 },
+        open && canUseTemplates,
+    );
+    const templates = useMemo(
+        () => templatesQuery.data?.templates ?? [],
+        [templatesQuery.data],
+    );
+    const defaultTemplate = templates.find((template) => template.isDefault) ?? null;
+    const selectedTemplateValue =
+        selectedTemplateId === '__system__' ||
+        selectedTemplateId === '' ||
+        templatesQuery.isLoading ||
+        templates.some((template) => template.id === selectedTemplateId)
+            ? selectedTemplateId
+            : budget.contract
+              ? ''
+              : '__system__';
+
+    const hasUnsavedDraft =
+        title.trim() !== baseline.title.trim() ||
+        JSON.stringify(content) !== JSON.stringify(baseline.content) ||
+        allowPatientSignature !== baseline.allowPatientSignature ||
+        allowProfessionalSignature !== baseline.allowProfessionalSignature;
+
+    const applyDraft = useCallback((draft: ContractDraftBaseline) => {
+        setTitle(draft.title);
+        setContent(draft.content);
+        setAllowPatientSignature(draft.allowPatientSignature);
+        setAllowProfessionalSignature(draft.allowProfessionalSignature);
+        setBaseline(draft);
+        draftTouchedRef.current = false;
+    }, []);
+
+    useEffect(() => {
+        if (budget.contract || autoAppliedDefaultRef.current || !canUseTemplates) return;
+        if (templatesQuery.isLoading) return;
+        autoAppliedDefaultRef.current = true;
+        if (templatesQuery.isError || !defaultTemplate || draftTouchedRef.current) return;
+        let cancelled = false;
+        void fetchBudgetContractTemplate(defaultTemplate.id)
+            .then((template) => {
+                if (cancelled || draftTouchedRef.current) return;
+                applyDraft({
+                    title: template.title,
+                    content: template.content,
+                    allowPatientSignature: template.allowPatientSignature,
+                    allowProfessionalSignature: template.allowProfessionalSignature,
+                });
+                setSelectedTemplateId(template.id);
+            })
+            .catch(() => {
+                // Falha ao carregar o modelo padrão não impede usar o contrato padrão do sistema.
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [
+        applyDraft,
+        budget.contract,
+        canUseTemplates,
+        defaultTemplate,
+        templatesQuery.isError,
+        templatesQuery.isLoading,
+    ]);
+
+    const applyTemplateValue = async (value: string) => {
+        if (value === '__system__') {
+            applyDraft({
+                title: DEFAULT_CONTRACT_TITLE,
+                content: DEFAULT_CONTRACT_CONTENT,
+                allowPatientSignature: false,
+                allowProfessionalSignature: false,
+            });
+            setSelectedTemplateId('__system__');
+            return;
+        }
+        setApplyingTemplate(true);
+        try {
+            const template = await fetchBudgetContractTemplate(value);
+            applyDraft({
+                title: template.title,
+                content: template.content,
+                allowPatientSignature: template.allowPatientSignature,
+                allowProfessionalSignature: template.allowProfessionalSignature,
+            });
+            setSelectedTemplateId(template.id);
+            addToast({
+                variant: 'info',
+                title: 'Modelo aplicado',
+                description: `O modelo "${template.name}" foi carregado no contrato.`,
+            });
+        } catch (error) {
+            addToast({
+                variant: 'error',
+                title: 'Não foi possível aplicar o modelo',
+                description: getApiErrorMessage(error),
+            });
+        } finally {
+            setApplyingTemplate(false);
+        }
+    };
+
+    const handleTemplateSelection = (value: string) => {
+        if (!value || value === selectedTemplateValue || applyingTemplate) return;
+        if (hasUnsavedDraft) {
+            setPendingTemplateSelection(value);
+            return;
+        }
+        void applyTemplateValue(value);
+    };
 
     const signatureTarget: DocumentSignatureTarget | null = savedContract
         ? { patientId: patient.id, kind: 'budget_contract', targetId: budget.id }
@@ -181,6 +327,12 @@ function BudgetContractModalContent({
                 ...(savedContract ? { expectedUpdatedAt: savedContract.updatedAt } : {}),
             });
             setSavedContract(contract);
+            applyDraft({
+                title: contract.title,
+                content: contract.content,
+                allowPatientSignature: contract.allowPatientSignature,
+                allowProfessionalSignature: contract.allowProfessionalSignature,
+            });
             addToast({
                 variant: 'success',
                 title: savedContract ? 'Contrato atualizado' : 'Contrato gerado',
@@ -513,7 +665,10 @@ function BudgetContractModalContent({
                                 <Switch
                                     checked={allowPatientSignature}
                                     disabled={contractLocked || !canManage}
-                                    onChange={setAllowPatientSignature}
+                                    onChange={(next) => {
+                                        draftTouchedRef.current = true;
+                                        setAllowPatientSignature(next);
+                                    }}
                                     ariaLabel="Permitir assinatura digital do paciente"
                                 />
                             </div>
@@ -529,7 +684,10 @@ function BudgetContractModalContent({
                                 <Switch
                                     checked={allowProfessionalSignature}
                                     disabled={contractLocked || !canManage}
-                                    onChange={setAllowProfessionalSignature}
+                                    onChange={(next) => {
+                                        draftTouchedRef.current = true;
+                                        setAllowProfessionalSignature(next);
+                                    }}
                                     ariaLabel="Permitir assinatura digital do profissional"
                                 />
                             </div>
@@ -538,6 +696,84 @@ function BudgetContractModalContent({
                 </aside>
 
                 <main className="min-w-0 space-y-3">
+                    {canUseTemplates && (
+                        <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-3 dark:border-slate-800 dark:bg-slate-900">
+                            <label
+                                htmlFor="budget-contract-template-select"
+                                className="block text-sm font-medium text-slate-800 dark:text-slate-200"
+                            >
+                                Modelo de contrato
+                            </label>
+                            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                                <div className="min-w-0 flex-1">
+                                    <select
+                                        id="budget-contract-template-select"
+                                        value={selectedTemplateValue}
+                                        disabled={
+                                            contractLocked ||
+                                            !canManage ||
+                                            applyingTemplate ||
+                                            templatesQuery.isLoading
+                                        }
+                                        onChange={(event) =>
+                                            handleTemplateSelection(event.target.value)
+                                        }
+                                        className="block w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-brand-600 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                                    >
+                                        {budget.contract && selectedTemplateId === '' && (
+                                            <option value="">Contrato atual / personalizado</option>
+                                        )}
+                                        <option value="__system__">
+                                            Contrato padrão do sistema
+                                        </option>
+                                        {templates.map((template) => (
+                                            <option key={template.id} value={template.id}>
+                                                {template.name}
+                                                {template.isDefault ? ' (padrão)' : ''}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                {canManageTemplates && (
+                                    <div className="flex flex-wrap gap-2 sm:shrink-0">
+                                        <Button
+                                            type="button"
+                                            variant="secondary"
+                                            size="sm"
+                                            className="min-h-11 rounded-xl"
+                                            disabled={
+                                                contractLocked ||
+                                                !canManage ||
+                                                applyingTemplate
+                                            }
+                                            leftIcon={<Save className="h-3.5 w-3.5" aria-hidden="true" />}
+                                            onClick={() => setSaveAsTemplateOpen(true)}
+                                        >
+                                            Salvar como modelo
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            variant="secondary"
+                                            size="sm"
+                                            className="min-h-11 rounded-xl"
+                                            leftIcon={<FileText className="h-3.5 w-3.5" aria-hidden="true" />}
+                                            onClick={() => setManagerOpen(true)}
+                                        >
+                                            Gerenciar modelos
+                                        </Button>
+                                    </div>
+                                )}
+                            </div>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                {templatesQuery.isError
+                                    ? 'Não foi possível carregar os modelos de contrato.'
+                                    : templatesQuery.isLoading
+                                      ? 'Carregando modelos de contrato...'
+                                      : 'Aplicar um modelo substitui o título, o texto e as preferências de assinatura do rascunho atual.'}
+                            </p>
+                        </div>
+                    )}
+
                     <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
                         <Input
                             label="Título do contrato"
@@ -545,7 +781,10 @@ function BudgetContractModalContent({
                             disabled={contractLocked || !canManage}
                             maxLength={200}
                             value={title}
-                            onChange={(event) => setTitle(event.target.value)}
+                            onChange={(event) => {
+                                draftTouchedRef.current = true;
+                                setTitle(event.target.value);
+                            }}
                         />
                     </div>
 
@@ -587,12 +826,18 @@ function BudgetContractModalContent({
                         </div>
                     )}
 
-                    <ContractRichTextEditor
-                        value={content}
-                        onChange={setContent}
-                        showVariablePanel
-                        readOnly={contractLocked || !canManage}
-                    />
+                    <div
+                        onFocusCapture={() => {
+                            draftTouchedRef.current = true;
+                        }}
+                    >
+                        <ContractRichTextEditor
+                            value={content}
+                            onChange={setContent}
+                            showVariablePanel
+                            readOnly={contractLocked || !canManage}
+                        />
+                    </div>
 
                     {savedContract && (
                         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/40">
@@ -692,6 +937,39 @@ function BudgetContractModalContent({
                     )}
                 </div>
             </div>
+
+            <ConfirmDialog
+                open={pendingTemplateSelection !== null}
+                onClose={() => setPendingTemplateSelection(null)}
+                onConfirm={() => {
+                    const value = pendingTemplateSelection;
+                    setPendingTemplateSelection(null);
+                    if (value) void applyTemplateValue(value);
+                }}
+                title="Substituir conteúdo pelo modelo?"
+                description="O título, o conteúdo e as preferências de assinatura do rascunho atual serão substituídos pelo modelo selecionado."
+                confirmLabel="Aplicar modelo"
+                cancelLabel="Manter rascunho"
+                variant="primary"
+            />
+
+            <ContractTemplateFormModal
+                open={saveAsTemplateOpen}
+                onClose={() => setSaveAsTemplateOpen(false)}
+                template={null}
+                initialDraft={{
+                    title,
+                    content,
+                    allowPatientSignature,
+                    allowProfessionalSignature,
+                }}
+            />
+
+            <ContractTemplatesManagerModal
+                open={managerOpen}
+                onClose={() => setManagerOpen(false)}
+                canManage={canManageTemplates}
+            />
 
             <ConfirmDialog
                 open={confirmIssuesOpen}

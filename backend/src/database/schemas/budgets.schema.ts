@@ -160,6 +160,30 @@ export const patientBudgetItems = pgTable(
     ],
 );
 
+export const budgetContractTemplates = pgTable(
+    'budget_contract_templates',
+    {
+        id: uuid('id').defaultRandom().primaryKey(),
+        name: varchar('name', { length: 120 }).notNull(),
+        title: varchar('title', { length: 200 }).notNull(),
+        content: jsonb('content').$type<BudgetRichTextDocumentJson>().notNull(),
+        allowPatientSignature: boolean('allow_patient_signature').default(false).notNull(),
+        allowProfessionalSignature: boolean('allow_professional_signature').default(false).notNull(),
+        isDefault: boolean('is_default').default(false).notNull(),
+        createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+        updatedById: uuid('updated_by_id').references(() => users.id, { onDelete: 'set null' }),
+        createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+        updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    },
+    (table) => [
+        uniqueIndex('budget_contract_templates_name_lower_uidx').on(sql`lower(${table.name})`),
+        uniqueIndex('budget_contract_templates_default_uidx')
+            .on(table.isDefault)
+            .where(sql`${table.isDefault} = true`),
+        index('budget_contract_templates_updated_at_idx').on(table.updatedAt),
+    ],
+);
+
 export const patientBudgetContracts = pgTable(
     'patient_budget_contracts',
     {

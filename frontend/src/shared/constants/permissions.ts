@@ -10,6 +10,8 @@ export const PERMISSIONS = {
     BUDGETS_SHOW: 'budgets:show',
     BUDGETS_MANAGE: 'budgets:manage',
     BUDGETS_MANAGE_ALL: 'budgets:manage-all',
+    BUDGET_CONTRACT_TEMPLATES_SHOW: 'budget-contract-templates:show',
+    BUDGET_CONTRACT_TEMPLATES_MANAGE: 'budget-contract-templates:manage',
     CLINICAL_EVOLUTIONS_CREATE: 'clinical-evolutions:create',
     CLINICAL_EVOLUTIONS_CREATE_OUTSIDE_ATTENDANCE: 'clinical-evolutions:create-outside-attendance',
     CLINICAL_EVOLUTIONS_DELETE: 'clinical-evolutions:delete',

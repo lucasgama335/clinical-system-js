@@ -604,9 +604,6 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
     }
 
     private assertDocumentEligible(document: PatientDocumentItem): void {
-        if (document.type === 'medical_certificate') {
-            throw new AppError('Atestado médico não está disponível para assinatura digital nesta versão.', 400, 'DOCUMENT_NOT_ELIGIBLE');
-        }
         if (document.type === 'prescription' && 'prescriptionKind' in document.payload && document.payload.prescriptionKind !== 'simple') {
             throw new AppError('Receituário de controle especial não está disponível para assinatura digital nesta versão.', 400, 'DOCUMENT_NOT_ELIGIBLE');
         }

@@ -1,12 +1,24 @@
 import type { ApiPatientBudgetDetail } from '@/features/patients/types/budgets';
 import type { ApiPatient } from '@/features/patients/types/patient';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BudgetContractModal } from '../BudgetContractModal';
+
+const mocks = vi.hoisted(() => ({
+    can: vi.fn((permission: string) =>
+        ['budget-contract-templates:show', 'budget-contract-templates:manage'].includes(permission),
+    ),
+    useBudgetContractTemplates: vi.fn(),
+    fetchBudgetContractTemplate: vi.fn(),
+}));
 
 vi.mock('@/features/auth/api/authQueries', () => ({
     useCurrentUser: () => ({ data: null }),
+}));
+
+vi.mock('@/features/auth/hooks/useMyPermissions', () => ({
+    useMyPermissions: () => ({ can: mocks.can }),
 }));
 
 vi.mock('@/features/patients/api/budgetsApi', () => ({
@@ -15,6 +27,14 @@ vi.mock('@/features/patients/api/budgetsApi', () => ({
 
 vi.mock('@/features/patients/api/documentSignaturesApi', () => ({
     useDocumentSignature: () => ({ data: undefined }),
+}));
+
+vi.mock('@/features/patients/api/budgetContractTemplatesApi', () => ({
+    useBudgetContractTemplates: mocks.useBudgetContractTemplates,
+    fetchBudgetContractTemplate: mocks.fetchBudgetContractTemplate,
+    useCreateBudgetContractTemplate: () => ({ isPending: false, mutateAsync: vi.fn() }),
+    useUpdateBudgetContractTemplate: () => ({ isPending: false, mutateAsync: vi.fn() }),
+    useDeleteBudgetContractTemplate: () => ({ isPending: false, mutateAsync: vi.fn() }),
 }));
 
 const patient: ApiPatient = {
@@ -126,6 +146,20 @@ function renderModal() {
 }
 
 describe('[UNIT TEST]: Modal de contrato de adesão', () => {
+    beforeEach(() => {
+        mocks.can.mockImplementation((permission: string) =>
+            ['budget-contract-templates:show', 'budget-contract-templates:manage'].includes(
+                permission,
+            ),
+        );
+        mocks.useBudgetContractTemplates.mockReturnValue({
+            data: { templates: [], meta: { page: 1, limit: 100, total: 0, totalPages: 1 } },
+            isLoading: false,
+            isError: false,
+        });
+        mocks.fetchBudgetContractTemplate.mockReset();
+    });
+
     it('renderiza editor rico, variáveis, prefill do paciente e resumo do orçamento', () => {
         renderModal();
         expect(screen.getByRole('dialog')).toBeInTheDocument();
@@ -161,5 +195,75 @@ describe('[UNIT TEST]: Modal de contrato de adesão', () => {
         fireEvent.click(screen.getByRole('button', { name: /Salvar e gerar PDF/ }));
         expect(screen.getByText('Termos obrigatórios pendentes')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Salvar mesmo assim' })).toBeInTheDocument();
+    });
+
+    it('aplica automaticamente o modelo padrão em um contrato novo', async () => {
+        mocks.useBudgetContractTemplates.mockReturnValue({
+            data: {
+                templates: [
+                    {
+                        id: 'template-default',
+                        name: 'Modelo Implantação',
+                        title: 'Contrato de Implantação',
+                        allowPatientSignature: false,
+                        allowProfessionalSignature: true,
+                        isDefault: true,
+                        createdAt: '2026-01-01T00:00:00.000Z',
+                        updatedAt: '2026-01-01T00:00:00.000Z',
+                    },
+                ],
+                meta: { page: 1, limit: 100, total: 1, totalPages: 1 },
+            },
+            isLoading: false,
+            isError: false,
+        });
+        mocks.fetchBudgetContractTemplate.mockResolvedValue({
+            id: 'template-default',
+            name: 'Modelo Implantação',
+            title: 'Contrato de Implantação',
+            allowPatientSignature: false,
+            allowProfessionalSignature: true,
+            isDefault: true,
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+            content: {
+                type: 'doc',
+                content: [
+                    {
+                        type: 'paragraph',
+                        content: [{ type: 'text', text: 'Modelo personalizado %paciente%' }],
+                    },
+                ],
+            },
+        });
+
+        renderModal();
+
+        await waitFor(() => {
+            expect(mocks.fetchBudgetContractTemplate).toHaveBeenCalledWith('template-default');
+        });
+        await waitFor(() => {
+            expect(screen.getByLabelText(/Título do contrato/)).toHaveValue(
+                'Contrato de Implantação',
+            );
+        });
+        expect(screen.getByLabelText('Modelo de contrato')).toHaveValue('template-default');
+        expect(
+            screen.getByRole('textbox', { name: 'Conteúdo do contrato' }).textContent,
+        ).toContain('Modelo personalizado %paciente%');
+    });
+
+    it('abre o formulário de salvar como modelo com os dados do contrato atual', () => {
+        renderModal();
+        fireEvent.click(screen.getByRole('button', { name: 'Salvar como modelo' }));
+        expect(screen.getByLabelText(/Nome do modelo/)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Salvar modelo' })).toBeInTheDocument();
+    });
+
+    it('oculta ações de modelos sem permissão específica', () => {
+        mocks.can.mockReturnValue(false);
+        renderModal();
+        expect(screen.queryByLabelText('Modelo de contrato')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Gerenciar modelos/ })).not.toBeInTheDocument();
     });
 });

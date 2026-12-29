@@ -40,6 +40,12 @@ export const patientKeys = {
     documents: (id: string) => [...patientKeys.documentsAll(), id] as const,
     documentList: (id: string, params: PatientDocumentsFilterParams) =>
         [...patientKeys.documents(id), 'list', params] as const,
+    prescriptionMedicationsAll: () => [...patientKeys.all, 'prescription-medications'] as const,
+    prescriptionMedicationsList: (params: {
+        page?: number;
+        limit?: number;
+        search?: string;
+    }) => [...patientKeys.prescriptionMedicationsAll(), 'list', params] as const,
     filesAll: () => [...patientKeys.all, 'files'] as const,
     files: (id: string) => [...patientKeys.filesAll(), id] as const,
     fileList: (id: string, params: PatientFilesFilterParams) =>
@@ -62,4 +68,13 @@ export const patientKeys = {
     budgetList: (patientId: string) => [...patientKeys.all, 'budgets', patientId, 'list'] as const,
     budgetDetail: (patientId: string, budgetId: string) =>
         [...patientKeys.all, 'budgets', patientId, 'detail', budgetId] as const,
+    budgetContractTemplatesAll: () =>
+        [...patientKeys.all, 'budget-contract-templates'] as const,
+    budgetContractTemplatesList: (params: {
+        page?: number;
+        limit?: number;
+        search?: string;
+    }) => [...patientKeys.budgetContractTemplatesAll(), 'list', params] as const,
+    budgetContractTemplate: (templateId: string) =>
+        [...patientKeys.budgetContractTemplatesAll(), 'detail', templateId] as const,
 };
