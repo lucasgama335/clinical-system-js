@@ -9,7 +9,11 @@ import { CONSENT_POLICIES, ConsentPolicyDefinition } from '../policies/consent-p
 import { IUserConsentsComplianceProvider } from '../providers/consents-compliance-cache.provider';
 import { InMemoryConsentsRepository } from './repositories/in-memory-consents.repository';
 
-const TERMS_OF_SERVICE_VERSION = CONSENT_POLICIES.find((policy) => policy.type === 'terms_of_service')?.version ?? '';
+const policyVersion = (type: string) => CONSENT_POLICIES.find((policy) => policy.type === type)?.version ?? '';
+const TERMS_OF_SERVICE_VERSION = policyVersion('terms_of_service');
+const PRIVACY_POLICY_VERSION = policyVersion('privacy_policy');
+const DATA_PROCESSING_VERSION = policyVersion('data_processing');
+const MARKETING_VERSION = policyVersion('marketing');
 
 describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
     let consentsRepository: InMemoryConsentsRepository;
@@ -63,7 +67,7 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
         it('não deve invalidar o cache de compliance ao registrar consentimento opcional (marketing)', async () => {
             const user = await usersRepository.create(makeCreateUser());
 
-            const consent = await consentsService.registerConsent(user.id, { type: 'marketing', version: '1.0.0' }, '127.0.0.1', 'Chrome');
+            const consent = await consentsService.registerConsent(user.id, { type: 'marketing', version: MARKETING_VERSION }, '127.0.0.1', 'Chrome');
 
             expect(consent.type).toBe('marketing');
             expect(complianceProvider.invalidate).not.toHaveBeenCalled();
@@ -83,8 +87,8 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
         it('IDEMPOTÊNCIA: deve retornar o consentimento existente sem duplicar auditoria nem invalidar cache novamente', async () => {
             const user = await usersRepository.create(makeCreateUser());
 
-            const first = await consentsService.registerConsent(user.id, { type: 'privacy_policy', version: '1.0.0' }, '127.0.0.1', 'Chrome');
-            const second = await consentsService.registerConsent(user.id, { type: 'privacy_policy', version: '1.0.0' }, '127.0.0.1', 'Chrome');
+            const first = await consentsService.registerConsent(user.id, { type: 'privacy_policy', version: PRIVACY_POLICY_VERSION }, '127.0.0.1', 'Chrome');
+            const second = await consentsService.registerConsent(user.id, { type: 'privacy_policy', version: PRIVACY_POLICY_VERSION }, '127.0.0.1', 'Chrome');
 
             expect(second.id).toBe(first.id);
             expect(consentsRepository.items).toHaveLength(1);
@@ -114,9 +118,9 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
         it('deve revogar a versão anterior e preservar o histórico (LGPD Art. 8º) ao aceitar nova versão vigente', async () => {
             const user = await usersRepository.create(makeCreateUser());
 
-            const v1 = await consentsService.registerConsent(user.id, { type: 'privacy_policy', version: '1.0.0' }, '127.0.0.1', 'Chrome');
+            const v1 = await consentsService.registerConsent(user.id, { type: 'privacy_policy', version: PRIVACY_POLICY_VERSION }, '127.0.0.1', 'Chrome');
 
-            const upgradedCatalog: ConsentPolicyDefinition[] = CONSENT_POLICIES.map((policy) => (policy.type === 'privacy_policy' ? { ...policy, version: '2.0.0' } : policy));
+            const upgradedCatalog: ConsentPolicyDefinition[] = CONSENT_POLICIES.map((policy) => (policy.type === 'privacy_policy' ? { ...policy, version: '9.9.9' } : policy));
             const consentsServiceV2 = new ConsentsService(
                 consentsRepository,
                 usersRepository,
@@ -125,12 +129,12 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
                 upgradedCatalog,
             );
 
-            const v2 = await consentsServiceV2.registerConsent(user.id, { type: 'privacy_policy', version: '2.0.0' }, '127.0.0.1', 'Firefox');
+            const v2 = await consentsServiceV2.registerConsent(user.id, { type: 'privacy_policy', version: '9.9.9' }, '127.0.0.1', 'Firefox');
 
             const overview = await consentsServiceV2.getMyConsents(user.id);
             expect(v2.id).not.toBe(v1.id);
             expect(overview.active).toHaveLength(1);
-            expect(overview.active[0].version).toBe('2.0.0');
+            expect(overview.active[0].version).toBe('9.9.9');
             expect(overview.history).toHaveLength(2);
             expect(overview.history.find((c) => c.id === v1.id)?.revokedAt).toBeInstanceOf(Date);
         });
@@ -154,8 +158,8 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
                 {
                     consents: [
                         { type: 'terms_of_service', version: TERMS_OF_SERVICE_VERSION },
-                        { type: 'privacy_policy', version: '1.0.0' },
-                        { type: 'data_processing', version: '1.0.0' },
+                        { type: 'privacy_policy', version: PRIVACY_POLICY_VERSION },
+                        { type: 'data_processing', version: DATA_PROCESSING_VERSION },
                     ],
                 },
                 '10.0.0.1',
@@ -173,7 +177,7 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
         it('não deve invalidar o cache de compliance quando o lote contém apenas consentimentos opcionais', async () => {
             const user = await usersRepository.create(makeCreateUser());
 
-            await consentsService.registerConsentsBatch(user.id, { consents: [{ type: 'marketing', version: '1.0.0' }] }, '10.0.0.1', 'Chrome');
+            await consentsService.registerConsentsBatch(user.id, { consents: [{ type: 'marketing', version: MARKETING_VERSION }] }, '10.0.0.1', 'Chrome');
 
             expect(complianceProvider.invalidate).not.toHaveBeenCalled();
             expect(complianceProvider.markNonCompliant).not.toHaveBeenCalled();
@@ -192,7 +196,7 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
                 {
                     consents: [
                         { type: 'terms_of_service', version: TERMS_OF_SERVICE_VERSION },
-                        { type: 'privacy_policy', version: '1.0.0' },
+                        { type: 'privacy_policy', version: PRIVACY_POLICY_VERSION },
                     ],
                 },
                 '10.0.0.1',
@@ -202,7 +206,7 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
             expect(auditLogsRepository.items).toHaveLength(2);
             expect(auditLogsRepository.items[1].metadata).toEqual({
                 type: 'privacy_policy',
-                version: '1.0.0',
+                version: PRIVACY_POLICY_VERSION,
                 batch: true,
             });
             expect(complianceProvider.invalidate).toHaveBeenCalledTimes(2);
@@ -213,7 +217,7 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
                 {
                     consents: [
                         { type: 'terms_of_service', version: TERMS_OF_SERVICE_VERSION },
-                        { type: 'privacy_policy', version: '1.0.0' },
+                        { type: 'privacy_policy', version: PRIVACY_POLICY_VERSION },
                     ],
                 },
                 '10.0.0.1',
@@ -274,7 +278,7 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
     describe('[method]: #revokeMyConsent', () => {
         it('deve revogar consentimento ativo mantendo o registro histórico (LGPD Art. 18, IX), sem invalidar cache para política opcional, e auditar', async () => {
             const user = await usersRepository.create(makeCreateUser());
-            await consentsService.registerConsent(user.id, { type: 'marketing', version: '1.0.0' }, '127.0.0.1', 'Chrome');
+            await consentsService.registerConsent(user.id, { type: 'marketing', version: MARKETING_VERSION }, '127.0.0.1', 'Chrome');
 
             const revoked = await consentsService.revokeMyConsent(user.id, 'marketing');
 
@@ -366,7 +370,7 @@ describe('[UNIT TEST]: Módulo de Consentimentos - Service', () => {
 
         it('deve permitir auditoria administrativa de consentimentos usando apenas findAllByUserId e retornar 404 para inexistente', async () => {
             const user = await usersRepository.create(makeCreateUser());
-            await consentsService.registerConsent(user.id, { type: 'data_processing', version: '1.0.0' }, '10.0.0.1', 'Safari');
+            await consentsService.registerConsent(user.id, { type: 'data_processing', version: DATA_PROCESSING_VERSION }, '10.0.0.1', 'Safari');
             const spyFindActive = vi.spyOn(consentsRepository, 'findActiveByUserId');
 
             const overview = await consentsService.getUserConsents(user.id, 'admin-1');

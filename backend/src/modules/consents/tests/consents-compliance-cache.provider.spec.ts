@@ -101,7 +101,7 @@ describe('[UNIT TEST]: UserConsentsComplianceProvider', () => {
 
         expect(await provider.isCompliant('user-1')).toBe(true);
 
-        const upgradedCatalog: ConsentPolicyDefinition[] = CONSENT_POLICIES.map((policy) => (policy.type === 'terms_of_service' ? { ...policy, version: '2.0.0' } : policy));
+        const upgradedCatalog: ConsentPolicyDefinition[] = CONSENT_POLICIES.map((policy) => (policy.type === 'terms_of_service' ? { ...policy, version: '9.9.9' } : policy));
         const providerV2 = new UserConsentsComplianceProvider(consentsRepository, cache, upgradedCatalog);
 
         expect(await providerV2.isCompliant('user-1')).toBe(false);

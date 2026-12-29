@@ -7,12 +7,14 @@ import crypto from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PatientTimelineService } from '../timeline/patient-timeline.service';
 import { IPatientAvatarUploadManager, IPatientViewDedupeCache, PatientsService } from '../registration/patients.service';
+import { getCurrentPatientCommunicationConsentPolicy } from '../registration/patient-communication-consent.catalog';
 import { PATIENT_TIMELINE_ACTIONS } from '../timeline/patient-timeline.types';
 import { IPatientAccessLinkRepository, PatientAccessPolicy } from '../shared/patient-access-policy';
 import { makeCreatePatientDTO, VALID_CPF_1, VALID_CPF_2, VALID_CPF_3 } from './factories/patients.factory';
 import { InMemoryPatientTimelineRepository } from './repositories/in-memory-patient-timeline.repository';
 import { InMemoryPatientsRepository } from './repositories/in-memory-patients.repository';
 
+const CURRENT_WHATSAPP_CONSENT_VERSION = getCurrentPatientCommunicationConsentPolicy().version;
 const ACTOR_ID = '11111111-1111-4111-8111-111111111111';
 const OTHER_ACTOR_ID = '22222222-2222-4222-8222-222222222222';
 const AVATAR_UPLOAD_ID = '33333333-3333-4333-8333-333333333333';
@@ -311,7 +313,7 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
             expect(created.genderIdentityOther).toBeNull();
 
             expect(created.whatsappOptIn).toBe(true);
-            expect(created.whatsappConsentVersion).toBe('1.0');
+            expect(created.whatsappConsentVersion).toBe(CURRENT_WHATSAPP_CONSENT_VERSION);
             expect(created.whatsappOptInById).toBe(ACTOR_ID);
             expect(created.whatsappOptInSource).toBe('reception');
 
@@ -339,10 +341,10 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
                 visibility: 'administrative',
                 action: PATIENT_TIMELINE_ACTIONS.WHATSAPP_OPT_IN,
                 title: 'Consentimento para comunicações registrado',
-                summary: 'Aceite registrado na recepção (termo versão 1.0).',
+                summary: `Aceite registrado na recepção (termo versão ${CURRENT_WHATSAPP_CONSENT_VERSION}).`,
                 entityType: 'patient',
                 entityId: created.id,
-                metadata: { consentVersion: '1.0' },
+                metadata: { consentVersion: CURRENT_WHATSAPP_CONSENT_VERSION },
             });
 
             expect(auditLogsRepository.items).toHaveLength(2);
@@ -364,7 +366,7 @@ describe('[UNIT TEST]: Módulo de Pacientes - Service', () => {
                 entityType: 'patient',
                 entityId: created.id,
                 subjectId: created.id,
-                metadata: { consentVersion: '1.0', source: 'reception' },
+                metadata: { consentVersion: CURRENT_WHATSAPP_CONSENT_VERSION, source: 'reception' },
             });
         });
 
