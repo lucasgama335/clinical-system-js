@@ -8,10 +8,7 @@ import {
 } from '@/features/patients/api/patientDocumentsApi';
 import { PatientDocumentCard } from '@/features/patients/components/documents/PatientDocumentCard';
 import { PatientDocumentFormModal } from '@/features/patients/components/documents/PatientDocumentFormModal';
-import {
-    PatientRecordPageHeader,
-    PatientRecordSectionHeading,
-} from '@/features/patients/components/PatientRecordPageHeader';
+import { PatientRecordPageHeader } from '@/features/patients/components/PatientRecordPageHeader';
 import { DocumentSignatureModal } from '@/features/patients/components/signatures/DocumentSignatureModal';
 import {
     DOCUMENT_SIGNATURE_STATUS_LABELS,
@@ -118,6 +115,11 @@ export function PatientDocumentsTab() {
             <PatientRecordPageHeader
                 icon={FileText}
                 title={activeMeta.pluralLabel}
+                countLabel={
+                    data?.meta.total && data.meta.total > 0
+                        ? `${data.meta.total} ${data.meta.total === 1 ? 'documento' : 'documentos'}`
+                        : undefined
+                }
                 description={activeMeta.description}
                 titleAdornment={
                     isFetching && !isLoading ? (
@@ -289,15 +291,6 @@ export function PatientDocumentsTab() {
                 />
             ) : (
                 <div className="space-y-3">
-                    <PatientRecordSectionHeading
-                        title="Documentos registrados"
-                        countLabel={
-                            data?.meta.total && data.meta.total > 0
-                                ? `${data.meta.total} ${data.meta.total === 1 ? 'documento' : 'documentos'}`
-                                : undefined
-                        }
-                        description="Visualize, imprima, assine ou gerencie os documentos emitidos."
-                    />
                     {documents.map((doc) => {
                         const isOwner = Boolean(
                             currentUser?.id && doc.professional.id === currentUser.id,

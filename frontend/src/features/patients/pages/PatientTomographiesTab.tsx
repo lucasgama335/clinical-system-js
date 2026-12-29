@@ -34,10 +34,7 @@ import {
     usePatientTomographyImports,
     useUpdatePatientTomographyTitle,
 } from '../api/patientTomographyApi';
-import {
-    PatientRecordPageHeader,
-    PatientRecordSectionHeading,
-} from '../components/PatientRecordPageHeader';
+import { PatientRecordPageHeader } from '../components/PatientRecordPageHeader';
 import { TomographyTitleModal } from '../components/tomographies/TomographyTitleModal';
 import { TomographyUploadModal } from '../components/tomographies/TomographyUploadModal';
 import type { PatientTomographyView } from '../types';
@@ -387,6 +384,11 @@ export function PatientTomographiesTab() {
                     icon={ScanLine}
                     title="Tomografias"
                     titleId="tomographies-title"
+                    countLabel={
+                        meta && meta.total > 0
+                            ? `${meta.total} ${meta.total === 1 ? 'exame' : 'exames'}`
+                            : undefined
+                    }
                     titleAdornment={
                         listQuery.isFetching && !listQuery.isLoading ? (
                             <Loader2
@@ -506,17 +508,7 @@ export function PatientTomographiesTab() {
                     }
                 />
             ) : (
-                <section className="space-y-3" aria-labelledby="tomography-list-title">
-                    <PatientRecordSectionHeading
-                        title="Exames registrados"
-                        countLabel={
-                            meta && meta.total > 0
-                                ? `${meta.total} ${meta.total === 1 ? 'exame' : 'exames'}`
-                                : undefined
-                        }
-                        description="Selecione um exame abaixo para abrir o visualizador."
-                        titleId="tomography-list-title"
-                    />
+                <section className="space-y-3" aria-labelledby="tomographies-title">
                     <div className="space-y-3">
                         {tomographies.map((tomography) => (
                             <TomographyCard

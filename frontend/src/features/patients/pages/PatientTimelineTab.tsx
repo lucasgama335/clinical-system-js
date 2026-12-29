@@ -1,3 +1,7 @@
+import {
+    PATIENT_TIMELINE_DEFAULT_LIMIT,
+    usePatientTimelineInfinite,
+} from '@/features/patients/api/patientTimelineApi';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
@@ -20,14 +24,7 @@ import {
     Wallet,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import {
-    PATIENT_TIMELINE_DEFAULT_LIMIT,
-    usePatientTimelineInfinite,
-} from '@/features/patients/api/patientTimelineApi';
-import {
-    PatientRecordPageHeader,
-    PatientRecordSectionHeading,
-} from '../components/PatientRecordPageHeader';
+import { PatientRecordPageHeader } from '../components/PatientRecordPageHeader';
 import type { ApiPatientTimelineEvent, PatientTimelineCategory } from '../types';
 import { usePatientRecordContext } from './patientRecordContext';
 
@@ -296,10 +293,6 @@ export function PatientTimelineTab() {
                 />
             ) : (
                 <>
-                    <PatientRecordSectionHeading
-                        title="Atividades registradas"
-                        description="Eventos agrupados por dia, do mais recente para o mais antigo."
-                    />
                     <section
                         aria-label="Linha do tempo de atividades do paciente"
                         className="space-y-5"

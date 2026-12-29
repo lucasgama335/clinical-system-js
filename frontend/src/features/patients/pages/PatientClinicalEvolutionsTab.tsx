@@ -29,10 +29,7 @@ import {
 import { ClinicalEvolutionCard } from '../components/clinical-evolutions/ClinicalEvolutionCard';
 import { ClinicalEvolutionForm } from '../components/clinical-evolutions/ClinicalEvolutionForm';
 import { EvolutionAiUsageIndicator } from '../components/clinical-evolutions/EvolutionAiUsageIndicator';
-import {
-    PatientRecordPageHeader,
-    PatientRecordSectionHeading,
-} from '../components/PatientRecordPageHeader';
+import { PatientRecordPageHeader } from '../components/PatientRecordPageHeader';
 import { ClinicalEvolutionsFilters } from '../components/clinical-evolutions/ClinicalEvolutionsFilters';
 import { EvolutionGrantsModal } from '../components/clinical-evolutions/EvolutionGrantsModal';
 import { DocumentSignatureModal } from '../components/signatures/DocumentSignatureModal';
@@ -237,6 +234,11 @@ export function PatientClinicalEvolutionsTab() {
             <PatientRecordPageHeader
                 icon={ClipboardPlus}
                 title="Evoluções clínicas (SOAP)"
+                countLabel={
+                    evolutions.length > 0
+                        ? `${evolutions.length}${hasNextPage ? '+' : ''} ${evolutions.length === 1 && !hasNextPage ? 'evolução' : 'evoluções'}`
+                        : undefined
+                }
                 description="Histórico de consultas, diagnósticos CID-10, sinais vitais e condutas sob sigilo clínico."
                 actions={
                     <>
@@ -323,14 +325,14 @@ export function PatientClinicalEvolutionsTab() {
                     </Link>
                 </div>
             )}
-            <div className="flex items-start gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 text-xs text-slate-600 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+            <div className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 text-xs text-slate-600 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
                 <span
                     className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300"
                     aria-hidden="true"
                 >
                     <Eye className="h-4 w-4" />
                 </span>
-                <p className="pt-0.5 leading-relaxed">
+                <p className="leading-relaxed">
                     <strong className="font-semibold text-slate-900 dark:text-white">
                         Escopo de visualização ({scopeCopy.label}
                         {hasActiveGrants ? ' + concessões ativas' : ''}):
@@ -429,10 +431,6 @@ export function PatientClinicalEvolutionsTab() {
                 />
             ) : (
                 <>
-                    <PatientRecordSectionHeading
-                        title="Evoluções registradas"
-                        description="Consulte os registros abaixo ou utilize as ações de cada evolução."
-                    />
                     <div className="space-y-4">
                         {evolutions.map((evolution, index) => {
                             const isOwn = Boolean(

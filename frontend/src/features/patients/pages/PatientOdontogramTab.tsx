@@ -60,10 +60,7 @@ import {
 import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { isWebGLAvailable } from '@/features/patients/components/odontogram/three/webglSupport';
-import {
-    PatientRecordPageHeader,
-    PatientRecordSectionHeading,
-} from '../components/PatientRecordPageHeader';
+import { PatientRecordPageHeader } from '../components/PatientRecordPageHeader';
 import { usePatientRecordContext } from './patientRecordContext';
 
 const Odontogram3DViewport = lazy(() =>
@@ -526,6 +523,11 @@ export function PatientOdontogramTab() {
             <PatientRecordPageHeader
                 icon={Smile}
                 title="Odontograma"
+                countLabel={
+                    odontograms.length > 0
+                        ? `${odontograms.length} ${odontograms.length === 1 ? 'registro' : 'registros'}`
+                        : undefined
+                }
                 description={`Mapa dental interativo no padrão FDI de ${getPatientDisplayName(patient)}, com marcação por faces e condições clínicas.`}
                 actions={
                     canUpdateClinical ? (
@@ -558,13 +560,6 @@ export function PatientOdontogramTab() {
             />
 
             <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900">
-                <PatientRecordSectionHeading
-                    title="Histórico de odontogramas"
-                    countLabel={`${odontograms.length} ${odontograms.length === 1 ? 'registro' : 'registros'}`}
-                    description="Selecione um registro anterior para visualizar/editar ou crie um novo odontograma para acompanhar a evolução do tratamento."
-                    className="px-0"
-                />
-
                 {odontograms.length === 0 && (
                     <p className="text-xs text-slate-500 dark:text-slate-400">
                         Nenhum odontograma salvo anteriormente.

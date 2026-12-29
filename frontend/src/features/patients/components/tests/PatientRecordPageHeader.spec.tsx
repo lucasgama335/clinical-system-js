@@ -13,6 +13,7 @@ describe('[UNIT TEST]: Cabeçalhos padronizados do prontuário', () => {
                 icon={Clock}
                 title="Timeline"
                 titleId="timeline-title"
+                countLabel="5 registros"
                 titleAdornment={<span>Novo</span>}
                 description="Histórico cronológico do paciente."
                 actions={<button type="button">Atualizar</button>}
@@ -21,6 +22,7 @@ describe('[UNIT TEST]: Cabeçalhos padronizados do prontuário', () => {
 
         const heading = screen.getByRole('heading', { level: 2, name: 'Timeline' });
         expect(heading).toHaveAttribute('id', 'timeline-title');
+        expect(screen.getByText('5 registros')).toBeInTheDocument();
         expect(screen.getByText('Novo')).toBeInTheDocument();
         expect(screen.getByText('Histórico cronológico do paciente.')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Atualizar' })).toBeInTheDocument();

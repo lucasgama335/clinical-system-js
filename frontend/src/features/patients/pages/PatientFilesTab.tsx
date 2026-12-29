@@ -27,10 +27,7 @@ import {
 import { PatientFileCard } from '../components/files/PatientFileCard';
 import { PatientFilePreviewModal } from '../components/files/PatientFilePreviewModal';
 import { PatientFileUploadModal } from '../components/files/PatientFileUploadModal';
-import {
-    PatientRecordPageHeader,
-    PatientRecordSectionHeading,
-} from '../components/PatientRecordPageHeader';
+import { PatientRecordPageHeader } from '../components/PatientRecordPageHeader';
 import type { ApiPatientFile, PatientFileKind } from '../types';
 import { getPatientDisplayName } from '../utils/clinical';
 import {
@@ -158,6 +155,11 @@ export function PatientFilesTab() {
             <PatientRecordPageHeader
                 icon={FolderOpen}
                 title="Arquivos"
+                countLabel={
+                    meta && meta.total > 0
+                        ? `${meta.total} ${meta.total === 1 ? 'arquivo' : 'arquivos'}`
+                        : undefined
+                }
                 titleAdornment={
                     listQuery.isFetching && !listQuery.isLoading ? (
                         <Loader2
@@ -315,15 +317,6 @@ export function PatientFilesTab() {
                 )
             ) : (
                 <div className="space-y-3">
-                    <PatientRecordSectionHeading
-                        title="Arquivos enviados"
-                        countLabel={
-                            meta && meta.total > 0
-                                ? `${meta.total} ${meta.total === 1 ? 'arquivo' : 'arquivos'}`
-                                : undefined
-                        }
-                        description="Visualize, baixe ou exclua os arquivos anexados ao prontuário."
-                    />
                     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                         {files.map((file) => (
                             <PatientFileCard

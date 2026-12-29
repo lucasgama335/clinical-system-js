@@ -16,10 +16,7 @@ import { BudgetContractModal } from '@/features/patients/components/budgets/Budg
 import { BudgetFormModal } from '@/features/patients/components/budgets/BudgetFormModal';
 import { BudgetPaymentModal } from '@/features/patients/components/budgets/BudgetPaymentModal';
 import { BudgetPrintModal } from '@/features/patients/components/budgets/BudgetPrintModal';
-import {
-    PatientRecordPageHeader,
-    PatientRecordSectionHeading,
-} from '@/features/patients/components/PatientRecordPageHeader';
+import { PatientRecordPageHeader } from '@/features/patients/components/PatientRecordPageHeader';
 import type {
     ApiPatientBudgetDetail,
     ApiPatientBudgetSummary,
@@ -931,6 +928,11 @@ export function PatientBudgetsTab() {
             <PatientRecordPageHeader
                 icon={Wallet}
                 title="Orçamentos"
+                countLabel={
+                    visibleBudgets.length > 0
+                        ? `${visibleBudgets.length} ${visibleBudgets.length === 1 ? 'orçamento' : 'orçamentos'}`
+                        : undefined
+                }
                 description="Orçamentos de serviços clínicos, odontológicos e contratos de adesão do paciente."
                 titleAdornment={
                     isFetching && !isLoading ? (
@@ -1094,11 +1096,6 @@ export function PatientBudgetsTab() {
                     </div>
 
                     <section className="space-y-3">
-                        <PatientRecordSectionHeading
-                            title="Orçamentos do paciente"
-                            countLabel={`${visibleBudgets.length}`}
-                            description={`Paciente: ${patientName}`}
-                        />
                         {visibleBudgets.length === 0 ? (
                             <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-10 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-950/40 dark:text-slate-400">
                                 Nenhum orçamento com os filtros selecionados.

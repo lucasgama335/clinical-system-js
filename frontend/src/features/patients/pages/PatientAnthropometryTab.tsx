@@ -53,10 +53,7 @@ import {
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { AnthropometryBodySilhouette } from '../components/AnthropometryBodySilhouette';
 import { isWebGLAvailable } from '../components/odontogram/three/webglSupport';
-import {
-    PatientRecordPageHeader,
-    PatientRecordSectionHeading,
-} from '../components/PatientRecordPageHeader';
+import { PatientRecordPageHeader } from '../components/PatientRecordPageHeader';
 import { usePatientRecordContext } from './patientRecordContext';
 
 const Anthropometry3DViewport = lazy(() =>
@@ -432,6 +429,11 @@ export function PatientAnthropometryTab() {
             <PatientRecordPageHeader
                 icon={Activity}
                 title="Avaliação Antropométrica"
+                countLabel={
+                    assessments.length > 0
+                        ? `${assessments.length} ${assessments.length === 1 ? 'avaliação' : 'avaliações'}`
+                        : undefined
+                }
                 description={`IMC, perímetros, dobras cutâneas, bioimpedância e evolução corporal de ${getPatientDisplayName(patient)}.`}
                 actions={
                     canUpdateClinical ? (
@@ -464,13 +466,6 @@ export function PatientAnthropometryTab() {
             />
 
             <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900">
-                <PatientRecordSectionHeading
-                    title="Histórico de avaliações"
-                    countLabel={`${assessments.length} ${assessments.length === 1 ? 'avaliação' : 'avaliações'}`}
-                    description="Acompanhe medidas corporais, composição física e evolução clínica ao longo do tempo."
-                    className="px-0"
-                />
-
                 {assessments.length === 0 && (
                     <p className="text-xs text-slate-500 dark:text-slate-400">
                         Nenhuma avaliação antropométrica salva anteriormente.
