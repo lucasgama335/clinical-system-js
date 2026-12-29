@@ -35,6 +35,7 @@ export interface RegisterUserPayload {
     professionalCouncilState?: string | null;
     professionalCouncilNumber?: string | null;
     professionalRqe?: string | null;
+    professionalCouncilDocumentUploadId?: string | null;
 }
 export interface UpdateUserPayload {
     firstName?: string;

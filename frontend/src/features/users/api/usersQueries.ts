@@ -265,3 +265,47 @@ export function useRemoveUserAvatar() {
         },
     });
 }
+
+function syncUserProfessionalCouncilDocumentCaches(
+    queryClient: ReturnType<typeof useQueryClient>,
+    updatedUser: ApiUser,
+): void {
+    queryClient.setQueryData(userKeys.detail(updatedUser.id), updatedUser);
+    const currentUser = queryClient.getQueryData<AuthenticatedUser>(authKeys.me());
+    if (currentUser?.id === updatedUser.id) {
+        queryClient.setQueryData(authKeys.me(), updatedUser);
+    }
+    void queryClient.invalidateQueries({ queryKey: userKeys.lists() });
+    void queryClient.invalidateQueries({ queryKey: userKeys.access(updatedUser.id) });
+}
+
+export function useUpdateUserProfessionalCouncilDocument() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async ({ id, uploadId }: { id: string; uploadId: string }) => {
+            const { data } = await apiClient.put<unknown>(
+                `/users/${id}/professional-council-document`,
+                { uploadId },
+            );
+            return apiUserSchema.parse(data);
+        },
+        onSuccess: (updatedUser) => {
+            syncUserProfessionalCouncilDocumentCaches(queryClient, updatedUser);
+        },
+    });
+}
+
+export function useRemoveUserProfessionalCouncilDocument() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async ({ id }: { id: string }) => {
+            const { data } = await apiClient.delete<unknown>(
+                `/users/${id}/professional-council-document`,
+            );
+            return apiUserSchema.parse(data);
+        },
+        onSuccess: (updatedUser) => {
+            syncUserProfessionalCouncilDocumentCaches(queryClient, updatedUser);
+        },
+    });
+}

@@ -8,6 +8,7 @@ import {
 } from '@/features/patients/api/patientDocumentsApi';
 import { PatientDocumentCard } from '@/features/patients/components/documents/PatientDocumentCard';
 import { PatientDocumentFormModal } from '@/features/patients/components/documents/PatientDocumentFormModal';
+import { PrescriptionPrintModal } from '@/features/patients/components/documents/PrescriptionPrintModal';
 import { PatientRecordPageHeader } from '@/features/patients/components/PatientRecordPageHeader';
 import { DocumentSignatureModal } from '@/features/patients/components/signatures/DocumentSignatureModal';
 import {
@@ -21,7 +22,10 @@ import {
     PATIENT_DOCUMENT_TYPE_LIST,
     resolveDocumentMetaFromSlug,
 } from '@/features/patients/utils/patientDocuments';
-import { printPatientDocument } from '@/features/patients/utils/printPatientDocument';
+import {
+    printPatientDocument,
+    type PatientDocumentPrintFormat,
+} from '@/features/patients/utils/printPatientDocument';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
@@ -54,6 +58,12 @@ export function PatientDocumentsTab() {
     const [deletingDocument, setDeletingDocument] = useState<ApiPatientDocument | null>(null);
     const [signingDocument, setSigningDocument] = useState<ApiPatientDocument | null>(null);
     const [printingDocumentId, setPrintingDocumentId] = useState<string | null>(null);
+    const [printOptionsDocument, setPrintOptionsDocument] = useState<ApiPatientDocument | null>(
+        null,
+    );
+    const [printingFormat, setPrintingFormat] = useState<PatientDocumentPrintFormat | null>(
+        null,
+    );
 
     const { data: myDepartments = [] } = useMyDepartments(canUpdateClinical);
     const deleteMutation = useDeletePatientDocument(patient.id);
@@ -71,12 +81,27 @@ export function PatientDocumentsTab() {
     const countsByType = data?.meta.countsByType;
     const patientDisplayName = getPatientDisplayName(patient);
 
-    const handlePrintDocument = async (doc: ApiPatientDocument) => {
+    const handlePrintDocument = async (
+        doc: ApiPatientDocument,
+        format?: PatientDocumentPrintFormat,
+    ) => {
         if (printingDocumentId !== null) return;
+        if (doc.type === 'prescription' && !format) {
+            setPrintOptionsDocument(doc);
+            return;
+        }
+        const effectiveFormat: PatientDocumentPrintFormat =
+            doc.type === 'prescription' ? (format ?? 'a4') : 'a4';
         setPrintingDocumentId(doc.id);
+        if (doc.type === 'prescription') {
+            setPrintingFormat(effectiveFormat);
+        }
         try {
             const printable = await fetchPatientDocumentForPrint(patient.id, doc.id);
-            await printPatientDocument(patient, printable);
+            await printPatientDocument(patient, printable, { format: effectiveFormat });
+            if (doc.type === 'prescription') {
+                setPrintOptionsDocument(null);
+            }
         } catch (err) {
             addToast({
                 variant: 'error',
@@ -88,6 +113,7 @@ export function PatientDocumentsTab() {
             });
         } finally {
             setPrintingDocumentId(null);
+            setPrintingFormat(null);
         }
     };
 
@@ -333,6 +359,22 @@ export function PatientDocumentsTab() {
                     setEditingDocument(null);
                 }}
                 onSavedAndPrint={(saved) => handlePrintDocument(saved)}
+            />
+
+            <PrescriptionPrintModal
+                open={printOptionsDocument !== null}
+                documentTitle={printOptionsDocument?.title ?? ''}
+                printingFormat={printingFormat}
+                onClose={() => {
+                    if (printingFormat === null) {
+                        setPrintOptionsDocument(null);
+                    }
+                }}
+                onSelect={(format) => {
+                    if (printOptionsDocument) {
+                        void handlePrintDocument(printOptionsDocument, format);
+                    }
+                }}
             />
 
             <DocumentSignatureModal

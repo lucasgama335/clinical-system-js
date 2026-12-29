@@ -7,6 +7,8 @@ import { PatientBudgetDetailPage } from '../PatientBudgetDetailPage';
 const state = vi.hoisted(() => ({
     budget: null as ApiPatientBudgetDetail | null,
     createOdontogram: vi.fn(),
+    sendBudget: vi.fn(),
+    canManageDentalFollowups: false,
 }));
 
 vi.mock('@/features/patients/pages/patientRecordContext', () => ({
@@ -29,7 +31,15 @@ vi.mock('@/features/patients/pages/patientRecordContext', () => ({
 vi.mock('@/features/auth/hooks/useMyPermissions', () => ({
     useMyPermissions: () => ({
         canAny: () => true,
-        can: () => false,
+        can: (permission: string) =>
+            permission === 'dental-followups:manage' ? state.canManageDentalFollowups : false,
+    }),
+}));
+
+vi.mock('@/features/dental-followups/api/dentalFollowupsApi', () => ({
+    useSendBudgetToDentalFollowup: () => ({
+        isPending: false,
+        mutateAsync: state.sendBudget,
     }),
 }));
 
@@ -89,6 +99,7 @@ function baseBudget(): ApiPatientBudgetDetail {
         capabilities: { canView: true, canManage: false },
         odontogramId: null,
         hasDentalItems: true,
+        dentalFollowupCount: 0,
         items: [
             {
                 id: 'item-1',
@@ -198,6 +209,14 @@ describe('[UNIT TEST]: Página de detalhes do orçamento', () => {
         state.budget = baseBudget();
         state.createOdontogram.mockReset();
         state.createOdontogram.mockResolvedValue({ id: 'odontogram-created' });
+        state.sendBudget.mockReset();
+        state.sendBudget.mockResolvedValue({
+            budget: baseBudget(),
+            createdCount: 1,
+            existingCount: 0,
+            approvedNow: false,
+        });
+        state.canManageDentalFollowups = false;
     });
 
     it('exibe detalhes completos, pendência financeira, pagamento e contrato assinado', () => {
@@ -295,5 +314,72 @@ describe('[UNIT TEST]: Página de detalhes do orçamento', () => {
         renderPage();
 
         expect(screen.queryByRole('button', { name: /Criar odontograma/ })).not.toBeInTheDocument();
+    });
+
+    it('exibe Enviar ao FollowUp apenas para orçamento aprovado com odontologia e permissões', async () => {
+        state.budget = {
+            ...baseBudget(),
+            capabilities: { canView: true, canManage: true },
+        };
+        state.canManageDentalFollowups = true;
+        renderPage();
+
+        const button = screen.getByRole('button', { name: /Enviar ao FollowUp Odontológico/ });
+        expect(button).toBeEnabled();
+        fireEvent.click(button);
+
+        expect(screen.getByText('Enviar orçamento ao FollowUp Odontológico?')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Enviar ao FollowUp' }));
+
+        await waitFor(() => {
+            expect(state.sendBudget).toHaveBeenCalledWith({
+                patientId: '11111111-1111-4111-8111-111111111111',
+                budgetId: '99999999-9999-4999-8999-999999999999',
+            });
+        });
+    });
+
+    it('oculta Enviar ao FollowUp sem permissão, em orçamento em aberto ou sem item odontológico', () => {
+        state.budget = {
+            ...baseBudget(),
+            capabilities: { canView: true, canManage: true },
+        };
+        state.canManageDentalFollowups = false;
+        const first = renderPage();
+        expect(screen.queryByRole('button', { name: /Enviar ao FollowUp/ })).not.toBeInTheDocument();
+        first.unmount();
+
+        state.canManageDentalFollowups = true;
+        state.budget = {
+            ...baseBudget(),
+            status: 'pending',
+            capabilities: { canView: true, canManage: true },
+        };
+        const second = renderPage();
+        expect(screen.queryByRole('button', { name: /Enviar ao FollowUp/ })).not.toBeInTheDocument();
+        second.unmount();
+
+        state.budget = {
+            ...baseBudget(),
+            capabilities: { canView: true, canManage: true },
+            hasDentalItems: false,
+            items: [],
+            dentalFollowupCount: 0,
+        };
+        renderPage();
+        expect(screen.queryByRole('button', { name: /Enviar ao FollowUp/ })).not.toBeInTheDocument();
+    });
+
+    it('mostra estado de já enviado ao FollowUp quando todos os itens odontológicos foram vinculados', () => {
+        state.budget = {
+            ...baseBudget(),
+            capabilities: { canView: true, canManage: true },
+            dentalFollowupCount: 1,
+        };
+        state.canManageDentalFollowups = true;
+        renderPage();
+
+        const button = screen.getByRole('button', { name: /Enviado ao FollowUp Odontológico/ });
+        expect(button).toBeDisabled();
     });
 });

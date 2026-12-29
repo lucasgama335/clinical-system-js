@@ -73,6 +73,11 @@ export const apiAppointmentSchema = z.object({
     inProgressAt: z.string().nullable(),
     completedAt: z.string().nullable(),
     attendanceDurationSeconds: z.number().int().nonnegative().nullable(),
+    examDeliveryForecastDate: z
+        .string()
+        .nullable()
+        .optional()
+        .transform((v) => v ?? null),
     notes: z.string().nullable(),
     createdById: z.string().nullable(),
     updatedById: z.string().nullable(),

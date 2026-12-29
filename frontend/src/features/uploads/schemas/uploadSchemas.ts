@@ -6,6 +6,7 @@ export const uploadPurposeSchema = z.enum([
     'document_signature_file',
     'patient_file',
     'budget_contract_file',
+    'professional_council_document',
 ]);
 export const uploadStatusSchema = z.enum(['pending', 'ready', 'claimed', 'deleted']);
 export const uploadStorageDriverSchema = z.enum(['local', 's3']);

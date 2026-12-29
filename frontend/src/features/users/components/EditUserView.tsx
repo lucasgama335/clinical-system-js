@@ -1,5 +1,6 @@
 import { UserConsentsCard } from '@/features/consents/components/UserConsentsCard';
 import { AvatarUploadControl } from '@/features/uploads/components/AvatarUploadControl';
+import { ProfessionalCouncilDocumentUploadControl } from '@/features/uploads/components/ProfessionalCouncilDocumentUploadControl';
 import { getApiErrorMessage, isApiErrorStatus } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { Input, Select } from '@/shared/components/ui/FormFields';
@@ -17,7 +18,13 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertTriangle, Check, FileCheck2, ShieldCheck, Stethoscope, User } from 'lucide-react';
 import { useMemo, useState, type FocusEvent } from 'react';
 import { Controller, useForm, useWatch, type Control, type FieldErrors } from 'react-hook-form';
-import { useRemoveUserAvatar, useUpdateUser, useUpdateUserAvatar } from '../api/usersQueries';
+import {
+    useRemoveUserAvatar,
+    useRemoveUserProfessionalCouncilDocument,
+    useUpdateUser,
+    useUpdateUserAvatar,
+    useUpdateUserProfessionalCouncilDocument,
+} from '../api/usersQueries';
 import { updateUserSchema, type UpdateUserFormValues } from '../schemas/userSchemas';
 import type { ApiUser } from '../types';
 import { UserAccessPanel } from './access/UserAccessPanel';
@@ -182,6 +189,8 @@ export function EditUserView({
 }: EditUserViewProps) {
     const addToast = useAppStore((s) => s.addToast);
     const updateMutation = useUpdateUser();
+    const updateDocumentMutation = useUpdateUserProfessionalCouncilDocument();
+    const removeDocumentMutation = useRemoveUserProfessionalCouncilDocument();
     const [activeTab, setActiveTab] = useState<EditUserTab>('profile');
 
     const canEditEmail = canEditTargetProfile && canChangeUserEmail && !isEditingSelf;
@@ -666,6 +675,23 @@ export function EditUserView({
                         </div>
 
                         <EditProfessionalPreview control={form.control} />
+
+                        <ProfessionalCouncilDocumentUploadControl
+                            documentUrl={userDetail.professionalCouncilDocumentUrl}
+                            documentName={null}
+                            canEdit={canEditTargetProfile}
+                            disabled={updateMutation.isPending}
+                            onUploadComplete={async (upload) => {
+                                const updated = await updateDocumentMutation.mutateAsync({
+                                    id: userDetail.id,
+                                    uploadId: upload.id,
+                                });
+                                return updated.professionalCouncilDocumentUrl ?? null;
+                            }}
+                            onRemove={async () => {
+                                await removeDocumentMutation.mutateAsync({ id: userDetail.id });
+                            }}
+                        />
                     </div>
 
                     {canEditTargetProfile && (

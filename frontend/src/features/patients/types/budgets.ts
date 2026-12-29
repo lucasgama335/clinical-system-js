@@ -160,6 +160,7 @@ export interface ApiPatientBudgetSummary {
     capabilities: ApiBudgetCapabilities;
     odontogramId: string | null;
     hasDentalItems: boolean;
+    dentalFollowupCount: number;
     contract: {
         id: string;
         generatedAt: string;

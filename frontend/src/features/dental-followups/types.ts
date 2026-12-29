@@ -9,6 +9,8 @@ import type {
     dentalFollowupStageSchema,
     dentalLabelSchema,
     dentalLaboratorySchema,
+    unapprovedDentalBudgetItemSchema,
+    unapprovedDentalBudgetSchema,
 } from './schemas/dentalFollowupsSchemas';
 import type { z } from 'zod';
 
@@ -25,12 +27,21 @@ export type DentalFollowupProfessionalSummary = z.infer<
     typeof dentalFollowupProfessionalSummarySchema
 >;
 export type DentalFollowupServiceOption = DentalFollowupOptions['services'][number];
+export type UnapprovedDentalBudgetItem = z.infer<typeof unapprovedDentalBudgetItemSchema>;
+export type UnapprovedDentalBudget = z.infer<typeof unapprovedDentalBudgetSchema>;
 
 export interface DentalFollowupBoardFilters {
     patient?: string;
     treatment?: string;
     laboratory?: string;
     overdue?: boolean;
+}
+
+export interface UnapprovedDentalBudgetsQueryParams {
+    page?: number;
+    limit?: number;
+    patient?: string;
+    treatment?: string;
 }
 
 export interface CreateDentalFollowupPayload {

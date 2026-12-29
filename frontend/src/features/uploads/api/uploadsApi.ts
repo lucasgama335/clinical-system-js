@@ -18,6 +18,7 @@ import {
 import { putUploadBinary } from '../utils/putUploadBinary';
 import { resolveApiClientPath } from '../utils/uploadUrl';
 import { validateAvatarFile } from '../utils/validateAvatarFile';
+import { validateCouncilDocumentFile } from '../utils/validateCouncilDocumentFile';
 import { validatePatientFile } from '../utils/validatePatientFile';
 import { validateSignatureFile } from '../utils/validateSignatureFile';
 
@@ -173,6 +174,53 @@ export async function uploadPatientFileStream({
         initPath,
         {
             purpose: 'patient_file',
+            originalFilename: validation.originalFilename,
+            mimeType: validation.mimeType,
+            sizeBytes: validation.sizeBytes,
+        },
+        { signal },
+    );
+    const { upload, target } = initUploadResponseSchema.parse(initData);
+
+    await putUploadBinary({
+        target: {
+            ...target,
+            headers: sanitizeUploadHeaders(target.headers),
+        },
+        file,
+        signal,
+        localPut: async (uploadUrl, binaryFile, headers, localSignal) => {
+            const localPutPath = resolveApiClientPath(uploadUrl, apiClient.defaults.baseURL);
+            await apiClient.put(localPutPath, binaryFile, {
+                headers,
+                timeout: LOCAL_UPLOAD_TIMEOUT_MS,
+                signal: localSignal,
+            });
+        },
+    });
+
+    const completePath = resolveApiClientPath(
+        `/api/uploads/${upload.id}/complete`,
+        apiClient.defaults.baseURL,
+    );
+    const { data: completeData } = await apiClient.post<unknown>(completePath, {}, { signal });
+    return completeUploadResponseSchema.parse(completeData).upload;
+}
+
+export async function uploadCouncilDocumentFile(
+    file: File,
+    signal?: AbortSignal,
+): Promise<UploadSummary> {
+    const validation = validateCouncilDocumentFile(file);
+    if (!validation.ok) {
+        throw new Error(validation.message);
+    }
+
+    const initPath = resolveApiClientPath('/api/uploads/init', apiClient.defaults.baseURL);
+    const { data: initData } = await apiClient.post<unknown>(
+        initPath,
+        {
+            purpose: 'professional_council_document',
             originalFilename: validation.originalFilename,
             mimeType: validation.mimeType,
             sizeBytes: validation.sizeBytes,

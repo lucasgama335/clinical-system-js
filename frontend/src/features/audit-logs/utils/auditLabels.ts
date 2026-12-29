@@ -130,6 +130,8 @@ const ACTION_LABEL_MAP: Record<string, string> = {
     'user.email_changed': 'E-mail de usuário alterado',
     'user.avatar_updated': 'Foto de usuário atualizada',
     'user.avatar_removed': 'Foto de usuário removida',
+    'user.professional_council_document_updated': 'Documento do conselho profissional atualizado',
+    'user.professional_council_document_removed': 'Documento do conselho profissional removido',
     'user.deleted': 'Usuário excluído',
     'user.email_confirmed': 'E-mail confirmado',
     'user.suspended': 'Usuário suspenso',

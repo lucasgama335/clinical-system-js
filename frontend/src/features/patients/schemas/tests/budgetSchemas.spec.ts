@@ -35,6 +35,7 @@ const baseSummary = {
     capabilities: { canView: true, canManage: true },
     odontogramId: null,
     hasDentalItems: false,
+    dentalFollowupCount: 0,
     contract: null,
 };
 

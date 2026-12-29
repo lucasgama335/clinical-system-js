@@ -1,14 +1,17 @@
 import { useCurrentUser } from '@/features/auth/api/authQueries';
-import {
-    useClinicalServicesList,
-    useFinancialLinkableProfessionals,
-} from '@/features/financial/api/financialApi';
+import { useFinancialLinkableProfessionals } from '@/features/financial/api/financialApi';
+import { useClinicalServiceSelectionOptions } from '@/features/financial/hooks/useClinicalServiceSelectionOptions';
 import {
     CLINICAL_SERVICE_CATEGORY_LABELS,
     formatBrlCurrencyMask,
     formatCentsToBRL,
     parseInputToCents,
 } from '@/features/financial/utils/money';
+import {
+    buildClinicalServiceSearchText,
+    formatClinicalServiceLinks,
+    formatClinicalServiceTypeLine,
+} from '@/features/financial/utils/serviceOptionFormat';
 import { useCreatePatientBudget, useUpdatePatientBudget } from '@/features/patients/api/budgetsApi';
 import type {
     ApiPatientBudgetDetail,
@@ -254,11 +257,6 @@ function ServicePriceModeSelector({
 function BudgetFormContent({ patientId, patientName, editingBudget, onClose, onSaved }: Omit<BudgetFormModalProps, 'open'>) {
     const addToast = useAppStore((s) => s.addToast);
     const { data: currentUser } = useCurrentUser();
-    const { data: servicesData, isLoading: loadingServices } = useClinicalServicesList({
-        page: 1,
-        limit: 200,
-        isActive: true,
-    });
     const { data: professionals = [], isLoading: loadingProfessionals } =
         useFinancialLinkableProfessionals();
     const createMutation = useCreatePatientBudget(patientId);
@@ -266,7 +264,6 @@ function BudgetFormContent({ patientId, patientName, editingBudget, onClose, onS
     const isSubmitting = createMutation.isPending || updateMutation.isPending;
     const tabsId = useId();
 
-    const catalogServices = useMemo(() => servicesData?.services ?? [], [servicesData?.services]);
     const professionalList = useMemo<ProfessionalOption[]>(() => {
         const map = new Map<string, ProfessionalOption>();
         for (const professional of professionals) map.set(professional.id, { id: professional.id, name: professional.name });
@@ -324,6 +321,13 @@ function BudgetFormContent({ patientId, patientName, editingBudget, onClose, onS
     const [dentalTargetKey, setDentalTargetKey] = useState<string | null>(null);
 
     const effectiveResponsibleId = responsibleProfessionalId || currentUser?.id || '';
+    const {
+        services: catalogServices,
+        isLoading: loadingServices,
+        canSeeAllCatalogServices,
+    } = useClinicalServiceSelectionOptions({
+        forProfessionalId: effectiveResponsibleId || undefined,
+    });
     const dentalTarget = dentalTargetKey
         ? (items.find((item) => item.key === dentalTargetKey) ?? null)
         : null;
@@ -334,16 +338,19 @@ function BudgetFormContent({ patientId, patientName, editingBudget, onClose, onS
         return catalogServices
             .filter((service) =>
                 normalizeText(
-                    `${service.name} ${CLINICAL_SERVICE_CATEGORY_LABELS[service.category]} ${service.serviceType ?? ''}`,
+                    buildClinicalServiceSearchText(service, canSeeAllCatalogServices),
                 ).includes(needle),
             )
             .map((service) => ({
                 id: service.id,
                 label: service.name,
-                sublabel: CLINICAL_SERVICE_CATEGORY_LABELS[service.category],
+                sublabel: formatClinicalServiceTypeLine(service),
+                details: canSeeAllCatalogServices
+                    ? (formatClinicalServiceLinks(service) ?? undefined)
+                    : undefined,
                 badge: service.serviceType === 'odontologia' ? 'Odontologia' : undefined,
             }));
-    }, [catalogServices, serviceSearch]);
+    }, [catalogServices, serviceSearch, canSeeAllCatalogServices]);
 
     const subtotalCents = items.reduce((sum, item) => sum + computeDraftItemTotal(item), 0);
     const discountCents = parseInputToCents(discountText) ?? 0;

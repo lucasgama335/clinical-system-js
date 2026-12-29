@@ -6,6 +6,7 @@ export interface AsyncSearchComboboxOption {
     id: string;
     label: string;
     sublabel?: string;
+    details?: string;
     badge?: string;
 }
 
@@ -141,6 +142,11 @@ export function AsyncSearchCombobox({
                                     {selectedOption.sublabel}
                                 </p>
                             )}
+                            {selectedOption.details && (
+                                <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-600 dark:text-slate-300">
+                                    {selectedOption.details}
+                                </p>
+                            )}
                         </div>
                     </div>
 
@@ -259,6 +265,11 @@ export function AsyncSearchCombobox({
                                             {opt.sublabel && (
                                                 <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
                                                     {opt.sublabel}
+                                                </p>
+                                            )}
+                                            {opt.details && (
+                                                <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-600 dark:text-slate-300">
+                                                    {opt.details}
                                                 </p>
                                             )}
                                         </div>

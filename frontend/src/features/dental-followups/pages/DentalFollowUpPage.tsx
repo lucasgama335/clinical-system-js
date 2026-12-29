@@ -21,19 +21,28 @@ import { FollowUpCatalogsModal } from '../components/FollowUpCatalogsModal';
 import { FollowUpDetailDrawer } from '../components/FollowUpDetailDrawer';
 import { FollowUpFilters } from '../components/FollowUpFilters';
 import { FollowUpStageDatesModal } from '../components/FollowUpStageDatesModal';
+import { UnapprovedBudgetsCard } from '../components/UnapprovedBudgetsCard';
 import type { DentalFollowupBoardFilters, DentalFollowupStage } from '../types';
 import { stageRequiresDates } from '../utils';
 
 export function DentalFollowUpPage() {
     const addToast = useAppStore((s) => s.addToast);
-    const { isLoading: loadingPermissions, can } = useMyPermissions();
+    const { isLoading: loadingPermissions, can, canAny } = useMyPermissions();
     const canManage = !loadingPermissions && can(PERMISSIONS.DENTAL_FOLLOWUPS_MANAGE);
     const canShow =
         !loadingPermissions &&
         (can(PERMISSIONS.DENTAL_FOLLOWUPS_SHOW) || can(PERMISSIONS.DENTAL_FOLLOWUPS_MANAGE));
+    const canViewBudgets =
+        !loadingPermissions &&
+        canAny([
+            PERMISSIONS.BUDGETS_SHOW,
+            PERMISSIONS.BUDGETS_MANAGE,
+            PERMISSIONS.BUDGETS_MANAGE_ALL,
+        ]);
     const queryEnabled = !loadingPermissions && canShow;
 
     const [filters, setFilters] = useState<DentalFollowupBoardFilters>({});
+    const [unapprovedBudgetsPage, setUnapprovedBudgetsPage] = useState(1);
     const [createOpen, setCreateOpen] = useState(false);
     const [catalogsOpen, setCatalogsOpen] = useState(false);
     const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
@@ -147,8 +156,14 @@ export function DentalFollowUpPage() {
         }
     };
 
+    const handleFiltersChange = (next: DentalFollowupBoardFilters) => {
+        setFilters(next);
+        setUnapprovedBudgetsPage(1);
+    };
+
     const handleCreated = (createdCaseId: string) => {
         setFilters({});
+        setUnapprovedBudgetsPage(1);
         setSelectedCaseId(createdCaseId);
     };
 
@@ -208,9 +223,22 @@ export function DentalFollowUpPage() {
             <FollowUpFilters
                 filters={filters}
                 options={optionsQuery.data}
-                onChange={setFilters}
-                onClear={() => setFilters({})}
+                onChange={handleFiltersChange}
+                onClear={() => handleFiltersChange({})}
             />
+
+            {canViewBudgets && (
+                <UnapprovedBudgetsCard
+                    patient={debouncedPatient || undefined}
+                    treatment={debouncedTreatment || undefined}
+                    pausedByUnsupportedFilters={Boolean(
+                        filters.laboratory?.trim() || filters.overdue,
+                    )}
+                    canManageFollowups={canManage}
+                    page={unapprovedBudgetsPage}
+                    onPageChange={setUnapprovedBudgetsPage}
+                />
+            )}
 
             {boardQuery.isError && (
                 <div

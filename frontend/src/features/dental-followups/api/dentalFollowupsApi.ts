@@ -1,3 +1,5 @@
+import { patientKeys } from '@/features/patients/api/patientKeys';
+import { sendBudgetToDentalFollowupResponseSchema } from '@/features/patients/schemas/budgetSchemas';
 import { apiClient } from '@/shared/api/httpClient';
 import { useAuthStore } from '@/shared/stores/authStore';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -10,12 +12,14 @@ import {
     dentalFollowupSummaryResponseSchema,
     dentalLabelResponseSchema,
     dentalLaboratoryResponseSchema,
+    unapprovedDentalBudgetsResponseSchema,
 } from '../schemas/dentalFollowupsSchemas';
 import type {
     CreateDentalFollowupPayload,
     CreateDentalLabelPayload,
     CreateDentalLaboratoryPayload,
     DentalFollowupBoardFilters,
+    UnapprovedDentalBudgetsQueryParams,
     UpdateDentalFollowupLinksPayload,
     UpdateDentalFollowupPayload,
     UpdateDentalFollowupStagePayload,
@@ -52,6 +56,59 @@ export function useDentalFollowupBoard(filters: DentalFollowupBoardFilters, enab
         enabled: status === 'authenticated' && enabled,
         placeholderData: keepPreviousData,
         staleTime: 15 * 1000,
+    });
+}
+
+export function useDentalFollowupUnapprovedBudgets(
+    params: UnapprovedDentalBudgetsQueryParams = {},
+    enabled = true,
+) {
+    const status = useAuthStore((s) => s.status);
+    const normalized = {
+        page: params.page ?? 1,
+        limit: params.limit ?? 10,
+        ...(params.patient?.trim() ? { patient: params.patient.trim() } : {}),
+        ...(params.treatment?.trim() ? { treatment: params.treatment.trim() } : {}),
+    };
+    return useQuery({
+        queryKey: dentalFollowupsKeys.unapprovedBudgets(normalized),
+        queryFn: async () => {
+            const { data } = await apiClient.get<unknown>('/dental-followups/unapproved-budgets', {
+                params: normalized,
+            });
+            return unapprovedDentalBudgetsResponseSchema.parse(data);
+        },
+        enabled: status === 'authenticated' && enabled,
+        placeholderData: keepPreviousData,
+        staleTime: 15 * 1000,
+    });
+}
+
+export function useSendBudgetToDentalFollowup() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async ({ patientId, budgetId }: { patientId: string; budgetId: string }) => {
+            const { data } = await apiClient.post<unknown>(
+                `/patients/${patientId}/budgets/${budgetId}/dental-followup`,
+            );
+            return sendBudgetToDentalFollowupResponseSchema.parse(data);
+        },
+        onSuccess: (result, variables) => {
+            queryClient.setQueryData(
+                patientKeys.budgetDetail(variables.patientId, result.budget.id),
+                result.budget,
+            );
+            void queryClient.invalidateQueries({
+                queryKey: patientKeys.budgetList(variables.patientId),
+            });
+            void queryClient.invalidateQueries({
+                queryKey: [...patientKeys.all, 'budgets', variables.patientId],
+            });
+            void queryClient.invalidateQueries({
+                queryKey: patientKeys.timelines(variables.patientId),
+            });
+            void queryClient.invalidateQueries({ queryKey: dentalFollowupsKeys.all });
+        },
     });
 }
 

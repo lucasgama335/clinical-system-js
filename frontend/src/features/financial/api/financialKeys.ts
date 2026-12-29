@@ -1,4 +1,5 @@
 import type {
+    ClinicalServiceOptionsQueryParams,
     ClinicalServicesListQueryParams,
     FinancialOrdersListQueryParams,
     PaymentMethodsListQueryParams,
@@ -12,6 +13,8 @@ export const financialKeys = {
     services: () => [...financialKeys.all, 'services'] as const,
     servicesList: (params: ClinicalServicesListQueryParams) =>
         [...financialKeys.services(), 'list', params] as const,
+    serviceOptions: (params: ClinicalServiceOptionsQueryParams) =>
+        [...financialKeys.services(), 'options', params] as const,
     serviceDepartments: () => [...financialKeys.services(), 'departments'] as const,
     linkableProfessionals: () => [...financialKeys.services(), 'professionals'] as const,
     paymentMethods: () => [...financialKeys.all, 'payment-methods'] as const,

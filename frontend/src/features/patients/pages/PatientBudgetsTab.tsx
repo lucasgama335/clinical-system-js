@@ -573,7 +573,8 @@ function BudgetSummaryCard({
                         <div>
                             <span className="text-slate-500 dark:text-slate-400">Criado por: </span>
                             <span className="font-medium text-slate-800 dark:text-slate-200">
-                                {budget.createdByName ?? 'Usuário removido'}
+                                {budget.createdByName ??
+                                    (budget.createdById ? 'Usuário removido' : 'Não informado')}
                             </span>
                         </div>
                         {budget.financialOrder && (

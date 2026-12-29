@@ -1,5 +1,6 @@
 import { buildRoute } from '@/app/router/routeMeta';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
+import { useSendBudgetToDentalFollowup } from '@/features/dental-followups/api/dentalFollowupsApi';
 import {
     CLINICAL_SERVICE_CATEGORY_LABELS,
     FINANCIAL_ORDER_STATUS_BADGE_CLASSES,
@@ -30,6 +31,7 @@ import {
 } from '@/features/patients/utils/documentSignatures';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
+import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useAppStore } from '@/shared/stores/appStore';
@@ -46,6 +48,7 @@ import {
     Lock,
     Printer,
     ReceiptText,
+    Send,
     Smile,
     Wallet,
 } from 'lucide-react';
@@ -58,11 +61,12 @@ export function PatientBudgetDetailPage() {
     const navigate = useNavigate();
     const addToast = useAppStore((s) => s.addToast);
     const { patient, canViewClinical, canUpdateClinical } = usePatientRecordContext();
-    const { canAny } = useMyPermissions();
+    const { can, canAny } = useMyPermissions();
     const canRegisterPayments = canAny([
         PERMISSIONS.FINANCIAL_CREATE,
         PERMISSIONS.FINANCIAL_UPDATE,
     ]);
+    const canManageDentalFollowups = can(PERMISSIONS.DENTAL_FOLLOWUPS_MANAGE);
 
     const { data: budget, isLoading, isError, error, refetch } = usePatientBudget(
         patient.id,
@@ -70,10 +74,12 @@ export function PatientBudgetDetailPage() {
         Boolean(budgetId),
     );
     const createOdontogramMutation = useCreatePatientOdontogram(patient.id);
+    const sendToDentalFollowupMutation = useSendBudgetToDentalFollowup();
 
     const [printModalOpen, setPrintModalOpen] = useState(false);
     const [contractModalOpen, setContractModalOpen] = useState(false);
     const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+    const [followupConfirmOpen, setFollowupConfirmOpen] = useState(false);
 
     const goBack = () => {
         void navigate(buildRoute('patientRecordBudgets', { patientId: patient.id }));
@@ -133,6 +139,41 @@ export function PatientBudgetDetailPage() {
         !budget.odontogramId &&
         canViewClinical &&
         canUpdateClinical;
+    const dentalItemsCount = budget.items.filter((item) => item.serviceType === 'odontologia').length;
+    const canSendToDentalFollowup =
+        budget.status === 'approved' &&
+        budget.hasDentalItems &&
+        dentalItemsCount > 0 &&
+        canManage &&
+        canManageDentalFollowups;
+    const alreadySentToDentalFollowup =
+        dentalItemsCount > 0 && budget.dentalFollowupCount >= dentalItemsCount;
+
+    const handleSendToDentalFollowup = async () => {
+        if (sendToDentalFollowupMutation.isPending) return;
+        try {
+            const result = await sendToDentalFollowupMutation.mutateAsync({
+                patientId: patient.id,
+                budgetId: budget.id,
+            });
+            addToast({
+                variant: 'success',
+                title: 'Orçamento enviado ao FollowUp Odontológico',
+                description:
+                    result.createdCount > 0
+                        ? `${result.createdCount} ${result.createdCount === 1 ? 'serviço odontológico adicionado' : 'serviços odontológicos adicionados'} ao FollowUp.`
+                        : 'Os serviços odontológicos deste orçamento já estavam no FollowUp.',
+            });
+            setFollowupConfirmOpen(false);
+        } catch (err) {
+            setFollowupConfirmOpen(false);
+            addToast({
+                variant: 'error',
+                title: 'Não foi possível enviar ao FollowUp Odontológico',
+                description: getApiErrorMessage(err),
+            });
+        }
+    };
 
     const handleCreateOdontogram = async () => {
         if (createOdontogramMutation.isPending) return;
@@ -222,6 +263,31 @@ export function PatientBudgetDetailPage() {
                                 onClick={() => void handleCreateOdontogram()}
                             >
                                 Criar odontograma
+                            </Button>
+                        )}
+                        {canSendToDentalFollowup && (
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                loading={sendToDentalFollowupMutation.isPending}
+                                disabled={alreadySentToDentalFollowup}
+                                leftIcon={
+                                    alreadySentToDentalFollowup ? (
+                                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                    ) : (
+                                        <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                                    )
+                                }
+                                onClick={() => {
+                                    if (!alreadySentToDentalFollowup) {
+                                        setFollowupConfirmOpen(true);
+                                    }
+                                }}
+                            >
+                                {alreadySentToDentalFollowup
+                                    ? 'Enviado ao FollowUp Odontológico'
+                                    : 'Enviar ao FollowUp Odontológico'}
                             </Button>
                         )}
                         {canRegisterPayments && financialOrder && financiallyPending && (
@@ -334,7 +400,9 @@ export function PatientBudgetDetailPage() {
                     <div>
                         <dt className="text-slate-500 dark:text-slate-400">Criado por</dt>
                         <dd className="mt-0.5 font-medium text-slate-800 dark:text-slate-100">
-                            {budget.createdByName ?? 'Usuário removido'} ·{' '}
+                            {budget.createdByName ??
+                                (budget.createdById ? 'Usuário removido' : 'Não informado')}{' '}
+                            ·{' '}
                             {formatDateTime(budget.createdAt, { withSeconds: false })}
                         </dd>
                     </div>
@@ -721,6 +789,21 @@ export function PatientBudgetDetailPage() {
                     onClose={() => setPaymentModalOpen(false)}
                 />
             )}
+
+            <ConfirmDialog
+                open={followupConfirmOpen}
+                onClose={() => {
+                    if (!sendToDentalFollowupMutation.isPending) {
+                        setFollowupConfirmOpen(false);
+                    }
+                }}
+                onConfirm={() => void handleSendToDentalFollowup()}
+                title="Enviar orçamento ao FollowUp Odontológico?"
+                description={`Os ${dentalItemsCount} ${dentalItemsCount === 1 ? 'serviço odontológico' : 'serviços odontológicos'} do orçamento #${budget.number} serão adicionados ao FollowUp Odontológico e vinculados ao lançamento financeiro existente.`}
+                confirmLabel="Enviar ao FollowUp"
+                loading={sendToDentalFollowupMutation.isPending}
+                variant="primary"
+            />
         </div>
     );
 }

@@ -34,13 +34,13 @@ import {
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import {
     useAddFinancialOrderPayments,
-    useClinicalServicesList,
     useCreateFinancialOrder,
     useDeleteFinancialOrder,
     useFinancialCheckoutContext,
     usePaymentMethodsList,
     useUpdateFinancialOrder,
 } from '../api/financialApi';
+import { useClinicalServiceSelectionOptions } from '../hooks/useClinicalServiceSelectionOptions';
 import type {
     ApiAppointmentService,
     ApiCheckoutProfessionalOption,
@@ -53,7 +53,6 @@ import type {
 } from '../types';
 import { computeCheckoutPreview, resolveAutoPricingModePreview } from '../utils/checkoutCalculator';
 import {
-    CLINICAL_SERVICE_CATEGORY_LABELS,
     FINANCIAL_ORDER_STATUS_BADGE_CLASSES,
     FINANCIAL_ORDER_STATUS_LABELS,
     centsToBrlInput,
@@ -63,6 +62,11 @@ import {
     parseInputToCents,
 } from '../utils/money';
 import { matchesProfessionalOrDepartmentScope } from '../utils/scopeFilter';
+import {
+    buildClinicalServiceSearchText,
+    formatClinicalServiceLinks,
+    formatClinicalServiceTypeLine,
+} from '../utils/serviceOptionFormat';
 
 interface FinancialCheckoutModalProps extends FinancialCheckoutModalExtraProps {
     open: boolean;
@@ -265,7 +269,6 @@ function FinancialCheckoutContent({
     const canDelete = can(PERMISSIONS.FINANCIAL_DELETE);
     const canDiscount = can(PERMISSIONS.FINANCIAL_DISCOUNT);
     const canSearchPatients = can(PERMISSIONS.PATIENTS_SHOW) || can(PERMISSIONS.PATIENTS_SHOW_ALL);
-    const canSeeAllCatalogServices = can(PERMISSIONS.SERVICES_SHOW_ALL);
     const isStandaloneCreate = !appointment && !existingOrder;
     const hasClosedPayout = Boolean(existingOrder?.items.some((item) => item.payoutId !== null));
     const isFullEditable = existingOrder ? canUpdate && !hasClosedPayout : canCreate;
@@ -278,14 +281,27 @@ function FinancialCheckoutContent({
     const [activeTab, setActiveTab] = useState<CheckoutTab>(() =>
         initialTab ?? (isSettlePartialOnly ? 'payments' : 'items'),
     );
-    const { data: catalogData } = useClinicalServicesList({ page: 1, limit: 200, isActive: true });
+    const appointmentDepartmentId = appointment?.departmentId ?? null;
+    const [catalogProfessionalId, setCatalogProfessionalId] = useState(
+        () =>
+            appointment?.professionalId ??
+            initialProfessionalId ??
+            existingOrder?.items[0]?.professionalId ??
+            '',
+    );
+    const {
+        services: catalogServices,
+        canSeeAllCatalogServices,
+    } = useClinicalServiceSelectionOptions({
+        forProfessionalId: catalogProfessionalId || undefined,
+        forDepartmentId: appointmentDepartmentId ?? undefined,
+    });
     const { data: paymentMethods = [] } = usePaymentMethodsList(true);
     const { data: professionals = [] } = useFinancialCheckoutContext(true);
     const createMutation = useCreateFinancialOrder();
     const updateMutation = useUpdateFinancialOrder();
     const addPaymentsMutation = useAddFinancialOrderPayments();
     const deleteMutation = useDeleteFinancialOrder();
-    const catalogServices = catalogData?.services;
     const existingOrderPayments = existingOrder?.payments;
 
     const methodsById = useMemo(
@@ -301,13 +317,6 @@ function FinancialCheckoutContent({
         [professionals],
     );
     const defaultProfId = appointment?.professionalId ?? initialProfessionalId ?? '';
-    const [catalogProfessionalId, setCatalogProfessionalId] = useState(
-        () =>
-            appointment?.professionalId ??
-            initialProfessionalId ??
-            existingOrder?.items[0]?.professionalId ??
-            '',
-    );
     const [catalogProfSearch, setCatalogProfSearch] = useState('');
     const [catalogServiceSearch, setCatalogServiceSearch] = useState('');
     const defaultMethodId = paymentMethods[0]?.id ?? '';
@@ -402,7 +411,6 @@ function FinancialCheckoutContent({
     const [formError, setFormError] = useState<string | null>(null);
     const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
-    const appointmentDepartmentId = appointment?.departmentId ?? null;
     const paymentScopeContext = useMemo(() => {
         const profSet = new Set<string>();
         const deptSet = new Set<string>();
@@ -495,30 +503,7 @@ function FinancialCheckoutContent({
         return resolveAutoPricingModePreview(activePaymentsForPreview, methodsById);
     }, [activePaymentsForPreview, manualPricingMode, methodsById]);
 
-    const catalogContextDeptIds = useMemo(() => {
-        const deptSet = new Set<string>();
-        if (appointmentDepartmentId) deptSet.add(appointmentDepartmentId);
-        const prof = catalogProfessionalId
-            ? professionalsById.get(catalogProfessionalId)
-            : undefined;
-        for (const deptId of prof?.departmentIds ?? []) {
-            deptSet.add(deptId);
-        }
-        return [...deptSet];
-    }, [appointmentDepartmentId, catalogProfessionalId, professionalsById]);
-
-    const eligibleCatalogServices = useMemo(() => {
-        const all = catalogServices ?? [];
-        if (canSeeAllCatalogServices) return all;
-        if (!catalogProfessionalId && catalogContextDeptIds.length === 0) return all;
-        return all.filter((svc) =>
-            matchesProfessionalOrDepartmentScope(svc, {
-                professionalIds: catalogProfessionalId ? [catalogProfessionalId] : [],
-                departmentIds: catalogContextDeptIds,
-            }),
-        );
-    }, [canSeeAllCatalogServices, catalogContextDeptIds, catalogProfessionalId, catalogServices]);
-
+    const eligibleCatalogServices = catalogServices;
     const effectiveAddServiceId = eligibleCatalogServices.some((s) => s.id === addServiceId)
         ? addServiceId
         : '';
@@ -557,10 +542,11 @@ function FinancialCheckoutContent({
         const needle = normalizeTextForSearch(catalogServiceSearch);
         if (!needle) return [];
         return eligibleCatalogServices
-            .filter((svc) => {
-                const catLabel = CLINICAL_SERVICE_CATEGORY_LABELS[svc.category];
-                return normalizeTextForSearch(`${svc.name} ${catLabel}`).includes(needle);
-            })
+            .filter((svc) =>
+                normalizeTextForSearch(
+                    buildClinicalServiceSearchText(svc, canSeeAllCatalogServices),
+                ).includes(needle),
+            )
             .map((svc) => {
                 const priceCents =
                     effectivePricingMode === 'installment'
@@ -569,11 +555,19 @@ function FinancialCheckoutContent({
                 return {
                     id: svc.id,
                     label: svc.name,
-                    sublabel: CLINICAL_SERVICE_CATEGORY_LABELS[svc.category],
+                    sublabel: formatClinicalServiceTypeLine(svc),
+                    details: canSeeAllCatalogServices
+                        ? (formatClinicalServiceLinks(svc) ?? undefined)
+                        : undefined,
                     badge: formatCentsToBRL(priceCents),
                 };
             });
-    }, [catalogServiceSearch, effectivePricingMode, eligibleCatalogServices]);
+    }, [
+        catalogServiceSearch,
+        effectivePricingMode,
+        eligibleCatalogServices,
+        canSeeAllCatalogServices,
+    ]);
 
     const selectedCatalogServiceOption: AsyncSearchComboboxOption | null = useMemo(() => {
         if (!effectiveAddServiceId) return null;
@@ -584,10 +578,13 @@ function FinancialCheckoutContent({
         return {
             id: svc.id,
             label: svc.name,
-            sublabel: CLINICAL_SERVICE_CATEGORY_LABELS[svc.category],
+            sublabel: formatClinicalServiceTypeLine(svc),
+            details: canSeeAllCatalogServices
+                ? (formatClinicalServiceLinks(svc) ?? undefined)
+                : undefined,
             badge: formatCentsToBRL(priceCents),
         };
-    }, [catalogById, effectiveAddServiceId, effectivePricingMode]);
+    }, [catalogById, effectiveAddServiceId, effectivePricingMode, canSeeAllCatalogServices]);
 
     const previewItems = useMemo(
         () =>

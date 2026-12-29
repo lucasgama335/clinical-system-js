@@ -4,6 +4,8 @@ export interface AuthenticatedUser {
     id: string;
     avatarUploadId: string | null;
     avatarUrl: string | null;
+    professionalCouncilDocumentUploadId?: string | null;
+    professionalCouncilDocumentUrl?: string | null;
     firstName: string;
     lastName: string;
     phone: string | null;

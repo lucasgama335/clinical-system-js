@@ -64,6 +64,7 @@ const budget: ApiPatientBudgetDetail = {
     capabilities: { canView: true, canManage: true },
     odontogramId: null,
     hasDentalItems: false,
+    dentalFollowupCount: 0,
     items: [
         {
             id: 'item-1',

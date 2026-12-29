@@ -112,6 +112,7 @@ export interface ApiAppointment {
     inProgressAt: string | null;
     completedAt: string | null;
     attendanceDurationSeconds: number | null;
+    examDeliveryForecastDate: string | null;
     notes: string | null;
     createdById: string | null;
     updatedById: string | null;
@@ -206,6 +207,7 @@ export interface CreateAppointmentPayload {
     endsAt: string;
     type: AppointmentType;
     status: AppointmentStatus;
+    examDeliveryForecastDate: string | null;
     notes: string | null;
     allowOverbooking: boolean;
 }
@@ -220,6 +222,7 @@ export interface UpdateAppointmentPayload {
     endsAt?: string;
     type?: AppointmentType;
     status?: AppointmentStatus;
+    examDeliveryForecastDate?: string | null;
     notes?: string | null;
     allowOverbooking?: boolean;
 }

@@ -64,6 +64,16 @@ export interface ClinicalServicesListQueryParams {
     isActive?: boolean;
 }
 
+export interface ClinicalServiceOptionsQueryParams {
+    page?: number;
+    limit?: number;
+    search?: string;
+    category?: ClinicalServiceCategory;
+    serviceType?: ClinicalServiceType;
+    forProfessionalId?: string;
+    forDepartmentId?: string;
+}
+
 export interface CreateClinicalServicePayload {
     name: string;
     category: ClinicalServiceCategory;

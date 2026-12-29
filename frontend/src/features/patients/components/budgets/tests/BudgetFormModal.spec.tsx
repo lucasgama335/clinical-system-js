@@ -18,37 +18,55 @@ vi.mock('@/features/auth/api/authQueries', () => ({
 }));
 
 vi.mock('@/features/financial/api/financialApi', () => ({
-    useClinicalServicesList: () => ({
-        data: {
-            services: [
-                {
-                    id: 'service-1',
-                    name: 'Limpeza',
-                    category: 'procedure',
-                    serviceType: null,
-                    cashPriceCents: 15000,
-                    installmentPriceCents: 16000,
-                    isActive: true,
-                },
-                {
-                    id: 'service-dental',
-                    name: 'Restauração',
-                    category: 'procedure',
-                    serviceType: 'odontologia',
-                    cashPriceCents: 20000,
-                    installmentPriceCents: 22000,
-                    isActive: true,
-                },
-            ],
-        },
-        isLoading: false,
-    }),
     useFinancialLinkableProfessionals: () => ({
         data: [
             { id: 'u1', name: 'Ana Cardoso', departments: [] },
             { id: 'u2', name: 'Bruno Lima', departments: [] },
         ],
         isLoading: false,
+    }),
+}));
+
+vi.mock('@/features/financial/hooks/useClinicalServiceSelectionOptions', () => ({
+    useClinicalServiceSelectionOptions: () => ({
+        services: [
+            {
+                id: 'service-1',
+                name: 'Limpeza',
+                category: 'procedure',
+                serviceType: null,
+                departmentId: null,
+                departmentName: null,
+                departments: [],
+                professionals: [],
+                cashPriceCents: 15000,
+                installmentPriceCents: 16000,
+                defaultMaterialCostCents: 0,
+                isActive: true,
+                notes: null,
+                createdAt: '2026-01-01T00:00:00.000Z',
+                updatedAt: '2026-01-01T00:00:00.000Z',
+            },
+            {
+                id: 'service-dental',
+                name: 'Restauração',
+                category: 'procedure',
+                serviceType: 'odontologia',
+                departmentId: 'dept-1',
+                departmentName: 'Odontologia',
+                departments: [{ id: 'dept-1', name: 'Odontologia' }],
+                professionals: [{ id: 'u1', name: 'Ana Cardoso' }],
+                cashPriceCents: 20000,
+                installmentPriceCents: 22000,
+                defaultMaterialCostCents: 0,
+                isActive: true,
+                notes: null,
+                createdAt: '2026-01-01T00:00:00.000Z',
+                updatedAt: '2026-01-01T00:00:00.000Z',
+            },
+        ],
+        isLoading: false,
+        canSeeAllCatalogServices: true,
     }),
 }));
 
@@ -110,6 +128,9 @@ describe('[UNIT TEST]: Modal de cadastro de orçamento em abas', () => {
 
         const search = screen.getByRole('combobox', { name: /Adicionar serviço do catálogo/ });
         fireEvent.change(search, { target: { value: 'Restaura' } });
+        expect(
+            screen.getByText('Profissional: Ana Cardoso · Departamento: Odontologia'),
+        ).toBeInTheDocument();
         fireEvent.click(screen.getByRole('option', { name: /Restauração/ }));
 
         const priceInput = screen.getByLabelText(/Valor único do serviço/);

@@ -22,6 +22,7 @@ import {
 } from '../schemas/financialSchemas';
 import type {
     AddFinancialOrderPaymentsPayload,
+    ClinicalServiceOptionsQueryParams,
     ClinicalServicesListQueryParams,
     CreateClinicalServicePayload,
     CreateFinancialOrderPayload,
@@ -60,6 +61,24 @@ export function useClinicalServicesList(
         queryKey: financialKeys.servicesList(params),
         queryFn: async () => {
             const { data } = await apiClient.get<unknown>('/financial/services', { params });
+            return clinicalServicesListResponseSchema.parse(data);
+        },
+        enabled: status === 'authenticated' && enabled,
+        staleTime: FINANCIAL_STALE_TIME_MS,
+    });
+}
+
+export function useClinicalServiceOptions(
+    params: ClinicalServiceOptionsQueryParams = {},
+    enabled = true,
+) {
+    const status = useAuthStore((s) => s.status);
+    return useQuery({
+        queryKey: financialKeys.serviceOptions(params),
+        queryFn: async () => {
+            const { data } = await apiClient.get<unknown>('/financial/services/options', {
+                params,
+            });
             return clinicalServicesListResponseSchema.parse(data);
         },
         enabled: status === 'authenticated' && enabled,

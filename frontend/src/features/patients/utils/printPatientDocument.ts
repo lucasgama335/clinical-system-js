@@ -13,6 +13,121 @@ import type {
 import { calculateAge, getPatientDisplayName } from './clinical';
 import { DOCUMENT_META_BY_TYPE, MEDICAL_CERTIFICATE_PURPOSE_LABELS } from './patientDocuments';
 
+export type PatientDocumentPrintFormat = 'a4' | 'a5';
+
+export interface PatientDocumentPrintOptions {
+    format?: PatientDocumentPrintFormat;
+}
+
+const A5_PRINT_STYLES = `
+        body.print-format-a5 {
+            font-size: 10px;
+            line-height: 1.45;
+        }
+        .print-format-a5 .doc-header {
+            gap: 10px;
+            padding-bottom: 7px;
+            margin-bottom: 10px;
+        }
+        .print-format-a5 .brand-logo {
+            height: 34px;
+            max-width: 150px;
+            margin-bottom: 4px;
+        }
+        .print-format-a5 .clinic-name {
+            font-size: 14px;
+        }
+        .print-format-a5 .clinic-address {
+            font-size: 8.5px;
+        }
+        .print-format-a5 .doc-title {
+            font-size: 12px;
+        }
+        .print-format-a5 .doc-subtitle {
+            font-size: 9px;
+        }
+        .print-format-a5 .doc-emission {
+            font-size: 8px;
+        }
+        .print-format-a5 .patient-box {
+            padding: 7px 9px;
+            margin-bottom: 11px;
+        }
+        .print-format-a5 .patient-name {
+            font-size: 11.5px;
+        }
+        .print-format-a5 .patient-civil {
+            font-size: 8.5px;
+        }
+        .print-format-a5 .patient-grid {
+            font-size: 9px;
+            gap: 4px 12px;
+        }
+        .print-format-a5 .rx-list {
+            gap: 7px;
+            margin-bottom: 10px;
+        }
+        .print-format-a5 .rx-item {
+            padding: 7px 9px;
+        }
+        .print-format-a5 .rx-med-name {
+            font-size: 11px;
+        }
+        .print-format-a5 .rx-qty {
+            font-size: 9px;
+        }
+        .print-format-a5 .rx-meta {
+            font-size: 9px;
+        }
+        .print-format-a5 .rx-posology {
+            font-size: 10px;
+        }
+        .print-format-a5 .rx-notes {
+            font-size: 9px;
+        }
+        .print-format-a5 .obs-box {
+            padding: 7px 9px;
+            margin-top: 8px;
+        }
+        .print-format-a5 .section-label {
+            font-size: 8.5px;
+        }
+        .print-format-a5 .obs-text {
+            font-size: 9.5px;
+        }
+        .print-format-a5 .signature-section {
+            margin-top: 20px;
+        }
+        .print-format-a5 .issue-date {
+            margin-bottom: 18px;
+            font-size: 9.5px;
+        }
+        .print-format-a5 .signature-box {
+            min-width: 210px;
+            padding: 4px 10px 0 10px;
+        }
+        .print-format-a5 .signature-name {
+            font-size: 10px;
+        }
+        .print-format-a5 .signature-council {
+            font-size: 9px;
+        }
+        .print-format-a5 .control-grid {
+            margin-top: 12px;
+            gap: 7px;
+        }
+        .print-format-a5 .control-box {
+            padding: 6px 7px;
+            font-size: 8px;
+        }
+        .print-format-a5 .control-line {
+            margin-bottom: 3px;
+        }
+        .print-format-a5 .doc-footer {
+            margin-top: 12px;
+            font-size: 8px;
+        }`;
+
 function escapeHtml(value: string): string {
     return value
         .replaceAll('&', '&amp;')
@@ -256,10 +371,18 @@ function renderCompanionDeclarationBody(
 export function buildPatientDocumentPrintHtml(
     patient: ApiPatient,
     document: ApiPatientDocument,
+    options: PatientDocumentPrintOptions = {},
 ): string {
     const clinicName = CLINIC_NAME;
     const meta = DOCUMENT_META_BY_TYPE[document.type];
     const displayName = getPatientDisplayName(patient);
+    const format: PatientDocumentPrintFormat = options.format === 'a5' ? 'a5' : 'a4';
+    const pageRule =
+        format === 'a5'
+            ? `size: A5 portrait;
+            margin: 10mm 10mm 12mm 10mm;`
+            : `size: A4 portrait;
+            margin: 14mm 14mm 16mm 14mm;`;
 
     let mainContentHtml: string;
     if (document.type === 'prescription') {
@@ -310,8 +433,7 @@ export function buildPatientDocumentPrintHtml(
     <title>${escapeHtml(meta.singularLabel)} — ${escapeHtml(displayName)}</title>
     <style>
         @page {
-            size: A4 portrait;
-            margin: 14mm 14mm 16mm 14mm;
+            ${pageRule}
         }
         * {
             box-sizing: border-box;
@@ -567,9 +689,10 @@ export function buildPatientDocumentPrintHtml(
             justify-content: space-between;
             gap: 12px;
         }
+        ${format === 'a5' ? A5_PRINT_STYLES : ''}
     </style>
 </head>
-<body>
+<body class="print-format-${format}">
     ${mainContentHtml}
     <footer class="doc-footer">
         <span>Documento clínico confidencial — sigilo profissional e LGPD (Lei nº 13.709/2018).</span>
@@ -582,6 +705,7 @@ export function buildPatientDocumentPrintHtml(
 export function printPatientDocument(
     patient: ApiPatient,
     patientDocument: ApiPatientDocument,
+    options: PatientDocumentPrintOptions = {},
 ): Promise<void> {
     return new Promise((resolve, reject) => {
         if (typeof window === 'undefined' || typeof window.document === 'undefined') {
@@ -589,7 +713,7 @@ export function printPatientDocument(
             return;
         }
         cleanupPrintIframe();
-        const html = buildPatientDocumentPrintHtml(patient, patientDocument);
+        const html = buildPatientDocumentPrintHtml(patient, patientDocument, options);
         const iframe = window.document.createElement('iframe');
         iframe.setAttribute('aria-hidden', 'true');
         iframe.tabIndex = -1;

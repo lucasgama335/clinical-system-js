@@ -7,6 +7,7 @@ import {
     getUploadErrorMessage,
     resolveAvatarObjectUrl,
     uploadAvatarFile,
+    uploadCouncilDocumentFile,
 } from '../uploadsApi';
 import { clearAvatarObjectUrlCache } from '../../utils/avatarObjectUrlCache';
 
@@ -224,6 +225,60 @@ describe('[INTEGRATION TEST]: API de uploads', () => {
             ).rejects.toMatchObject({
                 response: expect.objectContaining({ status: 410 }),
             });
+        });
+    });
+
+    describe('uploadCouncilDocumentFile', () => {
+        it('envia PDF pelo fluxo completo com a finalidade professional_council_document', async () => {
+            let initBody: unknown = null;
+            let putSize = 0;
+            const pdfSummary = {
+                ...uploadSummary,
+                purpose: 'professional_council_document',
+                originalFilename: 'carteira.pdf',
+                mimeType: 'application/pdf',
+            };
+            server.use(
+                http.post('*/uploads/init', async ({ request }) => {
+                    initBody = await request.json();
+                    return HttpResponse.json({ upload: pdfSummary, target: localTarget });
+                }),
+                http.put(`*/uploads/${UPLOAD_ID}/binary`, async ({ request }) => {
+                    putSize = (await request.arrayBuffer()).byteLength;
+                    return new HttpResponse(null, { status: 200 });
+                }),
+                http.post(`*/uploads/${UPLOAD_ID}/complete`, () =>
+                    HttpResponse.json({
+                        upload: { ...pdfSummary, status: 'ready', claimedAt: null },
+                    }),
+                ),
+            );
+
+            const file = new File([new Uint8Array(2048)], 'carteira.pdf', {
+                type: 'application/pdf',
+            });
+            const result = await uploadCouncilDocumentFile(file);
+
+            expect(initBody).toEqual({
+                purpose: 'professional_council_document',
+                originalFilename: 'carteira.pdf',
+                mimeType: 'application/pdf',
+                sizeBytes: 2048,
+            });
+            expect(putSize).toBe(2048);
+            expect(result).toMatchObject({
+                id: UPLOAD_ID,
+                purpose: 'professional_council_document',
+                status: 'ready',
+            });
+        });
+
+        it('valida formato no cliente antes de chamar a API', async () => {
+            await expect(
+                uploadCouncilDocumentFile(new File(['texto'], 'documento.txt', { type: 'text/plain' })),
+            ).rejects.toThrow(
+                'Formato inválido. Selecione um arquivo PDF ou uma imagem JPEG, PNG ou WebP.',
+            );
         });
     });
 

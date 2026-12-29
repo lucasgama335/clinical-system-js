@@ -2,6 +2,7 @@ import { APP_ROUTES } from '@/app/router/routeMeta';
 import { departmentKeys } from '@/features/departments/api/departmentKeys';
 import { useDepartmentOptions } from '@/features/departments/api/departmentsQueries';
 import type { ApiDepartment } from '@/features/departments/types';
+import { ProfessionalCouncilDocumentUploadControl } from '@/features/uploads/components/ProfessionalCouncilDocumentUploadControl';
 import { getApiErrorMessage, isApiErrorStatus } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { Input, Select } from '@/shared/components/ui/FormFields';
@@ -263,6 +264,11 @@ export function CreateUserView({
     const addToast = useAppStore((s) => s.addToast);
     const registerMutation = useRegisterUser();
     const [activeTab, setActiveTab] = useState<CreateUserTab>('profile');
+    const [professionalCouncilDocument, setProfessionalCouncilDocument] = useState<{
+        uploadId: string;
+        url: string | null;
+        name: string;
+    } | null>(null);
 
     const form = useForm<CreateUserFormValues>({
         resolver: zodResolver(createUserSchema),
@@ -364,6 +370,9 @@ export function CreateUserView({
                     : null,
                 professionalCouncilNumber: values.professionalCouncilNumber.trim() || null,
                 professionalRqe: values.professionalRqe.trim() || null,
+                ...(professionalCouncilDocument
+                    ? { professionalCouncilDocumentUploadId: professionalCouncilDocument.uploadId }
+                    : {}),
             });
 
             addToast({
@@ -690,6 +699,23 @@ export function CreateUserView({
                         </div>
 
                         <CreateProfessionalPreview control={form.control} />
+
+                        <ProfessionalCouncilDocumentUploadControl
+                            documentUrl={professionalCouncilDocument?.url ?? null}
+                            documentName={professionalCouncilDocument?.name ?? null}
+                            disabled={registerMutation.isPending}
+                            onUploadComplete={async (upload) => {
+                                setProfessionalCouncilDocument({
+                                    uploadId: upload.id,
+                                    url: upload.contentUrl,
+                                    name: upload.originalFilename,
+                                });
+                                return upload.contentUrl;
+                            }}
+                            onRemove={async () => {
+                                setProfessionalCouncilDocument(null);
+                            }}
+                        />
                     </div>
 
                     {/* Aba 3: Credencial inicial */}

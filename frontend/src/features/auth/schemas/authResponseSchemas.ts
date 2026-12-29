@@ -13,6 +13,16 @@ export const authenticatedUserSchema = z.object({
         .nullable()
         .optional()
         .transform((v) => v ?? null),
+    professionalCouncilDocumentUploadId: z
+        .string()
+        .nullable()
+        .optional()
+        .transform((v) => v ?? null),
+    professionalCouncilDocumentUrl: z
+        .string()
+        .nullable()
+        .optional()
+        .transform((v) => v ?? null),
     firstName: z.string(),
     lastName: z.string(),
     phone: z.string().nullable(),

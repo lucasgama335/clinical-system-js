@@ -159,6 +159,46 @@ export const dentalFollowupBoardResponseSchema = z.object({
     cases: z.array(dentalFollowupSummarySchema),
 });
 
+export const unapprovedDentalBudgetItemSchema = z.object({
+    id: z.string(),
+    serviceId: z.string().nullable(),
+    serviceName: z.string(),
+    professionalName: z.string(),
+    toothCodes: z.array(z.string()),
+    regions: z.array(z.string()),
+});
+
+export const unapprovedDentalBudgetSchema = z.object({
+    id: z.string(),
+    patientId: z.string(),
+    patientName: z.string(),
+    number: z.number(),
+    description: z.string(),
+    issueDate: z.string(),
+    dueDate: z.string().nullable(),
+    responsibleProfessionalName: z.string(),
+    totalCents: z.number(),
+    discountCents: z.number(),
+    itemsCount: z.number(),
+    dentalItemsCount: z.number(),
+    dentalItems: z.array(unapprovedDentalBudgetItemSchema),
+    capabilities: z.object({
+        canView: z.boolean(),
+        canManage: z.boolean(),
+    }),
+    canApprove: z.boolean(),
+});
+
+export const unapprovedDentalBudgetsResponseSchema = z.object({
+    budgets: z.array(unapprovedDentalBudgetSchema),
+    meta: z.object({
+        page: z.number(),
+        limit: z.number(),
+        total: z.number(),
+        totalPages: z.number(),
+    }),
+});
+
 export const dentalFollowupDetailResponseSchema = z.object({
     case: dentalFollowupDetailSchema,
 });

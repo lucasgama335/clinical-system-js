@@ -131,6 +131,7 @@ const SERVER_FORM_FIELDS = new Set<keyof AppointmentFormValues>([
     'endTime',
     'type',
     'status',
+    'examDeliveryForecastDate',
     'notes',
 ]);
 
@@ -439,7 +440,8 @@ function AppointmentFormDrawerContent({
             formErrors.date ||
             formErrors.startTime ||
             formErrors.endTime ||
-            formErrors.type
+            formErrors.type ||
+            formErrors.examDeliveryForecastDate
         ) {
             setActiveTab('schedule');
             return;
@@ -596,7 +598,8 @@ function AppointmentFormDrawerContent({
         errors.date ||
         errors.startTime ||
         errors.endTime ||
-        errors.type,
+        errors.type ||
+        errors.examDeliveryForecastDate,
     );
     const hasStatusErrors = Boolean(errors.status || errors.notes);
     const plannedTotalCashCents = currentPlannedServices.reduce(
@@ -1168,6 +1171,21 @@ function AppointmentFormDrawerContent({
                                         })}
                                     </div>
                                 </section>
+
+                                {selectedType === 'exam' && (
+                                    <section className="rounded-xl border border-slate-200 bg-slate-50/40 p-4 dark:border-slate-800 dark:bg-slate-950/30">
+                                        <div className="max-w-sm">
+                                            <Input
+                                                id="apt-exam-delivery-forecast-date"
+                                                label="Previsão de Data de Entrega do Exame"
+                                                type="date"
+                                                helperText="Opcional. Data prevista para a entrega do resultado do exame."
+                                                error={errors.examDeliveryForecastDate?.message}
+                                                {...register('examDeliveryForecastDate')}
+                                            />
+                                        </div>
+                                    </section>
+                                )}
                             </div>
 
                             {/* Aba 2: Serviços e Financeiro */}

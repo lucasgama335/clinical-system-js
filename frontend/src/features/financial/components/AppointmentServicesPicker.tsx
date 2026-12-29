@@ -1,15 +1,18 @@
-import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import {
     AsyncSearchCombobox,
     type AsyncSearchComboboxOption,
 } from '@/shared/components/ui/AsyncSearchCombobox';
 import { Button } from '@/shared/components/ui/Button';
-import { PERMISSIONS } from '@/shared/constants/permissions';
 import { ClipboardList, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { useClinicalServicesList } from '../api/financialApi';
+import { useClinicalServiceSelectionOptions } from '../hooks/useClinicalServiceSelectionOptions';
 import type { ClinicalServiceCategory, PlannedServiceDraft } from '../types';
 import { CLINICAL_SERVICE_CATEGORY_LABELS, formatCentsToBRL } from '../utils/money';
+import {
+    buildClinicalServiceSearchText,
+    formatClinicalServiceLinks,
+    formatClinicalServiceTypeLine,
+} from '../utils/serviceOptionFormat';
 
 interface AppointmentServicesPickerProps {
     services: readonly PlannedServiceDraft[];
@@ -42,33 +45,35 @@ export function AppointmentServicesPicker({
     lockedMessage,
     onChange,
 }: AppointmentServicesPickerProps) {
-    const { can } = useMyPermissions();
-    const canSeeAllCatalogServices = can(PERMISSIONS.SERVICES_SHOW_ALL);
     const [serviceSearch, setServiceSearch] = useState('');
-    const { data, isLoading } = useClinicalServicesList({
-        page: 1,
-        limit: 200,
-        isActive: true,
-        forProfessionalId: canSeeAllCatalogServices ? undefined : professionalId || undefined,
-        forDepartmentId: canSeeAllCatalogServices ? undefined : departmentId || undefined,
+    const {
+        services: catalogServices,
+        isLoading,
+        canSeeAllCatalogServices,
+    } = useClinicalServiceSelectionOptions({
+        forProfessionalId: professionalId || undefined,
+        forDepartmentId: departmentId || undefined,
     });
-    const catalogServices = useMemo(() => data?.services ?? [], [data?.services]);
 
     const filteredServiceOptions: AsyncSearchComboboxOption[] = useMemo(() => {
         const needle = normalizeTextForSearch(serviceSearch);
         if (!needle) return [];
         return catalogServices
-            .filter((svc) => {
-                const catLabel = CLINICAL_SERVICE_CATEGORY_LABELS[svc.category];
-                return normalizeTextForSearch(`${svc.name} ${catLabel}`).includes(needle);
-            })
+            .filter((svc) =>
+                normalizeTextForSearch(
+                    buildClinicalServiceSearchText(svc, canSeeAllCatalogServices),
+                ).includes(needle),
+            )
             .map((svc) => ({
                 id: svc.id,
                 label: svc.name,
-                sublabel: CLINICAL_SERVICE_CATEGORY_LABELS[svc.category],
+                sublabel: formatClinicalServiceTypeLine(svc),
+                details: canSeeAllCatalogServices
+                    ? (formatClinicalServiceLinks(svc) ?? undefined)
+                    : undefined,
                 badge: formatCentsToBRL(svc.cashPriceCents),
             }));
-    }, [catalogServices, serviceSearch]);
+    }, [catalogServices, serviceSearch, canSeeAllCatalogServices]);
 
     const cashTotal = services.reduce((acc, s) => acc + s.cashPriceCents * s.quantity, 0);
     const installmentTotal = services.reduce(

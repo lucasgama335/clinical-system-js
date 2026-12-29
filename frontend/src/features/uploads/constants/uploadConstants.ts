@@ -4,6 +4,7 @@ export const UPLOAD_PURPOSES = {
     DOCUMENT_SIGNATURE_FILE: 'document_signature_file',
     PATIENT_FILE: 'patient_file',
     BUDGET_CONTRACT_FILE: 'budget_contract_file',
+    PROFESSIONAL_COUNCIL_DOCUMENT: 'professional_council_document',
 } as const;
 
 export type UploadPurpose = (typeof UPLOAD_PURPOSES)[keyof typeof UPLOAD_PURPOSES];
@@ -43,6 +44,20 @@ export const ALLOWED_PATIENT_FILE_MIME_TYPES = [
 ] as const;
 
 export type AllowedPatientFileMimeType = (typeof ALLOWED_PATIENT_FILE_MIME_TYPES)[number];
+
+export const ALLOWED_COUNCIL_DOCUMENT_MIME_TYPES = [
+    'application/pdf',
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+] as const;
+
+export type AllowedCouncilDocumentMimeType = (typeof ALLOWED_COUNCIL_DOCUMENT_MIME_TYPES)[number];
+
+export const COUNCIL_DOCUMENT_ACCEPT_ATTRIBUTE =
+    '.pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp';
+export const COUNCIL_DOCUMENT_MAX_SIZE_BYTES = 10 * 1024 * 1024;
+export const COUNCIL_DOCUMENT_MAX_SIZE_LABEL = '10 MB';
 
 export const PATIENT_FILE_MAX_SIZE_BYTES = 20 * 1024 * 1024;
 export const PATIENT_FILE_MAX_SIZE_LABEL = '20 MB';

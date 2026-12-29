@@ -43,6 +43,17 @@ describe('[UNIT TEST]: schemas de resposta de agendamentos', () => {
         expect(parsed.professionalAvatarUrl).toBe('/api/uploads/u2/content');
     });
 
+    it('normaliza previsão de entrega do exame ausente para null e mantém data válida', () => {
+        expect(apiAppointmentSchema.parse(baseAppointment).examDeliveryForecastDate).toBeNull();
+        expect(
+            apiAppointmentSchema.parse({
+                ...baseAppointment,
+                type: 'exam',
+                examDeliveryForecastDate: '2026-12-30',
+            }).examDeliveryForecastDate,
+        ).toBe('2026-12-30');
+    });
+
     it('normaliza avatares ausentes ou nulos para null', () => {
         const legacy = apiAppointmentSchema.parse(baseAppointment);
         expect(legacy.patientAvatarUrl).toBeNull();

@@ -172,6 +172,7 @@ const budgetBaseSchema = z.object({
     capabilities: budgetCapabilitiesSchema,
     odontogramId: z.string().nullable(),
     hasDentalItems: z.boolean(),
+    dentalFollowupCount: z.number(),
 });
 
 export const apiPatientBudgetSummarySchema = budgetBaseSchema.extend({
@@ -216,6 +217,13 @@ export const patientBudgetResponseSchema = z.object({
 
 export const patientBudgetContractResponseSchema = z.object({
     contract: apiBudgetContractSchema.nullable(),
+});
+
+export const sendBudgetToDentalFollowupResponseSchema = z.object({
+    budget: apiPatientBudgetDetailSchema,
+    createdCount: z.number(),
+    existingCount: z.number(),
+    approvedNow: z.boolean(),
 });
 
 export const budgetContractTemplateSummarySchema = z.object({

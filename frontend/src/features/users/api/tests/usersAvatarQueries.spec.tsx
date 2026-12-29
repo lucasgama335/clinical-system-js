@@ -21,6 +21,8 @@ const CURRENT_USER = {
     id: 'u1',
     avatarUploadId: null as string | null,
     avatarUrl: null as string | null,
+    professionalCouncilDocumentUploadId: null as string | null,
+    professionalCouncilDocumentUrl: null as string | null,
     firstName: 'Ana',
     lastName: 'Souza',
     phone: null,

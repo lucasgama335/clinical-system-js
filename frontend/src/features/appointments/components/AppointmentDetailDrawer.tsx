@@ -2,16 +2,21 @@ import { buildRoute } from '@/app/router/routeMeta';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import {
     useAppointmentFinancialSummary,
-    useClinicalServicesList,
     useSetAppointmentServices,
 } from '@/features/financial/api/financialApi';
 import { FinancialCheckoutModal } from '@/features/financial/components/FinancialCheckoutModal';
+import { useClinicalServiceSelectionOptions } from '@/features/financial/hooks/useClinicalServiceSelectionOptions';
 import {
     CLINICAL_SERVICE_CATEGORY_LABELS,
     FINANCIAL_ORDER_STATUS_BADGE_CLASSES,
     FINANCIAL_ORDER_STATUS_LABELS,
     formatCentsToBRL,
 } from '@/features/financial/utils/money';
+import {
+    buildClinicalServiceSearchText,
+    formatClinicalServiceLinks,
+    formatClinicalServiceTypeLine,
+} from '@/features/financial/utils/serviceOptionFormat';
 import {
     QUEUE_PRIORITY_BADGE_CLASSES,
     QUEUE_PRIORITY_LABELS,
@@ -44,6 +49,7 @@ import {
     Pencil,
     Phone,
     Play,
+    Printer,
     ShieldCheck,
     Ticket,
     Timer,
@@ -67,6 +73,7 @@ import {
     formatDurationLabel,
     getDurationMinutes,
 } from '../utils/scheduleUtils';
+import { printAppointmentReceipt } from '../utils/printAppointmentReceipt';
 import { APPOINTMENT_STATUS_DOT_STYLES } from './scheduleStyles';
 
 function normalizeTextForSearch(value: string): string {
@@ -150,6 +157,7 @@ export function AppointmentDetailDrawer({
     const { can } = useMyPermissions();
     const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
     const [checkoutModalOpen, setCheckoutModalOpen] = useState(false);
+    const [printingReceipt, setPrintingReceipt] = useState(false);
     const [quickServiceSearch, setQuickServiceSearch] = useState('');
     const [nowMs, setNowMs] = useState(() => Date.now());
     useEffect(() => {
@@ -178,7 +186,6 @@ export function AppointmentDetailDrawer({
 
     const canCreateOrder = can(PERMISSIONS.FINANCIAL_CREATE);
     const canUpdateOrder = can(PERMISSIONS.FINANCIAL_UPDATE);
-    const canSeeAllCatalogServices = can(PERMISSIONS.SERVICES_SHOW_ALL);
     const canReadFinancial =
         canCreateOrder ||
         canUpdateOrder ||
@@ -198,20 +205,14 @@ export function AppointmentDetailDrawer({
     const { data: financialSummary, isLoading: isLoadingFinancial } =
         useAppointmentFinancialSummary(appointmentId, isOpen);
 
-    const { data: quickCatalog } = useClinicalServicesList(
-        {
-            page: 1,
-            limit: 200,
-            isActive: true,
-            forProfessionalId: canSeeAllCatalogServices
-                ? undefined
-                : (appointment?.professionalId ?? undefined),
-            forDepartmentId: canSeeAllCatalogServices
-                ? undefined
-                : (appointment?.departmentId ?? undefined),
-        },
-        isOpen && canUpdate && !financialSummary?.order && Boolean(appointment),
-    );
+    const {
+        services: quickCatalogServices,
+        canSeeAllCatalogServices,
+    } = useClinicalServiceSelectionOptions({
+        forProfessionalId: appointment?.professionalId ?? undefined,
+        forDepartmentId: appointment?.departmentId ?? undefined,
+        enabled: isOpen && canUpdate && !financialSummary?.order && Boolean(appointment),
+    });
 
     const setServicesMutation = useSetAppointmentServices();
     const linkedPatient = detail?.linkedPatient ?? null;
@@ -247,28 +248,58 @@ export function AppointmentDetailDrawer({
         [financialSummary?.services],
     );
     const activeOrder = financialSummary?.order ?? null;
-    const quickCatalogServices = useMemo(
-        () => quickCatalog?.services ?? [],
-        [quickCatalog?.services],
-    );
 
     const filteredQuickServiceOptions: AsyncSearchComboboxOption[] = useMemo(() => {
         const needle = normalizeTextForSearch(quickServiceSearch);
         if (!needle) return [];
         return quickCatalogServices
-            .filter((svc) => {
-                const catLabel = CLINICAL_SERVICE_CATEGORY_LABELS[svc.category];
-                return normalizeTextForSearch(`${svc.name} ${catLabel}`).includes(needle);
-            })
+            .filter((svc) =>
+                normalizeTextForSearch(
+                    buildClinicalServiceSearchText(svc, canSeeAllCatalogServices),
+                ).includes(needle),
+            )
             .map((svc) => ({
                 id: svc.id,
                 label: svc.name,
-                sublabel: CLINICAL_SERVICE_CATEGORY_LABELS[svc.category],
+                sublabel: formatClinicalServiceTypeLine(svc),
+                details: canSeeAllCatalogServices
+                    ? (formatClinicalServiceLinks(svc) ?? undefined)
+                    : undefined,
                 badge: formatCentsToBRL(svc.cashPriceCents),
             }));
-    }, [quickCatalogServices, quickServiceSearch]);
+    }, [quickCatalogServices, quickServiceSearch, canSeeAllCatalogServices]);
 
     if (!isOpen || !appointment || typeof document === 'undefined') return null;
+
+    const handlePrintReceipt = async () => {
+        if (!appointment || printingReceipt) return;
+        setPrintingReceipt(true);
+        try {
+            await printAppointmentReceipt({
+                appointment,
+                patient: linkedPatient
+                    ? {
+                          cpf: linkedPatient.cpf,
+                          phone: linkedPatient.phone,
+                          coverageType: linkedPatient.coverageType,
+                          insuranceName: linkedPatient.insuranceName,
+                          insurancePlan: linkedPatient.insurancePlan,
+                      }
+                    : null,
+            });
+        } catch (error) {
+            addToast({
+                variant: 'error',
+                title: 'Não foi possível imprimir o comprovante',
+                description:
+                    error instanceof Error
+                        ? error.message
+                        : 'Falha ao abrir o diálogo de impressão.',
+            });
+        } finally {
+            setPrintingReceipt(false);
+        }
+    };
 
     const handleQuickAddServiceById = async (serviceId: string) => {
         if (!serviceId || !appointment || activeOrder || setServicesMutation.isPending) return;
@@ -642,6 +673,25 @@ export function AppointmentDetailDrawer({
                                                         </span>
                                                     </dd>
                                                 </div>
+                                                {appointment.type === 'exam' &&
+                                                    appointment.examDeliveryForecastDate && (
+                                                        <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                                                            <dt className="inline-flex items-center gap-2 text-slate-500 dark:text-slate-400">
+                                                                <Calendar
+                                                                    className="h-4 w-4 shrink-0"
+                                                                    aria-hidden="true"
+                                                                />
+                                                                <span>
+                                                                    Previsão de entrega do exame
+                                                                </span>
+                                                            </dt>
+                                                            <dd className="font-medium text-slate-900 dark:text-slate-100 text-right">
+                                                                {formatDateBr(
+                                                                    appointment.examDeliveryForecastDate,
+                                                                )}
+                                                            </dd>
+                                                        </div>
+                                                    )}
                                                 {appointment.queueTicket && (
                                                     <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
                                                         <dt className="inline-flex items-center gap-2 text-slate-500 dark:text-slate-400">
@@ -1265,9 +1315,8 @@ export function AppointmentDetailDrawer({
                             )}
                         </div>
 
-                        {(canDelete || canUpdate) && (
-                            <div className="border-t border-slate-200 bg-slate-50/80 px-5 py-3.5 sm:px-6 dark:border-slate-800 dark:bg-slate-900 shrink-0">
-                                {confirmingDelete ? (
+                        <div className="border-t border-slate-200 bg-slate-50/80 px-5 py-3.5 sm:px-6 dark:border-slate-800 dark:bg-slate-900 shrink-0">
+                            {confirmingDelete ? (
                                     <div className="space-y-2.5">
                                         <p className="text-xs font-medium text-red-700 dark:text-red-300">
                                             Deseja remover este agendamento permanentemente da
@@ -1315,7 +1364,25 @@ export function AppointmentDetailDrawer({
                                         ) : (
                                             <span />
                                         )}
-                                        <div className="flex items-center gap-2">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <Button
+                                                type="button"
+                                                variant="secondary"
+                                                size="sm"
+                                                loading={printingReceipt}
+                                                disabled={isBusy || printingReceipt}
+                                                leftIcon={
+                                                    <Printer
+                                                        className="h-3.5 w-3.5"
+                                                        aria-hidden="true"
+                                                    />
+                                                }
+                                                onClick={() => void handlePrintReceipt()}
+                                            >
+                                                {appointment.type === 'exam'
+                                                    ? 'Imprimir guias do exame'
+                                                    : 'Imprimir comprovante'}
+                                            </Button>
                                             {canUpdate && (
                                                 <Button
                                                     type="button"
@@ -1336,8 +1403,7 @@ export function AppointmentDetailDrawer({
                                         </div>
                                     </div>
                                 )}
-                            </div>
-                        )}
+                        </div>
                     </div>
                 </div>,
                 document.body,

@@ -16,6 +16,18 @@ const TIME_HHMM_REGEX = /^\d{2}:\d{2}$/;
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const DEFAULT_APPOINTMENT_DURATION_MINUTES = 60;
 
+function isValidIsoCalendarDate(value: string): boolean {
+    if (!ISO_DATE_REGEX.test(value)) return false;
+    const [year, month, day] = value.split('-').map(Number);
+    if (!year || !month || !day) return false;
+    const date = new Date(Date.UTC(year, month - 1, day));
+    return (
+        date.getUTCFullYear() === year &&
+        date.getUTCMonth() === month - 1 &&
+        date.getUTCDate() === day
+    );
+}
+
 export const appointmentFormSchema = z
     .object({
         patientId: z.string().trim(),
@@ -33,6 +45,13 @@ export const appointmentFormSchema = z
         endTime: z.string().trim().regex(TIME_HHMM_REGEX, 'Informe o horário de término.'),
         type: appointmentTypeSchema,
         status: appointmentStatusSchema,
+        examDeliveryForecastDate: z
+            .string()
+            .trim()
+            .refine(
+                (value) => value === '' || isValidIsoCalendarDate(value),
+                'Informe uma data válida para a previsão de entrega do exame.',
+            ),
         notes: z.string().trim().max(500, 'Use no máximo 500 caracteres.'),
     })
     .superRefine((data, ctx) => {
@@ -84,6 +103,7 @@ export function buildAppointmentFormValues(
             endTime: editing.endTime,
             type: editing.type,
             status: editing.status,
+            examDeliveryForecastDate: editing.examDeliveryForecastDate ?? '',
             notes: editing.notes ?? '',
         };
     }
@@ -97,6 +117,7 @@ export function buildAppointmentFormValues(
         endTime: addMinutesToTime(start, DEFAULT_APPOINTMENT_DURATION_MINUTES),
         type: defaults.type ?? 'consultation',
         status: 'scheduled',
+        examDeliveryForecastDate: '',
         notes: '',
     };
 }
@@ -106,6 +127,7 @@ export function toCreateAppointmentPayload(
     allowOverbooking: boolean,
 ): CreateAppointmentPayload {
     const trimmedNotes = values.notes.trim();
+    const trimmedForecastDate = values.examDeliveryForecastDate.trim();
     return {
         patientId: values.patientId.trim() ? values.patientId.trim() : null,
         patientName: values.patientId.trim() ? null : values.patientName.trim(),
@@ -115,6 +137,8 @@ export function toCreateAppointmentPayload(
         endsAt: buildClinicIsoTimestamp(values.date, values.endTime),
         type: values.type,
         status: values.status,
+        examDeliveryForecastDate:
+            values.type === 'exam' && trimmedForecastDate.length > 0 ? trimmedForecastDate : null,
         notes: trimmedNotes.length > 0 ? trimmedNotes : null,
         allowOverbooking,
     };
@@ -126,6 +150,7 @@ export function toUpdateAppointmentPayload(
     allowOverbooking: boolean,
 ): UpdateAppointmentPayload {
     const trimmedNotes = values.notes.trim();
+    const trimmedForecastDate = values.examDeliveryForecastDate.trim();
     return {
         expectedUpdatedAt: existing.updatedAt,
         patientId: values.patientId.trim() ? values.patientId.trim() : null,
@@ -135,6 +160,8 @@ export function toUpdateAppointmentPayload(
         endsAt: buildClinicIsoTimestamp(values.date, values.endTime),
         type: values.type,
         status: values.status,
+        examDeliveryForecastDate:
+            values.type === 'exam' && trimmedForecastDate.length > 0 ? trimmedForecastDate : null,
         notes: trimmedNotes.length > 0 ? trimmedNotes : null,
         allowOverbooking,
     };
