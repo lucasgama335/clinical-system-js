@@ -27,6 +27,7 @@ export const APP_ROUTES = {
     whatsappMessages: `${APP_ROUTE_ROOT}/whatsapp/mensagens`,
 
     financial: `${APP_ROUTE_ROOT}/financeiro`,
+    financialExpenses: `${APP_ROUTE_ROOT}/financeiro/despesas`,
     financialPayouts: `${APP_ROUTE_ROOT}/financeiro/repasses`,
     financialSettings: `${APP_ROUTE_ROOT}/financeiro/configuracoes`,
     metrics: `${APP_ROUTE_ROOT}/metricas`,

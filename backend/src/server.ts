@@ -2,6 +2,8 @@ import '@/instrument';
 
 import { app } from '@/common/app';
 import { auditLogsService, storageProvider } from '@/common/composition-root';
+import { recurringExpensesService } from '@/modules/financial/expenses/expenses.composition';
+import { startRecurringExpensesJob } from '@/modules/financial/expenses/recurring-expenses.job';
 import { redisClient } from '@/common/infra/redis-client.provider';
 import { startSessionCleanupJob } from '@/common/jobs/session-cleanup.job';
 import { startUploadCleanupJob } from '@/common/jobs/upload-cleanup.job';
@@ -143,6 +145,10 @@ async function bootstrap() {
         storageProvider,
         lockClient: redisClient,
     });
+    const recurringExpensesJob = startRecurringExpensesJob({
+        service: recurringExpensesService,
+        lockClient: redisClient,
+    });
     const tomographyImportWorker =
         env.NODE_ENV === 'test'
             ? null
@@ -175,6 +181,7 @@ async function bootstrap() {
         logger.info({ signal }, 'Sinal de encerramento recebido. Fechando servidor...');
         cleanupJob.stop();
         uploadCleanupJob.stop();
+        recurringExpensesJob.stop();
         tomographyImportWorker?.stop();
         tvPanelBroker.shutdown();
         const stopUploadCleanupPromise = uploadCleanupJob.waitForCurrentRun().catch((error) => {
@@ -185,6 +192,9 @@ async function bootstrap() {
                   logger.error({ err: error }, 'Erro ao aguardar encerramento do worker de tomografias.');
               })
             : Promise.resolve();
+        const stopRecurringExpensesPromise = recurringExpensesJob.waitForCurrentRun().catch((error) => {
+            logger.error({ err: error }, 'Erro ao aguardar encerramento do job de despesas recorrentes.');
+        });
         const forceExitTimer = setTimeout(async () => {
             logger.error('Tempo limite de encerramento atingido. Forçando saída.');
             await Promise.allSettled([Sentry.flush(2_000), flushLogger()]);
@@ -193,7 +203,7 @@ async function bootstrap() {
         forceExitTimer.unref();
         server.closeIdleConnections?.();
         server.close(async () => {
-            await Promise.all([stopUploadCleanupPromise, stopTomographyWorkerPromise]);
+            await Promise.all([stopUploadCleanupPromise, stopTomographyWorkerPromise, stopRecurringExpensesPromise]);
             try {
                 await redisClient.quit();
             } catch {

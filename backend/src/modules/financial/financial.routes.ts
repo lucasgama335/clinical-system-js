@@ -5,6 +5,7 @@ import { validateParamsMiddleware } from '@/common/http/middlewares/validate-par
 import { validateQueryMiddleware } from '@/common/http/middlewares/validate-query-middleware';
 import { idParamSchema } from '@/common/schemas/common.schemas';
 import { Router } from 'express';
+import { expensesRoutes } from './expenses/expenses.routes';
 import { financialOrdersController, financialSettingsController, professionalPayoutsController } from './financial.composition';
 import {
     createProfessionalPayoutSchema,
@@ -314,3 +315,6 @@ financialRoutes.post(
     validateDataMiddleware(reopenProfessionalPayoutSchema),
     professionalPayoutsController.reopen,
 );
+
+// Despesas, parceiros, categorias, recorrências e fluxo de caixa
+financialRoutes.use('/', expensesRoutes);

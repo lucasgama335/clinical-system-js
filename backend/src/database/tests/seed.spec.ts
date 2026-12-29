@@ -5,10 +5,12 @@ import { ZodError } from 'zod';
 import {
     ISeedStore,
     REQUIRED_DEPARTMENTS,
+    REQUIRED_EXPENSE_CATEGORIES,
     REQUIRED_PAYMENT_METHODS,
     REQUIRED_PERMISSION_TEMPLATES,
     REQUIRED_PERMISSIONS,
     RequiredDepartmentDefinition,
+    RequiredExpenseCategoryDefinition,
     RequiredPaymentMethodDefinition,
     RequiredPermissionDefinition,
     RequiredPermissionTemplateDefinition,
@@ -35,6 +37,7 @@ class InMemorySeedStore implements ISeedStore {
     public departments = new Map<string, StoredDepartment>();
     public permissionTemplates = new Map<string, RequiredPermissionTemplateDefinition & { createdById: string | null }>();
     public paymentMethods = new Map<string, RequiredPaymentMethodDefinition & { createdById: string | null }>();
+    public expenseCategories = new Map<string, RequiredExpenseCategoryDefinition & { createdById: string | null }>();
     public users = new Map<string, StoredUser>();
 
     async insertPermissionsIdempotent(items: readonly RequiredPermissionDefinition[]): Promise<string[]> {
@@ -69,10 +72,7 @@ class InMemorySeedStore implements ISeedStore {
         return inserted;
     }
 
-    async insertPermissionTemplatesIdempotent(
-        items: readonly RequiredPermissionTemplateDefinition[],
-        createdById: string | null = null,
-    ): Promise<string[]> {
+    async insertPermissionTemplatesIdempotent(items: readonly RequiredPermissionTemplateDefinition[], createdById: string | null = null): Promise<string[]> {
         const inserted: string[] = [];
 
         for (const item of items) {
@@ -109,6 +109,21 @@ class InMemorySeedStore implements ISeedStore {
             }
         }
 
+        return inserted;
+    }
+
+    async insertExpenseCategoriesIdempotent(items: readonly RequiredExpenseCategoryDefinition[], createdById: string | null = null): Promise<string[]> {
+        const inserted: string[] = [];
+        for (const item of items) {
+            const normalizedKey = item.name.trim().toLowerCase();
+            if (!this.expenseCategories.has(normalizedKey)) {
+                this.expenseCategories.set(normalizedKey, {
+                    ...item,
+                    createdById: createdById ?? null,
+                });
+                inserted.push(item.name);
+            }
+        }
         return inserted;
     }
 
@@ -197,23 +212,13 @@ describe('[UNIT TEST]: Database Seed Service', () => {
         const dental = REQUIRED_PERMISSION_TEMPLATES.find((template) => template.name === 'Dentista');
         const reception = REQUIRED_PERMISSION_TEMPLATES.find((template) => template.name === 'Recepção');
         expect(medical?.permissionCodes).toHaveLength(24);
-        expect(dental?.permissionCodes).toEqual(
-            expect.arrayContaining([...medical!.permissionCodes, 'dental-followups:show', 'dental-followups:manage']),
-        );
+        expect(dental?.permissionCodes).toEqual(expect.arrayContaining([...medical!.permissionCodes, 'dental-followups:show', 'dental-followups:manage']));
         expect(reception?.permissionCodes).toHaveLength(24);
         expect(reception?.permissionCodes).toEqual(
-            expect.arrayContaining([
-                'appointments:show-all',
-                'financial:show-all',
-                'patients:show-all',
-                'queue:manage',
-                'medical-records:update',
-            ]),
+            expect.arrayContaining(['appointments:show-all', 'financial:show-all', 'patients:show-all', 'queue:manage', 'medical-records:update']),
         );
 
-        const councilTemplates = REQUIRED_PERMISSION_TEMPLATES.filter(
-            (template) => template.name !== 'Recepção' && template.name !== 'Médico' && template.name !== 'Dentista',
-        );
+        const councilTemplates = REQUIRED_PERMISSION_TEMPLATES.filter((template) => template.name !== 'Recepção' && template.name !== 'Médico' && template.name !== 'Dentista');
         expect(councilTemplates).toHaveLength(15);
         expect(councilTemplates.map((template) => template.name)).toEqual(
             expect.arrayContaining([
@@ -258,6 +263,11 @@ describe('[UNIT TEST]: Database Seed Service', () => {
         expect(result.paymentMethodsTotal).toBe(REQUIRED_PAYMENT_METHODS.length);
         expect(result.paymentMethodsInserted).toBe(REQUIRED_PAYMENT_METHODS.length);
         expect(result.insertedPaymentMethodNames).toEqual(['Dinheiro', 'Pix', 'Cartão de Débito', 'Cartão de Crédito']);
+        expect(result.expenseCategoriesTotal).toBe(REQUIRED_EXPENSE_CATEGORIES.length);
+        expect(result.expenseCategoriesInserted).toBe(REQUIRED_EXPENSE_CATEGORIES.length);
+        expect(result.insertedExpenseCategoryNames).toHaveLength(REQUIRED_EXPENSE_CATEGORIES.length);
+        expect(result.insertedExpenseCategoryNames).toContain('Aluguel');
+        expect(result.insertedExpenseCategoryNames).toContain('Outros');
         expect(result.permissionTemplatesTotal).toBe(REQUIRED_PERMISSION_TEMPLATES.length);
         expect(result.permissionTemplatesInserted).toBe(REQUIRED_PERMISSION_TEMPLATES.length);
         expect(result.insertedPermissionTemplateNames).toHaveLength(REQUIRED_PERMISSION_TEMPLATES.length);
@@ -327,6 +337,8 @@ describe('[UNIT TEST]: Database Seed Service', () => {
         expect(secondRun.insertedPermissionTemplateNames).toEqual([]);
         expect(secondRun.paymentMethodsInserted).toBe(0);
         expect(secondRun.insertedPaymentMethodNames).toEqual([]);
+        expect(secondRun.expenseCategoriesInserted).toBe(0);
+        expect(secondRun.insertedExpenseCategoryNames).toEqual([]);
         expect(secondRun.superAdmin).toEqual({
             status: 'already_exists',
             userId: firstRun.superAdmin.userId,

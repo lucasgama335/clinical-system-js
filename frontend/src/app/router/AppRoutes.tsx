@@ -186,6 +186,11 @@ const FinancialCashierPage = lazy(() =>
         default: m.FinancialCashierPage,
     })),
 );
+const FinancialExpensesPage = lazy(() =>
+    import('@/features/financial/expenses/pages/FinancialExpensesPage').then((m) => ({
+        default: m.FinancialExpensesPage,
+    })),
+);
 const FinancialPayoutsPage = lazy(() =>
     import('@/features/financial/pages/FinancialPayoutsPage').then((m) => ({
         default: m.FinancialPayoutsPage,
@@ -409,6 +414,8 @@ const appRouter = createBrowserRouter([
                                     PERMISSIONS.FINANCIAL_SHOW,
                                     PERMISSIONS.FINANCIAL_SHOW_ALL,
                                     PERMISSIONS.FINANCIAL_CREATE,
+                                    PERMISSIONS.FINANCIAL_EXPENSES_SHOW,
+                                    PERMISSIONS.FINANCIAL_EXPENSES_MANAGE,
                                     PERMISSIONS.FINANCIAL_SETTINGS_MANAGE,
                                     PERMISSIONS.FINANCIAL_PAYOUTS_MANAGE,
                                     PERMISSIONS.SERVICES_SHOW,
@@ -422,6 +429,20 @@ const appRouter = createBrowserRouter([
                             {
                                 index: true,
                                 element: <FinancialCashierPage />,
+                            },
+                            {
+                                path: APP_ROUTES.financialExpenses,
+                                element: (
+                                    <PermissionRoute
+                                        mode="any"
+                                        requiredPermissions={[
+                                            PERMISSIONS.FINANCIAL_EXPENSES_SHOW,
+                                            PERMISSIONS.FINANCIAL_EXPENSES_MANAGE,
+                                        ]}
+                                    >
+                                        <FinancialExpensesPage />
+                                    </PermissionRoute>
+                                ),
                             },
                             {
                                 path: APP_ROUTES.financialPayouts,

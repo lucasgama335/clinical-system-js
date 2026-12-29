@@ -17,6 +17,11 @@ import { DrizzleDentalLaboratoriesRepository } from '@/modules/dental-followups/
 import { DrizzleDocumentSignaturesRepository } from '@/modules/document-signatures/document-signatures.repository';
 import { DrizzleAppointmentServicesRepository } from '@/modules/financial/repositories/appointment-services.repository';
 import { DrizzleClinicalServicesRepository } from '@/modules/financial/repositories/clinical-services.repository';
+import { DrizzleExpenseCategoriesRepository } from '@/modules/financial/expenses/expense-categories.repository';
+import { DrizzleExpenseReferencesRepository } from '@/modules/financial/expenses/expense-references.repository';
+import { DrizzleFinancialExpensesRepository } from '@/modules/financial/expenses/financial-expenses.repository';
+import { DrizzleFinancialPartnersRepository } from '@/modules/financial/expenses/financial-partners.repository';
+import { DrizzleRecurringExpensesRepository } from '@/modules/financial/expenses/recurring-expenses.repository';
 import { DrizzleFinancialOrdersRepository } from '@/modules/financial/repositories/financial-orders.repository';
 import { DrizzlePaymentMethodsRepository } from '@/modules/financial/repositories/payment-methods.repository';
 import { DrizzleProfessionalCommissionsRepository } from '@/modules/financial/repositories/professional-commissions.repository';
@@ -92,6 +97,11 @@ export const paymentMethodsRepository = new DrizzlePaymentMethodsRepository(data
 export const professionalCommissionsRepository = new DrizzleProfessionalCommissionsRepository(databaseInstance);
 export const appointmentServicesRepository = new DrizzleAppointmentServicesRepository(databaseInstance);
 export const financialOrdersRepository = new DrizzleFinancialOrdersRepository(databaseInstance);
+export const financialPartnersRepository = new DrizzleFinancialPartnersRepository(databaseInstance);
+export const expenseCategoriesRepository = new DrizzleExpenseCategoriesRepository(databaseInstance);
+export const financialExpensesRepository = new DrizzleFinancialExpensesRepository(databaseInstance);
+export const recurringExpensesRepository = new DrizzleRecurringExpensesRepository(databaseInstance);
+export const expenseReferencesRepository = new DrizzleExpenseReferencesRepository(databaseInstance);
 export const professionalPayoutsRepository = new DrizzleProfessionalPayoutsRepository(databaseInstance);
 export const queuePanelRepository = new DrizzleQueuePanelRepository(databaseInstance);
 export const uploadsRepository = new DrizzleUploadsRepository(databaseInstance);

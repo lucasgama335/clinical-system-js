@@ -26,6 +26,10 @@ export const AUDIT_ENTITY_OPTIONS = [
     { value: 'user', label: 'Usuário' },
     { value: 'department', label: 'Departamento' },
     { value: 'notice', label: 'Aviso' },
+    { value: 'financial_partner', label: 'Cliente / Fornecedor' },
+    { value: 'expense_category', label: 'Categoria de despesa' },
+    { value: 'financial_expense', label: 'Despesa da clínica' },
+    { value: 'recurring_expense', label: 'Despesa recorrente' },
     { value: 'permission', label: 'Permissão' },
     { value: 'permission_template', label: 'Modelo de permissões' },
     { value: 'consent', label: 'Consentimento' },
@@ -155,6 +159,22 @@ const ACTION_LABEL_MAP: Record<string, string> = {
     'notice.created': 'Aviso criado',
     'notice.updated': 'Aviso atualizado',
     'notice.deleted': 'Aviso excluído',
+    'financial_partner.created': 'Parceiro financeiro criado',
+    'financial_partner.updated': 'Parceiro financeiro atualizado',
+    'financial_partner.deleted': 'Parceiro financeiro excluído',
+    'expense_category.created': 'Categoria de despesa criada',
+    'expense_category.updated': 'Categoria de despesa atualizada',
+    'expense_category.deleted': 'Categoria de despesa excluída',
+    'financial_expense.created': 'Despesa da clínica criada',
+    'financial_expense.updated': 'Despesa da clínica atualizada',
+    'financial_expense.cancelled': 'Despesa da clínica cancelada',
+    'financial_expense.deleted': 'Despesa da clínica excluída',
+    'financial_expense.payment_recorded': 'Pagamento de despesa registrado',
+    'financial_expense.payment_removed': 'Pagamento de despesa desfeito',
+    'recurring_expense.created': 'Despesa recorrente criada',
+    'recurring_expense.updated': 'Despesa recorrente atualizada',
+    'recurring_expense.deleted': 'Despesa recorrente excluída',
+    'recurring_expense.generated': 'Competência de despesa recorrente gerada',
     'permission.created': 'Permissão criada',
     'permission.updated': 'Permissão atualizada',
     'permission.deleted': 'Permissão excluída',
@@ -291,7 +311,9 @@ function getAuditActionAreaKey(action: string): string {
         action.startsWith('financial') ||
         action.startsWith('payment_method') ||
         action.startsWith('professional_commission') ||
-        action.startsWith('professional_payout')
+        action.startsWith('professional_payout') ||
+        action.startsWith('expense_category') ||
+        action.startsWith('recurring_expense')
     ) {
         return 'financial';
     }

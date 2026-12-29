@@ -40,6 +40,7 @@ describe('[UNIT TEST]: metadados de rotas', () => {
 
     it('define os padrões dinâmicos administrativos', () => {
         expect(APP_ROUTES.departmentEdit).toBe('/app/departamentos/:departmentId/editar');
+        expect(APP_ROUTES.financialExpenses).toBe('/app/financeiro/despesas');
         expect(APP_ROUTES.notices).toBe('/app/avisos');
         expect(APP_ROUTES.noticesNew).toBe('/app/avisos/novo');
         expect(APP_ROUTES.noticeEdit).toBe('/app/avisos/:noticeId/editar');

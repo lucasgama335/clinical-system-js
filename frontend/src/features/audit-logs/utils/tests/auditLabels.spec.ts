@@ -38,7 +38,37 @@ describe('[UNIT TEST]: rótulos de auditoria', () => {
         expect(getAuditActionLabel('notice.created')).toBe('Aviso criado');
         expect(getAuditActionLabel('notice.updated')).toBe('Aviso atualizado');
         expect(getAuditActionLabel('notice.deleted')).toBe('Aviso excluído');
+        expect(getAuditActionLabel('financial_expense.created')).toBe('Despesa da clínica criada');
+        expect(getAuditActionLabel('financial_expense.payment_recorded')).toBe(
+            'Pagamento de despesa registrado',
+        );
+        expect(getAuditActionLabel('recurring_expense.generated')).toBe(
+            'Competência de despesa recorrente gerada',
+        );
+        expect(getAuditActionLabel('expense_category.created')).toBe('Categoria de despesa criada');
+        expect(getAuditActionLabel('financial_partner.created')).toBe('Parceiro financeiro criado');
         expect(getAuditActionLabel('acao.desconhecida')).toBe('acao.desconhecida');
+    });
+
+    it('rotula entidades e agrupa ações de despesas no financeiro', () => {
+        expect(getAuditEntityLabel('financial_partner')).toBe('Cliente / Fornecedor');
+        expect(getAuditEntityLabel('expense_category')).toBe('Categoria de despesa');
+        expect(getAuditEntityLabel('financial_expense')).toBe('Despesa da clínica');
+        expect(getAuditEntityLabel('recurring_expense')).toBe('Despesa recorrente');
+
+        expect(getAuditActionAreaLabel('financial_expense.created')).toBe('Financeiro e repasses');
+        expect(getAuditActionAreaLabel('recurring_expense.generated')).toBe(
+            'Financeiro e repasses',
+        );
+        expect(getAuditActionAreaLabel('expense_category.created')).toBe('Financeiro e repasses');
+        expect(getAuditActionAreaLabel('financial_partner.created')).toBe('Financeiro e repasses');
+
+        const financialGroup = AUDIT_ACTION_GROUPED_OPTIONS.find(
+            (group) => group.label === 'Financeiro e repasses',
+        );
+        expect(financialGroup?.options.map((option) => option.value)).toEqual(
+            expect.arrayContaining(['financial_expense.created', 'recurring_expense.generated']),
+        );
     });
 
     it('agrupa e rotula entidade de avisos na auditoria', () => {

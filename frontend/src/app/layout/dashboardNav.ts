@@ -397,6 +397,10 @@ const BREADCRUMB_RULES: readonly BreadcrumbRule[] = [
         segments: [{ label: 'Painel TV' }],
     },
     {
+        match: (p) => p === APP_ROUTES.financialExpenses,
+        segments: [{ label: 'Financeiro', to: APP_ROUTES.financial }, { label: 'Despesas' }],
+    },
+    {
         match: (p) => p === APP_ROUTES.financialPayouts,
         segments: [{ label: 'Financeiro', to: APP_ROUTES.financial }, { label: 'Repasses' }],
     },

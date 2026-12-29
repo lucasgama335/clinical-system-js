@@ -2,13 +2,16 @@ import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { PERMISSIONS } from '@/shared/constants/permissions';
 import { cn } from '@/shared/utils/cn';
-import { CreditCard, Percent, Stethoscope, Wallet } from 'lucide-react';
+import { CreditCard, Percent, Stethoscope, Tags, Users, Wallet } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ClinicalServicesSection } from '../components/ClinicalServicesSection';
 import { PaymentMethodsSection } from '../components/PaymentMethodsSection';
 import { ProfessionalCommissionsSection } from '../components/ProfessionalCommissionsSection';
+import { ExpenseCategoriesSection } from '../expenses/components/ExpenseCategoriesSection';
+import { FinancialPartnersSection } from '../expenses/components/FinancialPartnersSection';
 
-type SettingsSubTab = 'services' | 'payment-methods' | 'commissions';
+type SettingsSubTab =
+    'services' | 'payment-methods' | 'commissions' | 'partners' | 'expense-categories';
 
 export function FinancialSettingsPage() {
     const { can } = useMyPermissions();
@@ -26,6 +29,9 @@ export function FinancialSettingsPage() {
         can(PERMISSIONS.FINANCIAL_SETTINGS_MANAGE) ||
         can(PERMISSIONS.FINANCIAL_SHOW_ALL) ||
         can(PERMISSIONS.FINANCIAL_SHOW);
+    const canViewExpenses =
+        can(PERMISSIONS.FINANCIAL_EXPENSES_SHOW) || can(PERMISSIONS.FINANCIAL_EXPENSES_MANAGE);
+    const canManageExpenses = can(PERMISSIONS.FINANCIAL_EXPENSES_MANAGE);
 
     const availableTabs = useMemo(() => {
         const tabs: { id: SettingsSubTab; label: string; icon: typeof Stethoscope }[] = [];
@@ -42,8 +48,12 @@ export function FinancialSettingsPage() {
         if (canViewCommissions) {
             tabs.push({ id: 'commissions', label: 'Regras de Repasse', icon: Percent });
         }
+        if (canViewExpenses) {
+            tabs.push({ id: 'partners', label: 'Clientes e Fornecedores', icon: Users });
+            tabs.push({ id: 'expense-categories', label: 'Categorias de Despesa', icon: Tags });
+        }
         return tabs;
-    }, [canViewCommissions, canViewPaymentMethods, canViewServices]);
+    }, [canViewCommissions, canViewExpenses, canViewPaymentMethods, canViewServices]);
 
     const [selectedTab, setSelectedTab] = useState<SettingsSubTab | null>(null);
 
@@ -96,6 +106,10 @@ export function FinancialSettingsPage() {
             {activeTab === 'services' && <ClinicalServicesSection />}
             {activeTab === 'payment-methods' && <PaymentMethodsSection />}
             {activeTab === 'commissions' && <ProfessionalCommissionsSection />}
+            {activeTab === 'partners' && <FinancialPartnersSection canManage={canManageExpenses} />}
+            {activeTab === 'expense-categories' && (
+                <ExpenseCategoriesSection canManage={canManageExpenses} />
+            )}
         </div>
     );
 }

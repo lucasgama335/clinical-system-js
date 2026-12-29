@@ -2,7 +2,7 @@ import { HEALTH_COUNCIL_CODES, type HealthCouncilCode } from '@/common/constants
 import { ARGON2_HASH_OPTIONS } from '@/common/infra/providers/hash.provider';
 import { emailSchema, strongPasswordSchema } from '@/common/schemas/common.schemas';
 import { DatabaseType } from '@/database';
-import { departments, paymentMethodFees, paymentMethods, permissionTemplatePermissions, permissionTemplates, permissions, users } from '@/database/schema';
+import { departments, expenseCategories, paymentMethodFees, paymentMethods, permissionTemplatePermissions, permissionTemplates, permissions, users } from '@/database/schema';
 import argon2 from 'argon2';
 import { eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
@@ -102,6 +102,8 @@ export const REQUIRED_PERMISSIONS: readonly RequiredPermissionDefinition[] = [
     { code: 'financial:discount', description: 'Aplicar descontos manuais no fechamento de contas e recebimentos' },
     { code: 'financial:settings-manage', description: 'Configurar meios de pagamento, taxas por parcela e regras de repasse de profissionais' },
     { code: 'financial:payouts-manage', description: 'Gerar, fechar e estornar lotes de repasse de profissionais' },
+    { code: 'financial-expenses:show', description: 'Visualizar despesas, contas a pagar, recorrências, parceiros, categorias e fluxo de caixa' },
+    { code: 'financial-expenses:manage', description: 'Cadastrar, editar, cancelar e excluir despesas, pagamentos, recorrências, parceiros e categorias de despesa' },
     { code: 'queue:show', description: 'Visualizar filas, senhas do dia e salas de atendimento' },
     { code: 'queue:manage', description: 'Emitir senhas, alterar prioridade e chamar ou rechamar pacientes para salas ou guichês' },
     { code: 'tv-displays:manage', description: 'Cadastrar salas/guichês, configurar painéis de TV, parear e revogar dispositivos' },
@@ -229,6 +231,24 @@ export interface RequiredPaymentMethodDefinition {
     maxInstallments: number;
     defaultFeeBps: number;
 }
+export interface RequiredExpenseCategoryDefinition {
+    name: string;
+}
+export const REQUIRED_EXPENSE_CATEGORIES: readonly RequiredExpenseCategoryDefinition[] = [
+    { name: 'Aluguel' },
+    { name: 'Condomínio' },
+    { name: 'Energia Elétrica' },
+    { name: 'Água e Saneamento' },
+    { name: 'Internet e Telefonia' },
+    { name: 'Folha e Pró-labore' },
+    { name: 'Impostos e Taxas' },
+    { name: 'Materiais e Insumos' },
+    { name: 'Manutenção' },
+    { name: 'Marketing' },
+    { name: 'Software e Sistemas' },
+    { name: 'Serviços Terceirizados' },
+    { name: 'Outros' },
+];
 export const REQUIRED_PAYMENT_METHODS: readonly RequiredPaymentMethodDefinition[] = [
     { name: 'Dinheiro', pricingMode: 'cash', supportsInstallments: false, maxInstallments: 1, defaultFeeBps: 0 },
     { name: 'Pix', pricingMode: 'cash', supportsInstallments: false, maxInstallments: 1, defaultFeeBps: 0 },
@@ -312,6 +332,7 @@ export interface ISeedStore {
     insertDepartmentsIdempotent(items: readonly RequiredDepartmentDefinition[], createdById?: string | null): Promise<string[]>;
     insertPermissionTemplatesIdempotent(items: readonly RequiredPermissionTemplateDefinition[], createdById?: string | null): Promise<string[]>;
     insertPaymentMethodsIdempotent(items: readonly RequiredPaymentMethodDefinition[], createdById?: string | null): Promise<string[]>;
+    insertExpenseCategoriesIdempotent(items: readonly RequiredExpenseCategoryDefinition[], createdById?: string | null): Promise<string[]>;
     findUserByEmail(email: string): Promise<{ id: string; isSuperUser: boolean } | null>;
     insertSuperAdminIdempotent(data: { firstName: string; lastName: string; email: string; passwordHash: string }): Promise<string | null>;
 }
@@ -464,6 +485,23 @@ export class DrizzleSeedStore implements ISeedStore {
             return insertedNames;
         });
     }
+    async insertExpenseCategoriesIdempotent(items: readonly RequiredExpenseCategoryDefinition[], createdById: string | null = null): Promise<string[]> {
+        if (items.length === 0) {
+            return [];
+        }
+        const inserted = await this.db
+            .insert(expenseCategories)
+            .values(
+                items.map((item) => ({
+                    name: item.name,
+                    createdById,
+                    updatedById: createdById,
+                })),
+            )
+            .onConflictDoNothing()
+            .returning({ name: expenseCategories.name });
+        return inserted.map((row) => row.name);
+    }
     async findUserByEmail(email: string): Promise<{ id: string; isSuperUser: boolean } | null> {
         const [user] = await this.db.select({ id: users.id, isSuperUser: users.isSuperUser }).from(users).where(eq(users.email, email)).limit(1);
         return user ?? null;
@@ -499,6 +537,9 @@ export interface SeedResult {
     paymentMethodsTotal: number;
     paymentMethodsInserted: number;
     insertedPaymentMethodNames: string[];
+    expenseCategoriesTotal: number;
+    expenseCategoriesInserted: number;
+    insertedExpenseCategoryNames: string[];
     superAdmin: {
         status: SuperAdminSeedStatus;
         userId?: string;
@@ -549,6 +590,7 @@ export async function runSeed(
     const insertedDepartmentNames = await store.insertDepartmentsIdempotent(REQUIRED_DEPARTMENTS, departmentCreatorId);
     const insertedPermissionTemplateNames = await store.insertPermissionTemplatesIdempotent(REQUIRED_PERMISSION_TEMPLATES, departmentCreatorId);
     const insertedPaymentMethodNames = await store.insertPaymentMethodsIdempotent(REQUIRED_PAYMENT_METHODS, departmentCreatorId);
+    const insertedExpenseCategoryNames = await store.insertExpenseCategoriesIdempotent(REQUIRED_EXPENSE_CATEGORIES, departmentCreatorId);
     return {
         permissionsTotal: REQUIRED_PERMISSIONS.length,
         permissionsInserted: insertedPermissionCodes.length,
@@ -562,6 +604,9 @@ export async function runSeed(
         paymentMethodsTotal: REQUIRED_PAYMENT_METHODS.length,
         paymentMethodsInserted: insertedPaymentMethodNames.length,
         insertedPaymentMethodNames,
+        expenseCategoriesTotal: REQUIRED_EXPENSE_CATEGORIES.length,
+        expenseCategoriesInserted: insertedExpenseCategoryNames.length,
+        insertedExpenseCategoryNames,
         superAdmin,
     };
 }

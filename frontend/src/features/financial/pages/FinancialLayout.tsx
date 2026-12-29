@@ -2,7 +2,7 @@ import { APP_ROUTES } from '@/app/router/routeMeta';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { PERMISSIONS } from '@/shared/constants/permissions';
 import { cn } from '@/shared/utils/cn';
-import { HandCoins, Receipt, Settings2, Wallet } from 'lucide-react';
+import { HandCoins, Receipt, Settings2, TrendingDown, Wallet } from 'lucide-react';
 import { NavLink, Outlet } from 'react-router';
 
 export function FinancialLayout() {
@@ -14,6 +14,9 @@ export function FinancialLayout() {
         can(PERMISSIONS.FINANCIAL_UPDATE) ||
         can(PERMISSIONS.FINANCIAL_SHOW);
 
+    const canAccessExpenses =
+        can(PERMISSIONS.FINANCIAL_EXPENSES_SHOW) || can(PERMISSIONS.FINANCIAL_EXPENSES_MANAGE);
+
     const canAccessPayouts =
         can(PERMISSIONS.FINANCIAL_PAYOUTS_MANAGE) ||
         can(PERMISSIONS.FINANCIAL_SHOW_ALL) ||
@@ -23,6 +26,8 @@ export function FinancialLayout() {
         can(PERMISSIONS.SERVICES_SHOW) ||
         can(PERMISSIONS.SERVICES_MANAGE) ||
         can(PERMISSIONS.FINANCIAL_SETTINGS_MANAGE) ||
+        can(PERMISSIONS.FINANCIAL_EXPENSES_SHOW) ||
+        can(PERMISSIONS.FINANCIAL_EXPENSES_MANAGE) ||
         can(PERMISSIONS.FINANCIAL_SHOW_ALL) ||
         can(PERMISSIONS.FINANCIAL_SHOW);
 
@@ -63,6 +68,23 @@ export function FinancialLayout() {
                             >
                                 <Receipt className="h-3.5 w-3.5" aria-hidden="true" />
                                 <span>Caixa e Lançamentos</span>
+                            </NavLink>
+                        )}
+
+                        {canAccessExpenses && (
+                            <NavLink
+                                to={APP_ROUTES.financialExpenses}
+                                className={({ isActive }) =>
+                                    cn(
+                                        'inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all',
+                                        isActive
+                                            ? 'bg-white text-brand-700 shadow-xs dark:bg-slate-900 dark:text-brand-300'
+                                            : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200',
+                                    )
+                                }
+                            >
+                                <TrendingDown className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Despesas</span>
                             </NavLink>
                         )}
 

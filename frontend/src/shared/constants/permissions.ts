@@ -32,6 +32,8 @@ export const PERMISSIONS = {
     FINANCIAL_CREATE: 'financial:create',
     FINANCIAL_DELETE: 'financial:delete',
     FINANCIAL_DISCOUNT: 'financial:discount',
+    FINANCIAL_EXPENSES_MANAGE: 'financial-expenses:manage',
+    FINANCIAL_EXPENSES_SHOW: 'financial-expenses:show',
     FINANCIAL_PAYOUTS_MANAGE: 'financial:payouts-manage',
     FINANCIAL_SETTINGS_MANAGE: 'financial:settings-manage',
     FINANCIAL_SHOW: 'financial:show',

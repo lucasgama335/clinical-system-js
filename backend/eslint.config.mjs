@@ -25,6 +25,6 @@ export default tseslint.config(
     },
     {
         // Ignora a pasta de build para o linter não analisar código compilado
-        ignores: ['dist/', 'node_modules/'],
+        ignores: ['dist/', 'node_modules/', 'scripts/'],
     },
 );

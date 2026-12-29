@@ -5,6 +5,7 @@ export * from './schemas/budgets.schema';
 export * from './schemas/compliance.schema';
 export * from './schemas/dental-followups.schema';
 export * from './schemas/document-signatures.schema';
+export * from './schemas/expenses.schema';
 export * from './schemas/financial.schema';
 export * from './schemas/notices.schema';
 export * from './schemas/patient-files.schema';
