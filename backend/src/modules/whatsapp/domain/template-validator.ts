@@ -133,6 +133,9 @@ export function validateTemplate(input: TemplateValidationInput): TemplateValida
         if (!/<[a-z][\s\S]*>/i.test(emailHtmlBody)) {
             warnings.push('Corpo do e-mail sem tags HTML — será enviado como texto simples.');
         }
+        if (/<(script|iframe|object|embed)\b|\son[a-z]+\s*=|javascript:/i.test(emailHtmlBody)) {
+            warnings.push('Corpo do e-mail: tags/atributos potencialmente perigosos serão removidos automaticamente ao salvar.');
+        }
     }
 
     return { errors, warnings };

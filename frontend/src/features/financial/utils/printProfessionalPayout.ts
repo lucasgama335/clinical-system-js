@@ -1,4 +1,5 @@
 import { APP_NAME, CLINIC_ADDRESS, CLINIC_NAME } from '@/shared/config/appConfig';
+import { getBrandPrintLogoUrl } from '@/shared/config/branding';
 import { formatProfessionalCouncilLabel } from '@/shared/constants/healthCouncils';
 import { formatDateBr, formatDateTime } from '@/shared/utils/date';
 import type { ApiProfessionalPayoutDetail } from '../types';
@@ -29,6 +30,10 @@ function cleanupPrintIframe() {
 
 export function buildProfessionalPayoutPrintHtml(payout: ApiProfessionalPayoutDetail): string {
     const clinicName = CLINIC_NAME;
+    const logoUrl = getBrandPrintLogoUrl();
+    const brandLogoHtml = logoUrl
+        ? `<img class="brand-logo" src="${escapeHtml(logoUrl)}" alt="${escapeHtml(clinicName)}" />`
+        : '';
     const emittedAt = formatDateTime(new Date().toISOString(), { withSeconds: false });
     const paidAtFormatted = formatDateTime(payout.paidAt, { withSeconds: false });
     const councilLabel = formatProfessionalCouncilLabel(payout);
@@ -92,6 +97,7 @@ export function buildProfessionalPayoutPrintHtml(payout: ApiProfessionalPayoutDe
         padding-bottom: 10px;
         margin-bottom: 12px;
     }
+    .brand-logo { display: block; height: 44px; width: auto; max-width: 200px; object-fit: contain; margin: 0 0 6px 0; }
     .clinic-name { font-size: 16px; font-weight: 700; }
     .clinic-address { font-size: 10px; color: #475569; margin-top: 2px; }
     .doc-title { font-size: 13px; font-weight: 600; color: #334155; margin-top: 2px; }
@@ -187,6 +193,7 @@ export function buildProfessionalPayoutPrintHtml(payout: ApiProfessionalPayoutDe
 <body>
     <header class="doc-header">
         <div>
+            ${brandLogoHtml}
             <div class="clinic-name">${escapeHtml(clinicName)}</div>
             <div class="clinic-address">${escapeHtml(CLINIC_ADDRESS)}</div>
             <div class="doc-title">Demonstrativo e Recibo de Repasse Profissional</div>

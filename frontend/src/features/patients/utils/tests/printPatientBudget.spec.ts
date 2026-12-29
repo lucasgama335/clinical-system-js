@@ -1,7 +1,19 @@
 import type { ApiPatientBudgetDetail } from '@/features/patients/types/budgets';
 import type { ApiPatient } from '@/features/patients/types/patient';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildBudgetPrintHtml } from '../printPatientBudget';
+
+const brandPrintMock = vi.hoisted(() => ({
+    getBrandPrintLogoUrl: vi.fn(() => null as string | null),
+}));
+
+vi.mock('@/shared/config/branding', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@/shared/config/branding')>();
+    return {
+        ...actual,
+        getBrandPrintLogoUrl: brandPrintMock.getBrandPrintLogoUrl,
+    };
+});
 
 const patient = {
     id: '11111111-1111-4111-8111-111111111111',
@@ -71,6 +83,28 @@ const budget: ApiPatientBudgetDetail = {
 };
 
 describe('[UNIT TEST]: Impressão do orçamento - opções', () => {
+    beforeEach(() => {
+        brandPrintMock.getBrandPrintLogoUrl.mockReturnValue(null);
+    });
+
+    it('inclui imagem do logo no cabeçalho quando disponível', () => {
+        brandPrintMock.getBrandPrintLogoUrl.mockReturnValue('https://app.clinica.test/assets/brand/logo.png');
+
+        const html = buildBudgetPrintHtml(patient, budget);
+
+        expect(html).toContain(
+            '<img class="brand-logo" src="https://app.clinica.test/assets/brand/logo.png"',
+        );
+        expect(html).toContain('alt="Vértice"');
+    });
+
+    it('mantém o cabeçalho apenas com o nome da clínica quando não há imagem', () => {
+        const html = buildBudgetPrintHtml(patient, budget);
+
+        expect(html).not.toContain('class="brand-logo"');
+        expect(html).toContain('class="clinic-name"');
+    });
+
     it('inclui descrição, valor de cada procedimento e totais por padrão', () => {
         const html = buildBudgetPrintHtml(patient, budget);
         expect(html).toContain('Plano único');

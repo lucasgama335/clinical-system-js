@@ -43,4 +43,13 @@ describe('[UNIT TEST]: Schema de configurações do WhatsApp', () => {
         expect(() => updateWhatsappSessionSettingsSchema.parse({ dailyRecommendationLimit: 101 })).toThrow();
         expect(() => updateWhatsappSessionSettingsSchema.parse({ dailyRecallLimit: 101 })).toThrow();
     });
+
+    it('aceita intervalo entre mensagens a partir de 5 segundos e rejeita valores menores', () => {
+        expect(updateWhatsappSessionSettingsSchema.parse({ minDelaySeconds: 5, maxDelaySeconds: 10 })).toEqual({
+            minDelaySeconds: 5,
+            maxDelaySeconds: 10,
+        });
+        expect(() => updateWhatsappSessionSettingsSchema.parse({ minDelaySeconds: 4 })).toThrow();
+        expect(() => updateWhatsappSessionSettingsSchema.parse({ maxDelaySeconds: 5 })).toThrow();
+    });
 });

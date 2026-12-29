@@ -3,8 +3,9 @@ import { useCurrentUser } from '@/features/auth/api/authQueries';
 import { useLogout } from '@/features/auth/hooks/useLogout';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { FullScreenSpinner } from '@/shared/components/feedback/FullScreenSpinner';
+import { BrandLogo } from '@/shared/components/ui/BrandLogo';
 import { Button } from '@/shared/components/ui/Button';
-import { APP_NAME, APP_NAME_INITIAL } from '@/shared/config/appConfig';
+import { APP_NAME } from '@/shared/config/appConfig';
 import { useResolvedTheme } from '@/shared/hooks/useResolvedTheme';
 import { useAppStore } from '@/shared/stores/appStore';
 import { useAuthStore } from '@/shared/stores/authStore';
@@ -169,18 +170,16 @@ export function AcceptConsentsPage() {
             <div className="relative z-10 flex min-h-screen flex-col">
                 <header className="border-b border-slate-200/80 bg-white/80 backdrop-blur-sm dark:border-slate-800/80 dark:bg-slate-950/80">
                     <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-                        <div className="flex min-w-0 items-center gap-2.5">
-                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-700 text-base font-display font-bold text-white shadow-sm">
-                                {APP_NAME_INITIAL}
-                            </span>
-                            <div className="min-w-0">
-                                <p className="truncate font-display text-base font-bold tracking-tight text-slate-900 dark:text-white">
-                                    {APP_NAME}
-                                </p>
-                                <p className="hidden text-[11px] text-slate-500 sm:block dark:text-slate-400">
-                                    Área de termos e privacidade
-                                </p>
-                            </div>
+                        <div className="flex min-w-0 flex-col">
+                            <BrandLogo
+                                tone={isDark ? 'dark' : 'light'}
+                                markBoxClassName="h-9 w-9"
+                                markFallbackClassName="rounded-xl bg-brand-700 text-base text-white shadow-sm"
+                                textClassName="text-base text-slate-900 dark:text-white"
+                            />
+                            <p className="mt-0.5 hidden text-[11px] text-slate-500 sm:block dark:text-slate-400">
+                                Área de termos e privacidade
+                            </p>
                         </div>
 
                         <div className="flex items-center gap-1.5">

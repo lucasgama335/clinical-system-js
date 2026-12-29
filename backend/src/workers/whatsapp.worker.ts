@@ -1,7 +1,6 @@
 import '@/instrument';
 
 import { redisClient } from '@/common/infra/redis-client.provider';
-import { MailProvider, mailTransporter } from '@/common/infra/providers/mail.provider';
 import { OutboxMailProvider } from '@/common/infra/providers/outbox-mail.provider';
 import { logger } from '@/common/utils/logger';
 import { acquireAdvisoryLock, closeDatabaseConnection, testDatabaseConnection } from '@/database';
@@ -86,9 +85,8 @@ async function bootstrapWorker(): Promise<void> {
     const userPermissionsProvider = new UserPermissionsProvider(userPermissionsRepository, userDepartmentsRepository, redisClient);
     const timelineRecorder = new PatientTimelineService(patientTimelineRepository, patientsRepository, userPermissionsProvider, auditLogger);
 
-    // Fallback por e-mail: enfileira no mail_outbox (o worker de e-mail da API/processo dedicado entrega)
-    const smtpMailProvider = new MailProvider(mailTransporter());
-    const mailOutboxProvider = new OutboxMailProvider(mailOutboxRepository, smtpMailProvider);
+    // Fallback por e-mail: enfileira no mail_outbox (o worker dedicado de e-mail entrega)
+    const mailOutboxProvider = new OutboxMailProvider(mailOutboxRepository);
     const emailFallbackService = new WhatsappEmailFallbackService({
         templatesRepository: whatsappTemplatesRepository,
         patientsRepository,
@@ -193,7 +191,6 @@ async function bootstrapWorker(): Promise<void> {
             await automationScheduler.stop();
             await outboxWorker.stop();
             await sessionController.stop();
-            mailOutboxProvider.close();
             await lock.release();
             await closeDatabaseConnection();
             clearTimeout(forceExitTimer);

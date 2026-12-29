@@ -1,3 +1,6 @@
+import type { MailLayoutPayload } from '@/common/mail/mail-layout';
+import { renderOutboxMailHtml } from '@/common/mail/mail-renderer';
+import type { MailTemplatePayload } from '@/common/mail/mail-templates';
 import { logger } from '@/common/utils/logger';
 import { TransactionClient } from '@/database';
 import { env } from '@/env';
@@ -6,6 +9,12 @@ import nodemailer from 'nodemailer';
 export interface SendMailOptions {
     text?: string;
     replyTo?: string;
+    /** Documento HTML completo ou fragmento HTML do corpo (alternativo ao parâmetro `body`). */
+    html?: string;
+    /** Template transacional nomeado renderizado no worker/layout compartilhado. */
+    template?: MailTemplatePayload;
+    /** Opções visuais do layout compartilhado (preheader, rodapé, nome da clínica). */
+    layout?: MailLayoutPayload;
     /** Quando informado, grava o e-mail na outbox dentro da mesma transação SQL */
     tx?: TransactionClient;
     /** Permite agendar o disparo para uma data/hora futura (ex.: lembretes de consulta) */
@@ -14,8 +23,8 @@ export interface SendMailOptions {
 }
 
 export interface IMailProvider {
-    sendMail(to: string, subject: string, body: string, options?: SendMailOptions): Promise<void>;
-    /** Acorda o worker embutido após o commit de uma transação que usou `options.tx` */
+    sendMail(to: string, subject: string, body: string | undefined, options?: SendMailOptions): Promise<void>;
+    /** Notifica o worker de e-mail após o commit de uma transação que usou `options.tx` */
     notifyEnqueued?(): void;
 }
 
@@ -25,8 +34,12 @@ export interface IMailProvider {
  */
 export function htmlToPlainText(html: string): string {
     return html
+        // Remove cabeçalho, estilos, scripts e comentários (inclui condicionais MSO do MJML)
+        .replace(/<!--[\s\S]*?-->/g, '')
+        .replace(/<head[\s\S]*?<\/head>/gi, '')
+        .replace(/<(style|script)[\s\S]*?<\/\1>/gi, '')
         .replace(/<a\s+[^>]*href=["']([^"']+)["'][^>]*>(.*?)<\/a>/gi, '$2 ($1)')
-        .replace(/<\/(p|div|li|h[1-6])>/gi, '\n')
+        .replace(/<\/(p|div|li|h[1-6]|tr)>/gi, '\n')
         .replace(/<br\s*\/?>/gi, '\n')
         .replace(/<[^>]+>/g, '')
         .replaceAll('&amp;', '&')
@@ -34,6 +47,7 @@ export function htmlToPlainText(html: string): string {
         .replaceAll('&gt;', '>')
         .replaceAll('&quot;', '"')
         .replaceAll('&#39;', "'")
+        .replaceAll('&nbsp;', ' ')
         .replace(/[ \t]+\n/g, '\n')
         .replace(/\n{3,}/g, '\n\n')
         .trim();
@@ -85,14 +99,23 @@ export class MailProvider implements IMailProvider {
         }
     }
 
-    async sendMail(to: string, subject: string, body: string, options?: SendMailOptions): Promise<void> {
+    async sendMail(to: string, subject: string, body: string | undefined, options?: SendMailOptions): Promise<void> {
         try {
+            const html = await renderOutboxMailHtml({
+                to,
+                subject,
+                ...(body !== undefined ? { body } : {}),
+                ...(options?.html !== undefined ? { html: options.html } : {}),
+                ...(options?.template !== undefined ? { template: options.template } : {}),
+                ...(options?.layout !== undefined ? { layout: options.layout } : {}),
+            });
+
             const mailResponse = await this.transporter.sendMail({
                 from: env.SMTP_FROM || 'noreply@example.com',
                 to,
                 subject,
-                html: body,
-                text: options?.text ?? htmlToPlainText(body),
+                html,
+                text: options?.text ?? htmlToPlainText(html),
                 ...(options?.replyTo ? { replyTo: options.replyTo } : {}),
             });
 

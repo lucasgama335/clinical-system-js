@@ -117,6 +117,12 @@ describe('[UNIT TEST]: Fallback por e-mail das automações do WhatsApp', () => 
 
         expect(result).toBe(true);
         expect(markFallbackEnqueued).toHaveBeenCalledWith('outbox-1', 'session_unavailable');
-        expect(sendMail).toHaveBeenCalledWith('maria@example.com', 'Lembrete de consulta', '<p>Lembrete de consulta</p>', expect.any(Object));
+        expect(sendMail).toHaveBeenCalledWith('maria@example.com', 'Lembrete de consulta', '<p>Lembrete de consulta</p>', {
+            layout: {
+                preheader: 'Lembrete de consulta',
+                clinicName: 'Clínica Teste',
+                footerText: undefined,
+            },
+        });
     });
 });

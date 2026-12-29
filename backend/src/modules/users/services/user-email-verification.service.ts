@@ -7,7 +7,6 @@ import { IAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import { IUserEmailConfirmationProvider } from '../providers/email-confirmation-cache.provider';
 import { IUsersRepository } from '../repositories/users.repository';
-import { buildConfirmationEmailHtml, buildEmailChangedSecurityNoticeHtml } from '../templates/user-mail.templates';
 
 export interface UserEmailVerificationServiceDeps {
     userRepository: IUsersRepository;
@@ -25,20 +24,32 @@ export class UserEmailVerificationService {
         if (env.NODE_ENV === 'development') {
             console.log(`📧 [${logTag}]: ${confirmationUrl}`);
         }
-        const html = buildConfirmationEmailHtml(user, confirmationUrl);
+        const template = {
+            name: 'user-email-confirmation' as const,
+            data: {
+                name: `${user.firstName} ${user.lastName}`.trim(),
+                confirmationUrl,
+            },
+        };
         if (tx) {
-            await this.deps.mailProvider.sendMail(user.email, 'Confirmação de E-mail', html, { tx });
+            await this.deps.mailProvider.sendMail(user.email, 'Confirmação de E-mail', undefined, { tx, template });
         } else {
-            await this.deps.mailProvider.sendMail(user.email, 'Confirmação de E-mail', html);
+            await this.deps.mailProvider.sendMail(user.email, 'Confirmação de E-mail', undefined, { template });
         }
     }
 
     async sendEmailChangedSecurityNotice(target: { previousEmail: string; newEmail: string; firstName: string; lastName: string }, tx?: TransactionClient): Promise<void> {
-        const html = buildEmailChangedSecurityNoticeHtml(target);
+        const template = {
+            name: 'user-email-changed' as const,
+            data: {
+                name: `${target.firstName} ${target.lastName}`.trim(),
+                newEmail: target.newEmail,
+            },
+        };
         if (tx) {
-            await this.deps.mailProvider.sendMail(target.previousEmail, 'Alerta de Segurança — E-mail da conta alterado', html, { tx });
+            await this.deps.mailProvider.sendMail(target.previousEmail, 'Alerta de Segurança — E-mail da conta alterado', undefined, { tx, template });
         } else {
-            await this.deps.mailProvider.sendMail(target.previousEmail, 'Alerta de Segurança — E-mail da conta alterado', html);
+            await this.deps.mailProvider.sendMail(target.previousEmail, 'Alerta de Segurança — E-mail da conta alterado', undefined, { template });
         }
     }
 

@@ -4,10 +4,13 @@ import {
     isDefinitiveAuthRejection,
     refreshAccessToken,
 } from '@/shared/api/httpClient';
+import { applyBrandDocumentIcons } from '@/shared/config/branding';
 import { useAuthStore } from '@/shared/stores/authStore';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
+
+applyBrandDocumentIcons();
 
 // Tenta recuperar a sessão pelo cookie HttpOnly antes de decidir o que renderizar
 void refreshAccessToken().catch((error: unknown) => {

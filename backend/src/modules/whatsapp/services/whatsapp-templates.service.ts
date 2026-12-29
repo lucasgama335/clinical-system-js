@@ -1,4 +1,6 @@
 import { AppError } from '@/common/exceptions/AppError';
+import { sanitizeEmailHtmlFragment } from '@/common/mail/mail-html';
+import { renderMailLayout } from '@/common/mail/mail-layout';
 import { escapeHtml } from '@/common/utils/escape-html';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
@@ -33,6 +35,8 @@ export interface WhatsappTemplatePreview {
     guardianVariants: string[];
     emailSubject: string | null;
     emailHtmlBody: string | null;
+    /** E-mail completo já renderizado no layout compartilhado (para preview em iframe sandbox). */
+    emailHtml: string | null;
 }
 
 export class WhatsappTemplatesService {
@@ -52,7 +56,7 @@ export class WhatsappTemplatesService {
             variants: input.variants,
             guardianVariants: input.guardianVariants ?? [],
             emailSubject: input.emailSubject ?? null,
-            emailHtmlBody: input.emailHtmlBody ?? null,
+            emailHtmlBody: this.normalizeEmailHtmlBody(input.emailHtmlBody) ?? null,
         });
     }
 
@@ -70,6 +74,13 @@ export class WhatsappTemplatesService {
         return trimmed.length > 0 ? trimmed : null;
     }
 
+    private normalizeEmailHtmlBody(value: string | null | undefined): string | null | undefined {
+        if (value === undefined) return undefined;
+        if (value === null) return null;
+        const sanitized = sanitizeEmailHtmlFragment(value);
+        return sanitized.length > 0 ? sanitized : null;
+    }
+
     async create(data: CreateWhatsappTemplateDTO, actorId: string): Promise<WhatsappTemplate> {
         const existing = await this.templatesRepository.findBySlug(data.slug);
         if (existing) {
@@ -79,7 +90,7 @@ export class WhatsappTemplatesService {
             variants: data.variants,
             guardianVariants: data.guardianVariants ?? [],
             emailSubject: this.normalizeNullable(data.emailSubject) ?? null,
-            emailHtmlBody: this.normalizeNullable(data.emailHtmlBody) ?? null,
+            emailHtmlBody: this.normalizeEmailHtmlBody(data.emailHtmlBody) ?? null,
         };
         this.assertValidOrThrow(payload);
 
@@ -115,7 +126,7 @@ export class WhatsappTemplatesService {
         const nextVariants = data.variants ?? existing.variants;
         const nextGuardianVariants = data.guardianVariants ?? existing.guardianVariants;
         const nextEmailSubject = data.emailSubject !== undefined ? this.normalizeNullable(data.emailSubject) : existing.emailSubject;
-        const nextEmailHtmlBody = data.emailHtmlBody !== undefined ? this.normalizeNullable(data.emailHtmlBody) : existing.emailHtmlBody;
+        const nextEmailHtmlBody = data.emailHtmlBody !== undefined ? this.normalizeEmailHtmlBody(data.emailHtmlBody) : existing.emailHtmlBody;
         const nextIsActive = data.isActive ?? existing.isActive;
 
         if (nextIsActive || data.variants !== undefined || data.guardianVariants !== undefined || data.emailSubject !== undefined || data.emailHtmlBody !== undefined) {
@@ -193,20 +204,35 @@ export class WhatsappTemplatesService {
         }
         const merged: WhatsappTemplateVariables = { ...SAMPLE_VARIABLES, ...(variables ?? {}) };
         let footerText: string | null = null;
+        let clinicName: string | null = null;
         if (this.sessionsRepository) {
             const session = await this.sessionsRepository.findBySessionKey(DEFAULT_WHATSAPP_SESSION_KEY);
             footerText = session?.footerText ?? null;
+            clinicName = session?.clinicDisplayName ?? null;
         }
         const escapedMerged = Object.fromEntries(
             Object.entries(merged).map(([key, value]) => [key, typeof value === 'string' ? escapeHtml(value) : value]),
         ) as WhatsappTemplateVariables;
+        const emailSubject = template.emailSubject ? renderTemplate(template.emailSubject, merged) : null;
+        const rawEmailHtmlBody = template.emailHtmlBody ? renderTemplate(template.emailHtmlBody, escapedMerged) : null;
+        const emailHtmlBody = rawEmailHtmlBody ? sanitizeEmailHtmlFragment(rawEmailHtmlBody) || null : null;
+        const emailHtml =
+            emailSubject && emailHtmlBody
+                ? await renderMailLayout({
+                      contentHtml: emailHtmlBody,
+                      preheader: emailSubject,
+                      clinicName: clinicName ?? undefined,
+                      footerText: footerText ?? undefined,
+                  })
+                : null;
         return {
             template,
             preview: {
                 whatsappVariants: template.variants.map((variant) => composeMessage({ body: renderTemplate(variant, merged), footerText })),
                 guardianVariants: template.guardianVariants.map((variant) => composeMessage({ body: renderTemplate(variant, merged), footerText })),
-                emailSubject: template.emailSubject ? renderTemplate(template.emailSubject, merged) : null,
-                emailHtmlBody: template.emailHtmlBody ? renderTemplate(template.emailHtmlBody, escapedMerged) : null,
+                emailSubject,
+                emailHtmlBody,
+                emailHtml,
             },
         };
     }

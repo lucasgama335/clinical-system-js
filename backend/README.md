@@ -49,6 +49,17 @@ src/
 └── server.ts               # Inicialização da aplicação e verificação de saúde do banco
 ```
 
+## 📧 E-mails e templates
+
+A arquitetura de e-mails (fila transacional na `mail_outbox`, worker dedicado `clinical-mail`, layout MJML compartilhado, sanitização allowlist, templates transacionais e e-mail alternativo dos modelos do WhatsApp) está documentada em [`docs/email-templates.md`](../docs/email-templates.md).
+
+Em desenvolvimento, rode a API e o worker de e-mail em processos separados:
+
+```bash
+npm run dev
+npm run dev:mail
+```
+
 ## ⚙️ Variáveis de Ambiente
 
 Crie um arquivo .env na raiz do projeto com base nas validações definidas em src/env/index.ts:
@@ -157,7 +168,7 @@ npx repomix --style xml --remove-comments --remove-empty-lines --ignore "**/*.sp
 npx repomix --style xml --remove-comments --remove-empty-lines --include "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts,vitest.config.*,jest.config.*" -o context-backend-tests.xml
 
 # Por Partes
-npx repomix --style xml --remove-comments --remove-empty-lines --include "src/@types/**,src/common/**,src/database/**,src/env/**,src/instrument.ts,src/routes.ts,src/server.ts,src/worker.ts" --ignore "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts" -o dumps/backend-01.xml
+npx repomix --style xml --remove-comments --remove-empty-lines --include "src/@types/**,src/common/**,src/database/**,src/env/**,src/instrument.ts,src/routes.ts,src/server.ts,src/workers/**" --ignore "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts" -o dumps/backend-01.xml
 npx repomix --style xml --remove-comments --remove-empty-lines --include "src/modules/authentication/**,src/modules/consents/**,src/modules/audit-logs/**" --ignore "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts" -o dumps/backend-02.xml
 npx repomix --style xml --remove-comments --remove-empty-lines --include "src/modules/patients/anthropometry/**,src/modules/patients/clinical-evolutions/**,src/modules/patients/clinical-profile/**,src/modules/patients/clinical-documents/**,src/modules/patients/shared/**,src/modules/patients/patients.composition.ts,src/modules/patients/patients.limiters.ts,src/modules/patients/patients.routes.ts" --ignore "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts" -o dumps/backend-03.xml
 npx repomix --style xml --remove-comments --remove-empty-lines --include "src/modules/patients/grants/**,src/modules/patients/odontogram/**,src/modules/patients/registration/**,src/modules/patients/timeline/**" --ignore "**/*.spec.ts,**/*.test.ts,**/tests/**,**/in-memory-*.ts" -o dumps/backend-04.xml

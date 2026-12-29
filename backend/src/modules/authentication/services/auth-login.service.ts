@@ -20,7 +20,6 @@ import { ITrustedDevicesRepository } from '../repositories/trusted-devices.repos
 import { IUserBackupCodesRepository } from '../repositories/user-backup-codes.repository';
 import { AuthenticateUserDTO } from '../schemas/authentication.schemas';
 import { VerifyTwoFactorLoginDTO } from '../schemas/two-factor.schemas';
-import { buildTwoFactorLockoutAlertEmailHtml } from '../templates/auth-mail.templates';
 import { AuthSessionIssuer, IssuedSessionResult } from './auth-session-issuer';
 
 const MAX_TWO_FACTOR_CHALLENGE_ATTEMPTS = 5;
@@ -85,7 +84,16 @@ export class AuthLoginService {
             await this.deps.mailProvider.sendMail(
                 user.email,
                 'Alerta de Segurança — Tentativas inválidas de verificação em dois fatores',
-                buildTwoFactorLockoutAlertEmailHtml(user, ipAddress),
+                undefined,
+                {
+                    template: {
+                        name: 'auth-two-factor-lockout',
+                        data: {
+                            name: `${user.firstName} ${user.lastName}`.trim(),
+                            ipAddress,
+                        },
+                    },
+                },
             );
         } catch (error) {
             logger.error({ err: error, userId: user.id }, 'Falha ao enfileirar alerta de bloqueio 2FA na outbox');

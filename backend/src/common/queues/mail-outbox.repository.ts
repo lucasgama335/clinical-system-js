@@ -26,6 +26,8 @@ export interface IMailOutboxRepository {
     deleteFinishedOlderThan(beforeDate: Date): Promise<number>;
 }
 
+export const MAIL_OUTBOX_NOTIFY_CHANNEL = 'mail_outbox_enqueued';
+
 const MAX_ERROR_LENGTH = 500;
 
 function sanitizeAndTruncateError(message: string): string {
@@ -47,6 +49,10 @@ export class DrizzleMailOutboxRepository implements IMailOutboxRepository {
                 maxAttempts: data.maxAttempts ?? 5,
             })
             .returning();
+
+        // NOTIFY transacional: entregue pelo PostgreSQL somente após o COMMIT (ou imediatamente fora de tx),
+        // acordando o worker dedicado sem depender de polling.
+        await executor.execute(sql`SELECT pg_notify(${MAIL_OUTBOX_NOTIFY_CHANNEL}, ${created.id})`);
 
         return created;
     }

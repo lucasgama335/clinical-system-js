@@ -118,7 +118,6 @@ export const envSchema = z
         SMTP_FROM: z.string().default('noreply@example.com'),
         MAIL_OUTBOX_ENCRYPTION_KEY: z.string().min(32, 'A MAIL_OUTBOX_ENCRYPTION_KEY deve ter no mínimo 32 caracteres para ser segura'),
         MAIL_OUTBOX_PREVIOUS_ENCRYPTION_KEY: emptyToUndefined(z.string().min(32, 'A MAIL_OUTBOX_PREVIOUS_ENCRYPTION_KEY deve ter no mínimo 32 caracteres').optional()),
-        MAIL_WORKER_EMBEDDED: emptyToUndefined(z.enum(['true', 'false']).default('true')),
         MAIL_WORKER_POLL_INTERVAL_MS: emptyToUndefined(z.coerce.number().int().min(500).max(60_000).default(10_000)),
         MAIL_WORKER_BATCH_SIZE: emptyToUndefined(z.coerce.number().int().min(1).max(50).default(10)),
         MAIL_WORKER_CONCURRENCY: emptyToUndefined(z.coerce.number().int().min(1).max(20).default(5)),

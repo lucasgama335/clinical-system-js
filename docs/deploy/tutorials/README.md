@@ -7,6 +7,7 @@ Cada etapa explica **o que estamos fazendo**, **por que é necessário** e **o q
 ### Arquivos de template nesta pasta (`docs/deploy/`)
 - [nginx.conf](./nginx.conf) — Configuração do Nginx (frontend estático + proxy da API + SSE do Painel de TV).
 - [api.service](./api.service) — Serviço `systemd` do Backend API (`clinical-api`).
+- [mail-worker.service](./mail-worker.service) — Serviço `systemd` do Worker de E-mail (`clinical-mail`).
 - [whatsapp-worker.service](./whatsapp-worker.service) — Serviço `systemd` do Worker de WhatsApp (`clinical-whatsapp`).
 - [backup-postgres.sh](./backup-postgres.sh) — Script de backup diário do PostgreSQL (gzip + AES-256 + Cloudflare R2).
 - [deploy.sh](./deploy.sh) — Script para atualizações futuras (`git pull`, build, migrate e restart na ordem correta).
@@ -30,12 +31,13 @@ flowchart TB
         API -->|"127.0.0.1:5432"| PG[("Docker: PostgreSQL 16")]
         API -->|"127.0.0.1:6379"| Redis[("Docker: Redis 7")]
 
+        MAIL["Worker de E-mail (Node.js nativo)"] -->|"127.0.0.1:5432"| PG
         WA["Worker WhatsApp (Node.js + Chrome nativo)"] -->|"127.0.0.1:5432"| PG
         Cron["Backup Diário (Cron 03:00)"] -->|"pg_dump + gzip + gpg"| PG
     end
 
     API -->|"S3 API (HTTPS)"| R2App
-    API -->|"SMTP (STARTTLS/SMTPS)"| SMTP["Servidor SMTP (E-mails)"]
+    MAIL -->|"SMTP (STARTTLS/SMTPS)"| SMTP["Servidor SMTP (E-mails)"]
     API -->|"HTTPS"| Ext["Autentique / Gemini / Sentry"]
     Cron -->|"rclone (HTTPS)"| R2Bkp["Cloudflare R2 (Bucket: clinical-db-backups)"]
 ```
@@ -44,11 +46,12 @@ flowchart TB
 1. **Frontend (`frontend/`):** SPA React + Vite (com visualizador DICOM Cornerstone3D). Em produção **não precisa de processo Node rodando**: `npm run build` gera arquivos estáticos em `frontend/dist/`, e o **Nginx** entrega tudo diretamente.
 2. **Backend API (`backend/dist/src/server.js`):** Roda nativamente na porta `3333` gerenciado pelo **systemd** (`clinical-api`) e já embute:
    - API HTTP Express 5 + **SSE do Painel de TV** (`/api/tv-panel/stream`);
-   - **Worker de e-mails** (`MAIL_WORKER_EMBEDDED="true"` — fila transacional no PostgreSQL);
    - **Worker de importação de tomografias DICOM** (descompacta ZIPs de até 2 GB e envia cortes para o R2);
    - **Jobs automáticos** de limpeza de sessões expiradas, auditoria e uploads abandonados.
-3. **Worker de WhatsApp (`backend/dist/src/whatsapp-worker.js`):** Processo Node nativo separado (`clinical-whatsapp`), ativado com `WHATSAPP_ENABLED="true"`. Usa `whatsapp-web.js` + Google Chrome headless, protege contra duplicidade com *advisory lock* no PostgreSQL e salva a sessão autenticada em disco (`backend/storage/wwebjs_auth`).
-4. **PostgreSQL 16 + Redis 7 (`backend/docker-compose.prod.yml`):** Rodam em containers Docker presos exclusivamente ao IP interno `127.0.0.1` (inacessíveis pela internet).
+   A API não envia e-mails diretamente: ela apenas grava os jobs criptografados na `mail_outbox`.
+3. **Worker de E-mail (`backend/dist/src/workers/mail.worker.js`):** Processo Node nativo separado (`clinical-mail`) responsável pela fila transacional no PostgreSQL, renderização dos templates/layout MJML, envio SMTP, retry, backoff e dead-letter. Roda independente da API e acorda imediatamente via PostgreSQL `LISTEN/NOTIFY`.
+4. **Worker de WhatsApp (`backend/dist/src/workers/whatsapp.worker.js`):** Processo Node nativo separado (`clinical-whatsapp`), ativado com `WHATSAPP_ENABLED="true"`. Usa `whatsapp-web.js` + Google Chrome headless, protege contra duplicidade com *advisory lock* no PostgreSQL e salva a sessão autenticada em disco (`backend/storage/wwebjs_auth`).
+5. **PostgreSQL 16 + Redis 7 (`backend/docker-compose.prod.yml`):** Rodam em containers Docker presos exclusivamente ao IP interno `127.0.0.1` (inacessíveis pela internet).
 
 > [!TIP]
 > **Por que servir frontend e backend no mesmo domínio (ex.: `https://app.suaclinica.com.br`)?**
@@ -64,6 +67,7 @@ flowchart TB
 | PostgreSQL 16 (Docker) | ~1,0 – 1,5 GB | Confortável para clínica de pequeno/médio porte |
 | Redis 7 (Docker) | ~150 – 300 MB | Cache, rate limit e desafios 2FA |
 | Backend API (Node.js) | ~300 – 800 MB | Picos temporários durante importação de tomografias DICOM |
+| Worker de E-mail (Node.js) | ~100 – 250 MB | Fila transacional, SMTP e renderização de templates |
 | Worker WhatsApp (Chrome) | ~500 – 900 MB | Ativo desde o primeiro deploy (`WHATSAPP_ENABLED="true"`) |
 | **Folga + Cache de disco** | **~4,5 GB livres** | + **4 GB de Swap em NVMe** como proteção contra picos |
 
@@ -91,16 +95,18 @@ Entender a ordem evita erros de conexão, perda de sessão e mensagens duplicada
 
 ### Ordem de Inicialização (Subida)
 1. **Docker: `postgres` + `redis`** — São a base de tudo. Aguarde ambos ficarem `healthy`.
-2. **Migrations (`npm run db:migrate`) + Seed inicial (`npm run db:seed`)** — Garante que todas as tabelas existem antes de qualquer processo Node consultar o banco. *(O `db:seed` é executado apenas no primeiro deploy.)*
+2. **Migrations (`npm run db:migrate`) + Seed inicial (`npm run db:seed`)** — Garante que todas as tabelas existem antes de qualquer processo Node consultar o banco. *(O `db:seed` é executado apenas no primeiro deploy; ele cria e sincroniza os templates padrão já com o HTML de e-mail sanitizado.)*
 3. **Build estático do Frontend (`frontend`: `npm ci && npm run build`)** — Gera `frontend/dist/` para o Nginx servir.
-4. **Backend API (`clinical-api.service`)** — **Deve subir ANTES do Worker de WhatsApp e do Nginx.** Valide `curl -fsS http://127.0.0.1:3333/health` retornando HTTP `200`. A API precisa estar no ar primeiro para disponibilizar as telas administrativas e os endpoints que leem o status/QR Code da sessão do WhatsApp.
-5. **Worker de WhatsApp (`clinical-whatsapp.service`)** — Sobe **depois** da API (`After=clinical-api.service`). Ele adquire o *advisory lock* no PostgreSQL, marca eventuais jobs antigos presos em `processing` como `dead` (sem reenviar mensagens duplicadas), inicializa o Chrome/LocalAuth e aguarda o pareamento via QR Code no painel web.
-6. **Nginx (`nginx -t && systemctl reload nginx`) + Certbot SSL** — Por último, abre o tráfego HTTPS externo apenas quando a API já está saudável e o frontend está compilado.
+4. **Backend API (`clinical-api.service`)** — **Deve subir ANTES dos workers e do Nginx.** Valide `curl -fsS http://127.0.0.1:3333/health` retornando HTTP `200`. A API precisa estar no ar primeiro para disponibilizar as telas administrativas e os endpoints que leem o status/QR Code da sessão do WhatsApp.
+5. **Worker de E-mail (`clinical-mail.service`)** — Sobe **depois** da API (`After=clinical-api.service`). Consome a fila transacional criptografada do PostgreSQL e envia via SMTP.
+6. **Worker de WhatsApp (`clinical-whatsapp.service`)** — Sobe **depois** da API (`After=clinical-api.service`). Ele adquire o *advisory lock* no PostgreSQL, marca eventuais jobs antigos presos em `processing` como `dead` (sem reenviar mensagens duplicadas), inicializa o Chrome/LocalAuth e aguarda o pareamento via QR Code no painel web.
+7. **Nginx (`nginx -t && systemctl reload nginx`) + Certbot SSL** — Por último, abre o tráfego HTTPS externo apenas quando a API já está saudável e o frontend está compilado.
 
 ### Ordem de Desligamento / Manutenção (Inversa)
 1. **Parar `clinical-whatsapp.service`** primeiro (`sudo systemctl stop clinical-whatsapp`) — o `systemd` aguarda até `75s` para encerrar envios e o Chromium com segurança.
-2. **Parar `clinical-api.service`** (`sudo systemctl stop clinical-api`) — aguarda até `30s` para finalizar requisições, uploads, e-mails e importações DICOM em andamento.
-3. **Parar Docker (`postgres` + `redis`)** somente se for fazer manutenção no banco/Redis (`docker compose -f docker-compose.prod.yml down`).
+2. **Parar `clinical-api.service`** (`sudo systemctl stop clinical-api`) — aguarda até `30s` para finalizar requisições, uploads e importações DICOM em andamento.
+3. **Parar `clinical-mail.service`** (`sudo systemctl stop clinical-mail`) — aguarda até `15s` para finalizar o lote SMTP em andamento.
+4. **Parar Docker (`postgres` + `redis`)** somente se for fazer manutenção no banco/Redis (`docker compose -f docker-compose.prod.yml down`).
 
 > [!IMPORTANT]
 > **Dúvida comum: "Preciso ligar o worker de WhatsApp antes da API?"**
@@ -637,9 +643,8 @@ SMTP_FROM="Clínica <noreply@suaclinica.com.br>"
 MAIL_OUTBOX_ENCRYPTION_KEY="<CHAVE_HEX_DO_PASSO_3>"
 # Chave anterior usada apenas durante rotação planejada da chave de e-mail (normalmente vazio)
 MAIL_OUTBOX_PREVIOUS_ENCRYPTION_KEY=""
-# Roda o processador de e-mails dentro da própria API (economiza RAM na VPS de 8 GB)
-MAIL_WORKER_EMBEDDED="true"
-# Intervalo em ms entre verificações da fila de e-mails (também acorda imediatamente quando um e-mail é enfileirado)
+# O worker de e-mail roda em processo separado (serviço clinical-mail)
+# Intervalo em ms entre verificações da fila de e-mails
 MAIL_WORKER_POLL_INTERVAL_MS=10000
 # Quantidade máxima de e-mails buscados por lote na fila
 MAIL_WORKER_BATCH_SIZE=10
@@ -817,10 +822,13 @@ chmod 700 /var/www/clinical-system/backend/storage/wwebjs_auth
 # Copia o arquivo de serviço da API para o diretório oficial do systemd no Ubuntu
 sudo cp /var/www/clinical-system/docs/deploy/api.service /etc/systemd/system/clinical-api.service
 
+# Copia o arquivo de serviço do Worker de E-mail para o systemd
+sudo cp /var/www/clinical-system/docs/deploy/mail-worker.service /etc/systemd/system/clinical-mail.service
+
 # Copia o arquivo de serviço do Worker de WhatsApp para o systemd
 sudo cp /var/www/clinical-system/docs/deploy/whatsapp-worker.service /etc/systemd/system/clinical-whatsapp.service
 
-# Faz o systemd reler a pasta para reconhecer os dois novos serviços instalados
+# Faz o systemd reler a pasta para reconhecer os três novos serviços instalados
 sudo systemctl daemon-reload
 ```
 
@@ -836,7 +844,19 @@ sudo systemctl status clinical-api --no-pager
 curl -fsS http://127.0.0.1:3333/health && echo ""
 ```
 
-#### 8.6. Ligar Worker de WhatsApp DEPOIS da API
+#### 8.6. Ligar Worker de E-mail DEPOIS da API
+```bash
+# Só execute após /health acima responder HTTP 200! Habilita no boot e inicia o worker agora
+sudo systemctl enable --now clinical-mail
+
+# Confere se o serviço está "active (running)"
+sudo systemctl status clinical-mail --no-pager
+
+# Exibe as últimas 50 linhas de log do worker para confirmar a conexão SMTP e o processamento da fila
+sudo journalctl -u clinical-mail -n 50 --no-pager
+```
+
+#### 8.7. Ligar Worker de WhatsApp DEPOIS da API
 ```bash
 # Só execute após /health acima responder HTTP 200! Habilita no boot e inicia o worker agora
 sudo systemctl enable --now clinical-whatsapp
@@ -1010,7 +1030,7 @@ Sempre que enviar código novo para o Git, basta rodar na VPS:
 - [ ] **Login + Cookie:** Login com Super Admin + F5 mantém a sessão autenticada (valida `COOKIE_SAME_SITE="strict"` + `TRUST_PROXY_HOPS`).
 - [ ] **Upload Cloudflare R2:** Enviar avatar ou anexo no navegador retorna `200` sem erro de CORS.
 - [ ] **Painel de TV (SSE):** Permanece conectado por mais de 2 minutos sem queda.
-- [ ] **E-mail transacional:** "Esqueci minha senha" entrega o e-mail (valida SMTP + outbox embutido).
+- [ ] **E-mail transacional:** "Esqueci minha senha" entrega o e-mail e `sudo journalctl -u clinical-mail -f` mostra o worker dedicado processando a fila com SMTP saudável.
 - [ ] **Worker de WhatsApp:** `sudo journalctl -u clinical-whatsapp -f` mostra inicialização limpa sem erro de Chrome; abrir o módulo WhatsApp no sistema e **conectar via QR Code**.
 - [ ] **Backup no R2:** Arquivo `.sql.gz.gpg` aparece em `rclone ls r2backups:clinical-db-backups/daily`.
 - [ ] **Logs da API:** `sudo journalctl -u clinical-api -f` sem erros de Postgres, Redis ou R2.

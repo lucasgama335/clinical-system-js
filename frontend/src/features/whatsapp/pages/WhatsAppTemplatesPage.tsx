@@ -34,6 +34,7 @@ import {
     useWhatsAppTemplates,
     type ValidateWhatsAppTemplatePayload,
 } from '../api/whatsappApi';
+import { EmailBodyEditor } from '../components/EmailBodyEditor';
 import { WhatsAppFormSection, WhatsAppPageHeader } from '../components/WhatsAppPage';
 import type {
     WhatsappTemplate,
@@ -762,15 +763,12 @@ export function WhatsAppTemplatesPage() {
                                 setForm({ ...form, emailSubject: event.target.value })
                             }
                         />
-                        <Textarea
-                            label="Conteúdo do e-mail (HTML simples)"
+                        <EmailBodyEditor
                             value={form.emailHtmlBody}
-                            rows={3}
-                            placeholder="<p>Olá, {{primeiro_nome}}!</p><p>Sua consulta é em {{data}} às {{hora}}.</p>"
-                            helperText="Pode usar os mesmos dados das mensagens. Tags simples como <p> e <strong> são aceitas."
-                            onChange={(event) =>
-                                setForm({ ...form, emailHtmlBody: event.target.value })
+                            onChange={(html) =>
+                                setForm((prev) => ({ ...prev, emailHtmlBody: html }))
                             }
+                            variables={VARIABLE_OPTIONS}
                         />
                     </WhatsAppFormSection>
 
@@ -906,7 +904,9 @@ export function WhatsAppTemplatesPage() {
                             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                                 E-mail alternativo
                             </p>
-                            {preview.preview.emailSubject && preview.preview.emailHtmlBody ? (
+                            {preview.preview.emailSubject &&
+                            preview.preview.emailHtmlBody &&
+                            preview.preview.emailHtml ? (
                                 <>
                                     <p className="text-sm text-slate-800 dark:text-slate-200">
                                         <span className="text-slate-500 dark:text-slate-400">
@@ -914,9 +914,13 @@ export function WhatsAppTemplatesPage() {
                                         </span>{' '}
                                         {preview.preview.emailSubject}
                                     </p>
-                                    <pre className="overflow-x-auto whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-xs text-slate-700 dark:bg-slate-950/40 dark:text-slate-300">
-                                        {preview.preview.emailHtmlBody}
-                                    </pre>
+                                    <iframe
+                                        title="Pré-visualização do e-mail"
+                                        sandbox=""
+                                        srcDoc={preview.preview.emailHtml}
+                                        referrerPolicy="no-referrer"
+                                        className="h-[420px] w-full rounded-xl border border-slate-200 bg-white dark:border-slate-700"
+                                    />
                                 </>
                             ) : (
                                 <p className="text-sm text-slate-500 dark:text-slate-400">

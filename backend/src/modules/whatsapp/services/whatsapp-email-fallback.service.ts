@@ -1,6 +1,7 @@
+import { sanitizeEmailHtmlFragment } from '@/common/mail/mail-html';
 import { escapeHtml } from '@/common/utils/escape-html';
 import { logger } from '@/common/utils/logger';
-import { htmlToPlainText, type IMailProvider } from '@/common/infra/providers/mail.provider';
+import { type IMailProvider } from '@/common/infra/providers/mail.provider';
 import * as Sentry from '@sentry/node';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
@@ -122,7 +123,8 @@ export class WhatsappEmailFallbackService {
                 Object.entries(variables).map(([key, value]) => [key, typeof value === 'string' ? escapeHtml(value) : value]),
             ) as typeof variables;
             const subject = renderTemplate(template.emailSubject, variables).trim();
-            const html = renderTemplate(template.emailHtmlBody, escapedVariables).trim();
+            // O fragmento HTML é sanitizado e persistido na outbox; o worker dedicado envolve no layout MJML compartilhado.
+            const html = sanitizeEmailHtmlFragment(renderTemplate(template.emailHtmlBody, escapedVariables));
             if (!subject || !html) {
                 return false;
             }
@@ -133,7 +135,13 @@ export class WhatsappEmailFallbackService {
                 return false;
             }
 
-            await this.deps.mailProvider.sendMail(email, subject, html, { text: htmlToPlainText(html) });
+            await this.deps.mailProvider.sendMail(email, subject, html, {
+                layout: {
+                    preheader: subject,
+                    clinicName: session.clinicDisplayName ?? undefined,
+                    footerText: session.footerText ?? undefined,
+                },
+            });
             if ((job.idempotencyKey ?? '').startsWith('review:')) {
                 // Fallback por e-mail também conta para a trava de 1 pedido de avaliação a cada 90 dias
                 try {

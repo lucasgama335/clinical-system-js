@@ -1,4 +1,5 @@
 import { CLINIC_ADDRESS, CLINIC_NAME } from '@/shared/config/appConfig';
+import { getBrandPrintLogoUrl } from '@/shared/config/branding';
 import { formatDateBr, formatDateTime } from '@/shared/utils/date';
 import { formatCpfDisplay, formatPhoneMask } from '@/shared/utils/masks';
 import type { ApiPatient, ApiPatientClinicalEvolution } from '../types';
@@ -143,6 +144,10 @@ export function buildClinicalEvolutionsPrintHtml({
     truncated = false,
 }: PrintClinicalEvolutionsParams): string {
     const clinicName = CLINIC_NAME;
+    const logoUrl = getBrandPrintLogoUrl();
+    const brandLogoHtml = logoUrl
+        ? `<img class="brand-logo" src="${escapeHtml(logoUrl)}" alt="${escapeHtml(clinicName)}" />`
+        : '';
     const displayName = getPatientDisplayName(patient);
     const hasSocialName = Boolean(patient.socialName?.trim());
     const age = calculateAge(patient.birthDate);
@@ -193,6 +198,14 @@ export function buildClinicalEvolutionsPrintHtml({
             border-bottom: 2px solid #0f172a;
             padding-bottom: 10px;
             margin-bottom: 12px;
+        }
+        .brand-logo {
+            display: block;
+            height: 44px;
+            width: auto;
+            max-width: 200px;
+            object-fit: contain;
+            margin: 0 0 6px 0;
         }
         .clinic-name {
             font-size: 16px;
@@ -424,6 +437,7 @@ export function buildClinicalEvolutionsPrintHtml({
 <body>
     <header class="doc-header">
         <div>
+            ${brandLogoHtml}
             <h1 class="clinic-name">${escapeHtml(clinicName)}</h1>
             <p class="clinic-address">${escapeHtml(CLINIC_ADDRESS)}</p>
             <p class="doc-title">${escapeHtml(title)}</p>

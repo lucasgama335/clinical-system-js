@@ -43,7 +43,6 @@ import { ensureAuthorizedMiddleware } from './http/middlewares/ensure-authorized
 import { ensureConsentsAcceptedMiddleware } from './http/middlewares/ensure-consents-accepted-middleware';
 import { ensureEmailConfirmedMiddleware } from './http/middlewares/ensure-email-confirmed-middleware';
 import { createRateLimiterFactory } from './http/middlewares/rate-limiter.middleware';
-import { MailProvider, mailTransporter } from './infra/providers/mail.provider';
 import { OutboxMailProvider } from './infra/providers/outbox-mail.provider';
 import { createStorageProvider } from './infra/providers/storage/storage-provider.factory';
 
@@ -71,8 +70,7 @@ export const userPermissionsProvider = new UserPermissionsProvider(userPermissio
 export const totpProvider = new OtpAuthTotpProvider();
 export const refreshGraceCacheProvider = new RefreshGraceCacheProvider(redisClient);
 export const twoFactorStateProvider = new TwoFactorStateProvider(redisClient);
-export const smtpMailProvider = new MailProvider(mailTransporter());
-export const mailProvider = new OutboxMailProvider(mailOutboxRepository, smtpMailProvider);
+export const mailProvider = new OutboxMailProvider(mailOutboxRepository);
 export const auditLogsService = new AuditLogsService(auditLogsRepository);
 export const metricsCacheService = new MetricsCacheService(redisClient);
 

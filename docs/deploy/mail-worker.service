@@ -1,0 +1,22 @@
+[Unit]
+Description=Clinical System - Mail Worker
+After=network-online.target docker.service clinical-api.service
+Wants=network-online.target clinical-api.service
+Requires=docker.service
+
+[Service]
+Type=simple
+User=deploy
+Group=deploy
+WorkingDirectory=/var/www/clinical-system/backend
+EnvironmentFile=/var/www/clinical-system/backend/.env
+ExecStart=/usr/bin/node /var/www/clinical-system/backend/dist/src/workers/mail.worker.js
+Restart=on-failure
+RestartSec=10
+# Alinhado com SHUTDOWN_TIMEOUT_MS = 10s em backend/src/workers/mail.worker.ts
+TimeoutStopSec=15
+MemoryMax=1G
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

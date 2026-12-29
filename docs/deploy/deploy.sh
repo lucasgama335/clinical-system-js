@@ -36,6 +36,11 @@ fi
 
 curl -fsS http://127.0.0.1:3333/health && echo ""
 
+echo "==> Reiniciando Worker de E-mail..."
+if systemctl is-enabled --quiet clinical-mail || systemctl is-active --quiet clinical-mail; then
+  sudo systemctl restart clinical-mail
+fi
+
 echo "==> Reiniciando Worker de WhatsApp..."
 if systemctl is-enabled --quiet clinical-whatsapp || systemctl is-active --quiet clinical-whatsapp; then
   sudo systemctl restart clinical-whatsapp

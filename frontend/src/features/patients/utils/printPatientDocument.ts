@@ -1,4 +1,5 @@
 import { CLINIC_ADDRESS, CLINIC_NAME } from '@/shared/config/appConfig';
+import { getBrandPrintLogoUrl } from '@/shared/config/branding';
 import { formatDateBr, formatDateTime } from '@/shared/utils/date';
 import { formatCpfDisplay, formatPhoneMask } from '@/shared/utils/masks';
 import type {
@@ -71,8 +72,13 @@ function renderHeaderHtml(
     subtitle?: string,
 ): string {
     const issuedLabel = formatDateTime(document.issuedAt, { withSeconds: false });
+    const logoUrl = getBrandPrintLogoUrl();
+    const brandLogoHtml = logoUrl
+        ? `<img class="brand-logo" src="${escapeHtml(logoUrl)}" alt="${escapeHtml(clinicName)}" />`
+        : '';
     return `<header class="doc-header">
         <div>
+            ${brandLogoHtml}
             <h1 class="clinic-name">${escapeHtml(clinicName)}</h1>
             <p class="clinic-address">${escapeHtml(CLINIC_ADDRESS)}</p>
             <p class="doc-title">${escapeHtml(docTitle)}</p>
@@ -333,6 +339,14 @@ export function buildPatientDocumentPrintHtml(
             border-bottom: 2px solid #0f172a;
             padding-bottom: 10px;
             margin-bottom: 14px;
+        }
+        .brand-logo {
+            display: block;
+            height: 46px;
+            width: auto;
+            max-width: 210px;
+            object-fit: contain;
+            margin: 0 0 6px 0;
         }
         .clinic-name {
             font-size: 17px;

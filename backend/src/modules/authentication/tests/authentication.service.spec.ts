@@ -474,7 +474,16 @@ describe('AuthenticationService', () => {
             expect(mailProvider.sendMail).toHaveBeenCalledWith(
                 user.email,
                 'Alerta de Segurança — Tentativas inválidas de verificação em dois fatores',
-                expect.stringContaining(IP),
+                undefined,
+                {
+                    template: {
+                        name: 'auth-two-factor-lockout',
+                        data: {
+                            name: `${user.firstName} ${user.lastName}`.trim(),
+                            ipAddress: IP,
+                        },
+                    },
+                },
             );
             expect(auditLogsRepository.items.some((log) => log.action === AUDIT_ACTIONS.AUTH_2FA_LOCKED && log.subjectId === user.id)).toBe(true);
 
@@ -1120,7 +1129,15 @@ describe('AuthenticationService', () => {
                 createdUser.email,
                 createdUser.tokensRevokedAt,
             );
-            expect(mailProvider.sendMail).toHaveBeenCalledWith(createdUser.email, 'Recuperação de Senha', expect.stringContaining('&lt;script&gt;Hack&lt;/script&gt; Silva'));
+            expect(mailProvider.sendMail).toHaveBeenCalledWith(createdUser.email, 'Recuperação de Senha', undefined, {
+                template: {
+                    name: 'auth-reset-password',
+                    data: {
+                        name: '<script>Hack</script> Silva',
+                        resetUrl: expect.stringContaining(`${env.FRONTEND_URL}/recuperar-senha?token=`),
+                    },
+                },
+            });
         });
 
         it('deve enfileirar o e-mail de recuperação de senha na outbox sem executar hash Argon2 desnecessário', async () => {

@@ -41,7 +41,7 @@ describe('[UNIT TEST]: Fila de E-mails (PostgreSQL Transactional Outbox)', () =>
 
     it('OutboxMailProvider deve criptografar o payload, gravar na outbox e acionar wakeUp', async () => {
         const wakeUpSpy = vi.fn();
-        const provider = new OutboxMailProvider(outboxRepo, mockSmtp);
+        const provider = new OutboxMailProvider(outboxRepo);
         provider.setOnEnqueuedListener(wakeUpSpy);
 
         await provider.sendMail('paciente@clinica.com', 'Confirmação', '<p>Olá</p>');
@@ -53,7 +53,7 @@ describe('[UNIT TEST]: Fila de E-mails (PostgreSQL Transactional Outbox)', () =>
     });
 
     it('Worker deve entregar e-mail via SMTP, marcar como sent e limpar encryptedPayload (LGPD)', async () => {
-        const provider = new OutboxMailProvider(outboxRepo, mockSmtp);
+        const provider = new OutboxMailProvider(outboxRepo);
         await provider.sendMail('user@vertice.com', 'Recuperação', '<a href="https://app.vertice.com">Redefinir</a>');
 
         const worker = startMailOutboxWorker(outboxRepo, mockSmtp, { pollIntervalMs: 60_000 });
@@ -61,13 +61,64 @@ describe('[UNIT TEST]: Fila de E-mails (PostgreSQL Transactional Outbox)', () =>
         await worker.stop();
 
         expect(processed).toBe(1);
-        expect(mockSmtp.sendMail).toHaveBeenCalledWith('user@vertice.com', 'Recuperação', '<a href="https://app.vertice.com">Redefinir</a>', {
+        expect(mockSmtp.sendMail).toHaveBeenCalledWith('user@vertice.com', 'Recuperação', expect.stringContaining('Redefinir'), {
             text: undefined,
             replyTo: undefined,
         });
+        const sentHtml = mockSmtp.sendMail.mock.calls[0]?.[2] as string;
+        expect(sentHtml).toMatch(/^<!doctype html>/i);
+        expect(sentHtml).toContain('https://app.vertice.com');
         expect(outboxRepo.items[0].status).toBe('sent');
         expect(outboxRepo.items[0].sentAt).toBeInstanceOf(Date);
         expect(outboxRepo.items[0].encryptedPayload).toBeNull();
+    });
+
+    it('Worker deve renderizar template transacional, suportar html completo e sanitizar body legado no layout MJML', async () => {
+        const provider = new OutboxMailProvider(outboxRepo);
+        await provider.sendMail('user@vertice.com', 'Recuperação de Senha', undefined, {
+            template: {
+                name: 'auth-reset-password',
+                data: { name: '<script>Hack</script> Silva', resetUrl: 'https://app.vertice.com/recuperar-senha?token=abc' },
+            },
+        });
+        await provider.sendMail('user2@vertice.com', 'Documento pronto', undefined, {
+            html: '<!doctype html><html><body><p>Pronto</p></body></html>',
+        });
+        await provider.sendMail('user3@vertice.com', 'Legado', '<p>Oi</p><script>alert(1)</script>');
+
+        const worker = startMailOutboxWorker(outboxRepo, mockSmtp, { pollIntervalMs: 60_000, batchSize: 10 });
+        const processed = await worker.processBatch();
+        await worker.stop();
+
+        expect(processed).toBe(3);
+        const calls = mockSmtp.sendMail.mock.calls;
+        const templateHtml = calls.find((call) => call[0] === 'user@vertice.com')?.[2] as string;
+        const fullHtml = calls.find((call) => call[0] === 'user2@vertice.com')?.[2] as string;
+        const legacyHtml = calls.find((call) => call[0] === 'user3@vertice.com')?.[2] as string;
+
+        expect(templateHtml).toMatch(/^<!doctype html>/i);
+        expect(templateHtml).toContain('&lt;script&gt;Hack&lt;/script&gt; Silva');
+        expect(templateHtml).toContain('Criar nova senha');
+        expect(fullHtml).toBe('<!doctype html><html><body><p>Pronto</p></body></html>');
+        expect(legacyHtml).toMatch(/^<!doctype html>/i);
+        expect(legacyHtml).toContain('Oi');
+        expect(legacyHtml).not.toContain('<script');
+    });
+
+    it('Worker deve mover para dead um job cujo template nomeado é desconhecido sem chamar SMTP', async () => {
+        const provider = new OutboxMailProvider(outboxRepo);
+        await provider.sendMail('user@vertice.com', 'Inválido', undefined, {
+            template: { name: 'template-inexistente', data: {} } as never,
+            maxAttempts: 1,
+        });
+
+        const worker = startMailOutboxWorker(outboxRepo, mockSmtp, { pollIntervalMs: 60_000 });
+        await worker.processBatch();
+        await worker.stop();
+
+        expect(mockSmtp.sendMail).not.toHaveBeenCalled();
+        expect(outboxRepo.items[0].status).toBe('dead');
+        expect(outboxRepo.items[0].lastError).toContain('Template de e-mail desconhecido');
     });
 
     it('CONCORRÊNCIA (Fencing Token em containers PID 1): deve gerar workerId único por inicialização e respeitar o limite de 120 caracteres da coluna locked_by', async () => {
@@ -100,7 +151,7 @@ describe('[UNIT TEST]: Fila de E-mails (PostgreSQL Transactional Outbox)', () =>
 
     it('Worker deve reagendar com backoff em falha temporária e mover para dead ao atingir maxAttempts', async () => {
         mockSmtp.sendMail.mockRejectedValue(new Error('SMTP timeout'));
-        const provider = new OutboxMailProvider(outboxRepo, mockSmtp);
+        const provider = new OutboxMailProvider(outboxRepo);
         await provider.sendMail('user@vertice.com', 'Teste', '<p>Falha</p>', { maxAttempts: 2 });
 
         const worker = startMailOutboxWorker(outboxRepo, mockSmtp, { pollIntervalMs: 60_000, baseBackoffMs: 1_000 });
@@ -128,7 +179,7 @@ describe('[UNIT TEST]: Fila de E-mails (PostgreSQL Transactional Outbox)', () =>
         });
         mockSmtp.sendMail.mockRejectedValue(smtpError);
 
-        const provider = new OutboxMailProvider(outboxRepo, mockSmtp);
+        const provider = new OutboxMailProvider(outboxRepo);
         await provider.sendMail('vitima@clinica.com', 'Aviso', '<p>Olá</p>', { maxAttempts: 1 });
 
         const worker = startMailOutboxWorker(outboxRepo, mockSmtp, { pollIntervalMs: 60_000 });
@@ -174,7 +225,7 @@ describe('[UNIT TEST]: Fila de E-mails (PostgreSQL Transactional Outbox)', () =>
 
     it('OutboxMailProvider não deve chamar wakeUp quando enviado com tx ou scheduledFor futuro, mas deve acordar ao chamar notifyEnqueued()', async () => {
         const wakeUpSpy = vi.fn();
-        const provider = new OutboxMailProvider(outboxRepo, mockSmtp);
+        const provider = new OutboxMailProvider(outboxRepo);
         provider.setOnEnqueuedListener(wakeUpSpy);
 
         const fakeTx = {} as Parameters<typeof provider.sendMail>[3] extends { tx?: infer T } ? T : never;
@@ -202,7 +253,7 @@ describe('[UNIT TEST]: Fila de E-mails (PostgreSQL Transactional Outbox)', () =>
     });
 
     it('Worker deve recuperar jobs travados em processing via recoverStaleLocks (reagendando ou movendo para dead se esgotou maxAttempts)', async () => {
-        const provider = new OutboxMailProvider(outboxRepo, mockSmtp);
+        const provider = new OutboxMailProvider(outboxRepo);
         await provider.sendMail('user@vertice.com', 'Travado Reenfileiravel', '<p>Recuperar</p>', { maxAttempts: 3 });
         await provider.sendMail('dead@vertice.com', 'Travado Esgotado', '<p>Dead</p>', { maxAttempts: 2 });
 
@@ -237,7 +288,7 @@ describe('[UNIT TEST]: Fila de E-mails (PostgreSQL Transactional Outbox)', () =>
     });
 
     it('CONCORRÊNCIA (Fencing Token): worker atrasado que perdeu a lease NÃO deve sobrescrever job já finalizado por outro worker', async () => {
-        const provider = new OutboxMailProvider(outboxRepo, mockSmtp);
+        const provider = new OutboxMailProvider(outboxRepo);
         await provider.sendMail('user@vertice.com', 'Lease Perdida', '<p>Olá</p>', { maxAttempts: 1 });
 
         mockSmtp.sendMail.mockImplementationOnce(async () => {
@@ -264,7 +315,7 @@ describe('[UNIT TEST]: Fila de E-mails (PostgreSQL Transactional Outbox)', () =>
     });
 
     it('Worker deve retentar markSent em falha transitória de banco sem acionar markFailed nem reenviar via SMTP', async () => {
-        const provider = new OutboxMailProvider(outboxRepo, mockSmtp);
+        const provider = new OutboxMailProvider(outboxRepo);
         await provider.sendMail('user@vertice.com', 'Aviso', '<p>Olá</p>');
 
         const markFailedSpy = vi.spyOn(outboxRepo, 'markFailed');
@@ -286,7 +337,7 @@ describe('[UNIT TEST]: Fila de E-mails (PostgreSQL Transactional Outbox)', () =>
     });
 
     it('Worker nunca deve chamar markFailed quando o SMTP já entregou mas markSent esgota as retentativas', async () => {
-        const provider = new OutboxMailProvider(outboxRepo, mockSmtp);
+        const provider = new OutboxMailProvider(outboxRepo);
         await provider.sendMail('user@vertice.com', 'Aviso', '<p>Olá</p>');
 
         const dbError = new Error('DB offline');
@@ -312,7 +363,7 @@ describe('[UNIT TEST]: Fila de E-mails (PostgreSQL Transactional Outbox)', () =>
     });
 
     it('PERFORMANCE: deve respeitar o teto de concurrency (ex: 5) ao drenar um lote de 15 e-mails e isolar falhas inesperadas por item', async () => {
-        const provider = new OutboxMailProvider(outboxRepo, mockSmtp);
+        const provider = new OutboxMailProvider(outboxRepo);
         for (let i = 0; i < 15; i++) {
             await provider.sendMail(`user-${i}@vertice.com`, `Assunto ${i}`, `<p>Mensagem ${i}</p>`);
         }

@@ -1,6 +1,7 @@
 import { APP_ROUTES } from '@/app/router/routeMeta';
 import authBgImage from '@/assets/images/auth_architectural_bg_1796845381485.jpg';
-import { APP_NAME, APP_NAME_INITIAL } from '@/shared/config/appConfig';
+import { BrandLogo } from '@/shared/components/ui/BrandLogo';
+import { APP_NAME } from '@/shared/config/appConfig';
 import { useResolvedTheme } from '@/shared/hooks/useResolvedTheme';
 import { useAuthStore } from '@/shared/stores/authStore';
 import { cn } from '@/shared/utils/cn';
@@ -37,7 +38,7 @@ export function AuthLayout({ title, subtitle, children }: AuthLayoutProps) {
                 Pular para o formulário principal
             </a>
 
-            <aside className="relative hidden lg:flex lg:col-span-5 xl:col-span-5 flex-col justify-between overflow-hidden bg-slate-900 p-10 xl:p-12 text-white">
+            <aside className="relative hidden lg:flex lg:col-span-5 xl:col-span-5 flex-col justify-center overflow-hidden bg-slate-900 p-10 xl:p-12 text-white">
                 {!bgFailed ? (
                     <img
                         src={authBgImage}
@@ -57,15 +58,6 @@ export function AuthLayout({ title, subtitle, children }: AuthLayoutProps) {
                     aria-hidden="true"
                     className="absolute inset-0 bg-linear-to-t from-brand-950/95 via-brand-900/70 to-brand-900/50"
                 />
-
-                <div className="relative z-10 flex items-center gap-2.5">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-700 ring-1 ring-white/25 text-white font-display font-bold text-base shadow-sm">
-                        {APP_NAME_INITIAL}
-                    </div>
-                    <span className="font-display text-lg font-bold tracking-tight whitespace-nowrap">
-                        {APP_NAME}
-                    </span>
-                </div>
 
                 <div className="relative z-10 max-w-md space-y-6">
                     <h2 className="font-display text-3xl xl:text-4xl font-bold leading-tight tracking-tight text-white">
@@ -101,25 +93,13 @@ export function AuthLayout({ title, subtitle, children }: AuthLayoutProps) {
                     </div>
                 </div>
 
-                <div className="relative z-10 text-xs text-slate-300/80">
+                <div className="absolute bottom-10 left-10 right-10 z-10 text-xs text-slate-300/80 xl:bottom-12 xl:left-12">
                     {APP_NAME} · Base Frontend React &amp; TypeScript
                 </div>
             </aside>
 
             <div className="flex min-h-screen flex-col lg:col-span-7 xl:col-span-7">
-                <header className="flex h-16 items-center justify-between px-5 sm:px-8 lg:px-10 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-slate-950/80 backdrop-blur-sm">
-                    <Link
-                        to={isAuthenticated ? APP_ROUTES.home : APP_ROUTES.login}
-                        className="flex items-center gap-2.5 text-slate-900 dark:text-white lg:invisible"
-                    >
-                        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-700 text-white font-display font-bold text-sm">
-                            {APP_NAME_INITIAL}
-                        </span>
-                        <span className="font-display text-base font-bold tracking-tight whitespace-nowrap">
-                            {APP_NAME}
-                        </span>
-                    </Link>
-
+                <header className="flex h-16 items-center justify-end px-5 sm:px-8 lg:px-10 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-slate-950/80 backdrop-blur-sm">
                     <button
                         type="button"
                         onClick={toggleTheme}
@@ -152,6 +132,15 @@ export function AuthLayout({ title, subtitle, children }: AuthLayoutProps) {
                         className="w-full max-w-110"
                     >
                         <div className="mb-7">
+                            <div className="mb-6">
+                                <BrandLogo
+                                    tone={isDark ? 'dark' : 'light'}
+                                    imageClassName="h-14 sm:h-16 max-w-[260px] sm:max-w-[320px]"
+                                    markBoxClassName="h-14 w-14 sm:h-16 sm:w-16"
+                                    markFallbackClassName="rounded-2xl bg-brand-700 text-lg sm:text-xl text-white shadow-sm"
+                                    textClassName="text-xl sm:text-2xl"
+                                />
+                            </div>
                             <h1 className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-slate-900 dark:text-white">
                                 {title}
                             </h1>

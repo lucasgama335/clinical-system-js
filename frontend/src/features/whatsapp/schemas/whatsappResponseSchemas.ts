@@ -180,6 +180,7 @@ export const whatsappTemplatePreviewResponseSchema = z.object({
         guardianVariants: z.array(z.string()),
         emailSubject: z.string().nullable(),
         emailHtmlBody: z.string().nullable(),
+        emailHtml: z.string().nullable(),
     }),
 });
 

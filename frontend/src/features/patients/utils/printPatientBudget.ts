@@ -1,4 +1,5 @@
 import { CLINIC_ADDRESS, CLINIC_NAME } from '@/shared/config/appConfig';
+import { getBrandPrintLogoUrl } from '@/shared/config/branding';
 import { formatCpfDisplay, formatPhoneMask } from '@/shared/utils/masks';
 import type { ApiPatient } from '../types/patient';
 import type { ApiPatientBudgetDetail } from '../types/budgets';
@@ -47,6 +48,10 @@ export function buildBudgetPrintHtml(
     options: BudgetPrintOptions = DEFAULT_BUDGET_PRINT_OPTIONS,
 ): string {
     const printOptions = { ...DEFAULT_BUDGET_PRINT_OPTIONS, ...options };
+    const logoUrl = getBrandPrintLogoUrl();
+    const brandLogoHtml = logoUrl
+        ? `<img class="brand-logo" src="${escapeHtml(logoUrl)}" alt="${escapeHtml(CLINIC_NAME)}" />`
+        : '';
     const age = calculateAge(patient.birthDate);
     const itemsHtml = budget.items
         .map((item, index) => {
@@ -98,6 +103,7 @@ export function buildBudgetPrintHtml(
     * { box-sizing: border-box; }
     body { margin: 0; font-family: 'Segoe UI', Arial, sans-serif; color: #0f172a; font-size: 12px; line-height: 1.45; }
     .header { display: flex; justify-content: space-between; gap: 24px; border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 18px; }
+    .brand-logo { display: block; height: 48px; width: auto; max-width: 220px; object-fit: contain; margin: 0 0 6px 0; }
     .clinic-name { font-size: 18px; font-weight: 700; margin: 0; }
     .muted { color: #475569; font-size: 10px; }
     .title { font-size: 16px; font-weight: 700; margin: 0 0 4px; }
@@ -124,6 +130,7 @@ export function buildBudgetPrintHtml(
 <body>
     <header class="header">
         <div>
+            ${brandLogoHtml}
             <p class="clinic-name">${escapeHtml(CLINIC_NAME)}</p>
             <div class="muted">${escapeHtml(CLINIC_ADDRESS)}</div>
         </div>

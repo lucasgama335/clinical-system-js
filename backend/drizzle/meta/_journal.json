@@ -393,6 +393,13 @@
       "when": 1798481172654,
       "tag": "0055_add_budget_odontogram_link",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1798501574261,
+      "tag": "0056_reduce_whatsapp_delays",
+      "breakpoints": true
     }
   ]
 }

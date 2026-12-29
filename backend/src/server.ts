@@ -1,13 +1,12 @@
 import '@/instrument';
 
 import { app } from '@/common/app';
-import { auditLogsService, mailProvider, smtpMailProvider, storageProvider } from '@/common/composition-root';
+import { auditLogsService, storageProvider } from '@/common/composition-root';
 import { redisClient } from '@/common/infra/redis-client.provider';
 import { startSessionCleanupJob } from '@/common/jobs/session-cleanup.job';
 import { startUploadCleanupJob } from '@/common/jobs/upload-cleanup.job';
 import { startPatientTomographyImportWorker } from '@/modules/patients/tomographies/patient-tomography-import.worker';
 import { patientActivityTracker, patientTimelineService } from '@/modules/patients/patients.composition';
-import { startMailOutboxWorker } from '@/common/queues/mail-outbox.worker';
 import { logger } from '@/common/utils/logger';
 import { tvPanelBroker } from '@/modules/queue-panel/queue-panel.composition';
 import { closeDatabaseConnection, testDatabaseConnection } from '@/database';
@@ -130,12 +129,6 @@ async function bootstrap() {
     } catch (error) {
         logger.warn({ err: error }, 'Falha ao conectar no Redis na inicialização (seguindo em modo fail-open).');
     }
-    const smtpConnected = await mailProvider.checkConnection();
-    if (smtpConnected) {
-        logger.info('Conexão com servidor SMTP verificada com sucesso.');
-    } else {
-        logger.warn('Servidor SMTP inacessível na inicialização (seguindo em modo degradado para envios de e-mail).');
-    }
     const cleanupJob = startSessionCleanupJob({
         refreshTokenRepository,
         loginAttemptsRepository: loginAttemptRepository,
@@ -168,18 +161,6 @@ async function bootstrap() {
                       pollIntervalMs: env.TOMOGRAPHY_IMPORT_POLL_INTERVAL_MS,
                   },
               });
-    const mailWorker =
-        env.MAIL_WORKER_EMBEDDED === 'true'
-            ? startMailOutboxWorker(mailOutboxRepository, smtpMailProvider, {
-                  pollIntervalMs: env.MAIL_WORKER_POLL_INTERVAL_MS,
-                  batchSize: env.MAIL_WORKER_BATCH_SIZE,
-                  concurrency: env.MAIL_WORKER_CONCURRENCY,
-              })
-            : null;
-    if (mailWorker) {
-        mailProvider.setOnEnqueuedListener(() => mailWorker.wakeUp());
-        logger.info('Worker da fila de e-mails (PostgreSQL Outbox) iniciado em modo embutido.');
-    }
     const server = app.listen(env.SERVER_PORT, () => {
         logger.info(`Servidor rodando na porta ${env.SERVER_PORT} (${env.NODE_ENV})`);
     });
@@ -196,13 +177,6 @@ async function bootstrap() {
         uploadCleanupJob.stop();
         tomographyImportWorker?.stop();
         tvPanelBroker.shutdown();
-        let stopMailWorkerPromise: Promise<void> = Promise.resolve();
-        if (mailWorker) {
-            mailProvider.setOnEnqueuedListener(undefined);
-            stopMailWorkerPromise = mailWorker.stop().catch((error) => {
-                logger.error({ err: error }, 'Erro ao encerrar worker da fila de e-mails.');
-            });
-        }
         const stopUploadCleanupPromise = uploadCleanupJob.waitForCurrentRun().catch((error) => {
             logger.error({ err: error }, 'Erro ao aguardar encerramento do job de limpeza de uploads.');
         });
@@ -219,8 +193,7 @@ async function bootstrap() {
         forceExitTimer.unref();
         server.closeIdleConnections?.();
         server.close(async () => {
-            await Promise.all([stopMailWorkerPromise, stopUploadCleanupPromise, stopTomographyWorkerPromise]);
-            mailProvider.close();
+            await Promise.all([stopUploadCleanupPromise, stopTomographyWorkerPromise]);
             try {
                 await redisClient.quit();
             } catch {

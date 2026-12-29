@@ -260,35 +260,30 @@ describe('[UNIT TEST]: Env Schema (Validação e Hardening de Produção)', () =
     it('deve aplicar defaults das variáveis MAIL_WORKER_* quando omitidas ou vazias ("") e aceitar valores customizados válidos', () => {
         const withEmpty = envSchema.safeParse({
             ...baseDevEnv,
-            MAIL_WORKER_EMBEDDED: '',
             MAIL_WORKER_POLL_INTERVAL_MS: '',
             MAIL_WORKER_BATCH_SIZE: '',
         });
 
         expect(withEmpty.success).toBe(true);
         if (withEmpty.success) {
-            expect(withEmpty.data.MAIL_WORKER_EMBEDDED).toBe('true');
             expect(withEmpty.data.MAIL_WORKER_POLL_INTERVAL_MS).toBe(10_000);
             expect(withEmpty.data.MAIL_WORKER_BATCH_SIZE).toBe(10);
         }
 
         const withCustom = envSchema.safeParse({
             ...baseDevEnv,
-            MAIL_WORKER_EMBEDDED: 'false',
             MAIL_WORKER_POLL_INTERVAL_MS: '500',
             MAIL_WORKER_BATCH_SIZE: '50',
         });
 
         expect(withCustom.success).toBe(true);
         if (withCustom.success) {
-            expect(withCustom.data.MAIL_WORKER_EMBEDDED).toBe('false');
             expect(withCustom.data.MAIL_WORKER_POLL_INTERVAL_MS).toBe(500);
             expect(withCustom.data.MAIL_WORKER_BATCH_SIZE).toBe(50);
         }
     });
 
     it.each([
-        { MAIL_WORKER_EMBEDDED: 'yes' },
         { MAIL_WORKER_POLL_INTERVAL_MS: '499' },
         { MAIL_WORKER_POLL_INTERVAL_MS: '60001' },
         { MAIL_WORKER_POLL_INTERVAL_MS: '1500.5' },

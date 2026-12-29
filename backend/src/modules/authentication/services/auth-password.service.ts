@@ -14,7 +14,6 @@ import { SafeUser, toSafeUser } from '@/modules/users/types/users.types';
 import * as Sentry from '@sentry/node';
 import { IRefreshTokensRepository } from '../repositories/refresh-tokens.repository';
 import { ITrustedDevicesRepository } from '../repositories/trusted-devices.repository';
-import { buildResetPasswordEmailHtml } from '../templates/auth-mail.templates';
 import { AuthSessionIssuer } from './auth-session-issuer';
 
 export interface AuthPasswordServiceDeps {
@@ -47,10 +46,16 @@ export class AuthPasswordService {
             console.log(`🛡️ [FORGET PASSWORD - LINK]: ${resetUrl}`);
         }
 
-        const htmlBody = buildResetPasswordEmailHtml(user, resetUrl);
-
         try {
-            await this.deps.mailProvider.sendMail(user.email, 'Recuperação de Senha', htmlBody);
+            await this.deps.mailProvider.sendMail(user.email, 'Recuperação de Senha', undefined, {
+                template: {
+                    name: 'auth-reset-password',
+                    data: {
+                        name: `${user.firstName} ${user.lastName}`.trim(),
+                        resetUrl,
+                    },
+                },
+            });
         } catch (error) {
             // Mantém resposta uniforme (200) na rota pública para evitar enumeração de contas
             logger.error({ err: error, userId: user.id }, 'Falha ao enfileirar e-mail de recuperação de senha na outbox');

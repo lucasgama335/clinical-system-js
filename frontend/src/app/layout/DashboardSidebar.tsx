@@ -8,7 +8,8 @@ import {
 } from '@/features/seasonal/components/SeasonalLogoAccent';
 import { useEffectiveSeasonalOverride } from '@/features/seasonal/hooks/useEffectiveSeasonalOverride';
 import { resolveActiveSeasonalTheme, SEASONAL_THEMES } from '@/features/seasonal/utils/seasonal';
-import { APP_NAME, APP_NAME_INITIAL } from '@/shared/config/appConfig';
+import { BrandLogo } from '@/shared/components/ui/BrandLogo';
+import { APP_NAME } from '@/shared/config/appConfig';
 import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useResolvedTheme } from '@/shared/hooks/useResolvedTheme';
 import {
@@ -164,6 +165,7 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
         : isDark
           ? 'on-dark'
           : 'on-light';
+    const logoBrandTone = logoAccentTone === 'on-dark' ? 'dark' : 'light';
     const visibleNavGroups = filterVisibleNavGroups(
         SIDEBAR_NAV_GROUPS,
         can,
@@ -270,45 +272,33 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                             title={APP_NAME}
                             className="group flex min-w-0 items-center gap-2.5 whitespace-nowrap"
                         >
-                            <motion.span
-                                whileHover={{ scale: 1.06, rotate: -3 }}
-                                whileTap={{ scale: 0.96 }}
-                                transition={{ type: 'spring', stiffness: 420, damping: 22 }}
-                                className={cn(
-                                    'relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-display text-sm font-bold shadow-sm',
+                            <BrandLogo
+                                variant={sidebarCollapsed ? 'mark' : 'full'}
+                                tone={logoBrandTone}
+                                className="min-w-0"
+                                markBoxClassName="h-9 w-9"
+                                markFallbackClassName={cn(
+                                    'rounded-xl font-display text-sm font-bold shadow-sm',
                                     isBrandSidebar
                                         ? 'bg-brand-fg/15 text-brand-fg ring-1 ring-brand-fg/30'
                                         : 'bg-linear-to-br from-brand-600 to-brand-800 text-brand-fg',
                                 )}
-                            >
-                                {APP_NAME_INITIAL}
-                                {activeSeasonalTheme && (
-                                    <SeasonalLogoAccent
-                                        theme={activeSeasonalTheme}
-                                        tone={logoAccentTone}
-                                        className="absolute -top-2 -left-1 h-5 w-6 -rotate-6"
-                                    />
+                                textClassName={cn(
+                                    'text-lg',
+                                    isBrandSidebar
+                                        ? 'text-brand-fg'
+                                        : 'text-slate-900 dark:text-white',
                                 )}
-                            </motion.span>
-                            <AnimatePresence initial={false}>
-                                {!sidebarCollapsed && (
-                                    <motion.span
-                                        key="brand-name"
-                                        initial={{ opacity: 0, x: -8 }}
-                                        animate={{ opacity: 1, x: 0 }}
-                                        exit={{ opacity: 0, x: -8 }}
-                                        transition={{ duration: 0.16, ease: 'easeOut' }}
-                                        className={cn(
-                                            'font-display text-lg font-bold tracking-tight whitespace-nowrap',
-                                            isBrandSidebar
-                                                ? 'text-brand-fg'
-                                                : 'text-slate-900 dark:text-white',
-                                        )}
-                                    >
-                                        {APP_NAME}
-                                    </motion.span>
-                                )}
-                            </AnimatePresence>
+                                accent={
+                                    activeSeasonalTheme ? (
+                                        <SeasonalLogoAccent
+                                            theme={activeSeasonalTheme}
+                                            tone={logoAccentTone}
+                                            className="absolute -top-2 -left-1 h-5 w-6 -rotate-6"
+                                        />
+                                    ) : undefined
+                                }
+                            />
                         </Link>
                         <button
                             type="button"
@@ -429,40 +419,32 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                                         aria-label={`${APP_NAME} — Página Inicial`}
                                         className="flex items-center gap-2.5 whitespace-nowrap min-w-0"
                                     >
-                                        <motion.span
-                                            whileHover={{ scale: 1.06, rotate: -3 }}
-                                            whileTap={{ scale: 0.96 }}
-                                            transition={{
-                                                type: 'spring',
-                                                stiffness: 420,
-                                                damping: 22,
-                                            }}
-                                            className={cn(
-                                                'relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-display text-sm font-bold shadow-sm',
+                                        <BrandLogo
+                                            tone={logoBrandTone}
+                                            className="min-w-0"
+                                            markBoxClassName="h-8 w-8"
+                                            markFallbackClassName={cn(
+                                                'rounded-lg font-display text-sm font-bold shadow-sm',
                                                 isBrandSidebar
                                                     ? 'bg-brand-fg/15 text-brand-fg ring-1 ring-brand-fg/30'
                                                     : 'bg-linear-to-br from-brand-600 to-brand-800 text-brand-fg',
                                             )}
-                                        >
-                                            {APP_NAME_INITIAL}
-                                            {activeSeasonalTheme && (
-                                                <SeasonalLogoAccent
-                                                    theme={activeSeasonalTheme}
-                                                    tone={logoAccentTone}
-                                                    className="absolute -top-1.5 -left-1 h-4 w-5 -rotate-6"
-                                                />
-                                            )}
-                                        </motion.span>
-                                        <span
-                                            className={cn(
-                                                'font-display text-base font-bold tracking-tight',
+                                            textClassName={cn(
+                                                'text-base',
                                                 isBrandSidebar
                                                     ? 'text-brand-fg'
                                                     : 'text-slate-900 dark:text-white',
                                             )}
-                                        >
-                                            {APP_NAME}
-                                        </span>
+                                            accent={
+                                                activeSeasonalTheme ? (
+                                                    <SeasonalLogoAccent
+                                                        theme={activeSeasonalTheme}
+                                                        tone={logoAccentTone}
+                                                        className="absolute -top-1.5 -left-1 h-4 w-5 -rotate-6"
+                                                    />
+                                                ) : undefined
+                                            }
+                                        />
                                     </Link>
                                     <button
                                         type="button"

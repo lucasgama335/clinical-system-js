@@ -73,12 +73,12 @@ ssh -T git@github.com
 
 ### Passo 2 — Permissão `sudo` restrita sem senha para reiniciar os serviços
 
-O `deploy.sh` chama `sudo systemctl restart clinical-api` e `sudo systemctl restart clinical-whatsapp`. Em uma execução automática via SSH (não-interativa), **não há ninguém para digitar a senha do `sudo`**, então o comando falharia.
+O `deploy.sh` chama `sudo systemctl restart clinical-api`, `sudo systemctl restart clinical-mail` e `sudo systemctl restart clinical-whatsapp`. Em uma execução automática via SSH (não-interativa), **não há ninguém para digitar a senha do `sudo`**, então o comando falharia.
 
 Liberamos **somente** esses comandos exatos no `sudoers` (nada além disso!):
 ```bash
 sudo tee /etc/sudoers.d/deploy-services > /dev/null <<'EOF'
-deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart clinical-api, /usr/bin/systemctl restart clinical-whatsapp, /usr/bin/systemctl status clinical-api --no-pager
+deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart clinical-api, /usr/bin/systemctl restart clinical-mail, /usr/bin/systemctl restart clinical-whatsapp, /usr/bin/systemctl status clinical-api --no-pager
 EOF
 
 sudo chmod 440 /etc/sudoers.d/deploy-services
@@ -301,6 +301,7 @@ jobs:
 - **Falhou em `deploy-cidade1`:** a **Cidade 2 não foi tocada**. Clique no step para ver o log exato (ex.: falha em `npm run db:migrate` ou `/health`). Se precisar investigar dentro da VPS 1:
   ```bash
   sudo journalctl -u clinical-api -n 100 --no-pager
+  sudo journalctl -u clinical-mail -n 100 --no-pager
   sudo journalctl -u clinical-whatsapp -n 100 --no-pager
   ```
 

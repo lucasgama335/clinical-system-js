@@ -267,12 +267,15 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
             expect(created.email).toBe('novo@example.com');
             expect(hashProvider.hash).toHaveBeenCalledWith(dto.password);
             expect(tokenProvider.generateEmailConfirmationToken).toHaveBeenCalledWith(created.id, 'novo@example.com', false);
-            expect(mailProvider.sendMail).toHaveBeenCalledWith('novo@example.com', 'Confirmação de E-mail', expect.stringContaining('&lt;script&gt;Alert&lt;/script&gt; Silva'));
-            expect(mailProvider.sendMail).toHaveBeenCalledWith(
-                'novo@example.com',
-                'Confirmação de E-mail',
-                expect.stringContaining(`${env.FRONTEND_URL}/confirmar-email?token=email-confirmation-token`),
-            );
+            expect(mailProvider.sendMail).toHaveBeenCalledWith('novo@example.com', 'Confirmação de E-mail', undefined, {
+                template: {
+                    name: 'user-email-confirmation',
+                    data: {
+                        name: '<script>Alert</script> Silva',
+                        confirmationUrl: expect.stringContaining(`${env.FRONTEND_URL}/confirmar-email?token=email-confirmation-token`),
+                    },
+                },
+            });
             expect(mailProvider.notifyEnqueued).toHaveBeenCalledOnce();
         });
 
@@ -440,7 +443,15 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
             expect(userSessionRevocationProvider.markTokensRevokedInCache).toHaveBeenCalledWith(user.id, expect.any(Date));
             expect(userSessionRevocationProvider.invalidateRevokedAtCache).not.toHaveBeenCalled();
             expect(spyToken).toHaveBeenCalledWith(user.id, 'new@example.com', false);
-            expect(mailProvider.sendMail).toHaveBeenCalledWith('new@example.com', 'Confirmação de E-mail', expect.any(String));
+            expect(mailProvider.sendMail).toHaveBeenCalledWith('new@example.com', 'Confirmação de E-mail', undefined, {
+                template: {
+                    name: 'user-email-confirmation',
+                    data: {
+                        name: expect.any(String),
+                        confirmationUrl: expect.stringContaining(`${env.FRONTEND_URL}/confirmar-email?token=email-confirmation-token`),
+                    },
+                },
+            });
             expect(mailProvider.notifyEnqueued).toHaveBeenCalledOnce();
         });
 
@@ -474,7 +485,15 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
             const updated = await usersService.updateUser(target.id, { email: 'new@example.com' }, actor.id);
 
             expect(updated.email).toBe('new@example.com');
-            expect(mailProvider.sendMail).toHaveBeenCalledWith('old@example.com', 'Alerta de Segurança — E-mail da conta alterado', expect.stringContaining('new@example.com'));
+            expect(mailProvider.sendMail).toHaveBeenCalledWith('old@example.com', 'Alerta de Segurança — E-mail da conta alterado', undefined, {
+                template: {
+                    name: 'user-email-changed',
+                    data: {
+                        name: 'Carlos Lima',
+                        newEmail: 'new@example.com',
+                    },
+                },
+            });
             expect(mailProvider.notifyEnqueued).toHaveBeenCalledOnce();
         });
 
@@ -839,7 +858,15 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
             await usersService.resendConfirmEmail(createdUser.id);
 
             expect(spyFunc).toHaveBeenCalledWith(createdUser.id, createdUser.email, false);
-            expect(mailProvider.sendMail).toHaveBeenCalledWith(createdUser.email, 'Confirmação de E-mail', expect.any(String));
+            expect(mailProvider.sendMail).toHaveBeenCalledWith(createdUser.email, 'Confirmação de E-mail', undefined, {
+                template: {
+                    name: 'user-email-confirmation',
+                    data: {
+                        name: `${createdUser.firstName} ${createdUser.lastName}`.trim(),
+                        confirmationUrl: expect.stringContaining(`${env.FRONTEND_URL}/confirmar-email?token=email-confirmation-token`),
+                    },
+                },
+            });
         });
     });
 

@@ -1,4 +1,5 @@
 import { IMailProvider } from '@/common/infra/providers/mail.provider';
+import { renderOutboxMailHtml } from '@/common/mail/mail-renderer';
 import { logger } from '@/common/utils/logger';
 import { sanitizeSensitiveErrorText } from '@/common/utils/sanitize-sentry-event';
 import * as Sentry from '@sentry/node';
@@ -146,7 +147,10 @@ export function startMailOutboxWorker(mailOutboxRepository: IMailOutboxRepositor
         }
 
         try {
-            await smtpMailProvider.sendMail(payload.to, payload.subject, payload.body, {
+            // Renderização do template/layout e sanitização acontecem no worker dedicado,
+            // nunca na API que apenas enfileira o job criptografado.
+            const html = await renderOutboxMailHtml(payload);
+            await smtpMailProvider.sendMail(payload.to, payload.subject, html, {
                 text: payload.text,
                 replyTo: payload.replyTo,
             });

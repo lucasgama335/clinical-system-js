@@ -88,8 +88,8 @@ export function WhatsAppSettingsCard({
 
     const handleSaveSettings = async () => {
         const numericFields: Array<[string, string, number]> = [
-            ['Intervalo mínimo (s)', form.minDelaySeconds, 20],
-            ['Intervalo máximo (s)', form.maxDelaySeconds, 21],
+            ['Intervalo mínimo (s)', form.minDelaySeconds, 5],
+            ['Intervalo máximo (s)', form.maxDelaySeconds, 6],
         ];
         const parsed: Record<string, number> = {};
         for (const [label, raw, min] of numericFields) {
@@ -337,7 +337,7 @@ export function WhatsAppSettingsCard({
                                         key={day.key}
                                         className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900"
                                     >
-                                        <div className="flex min-w-32 items-center gap-2">
+                                        <div className="flex min-w-0 flex-1 items-center gap-2 sm:min-w-32 sm:flex-none">
                                             <Switch
                                                 checked={window.enabled}
                                                 onChange={(checked) =>
@@ -362,8 +362,10 @@ export function WhatsAppSettingsCard({
                                             </span>
                                         </div>
                                         {window.enabled && (
-                                            <div className="flex items-center gap-1.5">
-                                                <span className="text-xs text-slate-400">Das</span>
+                                            <div className="grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 sm:flex sm:w-auto sm:flex-1 sm:justify-end">
+                                                <span className="shrink-0 text-xs text-slate-400">
+                                                    Das
+                                                </span>
                                                 <input
                                                     type="time"
                                                     aria-label={`Início em ${day.label}`}
@@ -380,9 +382,11 @@ export function WhatsAppSettingsCard({
                                                             },
                                                         })
                                                     }
-                                                    className="min-h-9 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                                                    className="min-h-9 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:w-auto sm:flex-none"
                                                 />
-                                                <span className="text-xs text-slate-400">às</span>
+                                                <span className="shrink-0 text-xs text-slate-400">
+                                                    às
+                                                </span>
                                                 <input
                                                     type="time"
                                                     aria-label={`Fim em ${day.label}`}
@@ -399,7 +403,7 @@ export function WhatsAppSettingsCard({
                                                             },
                                                         })
                                                     }
-                                                    className="min-h-9 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                                                    className="min-h-9 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:w-auto sm:flex-none"
                                                 />
                                             </div>
                                         )}

@@ -59,6 +59,60 @@ export interface AdvisoryLockHandle {
  * Adquire um advisory lock de sessão em uma conexão dedicada do pool.
  * Retorna null se outra instância já detém o lock. O lock é liberado ao chamar `release()` ou ao fechar a conexão.
  */
+export interface PostgresChannelListener {
+    close(): Promise<void>;
+}
+
+const CHANNEL_NAME_REGEX = /^[a-z_][a-z0-9_]*$/;
+
+/**
+ * Abre uma conexão dedicada do pool para escutar notificações LISTEN/NOTIFY de um canal.
+ * A conexão é mantida fora do pool de queries até `close()`.
+ */
+export const listenToPostgresChannel = async (channel: string, onNotification: () => void): Promise<PostgresChannelListener> => {
+    if (!CHANNEL_NAME_REGEX.test(channel)) {
+        throw new Error('Nome de canal PostgreSQL inválido para LISTEN.');
+    }
+
+    const client = await pool.connect();
+    let closed = false;
+    const handleNotification = (message: { channel: string }) => {
+        if (message.channel === channel) {
+            onNotification();
+        }
+    };
+    const handleError = (error: Error) => {
+        logger.error({ err: error, channel }, 'Erro na conexão LISTEN de notificações do PostgreSQL.');
+    };
+
+    try {
+        client.on('notification', handleNotification);
+        client.on('error', handleError);
+        await client.query(`LISTEN ${channel}`);
+    } catch (error) {
+        client.removeListener('notification', handleNotification);
+        client.removeListener('error', handleError);
+        client.release();
+        throw error;
+    }
+
+    return {
+        async close(): Promise<void> {
+            if (closed) return;
+            closed = true;
+            client.removeListener('notification', handleNotification);
+            client.removeListener('error', handleError);
+            try {
+                await client.query(`UNLISTEN ${channel}`);
+            } catch {
+                // Conexão já pode estar encerrada; o release abaixo devolve/descarta o cliente.
+            } finally {
+                client.release();
+            }
+        },
+    };
+};
+
 export const acquireAdvisoryLock = async (lockName: string, options?: { onLost?: (error: Error) => void }): Promise<AdvisoryLockHandle | null> => {
     const client = await pool.connect();
     try {
