@@ -1,12 +1,24 @@
+import { escapeLikePattern } from '@/common/utils/escape-like';
 import { DatabaseType, TransactionClient } from '@/database';
 import { clinicalServices, departments, professionalCommissionRules, professionalServiceCommissions, userDepartments, users } from '@/database/schema';
-import { asc, eq, inArray } from 'drizzle-orm';
-import type { ProfessionalCommissionSummaryView, ProfessionalCommissionView, UpsertProfessionalCommissionInput } from '../types/financial-settings.types';
+import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
+import {
+    DEFAULT_PROFESSIONAL_COMMISSION_BASE,
+    DEFAULT_PROFESSIONAL_COMMISSION_PERCENTAGE_BPS,
+} from '../domain/professional-commission-defaults';
+import type {
+    ProfessionalCommissionSummaryView,
+    ProfessionalCommissionsListFilters,
+    ProfessionalCommissionView,
+    UpsertProfessionalCommissionInput,
+} from '../types/financial-settings.types';
 
 export interface IProfessionalCommissionsRepository {
     findAll(professionalIdFilter?: string): Promise<ProfessionalCommissionView[]>;
-    findByProfessionalId(professionalId: string): Promise<ProfessionalCommissionView | null>;
+    findPaginated(filters: ProfessionalCommissionsListFilters): Promise<{ commissions: ProfessionalCommissionView[]; total: number }>;
+    findByProfessionalId(professionalId: string, db?: DatabaseType | TransactionClient): Promise<ProfessionalCommissionView | null>;
     professionalExists(professionalId: string): Promise<boolean>;
+    ensureDefaultCommissionRule(professionalId: string, db?: TransactionClient): Promise<void>;
     checkServicesExist(serviceIds: string[]): Promise<boolean>;
     upsert(professionalId: string, data: UpsertProfessionalCommissionInput & { updatedById: string }, db?: TransactionClient): Promise<ProfessionalCommissionView>;
     transaction<T>(fn: (tx: TransactionClient) => Promise<T>): Promise<T>;
@@ -112,7 +124,17 @@ export class DrizzleProfessionalCommissionsRepository implements IProfessionalCo
 
             return {
                 professional,
-                rule: ruleMap.get(row.id) ?? null,
+                // Usuários ativos sem regra persistida assumem a configuração padrão (70% / líquido).
+                rule:
+                    ruleMap.get(row.id) ??
+                    (row.isActive
+                        ? {
+                              id: `default-${row.id}`,
+                              defaultPercentageBps: DEFAULT_PROFESSIONAL_COMMISSION_PERCENTAGE_BPS,
+                              commissionBase: DEFAULT_PROFESSIONAL_COMMISSION_BASE,
+                              updatedAt: new Date(0),
+                          }
+                        : null),
                 serviceExceptions: excMap.get(row.id) ?? [],
             };
         });
@@ -141,6 +163,45 @@ export class DrizzleProfessionalCommissionsRepository implements IProfessionalCo
         return hydrated.filter((item) => item.professional.isActive || item.rule !== null);
     }
 
+    async findPaginated(filters: ProfessionalCommissionsListFilters): Promise<{ commissions: ProfessionalCommissionView[]; total: number }> {
+        const conditions = [
+            filters.professionalId
+                ? eq(users.id, filters.professionalId)
+                : sql`(${users.isActive} = true OR EXISTS (SELECT 1 FROM ${professionalCommissionRules} pcr WHERE pcr.professional_id = ${users.id}))`,
+        ];
+        if (filters.search) {
+            const pattern = `%${escapeLikePattern(filters.search)}%`;
+            conditions.push(sql`(${users.firstName} ILIKE ${pattern} OR ${users.lastName} ILIKE ${pattern} OR ${users.email} ILIKE ${pattern} OR concat(${users.firstName}, ' ', ${users.lastName}) ILIKE ${pattern} OR EXISTS (SELECT 1 FROM ${userDepartments} ud INNER JOIN ${departments} d ON d.id = ud.department_id WHERE ud.user_id = ${users.id} AND d.name ILIKE ${pattern}))`);
+        }
+        const whereClause = and(...conditions);
+        const offset = (filters.page - 1) * filters.limit;
+
+        const [rows, totalRows] = await Promise.all([
+            this.db
+                .select({
+                    id: users.id,
+                    firstName: users.firstName,
+                    lastName: users.lastName,
+                    email: users.email,
+                    isActive: users.isActive,
+                    professionalCouncilType: users.professionalCouncilType,
+                    professionalCouncilState: users.professionalCouncilState,
+                    professionalCouncilNumber: users.professionalCouncilNumber,
+                })
+                .from(users)
+                .where(whereClause)
+                .orderBy(asc(users.firstName), asc(users.lastName), asc(users.id))
+                .limit(filters.limit)
+                .offset(offset),
+            this.db.select({ total: count() }).from(users).where(whereClause),
+        ]);
+
+        return {
+            commissions: await this.hydrateProfessionals(rows),
+            total: Number(totalRows[0]?.total ?? 0),
+        };
+    }
+
     async findByProfessionalId(professionalId: string, db: DatabaseType | TransactionClient = this.db): Promise<ProfessionalCommissionView | null> {
         const [row] = await db
             .select({
@@ -165,6 +226,17 @@ export class DrizzleProfessionalCommissionsRepository implements IProfessionalCo
     async professionalExists(professionalId: string): Promise<boolean> {
         const [row] = await this.db.select({ id: users.id }).from(users).where(eq(users.id, professionalId)).limit(1);
         return Boolean(row);
+    }
+
+    async ensureDefaultCommissionRule(professionalId: string, db: TransactionClient = this.db as unknown as TransactionClient): Promise<void> {
+        await db
+            .insert(professionalCommissionRules)
+            .values({
+                professionalId,
+                defaultPercentageBps: DEFAULT_PROFESSIONAL_COMMISSION_PERCENTAGE_BPS,
+                commissionBase: DEFAULT_PROFESSIONAL_COMMISSION_BASE,
+            })
+            .onConflictDoNothing({ target: professionalCommissionRules.professionalId });
     }
 
     async checkServicesExist(serviceIds: string[]): Promise<boolean> {

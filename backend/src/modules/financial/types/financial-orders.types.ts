@@ -183,6 +183,7 @@ export interface FinancialOrdersListFilters {
     status?: FinancialOrderStatus;
     billingType?: FinancialBillingType;
     professionalId?: string;
+    departmentIds?: string[];
     paymentMethodId?: string;
     startDate?: Date;
     endDate?: Date;

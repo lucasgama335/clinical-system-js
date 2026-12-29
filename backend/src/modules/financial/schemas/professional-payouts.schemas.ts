@@ -2,6 +2,7 @@ import { createPaginationSchema } from '@/common/schemas/common.schemas';
 import { professionalPayoutStatus } from '@/database/schemas/financial.schema';
 import { createQueryDateSchema, parseIsoCalendarDate, parseStrictIsoTimestamp } from '@/modules/patients/registration/patients.schemas';
 import { z } from 'zod';
+import { departmentIdsQuerySchema } from './financial-query.schemas';
 
 const optionalTrimmedString = (maxLength: number) =>
     z.preprocess(
@@ -38,6 +39,7 @@ const MAX_STATEMENT_SPAN_MS = 366 * 24 * 60 * 60 * 1000;
 export const payoutStatementQuerySchema = z
     .object({
         professionalId: z.uuid('O ID do profissional não é um UUID válido.').optional(),
+        departmentIds: departmentIdsQuerySchema,
         startDate: createQueryDateSchema('start', 'A data inicial'),
         endDate: createQueryDateSchema('end', 'A data final'),
     })
@@ -60,6 +62,7 @@ export const payoutStatementQuerySchema = z
 export const professionalPayoutsListQuerySchema = createPaginationSchema(20, 100, 500)
     .extend({
         professionalId: z.uuid('O ID do profissional não é um UUID válido.').optional(),
+        departmentIds: departmentIdsQuerySchema,
         status: z.enum(professionalPayoutStatus.enumValues, { message: 'Situação do lote inválida.' }).optional(),
         startDate: createQueryDateSchema('start', 'A data inicial'),
         endDate: createQueryDateSchema('end', 'A data final'),

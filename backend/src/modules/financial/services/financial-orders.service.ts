@@ -15,6 +15,10 @@ import { PATIENT_TIMELINE_ACTIONS } from '@/modules/patients/timeline/patient-ti
 import type { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
 import type { IUsersRepository } from '@/modules/users/repositories/users.repository';
 import { calculateFinancialOrder, resolveAutoPricingMode, type CalculatorItemInput, type CalculatorPaymentInput } from '../domain/financial-calculator';
+import {
+    DEFAULT_PROFESSIONAL_COMMISSION_BASE,
+    DEFAULT_PROFESSIONAL_COMMISSION_PERCENTAGE_BPS,
+} from '../domain/professional-commission-defaults';
 import type { IClinicalServicesRepository } from '../repositories/clinical-services.repository';
 import type { IFinancialOrdersRepository } from '../repositories/financial-orders.repository';
 import type { IPaymentMethodsRepository } from '../repositories/payment-methods.repository';
@@ -124,8 +128,8 @@ export class FinancialOrdersService implements IBudgetFinancialOrderGateway {
                 name: entry.professional.name,
                 subtitle: formatCouncilSubtitle(entry.professional),
                 departmentIds: entry.professional.departments.map((d) => d.id),
-                defaultPercentageBps: entry.rule?.defaultPercentageBps ?? 0,
-                commissionBase: entry.rule?.commissionBase ?? 'net',
+                defaultPercentageBps: entry.rule?.defaultPercentageBps ?? DEFAULT_PROFESSIONAL_COMMISSION_PERCENTAGE_BPS,
+                commissionBase: entry.rule?.commissionBase ?? DEFAULT_PROFESSIONAL_COMMISSION_BASE,
                 serviceExceptions: entry.serviceExceptions.map((exc) => ({
                     serviceId: exc.serviceId,
                     percentageBps: exc.percentageBps,

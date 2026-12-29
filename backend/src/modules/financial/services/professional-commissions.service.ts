@@ -5,7 +5,13 @@ import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.s
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import type { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
 import type { IProfessionalCommissionsRepository } from '../repositories/professional-commissions.repository';
-import type { LinkableProfessionalView, ProfessionalCommissionView, UpsertProfessionalCommissionInput } from '../types/financial-settings.types';
+import type { ProfessionalCommissionsListQuery } from '../schemas/financial-settings.schemas';
+import type {
+    LinkableProfessionalView,
+    ProfessionalCommissionsListResult,
+    ProfessionalCommissionView,
+    UpsertProfessionalCommissionInput,
+} from '../types/financial-settings.types';
 
 const ALL_COMMISSIONS_PERMISSIONS: readonly string[] = [PERMISSIONS.ALL, PERMISSIONS.FINANCIAL_SETTINGS_MANAGE, PERMISSIONS.FINANCIAL_SHOW_ALL];
 
@@ -27,12 +33,28 @@ export class ProfessionalCommissionsService {
             }));
     }
 
-    async list(actorId: string): Promise<ProfessionalCommissionView[]> {
+    async list(query: ProfessionalCommissionsListQuery, actorId: string): Promise<ProfessionalCommissionsListResult> {
         assertActorId(actorId);
         const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
         const canViewAll = ALL_COMMISSIONS_PERMISSIONS.some((perm) => actorPermissions.includes(perm));
 
-        return this.professionalCommissionsRepository.findAll(canViewAll ? undefined : actorId);
+        const { commissions, total } = await this.professionalCommissionsRepository.findPaginated({
+            page: query.page,
+            limit: query.limit,
+            search: query.search,
+            ...(canViewAll ? {} : { professionalId: actorId }),
+        });
+        const totalPages = Math.ceil(total / query.limit) || 1;
+
+        return {
+            commissions,
+            meta: {
+                page: query.page,
+                limit: query.limit,
+                total,
+                totalPages,
+            },
+        };
     }
 
     async upsert(professionalId: string, input: UpsertProfessionalCommissionInput, actorId: string): Promise<ProfessionalCommissionView> {

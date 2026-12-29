@@ -3,6 +3,7 @@ import type {
     FinancialOrdersListQueryParams,
     PaymentMethodsListQueryParams,
     PayoutStatementQueryParams,
+    ProfessionalCommissionsListQueryParams,
     ProfessionalPayoutsListQueryParams,
 } from '../types';
 
@@ -17,7 +18,8 @@ export const financialKeys = {
     paymentMethodsList: (params?: boolean | PaymentMethodsListQueryParams) =>
         [...financialKeys.paymentMethods(), 'list', params ?? 'all'] as const,
     commissions: () => [...financialKeys.all, 'commissions'] as const,
-    commissionsList: () => [...financialKeys.commissions(), 'list'] as const,
+    commissionsList: (params: ProfessionalCommissionsListQueryParams) =>
+        [...financialKeys.commissions(), 'list', params] as const,
     checkoutContext: () => [...financialKeys.all, 'checkout-context'] as const,
     appointmentSummaries: () => [...financialKeys.all, 'appointment-summary'] as const,
     appointmentSummary: (appointmentId: string) =>

@@ -4,6 +4,7 @@ import { financialOrderItems, financialOrders, professionalPayouts, users } from
 import type { ProfessionalPayoutItemSnapshotJson } from '@/database/schemas/financial.schema';
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, type SQL } from 'drizzle-orm';
 import type { PayoutStatementFilters, ProfessionalPayoutDetailView, ProfessionalPayoutView, ProfessionalPayoutsListFilters } from '../types/professional-payouts.types';
+import { buildProfessionalInDepartmentsSql } from './professional-department-filter';
 
 export interface StatementJoinedRow {
     itemId: string;
@@ -93,6 +94,9 @@ export class DrizzleProfessionalPayoutsRepository implements IProfessionalPayout
         if (filters.professionalId) {
             conditions.push(eq(financialOrderItems.professionalId, filters.professionalId));
         }
+        if (filters.departmentIds && filters.departmentIds.length > 0) {
+            conditions.push(buildProfessionalInDepartmentsSql(financialOrderItems.professionalId, filters.departmentIds));
+        }
         if (filters.startDate) {
             conditions.push(gte(financialOrders.occurredAt, filters.startDate));
         }
@@ -144,6 +148,9 @@ export class DrizzleProfessionalPayoutsRepository implements IProfessionalPayout
         const conditions: SQL[] = [];
         if (filters.professionalId) {
             conditions.push(eq(professionalPayouts.professionalId, filters.professionalId));
+        }
+        if (filters.departmentIds && filters.departmentIds.length > 0) {
+            conditions.push(buildProfessionalInDepartmentsSql(professionalPayouts.professionalId, filters.departmentIds));
         }
         if (filters.status) {
             conditions.push(eq(professionalPayouts.status, filters.status));

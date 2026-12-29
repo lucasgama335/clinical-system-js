@@ -9,6 +9,7 @@ import type { InMemoryFinancialOrdersRepository } from './in-memory-financial-or
 
 export class InMemoryProfessionalPayoutsRepository implements IProfessionalPayoutsRepository {
     public payouts = new Map<string, ProfessionalPayoutDetailView>();
+    public userDepartments = new Map<string, string[]>();
     public professionals = new Map<
         string,
         {
@@ -26,6 +27,7 @@ export class InMemoryProfessionalPayoutsRepository implements IProfessionalPayou
     async findStatementRows(filters: PayoutStatementFilters): Promise<StatementJoinedRow[]> {
         const rows: StatementJoinedRow[] = [];
 
+        const selectedDepartmentIds = filters.departmentIds ?? [];
         for (const order of this.ordersRepo.orders.values()) {
             if (order.status === 'cancelled') continue;
             if (filters.startDate && order.occurredAt.getTime() < filters.startDate.getTime()) continue;
@@ -34,6 +36,10 @@ export class InMemoryProfessionalPayoutsRepository implements IProfessionalPayou
             for (const item of order.items) {
                 if (!item.professionalId) continue;
                 if (filters.professionalId && item.professionalId !== filters.professionalId) continue;
+                if (selectedDepartmentIds.length > 0) {
+                    const departments = this.userDepartments.get(item.professionalId) ?? [];
+                    if (!departments.some((departmentId) => selectedDepartmentIds.includes(departmentId))) continue;
+                }
 
                 const prof = this.professionals.get(item.professionalId);
                 const [firstName = item.professionalName, ...rest] = (prof?.name ?? item.professionalName).split(' ');
@@ -77,6 +83,12 @@ export class InMemoryProfessionalPayoutsRepository implements IProfessionalPayou
         let rows = Array.from(this.payouts.values());
         if (filters.professionalId) {
             rows = rows.filter((p) => p.professionalId === filters.professionalId);
+        }
+        if (filters.departmentIds && filters.departmentIds.length > 0) {
+            rows = rows.filter((p) => {
+                const departments = this.userDepartments.get(p.professionalId) ?? [];
+                return departments.some((departmentId) => filters.departmentIds!.includes(departmentId));
+            });
         }
         if (filters.status) {
             rows = rows.filter((p) => p.status === filters.status);

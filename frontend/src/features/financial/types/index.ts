@@ -144,6 +144,12 @@ export interface UpdatePaymentMethodPayload {
     expectedUpdatedAt?: string;
 }
 
+export interface ProfessionalCommissionsListQueryParams {
+    page?: number;
+    limit?: number;
+    search?: string;
+}
+
 export interface ApiProfessionalCommission {
     professional: {
         id: string;
@@ -353,6 +359,7 @@ export interface FinancialOrdersListQueryParams {
     status?: FinancialOrderStatus;
     billingType?: FinancialBillingType;
     professionalId?: string;
+    departmentIds?: string[];
     paymentMethodId?: string;
     startDate?: string;
     endDate?: string;
@@ -499,6 +506,7 @@ export interface ApiProfessionalPayoutDetail extends ApiProfessionalPayout {
 
 export interface PayoutStatementQueryParams {
     professionalId?: string;
+    departmentIds?: string[];
     startDate?: string;
     endDate?: string;
 }
@@ -507,6 +515,7 @@ export interface ProfessionalPayoutsListQueryParams {
     page?: number;
     limit?: number;
     professionalId?: string;
+    departmentIds?: string[];
     status?: ProfessionalPayoutStatus;
     startDate?: string;
     endDate?: string;

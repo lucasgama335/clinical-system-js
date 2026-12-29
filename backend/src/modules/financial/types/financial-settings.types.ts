@@ -166,6 +166,23 @@ export interface ProfessionalCommissionView {
     serviceExceptions: ProfessionalServiceCommissionView[];
 }
 
+export interface ProfessionalCommissionsListFilters {
+    page: number;
+    limit: number;
+    search?: string;
+    professionalId?: string;
+}
+
+export interface ProfessionalCommissionsListResult {
+    commissions: ProfessionalCommissionView[];
+    meta: {
+        page: number;
+        limit: number;
+        total: number;
+        totalPages: number;
+    };
+}
+
 export interface UpsertProfessionalCommissionInput {
     defaultPercentageBps: number;
     commissionBase: CommissionBase;

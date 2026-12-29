@@ -45,8 +45,10 @@ import {
     useDeleteFinancialOrder,
     useFinancialCheckoutContext,
     useFinancialOrdersList,
+    useFinancialServiceDepartments,
     usePaymentMethodsList,
 } from '../api/financialApi';
+import { DepartmentMultiSelect } from '../components/DepartmentMultiSelect';
 import { FinancialCheckoutModal } from '../components/FinancialCheckoutModal';
 import type { ApiFinancialOrder, FinancialBillingType, FinancialOrderStatus } from '../types';
 import {
@@ -132,6 +134,7 @@ export function FinancialCashierPage() {
     const [billingTypeFilter, setBillingTypeFilter] = useState<'' | FinancialBillingType>('');
     const [professionalFilter, setProfessionalFilter] = useState('');
     const [professionalSearch, setProfessionalSearch] = useState('');
+    const [departmentFilter, setDepartmentFilter] = useState<string[]>([]);
     const [paymentMethodFilter, setPaymentMethodFilter] = useState('');
     const [startDate, setStartDate] = useState(() => getFirstDayOfCurrentMonthIso());
     const [endDate, setEndDate] = useState(() => getTodayIsoDate());
@@ -142,6 +145,8 @@ export function FinancialCashierPage() {
     const { data: professionals = [] } = useFinancialCheckoutContext(
         canAccessCashier && canReadAll,
     );
+    const { data: departments = [], isLoading: isLoadingDepartments } =
+        useFinancialServiceDepartments(canAccessCashier && canReadAll);
     const { data: paymentMethods = [] } = usePaymentMethodsList(true, canAccessCashier);
 
     const selectedProfessionalOption: AsyncSearchComboboxOption | null = useMemo(() => {
@@ -175,6 +180,7 @@ export function FinancialCashierPage() {
             status: statusFilter || undefined,
             billingType: billingTypeFilter || undefined,
             professionalId: canReadAll && professionalFilter ? professionalFilter : undefined,
+            departmentIds: canReadAll && departmentFilter.length > 0 ? departmentFilter : undefined,
             paymentMethodId: paymentMethodFilter || undefined,
             startDate: startDate || undefined,
             endDate: endDate || undefined,
@@ -218,6 +224,7 @@ export function FinancialCashierPage() {
     const advancedFilterCount =
         (activePreset === 'custom' ? 1 : 0) +
         (canReadAll && professionalFilter ? 1 : 0) +
+        (canReadAll && departmentFilter.length > 0 ? 1 : 0) +
         (paymentMethodFilter ? 1 : 0) +
         (billingTypeFilter ? 1 : 0);
     const hasAnyFilter = Boolean(search.trim()) || Boolean(statusFilter) || advancedFilterCount > 0;
@@ -226,6 +233,7 @@ export function FinancialCashierPage() {
         setStatusFilter('');
         setProfessionalFilter('');
         setProfessionalSearch('');
+        setDepartmentFilter([]);
         setPaymentMethodFilter('');
         setBillingTypeFilter('');
         setStartDate(monthStartIso);
@@ -269,6 +277,19 @@ export function FinancialCashierPage() {
                 setPage(1);
             },
         });
+    }
+    if (canReadAll) {
+        for (const departmentId of departmentFilter) {
+            const departmentName = departments.find((d) => d.id === departmentId)?.name;
+            activeChips.push({
+                id: `department:${departmentId}`,
+                label: `Departamento: ${departmentName ?? 'Selecionado'}`,
+                onClear: () => {
+                    setDepartmentFilter((current) => current.filter((id) => id !== departmentId));
+                    setPage(1);
+                },
+            });
+        }
     }
     if (paymentMethodFilter) {
         activeChips.push({
@@ -719,7 +740,7 @@ export function FinancialCashierPage() {
                     </div>
                     {showAdvancedFilters && (
                         <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/50">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-start">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 items-start">
                                 <Input
                                     id="cashier-start-date"
                                     label="Data inicial"
@@ -762,6 +783,17 @@ export function FinancialCashierPage() {
                                         }
                                     />
                                 )}
+                                {canReadAll && (
+                                    <DepartmentMultiSelect
+                                        departments={departments}
+                                        selectedIds={departmentFilter}
+                                        onChange={(ids) => {
+                                            setDepartmentFilter(ids);
+                                            setPage(1);
+                                        }}
+                                        loading={isLoadingDepartments}
+                                    />
+                                )}
                                 <Select
                                     id="cashier-pm-filter"
                                     label="Meio de pagamento"
@@ -796,12 +828,20 @@ export function FinancialCashierPage() {
                             </div>
                         </div>
                     )}
-                    {activeChips.length > 0 && (
+                    {activeChips.some(
+                        (chip) => !chip.id.startsWith('department:') || showAdvancedFilters,
+                    ) && (
                         <div className="flex flex-wrap items-center gap-1.5">
                             <span className="text-[11px] font-medium text-slate-400 mr-1">
                                 Ativos:
                             </span>
-                            {activeChips.map((chip) => (
+                            {activeChips
+                                .filter(
+                                    (chip) =>
+                                        !chip.id.startsWith('department:') ||
+                                        showAdvancedFilters,
+                                )
+                                .map((chip) => (
                                 <span
                                     key={chip.id}
                                     className="inline-flex items-center gap-1 rounded-full border border-brand-200 bg-brand-50 px-2.5 py-0.5 text-[11px] font-medium text-brand-800 dark:border-brand-800/70 dark:bg-brand-950/50 dark:text-brand-200"

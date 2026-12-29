@@ -1,9 +1,14 @@
 import { TransactionClient } from '@/database';
 import crypto from 'node:crypto';
+import {
+    DEFAULT_PROFESSIONAL_COMMISSION_BASE,
+    DEFAULT_PROFESSIONAL_COMMISSION_PERCENTAGE_BPS,
+} from '../../domain/professional-commission-defaults';
 import type { IProfessionalCommissionsRepository } from '../../repositories/professional-commissions.repository';
 import type {
     ClinicalServiceCategory,
     ProfessionalCommissionSummaryView,
+    ProfessionalCommissionsListFilters,
     ProfessionalCommissionView,
     UpsertProfessionalCommissionInput,
 } from '../../types/financial-settings.types';
@@ -13,6 +18,26 @@ export class InMemoryProfessionalCommissionsRepository implements IProfessionalC
     public services = new Map<string, { id: string; name: string; category: ClinicalServiceCategory }>();
     public rules = new Map<string, NonNullable<ProfessionalCommissionView['rule']>>();
     public exceptions = new Map<string, ProfessionalCommissionView['serviceExceptions']>();
+
+    private buildView(professional: ProfessionalCommissionSummaryView): ProfessionalCommissionView {
+        const persistedRule = this.rules.get(professional.id) ?? null;
+        const rule =
+            persistedRule ??
+            (professional.isActive
+                ? {
+                      id: `default-${professional.id}`,
+                      defaultPercentageBps: DEFAULT_PROFESSIONAL_COMMISSION_PERCENTAGE_BPS,
+                      commissionBase: DEFAULT_PROFESSIONAL_COMMISSION_BASE,
+                      updatedAt: new Date(0),
+                  }
+                : null);
+
+        return {
+            professional,
+            rule,
+            serviceExceptions: this.exceptions.get(professional.id) ?? [],
+        };
+    }
 
     async findAll(professionalIdFilter?: string): Promise<ProfessionalCommissionView[]> {
         let rows = Array.from(this.professionals.values());
@@ -24,25 +49,56 @@ export class InMemoryProfessionalCommissionsRepository implements IProfessionalC
 
         return rows
             .sort((a, b) => a.name.localeCompare(b.name))
-            .map((professional) => ({
-                professional,
-                rule: this.rules.get(professional.id) ?? null,
-                serviceExceptions: this.exceptions.get(professional.id) ?? [],
-            }));
+            .map((professional) => this.buildView(professional));
+    }
+
+    async findPaginated(
+        filters: ProfessionalCommissionsListFilters,
+    ): Promise<{ commissions: ProfessionalCommissionView[]; total: number }> {
+        let rows = Array.from(this.professionals.values());
+        if (filters.professionalId) {
+            rows = rows.filter((p) => p.id === filters.professionalId);
+        } else {
+            rows = rows.filter((p) => p.isActive || this.rules.has(p.id));
+        }
+        if (filters.search) {
+            const needle = filters.search.toLowerCase();
+            rows = rows.filter(
+                (p) =>
+                    p.name.toLowerCase().includes(needle) ||
+                    p.email.toLowerCase().includes(needle) ||
+                    p.departments.some((d) => d.name.toLowerCase().includes(needle)),
+            );
+        }
+
+        rows.sort((a, b) => a.name.localeCompare(b.name));
+        const total = rows.length;
+        const offset = (filters.page - 1) * filters.limit;
+
+        return {
+            commissions: rows.slice(offset, offset + filters.limit).map((p) => this.buildView(p)),
+            total,
+        };
     }
 
     async findByProfessionalId(professionalId: string): Promise<ProfessionalCommissionView | null> {
         const professional = this.professionals.get(professionalId);
         if (!professional) return null;
-        return {
-            professional,
-            rule: this.rules.get(professionalId) ?? null,
-            serviceExceptions: this.exceptions.get(professionalId) ?? [],
-        };
+        return this.buildView(professional);
     }
 
     async professionalExists(professionalId: string): Promise<boolean> {
         return this.professionals.has(professionalId);
+    }
+
+    async ensureDefaultCommissionRule(professionalId: string): Promise<void> {
+        if (this.rules.has(professionalId)) return;
+        this.rules.set(professionalId, {
+            id: crypto.randomUUID(),
+            defaultPercentageBps: DEFAULT_PROFESSIONAL_COMMISSION_PERCENTAGE_BPS,
+            commissionBase: DEFAULT_PROFESSIONAL_COMMISSION_BASE,
+            updatedAt: new Date(),
+        });
     }
 
     async checkServicesExist(serviceIds: string[]): Promise<boolean> {

@@ -48,18 +48,13 @@ export function ForgotPasswordPage() {
     const authStatus = useAuthStore((s) => s.status);
     const addToast = useAppStore((s) => s.addToast);
 
-    // Captura e remove ?token= da URL imediatamente para não expô-lo na barra de endereço/histórico
+    // Remove ?token= da URL imediatamente para não expô-lo na barra de endereço/histórico.
+    // O valor já foi capturado no estado inicial acima.
     useEffect(() => {
-        const urlToken = searchParams.get('token');
-        if (urlToken !== null) {
-            const trimmed = urlToken.trim();
-            if (trimmed) {
-                setResetToken(trimmed);
-            }
-            const nextParams = new URLSearchParams(searchParams);
-            nextParams.delete('token');
-            setSearchParams(nextParams, { replace: true });
-        }
+        if (!searchParams.has('token')) return;
+        const nextParams = new URLSearchParams(searchParams);
+        nextParams.delete('token');
+        setSearchParams(nextParams, { replace: true });
     }, [searchParams, setSearchParams]);
 
     const forgotMutation = useForgotPassword();

@@ -24,6 +24,10 @@ import { IUserAvatarUploadManager, UserAvatarService } from './services/user-ava
 import { UserEmailVerificationService } from './services/user-email-verification.service';
 import { UserSelfService } from './services/user-self.service';
 
+export interface IProfessionalCommissionDefaultsProvider {
+    ensureDefaultCommissionRule(professionalId: string, db?: TransactionClient): Promise<void>;
+}
+
 export interface UserServiceDeps {
     userRepository: IUsersRepository;
     hashProvider: IHashProvider;
@@ -39,6 +43,7 @@ export interface UserServiceDeps {
     trustedDevicesRepository?: ITrustedDevicesRepository;
     userDepartmentsRepository?: Pick<IUserDepartmentsRepository, 'getDepartmentsByUserId'>;
     uploadsService?: IUserAvatarUploadManager;
+    professionalCommissionDefaultsProvider?: IProfessionalCommissionDefaultsProvider;
 }
 
 let lastUserStatusChangeMs = 0;
@@ -63,6 +68,7 @@ export class UserService {
     private readonly auditLogger: IAuditLogger;
     private readonly trustedDevicesRepository?: ITrustedDevicesRepository;
     private readonly uploadsService?: IUserAvatarUploadManager;
+    private readonly professionalCommissionDefaultsProvider?: IProfessionalCommissionDefaultsProvider;
     private readonly emailVerificationService: UserEmailVerificationService;
     private readonly selfService: UserSelfService;
     private readonly avatarService: UserAvatarService;
@@ -81,6 +87,7 @@ export class UserService {
         this.auditLogger = deps.auditLogger ?? noopAuditLogger;
         this.trustedDevicesRepository = deps.trustedDevicesRepository;
         this.uploadsService = deps.uploadsService;
+        this.professionalCommissionDefaultsProvider = deps.professionalCommissionDefaultsProvider;
         this.emailVerificationService = new UserEmailVerificationService({
             userRepository: deps.userRepository,
             tokenProvider: deps.tokenProvider,
@@ -262,6 +269,7 @@ export class UserService {
                 actorId,
                 tx,
             );
+            await this.professionalCommissionDefaultsProvider?.ensureDefaultCommissionRule(user.id, tx);
             if (uniquePermissions.length > 0) {
                 await this.userPermissionsRepository!.setPermissions(user.id, uniquePermissions, actorId, tx);
             }

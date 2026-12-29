@@ -1193,7 +1193,6 @@ export function AppointmentDetailDrawer({
                                                                             disabled={
                                                                                 setServicesMutation.isPending
                                                                             }
-                                                                            disabled={setServicesMutation.isPending}
                                                                             aria-label={`Remover ${svc.serviceName}`}
                                                                             onClick={() =>
                                                                                 void handleQuickRemoveService(

@@ -273,6 +273,15 @@ export const professionalIdParamSchema = z.object({
     professionalId: z.uuid('O ID do profissional não é um UUID válido.'),
 });
 
+export const professionalCommissionsListQuerySchema = createPaginationSchema(20, 100, 500).extend({
+    search: z
+        .string()
+        .trim()
+        .max(120, 'O termo de busca deve ter no máximo 120 caracteres.')
+        .transform((val) => (val === '' ? undefined : val))
+        .optional(),
+});
+
 export const upsertProfessionalCommissionSchema = z
     .object({
         defaultPercentageBps: feeBpsSchema,
@@ -304,3 +313,4 @@ export const upsertProfessionalCommissionSchema = z
 
 export type ClinicalServicesListQuery = z.infer<typeof clinicalServicesListQuerySchema>;
 export type PaymentMethodsListQuery = z.infer<typeof paymentMethodsListQuerySchema>;
+export type ProfessionalCommissionsListQuery = z.infer<typeof professionalCommissionsListQuerySchema>;

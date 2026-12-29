@@ -1,4 +1,4 @@
-import { auditLogsService, userPermissionsProvider } from '@/common/composition-root';
+import { auditLogsService, metricsCacheService, userPermissionsProvider } from '@/common/composition-root';
 import { appointmentsRepository, departmentsRepository, patientsRepository, queuePanelRepository, userRepository } from '@/database/repositories';
 import { AppointmentQueueSyncService } from './appointment-queue-sync.service';
 import { QueueTicketsController, ServiceLocationsController, TvDisplaysController, TvPanelController } from './queue-panel.controller';
@@ -25,6 +25,7 @@ const queueTicketsService = new QueueTicketsService(
     userPermissionsProvider,
     tvPanelBroker,
     auditLogsService,
+    metricsCacheService,
 );
 
 const tvPanelService = new TvPanelService(queuePanelRepository, tvPairingStore);

@@ -119,6 +119,45 @@ describe('[UNIT TEST]: Módulo Financeiro - ProfessionalPayoutsService', () => {
         payoutsService = new ProfessionalPayoutsService(payoutsRepo, mockPerms, auditService);
     });
 
+    it('deve filtrar extrato e histórico de repasses pelos departamentos dos profissionais', async () => {
+        const DEPT_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
+        const DEPT_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2';
+        payoutsRepo.userDepartments.set(PROF_A_ID, [DEPT_A]);
+        payoutsRepo.userDepartments.set(PROF_B_ID, [DEPT_B]);
+
+        for (const professionalId of [PROF_A_ID, PROF_B_ID]) {
+            await ordersService.create(
+                {
+                    patientName: `Paciente ${professionalId === PROF_A_ID ? 'A' : 'B'}`,
+                    occurredAt: new Date('2026-12-10T14:00:00.000Z'),
+                    items: [{ serviceId, professionalId, quantity: 1 }],
+                    payments: [{ paymentMethodId: creditId, installments: 1, grossAmountCents: 100000 }],
+                },
+                MANAGER_ID,
+            );
+        }
+
+        const statementA = await payoutsService.getStatement({ departmentIds: [DEPT_A] }, MANAGER_ID);
+        expect(statementA.professionals.map((entry) => entry.professional.id)).toEqual([PROF_A_ID]);
+        expect(statementA.totals.eligibleItemsCount).toBe(1);
+
+        const statementBoth = await payoutsService.getStatement({ departmentIds: [DEPT_A, DEPT_B] }, MANAGER_ID);
+        expect(statementBoth.professionals.map((entry) => entry.professional.id).sort()).toEqual([PROF_A_ID, PROF_B_ID].sort());
+
+        const payoutA = await payoutsService.create(
+            { professionalId: PROF_A_ID, periodStart: '2026-12-01', periodEnd: '2026-12-31' },
+            MANAGER_ID,
+        );
+        await payoutsService.create(
+            { professionalId: PROF_B_ID, periodStart: '2026-12-01', periodEnd: '2026-12-31' },
+            MANAGER_ID,
+        );
+
+        const historyA = await payoutsService.list({ page: 1, limit: 10, departmentIds: [DEPT_A] }, MANAGER_ID);
+        expect(historyA.meta.total).toBe(1);
+        expect(historyA.payouts[0]?.id).toBe(payoutA.id);
+    });
+
     it('deve agrupar elegíveis vs aguardando quitação, fechar lote travando comanda e liberar ao estornar', async () => {
         const paidOrder = await ordersService.create(
             {

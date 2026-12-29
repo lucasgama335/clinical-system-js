@@ -15,7 +15,7 @@ import type { IUserAvatarUploadManager } from '../services/user-avatar.service';
 import { Request, Response } from 'express';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { IUserEmailConfirmationProvider } from '../providers/email-confirmation-cache.provider';
-import { UserService } from '../users.service';
+import { UserService, type IProfessionalCommissionDefaultsProvider } from '../users.service';
 import { makeCreateUser, makeCreateUserDTO } from './factories/users.factory';
 import { InMemoryUsersRepository } from './repositories/in-memory-users.repository';
 
@@ -37,6 +37,7 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
     };
     let userSessionRevocationProvider: IUserSessionsRevocationProvider;
     let userEmailConfirmationProvider: IUserEmailConfirmationProvider;
+    let professionalCommissionDefaultsProvider: { ensureDefaultCommissionRule: ReturnType<typeof vi.fn> };
     let auditLogger: IAuditLogger & { record: ReturnType<typeof vi.fn> };
 
     let usersService: UserService;
@@ -107,6 +108,10 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
             invalidate: vi.fn().mockResolvedValue(undefined),
         };
 
+        professionalCommissionDefaultsProvider = {
+            ensureDefaultCommissionRule: vi.fn().mockResolvedValue(undefined),
+        };
+
         auditLogger = {
             record: vi.fn().mockResolvedValue(undefined),
             recordBestEffort: vi.fn().mockResolvedValue(undefined),
@@ -127,6 +132,8 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
             loginAttemptsRepository,
             userEmailConfirmationProvider,
             auditLogger,
+            professionalCommissionDefaultsProvider:
+                professionalCommissionDefaultsProvider as unknown as IProfessionalCommissionDefaultsProvider,
         });
     });
 
@@ -277,6 +284,10 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
                 },
             });
             expect(mailProvider.notifyEnqueued).toHaveBeenCalledOnce();
+            expect(professionalCommissionDefaultsProvider.ensureDefaultCommissionRule).toHaveBeenCalledWith(
+                created.id,
+                undefined,
+            );
         });
 
         it('deve salvar permissões diretas iniciais na mesma transação e auditar os IDs', async () => {

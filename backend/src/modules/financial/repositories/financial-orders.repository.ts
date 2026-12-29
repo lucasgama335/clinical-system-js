@@ -13,6 +13,7 @@ import type {
     FinancialPaymentView,
 } from '../types/financial-orders.types';
 import type { FinancialPricingMode } from '../types/financial-settings.types';
+import { buildProfessionalInDepartmentsSql } from './professional-department-filter';
 
 export interface PersistFinancialOrderPayload {
     patientId: string | null;
@@ -113,8 +114,18 @@ export class DrizzleFinancialOrdersRepository implements IFinancialOrdersReposit
         if (filters.endDate) {
             conditions.push(lte(financialOrders.occurredAt, filters.endDate));
         }
-        if (filters.professionalId) {
-            conditions.push(sql`EXISTS (SELECT 1 FROM ${financialOrderItems} foi WHERE foi.order_id = ${financialOrders.id} AND foi.professional_id = ${filters.professionalId})`);
+        const selectedDepartmentIds = filters.departmentIds ?? [];
+        if (filters.professionalId || selectedDepartmentIds.length > 0) {
+            const itemConditions: SQL[] = [];
+            if (filters.professionalId) {
+                itemConditions.push(sql`foi.professional_id = ${filters.professionalId}`);
+            }
+            if (selectedDepartmentIds.length > 0) {
+                itemConditions.push(buildProfessionalInDepartmentsSql(sql`foi.professional_id`, selectedDepartmentIds));
+            }
+            conditions.push(
+                sql`EXISTS (SELECT 1 FROM ${financialOrderItems} foi WHERE foi.order_id = ${financialOrders.id} AND ${sql.join(itemConditions, sql` AND `)})`,
+            );
         }
         if (filters.paymentMethodId) {
             conditions.push(sql`EXISTS (SELECT 1 FROM ${financialPayments} fp WHERE fp.order_id = ${financialOrders.id} AND fp.payment_method_id = ${filters.paymentMethodId})`);
@@ -127,6 +138,9 @@ export class DrizzleFinancialOrdersRepository implements IFinancialOrdersReposit
         const itemSummaryConditions: SQL[] = [ne(financialOrders.status, 'cancelled'), ...conditions];
         if (filters.professionalId) {
             itemSummaryConditions.push(eq(financialOrderItems.professionalId, filters.professionalId));
+        }
+        if (selectedDepartmentIds.length > 0) {
+            itemSummaryConditions.push(buildProfessionalInDepartmentsSql(financialOrderItems.professionalId, selectedDepartmentIds));
         }
         const itemSummaryWhereClause = and(...itemSummaryConditions);
 

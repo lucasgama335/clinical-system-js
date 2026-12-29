@@ -26,6 +26,7 @@ import {
     createClinicalServiceSchema,
     createPaymentMethodSchema,
     paymentMethodsListQuerySchema,
+    professionalCommissionsListQuerySchema,
     professionalIdParamSchema,
     updateClinicalServiceSchema,
     updatePaymentMethodSchema,
@@ -57,7 +58,16 @@ financialRoutes.get(
 
 financialRoutes.get(
     '/services/departments',
-    authorizeAny([PERMISSIONS.SERVICES_SHOW, PERMISSIONS.SERVICES_MANAGE, PERMISSIONS.FINANCIAL_SETTINGS_MANAGE]),
+    authorizeAny([
+        PERMISSIONS.SERVICES_SHOW,
+        PERMISSIONS.SERVICES_MANAGE,
+        PERMISSIONS.FINANCIAL_SETTINGS_MANAGE,
+        PERMISSIONS.FINANCIAL_SHOW_ALL,
+        PERMISSIONS.FINANCIAL_CREATE,
+        PERMISSIONS.FINANCIAL_UPDATE,
+        PERMISSIONS.FINANCIAL_SHOW,
+        PERMISSIONS.FINANCIAL_PAYOUTS_MANAGE,
+    ]),
     financialLimiters.readUser.middleware,
     financialSettingsController.listServiceDepartments,
 );
@@ -149,6 +159,7 @@ financialRoutes.get(
     '/commissions',
     authorizeAny([PERMISSIONS.FINANCIAL_SETTINGS_MANAGE, PERMISSIONS.FINANCIAL_SHOW_ALL, PERMISSIONS.FINANCIAL_SHOW]),
     financialLimiters.readUser.middleware,
+    validateQueryMiddleware(professionalCommissionsListQuerySchema),
     financialSettingsController.listCommissions,
 );
 

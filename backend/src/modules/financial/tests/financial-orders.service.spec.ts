@@ -357,4 +357,55 @@ describe('[UNIT TEST]: Módulo Financeiro - FinancialOrdersService', () => {
             code: 'FINANCIAL_ORDER_CANCELLED',
         });
     });
+
+    it('deve filtrar lançamentos e indicadores pelos profissionais vinculados aos departamentos selecionados', async () => {
+        const OTHER_PROF_ID = '22222222-2222-4222-8222-222222222277';
+        const DEPT_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
+        const DEPT_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2';
+
+        commissionsRepo.professionals.set(OTHER_PROF_ID, {
+            id: OTHER_PROF_ID,
+            name: 'Dr. Outro Departamento',
+            email: 'outro@clinica.com',
+            isActive: true,
+            professionalCouncilType: 'CRM',
+            professionalCouncilState: 'SP',
+            professionalCouncilNumber: '7777',
+            departments: [],
+        });
+        await commissionsRepo.upsert(OTHER_PROF_ID, {
+            defaultPercentageBps: 5000,
+            commissionBase: 'net',
+            serviceExceptions: [],
+            updatedById: OPERATOR_ID,
+        });
+        ordersRepo.userDepartments.set(PROF_ID, [DEPT_A]);
+        ordersRepo.userDepartments.set(OTHER_PROF_ID, [DEPT_B]);
+
+        const orderA = await service.create(
+            {
+                patientName: 'Paciente Departamento A',
+                items: [{ serviceId, professionalId: PROF_ID, quantity: 1 }],
+                payments: [],
+            },
+            OPERATOR_ID,
+        );
+        const orderB = await service.create(
+            {
+                patientName: 'Paciente Departamento B',
+                items: [{ serviceId, professionalId: OTHER_PROF_ID, quantity: 1 }],
+                payments: [],
+            },
+            OPERATOR_ID,
+        );
+
+        const onlyDeptA = await service.list({ page: 1, limit: 20, departmentIds: [DEPT_A] }, OPERATOR_ID);
+        expect(onlyDeptA.meta.total).toBe(1);
+        expect(onlyDeptA.orders[0]?.id).toBe(orderA.id);
+        expect(onlyDeptA.summary.grossBilledCents).toBe(orderA.grossTotalCents);
+
+        const bothDepartments = await service.list({ page: 1, limit: 20, departmentIds: [DEPT_A, DEPT_B] }, OPERATOR_ID);
+        expect(bothDepartments.meta.total).toBe(2);
+        expect(bothDepartments.summary.grossBilledCents).toBe(orderA.grossTotalCents + orderB.grossTotalCents);
+    });
 });

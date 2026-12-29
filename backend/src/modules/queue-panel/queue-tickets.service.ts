@@ -1,8 +1,10 @@
 import { PERMISSIONS } from '@/common/constants/permissions';
 import { AppError } from '@/common/exceptions/AppError';
+import { TransactionClient } from '@/database';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import type { IAppointmentsRepository } from '@/modules/appointments/repositories/appointments.repository';
+import { IMetricsVersionInvalidator, noopMetricsVersionInvalidator } from '@/modules/metrics/utils/metrics-cache';
 import type { IDepartmentsRepository } from '@/modules/departments/repositories/departments.repository';
 import type { IPatientsRepository } from '@/modules/patients/registration/patients.repository';
 import type { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
@@ -40,13 +42,14 @@ function sortQueueTickets(tickets: QueueTicketRecord[]): QueueTicketRecord[] {
 export class QueueTicketsService {
     constructor(
         private readonly repository: IQueuePanelRepository,
-        private readonly appointmentsRepository: Pick<IAppointmentsRepository, 'findById'>,
+        private readonly appointmentsRepository: Pick<IAppointmentsRepository, 'findById' | 'findByIdForUpdate' | 'update'>,
         private readonly patientsRepository: Pick<IPatientsRepository, 'findById'>,
         private readonly usersRepository: Pick<IUsersRepository, 'findById'>,
         private readonly departmentsRepository: Pick<IDepartmentsRepository, 'findById'>,
         private readonly userPermissionsProvider: IUserPermissionsProvider,
         private readonly broker: TvPanelBroker,
         private readonly auditLogger: IAuditLogger = noopAuditLogger,
+        private readonly metricsVersionInvalidator: IMetricsVersionInvalidator = noopMetricsVersionInvalidator,
     ) {}
 
     async list(filters: QueueTicketsListQuery): Promise<{ clinicDate: string; tickets: QueueTicketView[] }> {
@@ -244,7 +247,7 @@ export class QueueTicketsService {
                 throw new AppError('Apenas usuários com permissão de gerenciar fila podem alterar a prioridade.', 403);
             }
             if (data.status === undefined && data.priority === undefined) {
-                return { ticket, changed: false };
+                return { ticket, changed: false, appointmentSynced: false };
             }
             if (data.status === 'in_service') {
                 const isLinkedProfessional = ticket.professionalId !== null && ticket.professionalId === actorId;
@@ -253,8 +256,12 @@ export class QueueTicketsService {
                     throw new AppError('Apenas o profissional vinculado ao paciente pode iniciar o atendimento.', 403, 'QUEUE_TICKET_START_OWNER_ONLY');
                 }
             }
-            if (data.status === ticket.status && (data.priority === undefined || data.priority === ticket.priority)) {
-                return { ticket, changed: false };
+            const statusChanged = data.status !== undefined && data.status !== ticket.status;
+            const priorityChanged = data.priority !== undefined && data.priority !== ticket.priority;
+            if (!statusChanged && !priorityChanged) {
+                const appointmentSynced =
+                    data.status === 'no_show' ? await this.syncLinkedAppointmentNoShow(ticket, actorId, tx) : false;
+                return { ticket, changed: false, appointmentSynced };
             }
             const now = new Date();
             const patch: Parameters<IQueuePanelRepository['updateQueueTicket']>[1] = {
@@ -291,12 +298,67 @@ export class QueueTicketsService {
                 },
                 tx,
             );
-            return { ticket: updated, changed: true };
+            const appointmentSynced = updated.status === 'no_show' ? await this.syncLinkedAppointmentNoShow(updated, actorId, tx) : false;
+            return { ticket: updated, changed: true, appointmentSynced };
         });
-        if (outcome.changed) {
+        if (outcome.changed || outcome.appointmentSynced) {
             this.broker.publishSoon({ type: 'panel.updated' });
         }
+        if (outcome.appointmentSynced) {
+            this.metricsVersionInvalidator.invalidateAppointments();
+        }
         return outcome.ticket;
+    }
+
+    /**
+     * Mantém o agendamento vinculado coerente quando a senha é marcada como não comparecida no painel.
+     * Ignora agendamentos já finalizados para não sobrescrever um atendimento concluído/cancelado.
+     */
+    private async syncLinkedAppointmentNoShow(ticket: QueueTicketRecord, actorId: string, tx: TransactionClient): Promise<boolean> {
+        if (!ticket.appointmentId) {
+            return false;
+        }
+        const appointment = await this.appointmentsRepository.findByIdForUpdate(ticket.appointmentId, tx);
+        if (!appointment) {
+            return false;
+        }
+        if (appointment.status === 'no_show' || appointment.status === 'completed' || appointment.status === 'cancelled') {
+            return false;
+        }
+        const hasSavedAttendance = appointment.attendanceDurationSeconds !== null;
+        const updated = await this.appointmentsRepository.update(
+            appointment.id,
+            {
+                status: 'no_show',
+                waitingRoomAt: null,
+                inProgressAt: hasSavedAttendance ? appointment.inProgressAt : null,
+                completedAt: hasSavedAttendance ? appointment.completedAt : null,
+                attendanceDurationSeconds: hasSavedAttendance ? appointment.attendanceDurationSeconds : null,
+                updatedById: actorId,
+            },
+            tx,
+        );
+        if (!updated) {
+            return false;
+        }
+        await this.auditLogger.record(
+            {
+                actorId,
+                action: AUDIT_ACTIONS.APPOINTMENT_STATUS_CHANGED,
+                entityType: 'appointment',
+                entityId: updated.id,
+                subjectId: updated.patientId,
+                metadata: {
+                    previousStatus: appointment.status,
+                    status: updated.status,
+                    source: 'queue_ticket_no_show',
+                    queueTicketId: ticket.id,
+                    ticketCode: ticket.ticketCode,
+                },
+            },
+            tx,
+        );
+        return true;
     }
 
     private async assertCanOperateTicket(ticket: QueueTicketRecord, actorId: string, permissions: readonly string[]): Promise<boolean> {

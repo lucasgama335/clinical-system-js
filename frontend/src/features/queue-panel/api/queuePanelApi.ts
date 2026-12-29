@@ -279,6 +279,7 @@ function invalidateQueueRelated(queryClient: ReturnType<typeof useQueryClient>) 
     void queryClient.invalidateQueries({ queryKey: appointmentKeys.waitingQueue() });
     void queryClient.invalidateQueries({ queryKey: appointmentKeys.lists() });
     void queryClient.invalidateQueries({ queryKey: appointmentKeys.summaries() });
+    void queryClient.invalidateQueries({ queryKey: appointmentKeys.details() });
     void queryClient.invalidateQueries({ queryKey: appointmentKeys.activeAttendance() });
 }
 

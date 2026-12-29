@@ -146,6 +146,12 @@ export const professionalCommissionSchema = z.object({
 
 export const professionalCommissionsListResponseSchema = z.object({
     commissions: z.array(professionalCommissionSchema),
+    meta: z.object({
+        page: z.number(),
+        limit: z.number(),
+        total: z.number(),
+        totalPages: z.number(),
+    }),
 });
 
 export const professionalCommissionResponseSchema = z.object({

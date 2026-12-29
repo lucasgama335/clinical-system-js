@@ -414,6 +414,13 @@
       "when": 1798514719168,
       "tag": "0058_add_whatsapp_outbox_created_at_idx",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798517624097,
+      "tag": "0059_set_default_professional_commission",
+      "breakpoints": true
     }
   ]
 }

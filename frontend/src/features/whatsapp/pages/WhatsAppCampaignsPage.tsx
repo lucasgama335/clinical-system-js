@@ -195,6 +195,7 @@ export function WhatsAppCampaignsPage() {
     const [estimate, setEstimate] = useState<WhatsappCampaignEstimate | null>(null);
     const [filtersOpen, setFiltersOpen] = useState(false);
     const [cancelTarget, setCancelTarget] = useState<WhatsappCampaign | null>(null);
+    const inFlightRef = useRef(false);
 
     if (!loadingPermissions && !canManageCampaigns) {
         return (
@@ -311,8 +312,6 @@ export function WhatsAppCampaignsPage() {
             });
         }
     };
-
-    const inFlightRef = useRef(false);
 
     const handleCreate = async () => {
         if (inFlightRef.current) return;

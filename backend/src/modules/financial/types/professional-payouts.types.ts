@@ -107,6 +107,7 @@ export interface ProfessionalPayoutDetailView extends ProfessionalPayoutView {
 
 export interface PayoutStatementFilters {
     professionalId?: string;
+    departmentIds?: string[];
     startDate?: Date;
     endDate?: Date;
 }
@@ -115,6 +116,7 @@ export interface ProfessionalPayoutsListFilters {
     page: number;
     limit: number;
     professionalId?: string;
+    departmentIds?: string[];
     status?: ProfessionalPayoutStatus;
     startDate?: Date;
     endDate?: Date;

@@ -30,6 +30,7 @@ import type {
     FinancialOrdersListQueryParams,
     PaymentMethodsListQueryParams,
     PayoutStatementQueryParams,
+    ProfessionalCommissionsListQueryParams,
     ProfessionalPayoutsListQueryParams,
     ReopenProfessionalPayoutPayload,
     SetAppointmentServiceItemPayload,
@@ -41,6 +42,14 @@ import type {
 import { financialKeys } from './financialKeys';
 
 const FINANCIAL_STALE_TIME_MS = 30 * 1000;
+
+function serializeDepartmentFilter<T extends { departmentIds?: string[] }>(params: T): Record<string, unknown> {
+    const { departmentIds, ...rest } = params;
+    if (!departmentIds || departmentIds.length === 0) {
+        return rest;
+    }
+    return { ...rest, departmentIds: departmentIds.join(',') };
+}
 
 export function useClinicalServicesList(
     params: ClinicalServicesListQueryParams = {},
@@ -201,13 +210,16 @@ export function useDeletePaymentMethod() {
     });
 }
 
-export function useProfessionalCommissionsList(enabled = true) {
+export function useProfessionalCommissionsList(
+    params: ProfessionalCommissionsListQueryParams = {},
+    enabled = true,
+) {
     const status = useAuthStore((s) => s.status);
     return useQuery({
-        queryKey: financialKeys.commissionsList(),
+        queryKey: financialKeys.commissionsList(params),
         queryFn: async () => {
-            const { data } = await apiClient.get<unknown>('/financial/commissions');
-            return professionalCommissionsListResponseSchema.parse(data).commissions;
+            const { data } = await apiClient.get<unknown>('/financial/commissions', { params });
+            return professionalCommissionsListResponseSchema.parse(data);
         },
         enabled: status === 'authenticated' && enabled,
         staleTime: FINANCIAL_STALE_TIME_MS,
@@ -270,7 +282,9 @@ export function useFinancialOrdersList(
     return useQuery({
         queryKey: financialKeys.ordersList(params),
         queryFn: async () => {
-            const { data } = await apiClient.get<unknown>('/financial/orders', { params });
+            const { data } = await apiClient.get<unknown>('/financial/orders', {
+                params: serializeDepartmentFilter(params),
+            });
             return financialOrdersListResponseSchema.parse(data);
         },
         enabled: status === 'authenticated' && enabled,
@@ -445,7 +459,7 @@ export function usePayoutStatement(params: PayoutStatementQueryParams = {}, enab
         queryKey: financialKeys.payoutStatement(params),
         queryFn: async () => {
             const { data } = await apiClient.get<unknown>('/financial/payouts/statement', {
-                params,
+                params: serializeDepartmentFilter(params),
             });
             return payoutStatementResponseSchema.parse(data);
         },
@@ -462,7 +476,9 @@ export function useProfessionalPayoutsList(
     return useQuery({
         queryKey: financialKeys.payoutsList(params),
         queryFn: async () => {
-            const { data } = await apiClient.get<unknown>('/financial/payouts', { params });
+            const { data } = await apiClient.get<unknown>('/financial/payouts', {
+                params: serializeDepartmentFilter(params),
+            });
             return professionalPayoutsListResponseSchema.parse(data);
         },
         enabled: status === 'authenticated' && enabled,

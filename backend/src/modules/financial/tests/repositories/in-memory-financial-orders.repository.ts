@@ -6,6 +6,7 @@ import type { FinancialOrderView, FinancialOrdersKpiSummary, FinancialOrdersList
 
 export class InMemoryFinancialOrdersRepository implements IFinancialOrdersRepository {
     public orders = new Map<string, FinancialOrderView>();
+    public userDepartments = new Map<string, string[]>();
 
     async findByIdForUpdate(id: string): Promise<FinancialOrderView | null> {
         return this.orders.get(id) ?? null;
@@ -61,8 +62,22 @@ export class InMemoryFinancialOrdersRepository implements IFinancialOrdersReposi
             const endMs = filters.endDate.getTime();
             rows = rows.filter((o) => o.occurredAt.getTime() <= endMs);
         }
-        if (filters.professionalId) {
-            rows = rows.filter((o) => o.items.some((i) => i.professionalId === filters.professionalId));
+        const selectedDepartmentIds = filters.departmentIds ?? [];
+        const matchesItemFilters = (item: FinancialOrderView['items'][number]): boolean => {
+            if (filters.professionalId && item.professionalId !== filters.professionalId) {
+                return false;
+            }
+            if (selectedDepartmentIds.length > 0) {
+                const departments = item.professionalId ? (this.userDepartments.get(item.professionalId) ?? []) : [];
+                if (!departments.some((departmentId) => selectedDepartmentIds.includes(departmentId))) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        const requiresItemFilter = Boolean(filters.professionalId) || selectedDepartmentIds.length > 0;
+        if (requiresItemFilter) {
+            rows = rows.filter((o) => o.items.some(matchesItemFilters));
         }
         if (filters.paymentMethodId) {
             rows = rows.filter((o) => o.payments.some((p) => p.paymentMethodId === filters.paymentMethodId));
@@ -82,7 +97,7 @@ export class InMemoryFinancialOrdersRepository implements IFinancialOrdersReposi
         let ownPendingItemsGross = 0;
 
         for (const order of nonCancelled) {
-            const matchingItems = filters.professionalId ? order.items.filter((i) => i.professionalId === filters.professionalId) : order.items;
+            const matchingItems = requiresItemFilter ? order.items.filter(matchesItemFilters) : order.items;
             for (const item of matchingItems) {
                 grossBilledCents += item.grossAmountCents;
                 totalFeeCents += item.allocatedFeeCents;

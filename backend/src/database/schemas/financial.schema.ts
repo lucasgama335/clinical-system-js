@@ -136,7 +136,7 @@ export const professionalCommissionRules = pgTable(
         professionalId: uuid('professional_id')
             .notNull()
             .references(() => users.id, { onDelete: 'cascade' }),
-        defaultPercentageBps: integer('default_percentage_bps').notNull(),
+        defaultPercentageBps: integer('default_percentage_bps').default(7000).notNull(),
         commissionBase: commissionBase('commission_base').default('net').notNull(),
         updatedById: uuid('updated_by_id').references(() => users.id, { onDelete: 'set null' }),
         createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),

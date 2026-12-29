@@ -37,9 +37,11 @@ import {
     fetchProfessionalPayoutDetail,
     useCreateProfessionalPayout,
     useFinancialCheckoutContext,
+    useFinancialServiceDepartments,
     usePayoutStatement,
     useProfessionalPayoutsList,
 } from '../api/financialApi';
+import { DepartmentMultiSelect } from '../components/DepartmentMultiSelect';
 import { ProfessionalPayoutDetailModal } from '../components/ProfessionalPayoutDetailModal';
 import type { ApiProfessionalPayoutStatementEntry, ProfessionalPayoutStatus } from '../types';
 import {
@@ -89,6 +91,7 @@ export function FinancialPayoutsPage() {
     const [endDate, setEndDate] = useState(() => getTodayIsoDate());
     const [professionalFilter, setProfessionalFilter] = useState('');
     const [professionalSearch, setProfessionalSearch] = useState('');
+    const [departmentFilter, setDepartmentFilter] = useState<string[]>([]);
     const [historyStatusFilter, setHistoryStatusFilter] = useState<'' | ProfessionalPayoutStatus>(
         '',
     );
@@ -106,6 +109,8 @@ export function FinancialPayoutsPage() {
     const { data: professionals = [] } = useFinancialCheckoutContext(
         canAccessPayouts && canViewAll,
     );
+    const { data: departments = [], isLoading: isLoadingDepartments } =
+        useFinancialServiceDepartments(canAccessPayouts && canViewAll);
 
     const selectedProfessionalOption: AsyncSearchComboboxOption | null = useMemo(() => {
         if (!professionalFilter) return null;
@@ -139,6 +144,8 @@ export function FinancialPayoutsPage() {
     } = usePayoutStatement(
         {
             professionalId: canViewAll && professionalFilter ? professionalFilter : undefined,
+            departmentIds:
+                canViewAll && departmentFilter.length > 0 ? departmentFilter : undefined,
             startDate: startDate || undefined,
             endDate: endDate || undefined,
         },
@@ -155,6 +162,8 @@ export function FinancialPayoutsPage() {
             page: historyPage,
             limit: 15,
             professionalId: canViewAll && professionalFilter ? professionalFilter : undefined,
+            departmentIds:
+                canViewAll && departmentFilter.length > 0 ? departmentFilter : undefined,
             status: historyStatusFilter || undefined,
         },
         canAccessPayouts && activeSubTab === 'history',
@@ -176,16 +185,24 @@ export function FinancialPayoutsPage() {
                 ? '7d'
                 : 'custom';
     const statementAdvancedFilterCount =
-        (activePeriodPreset === 'custom' ? 1 : 0) + (canViewAll && professionalFilter ? 1 : 0);
+        (activePeriodPreset === 'custom' ? 1 : 0) +
+        (canViewAll && professionalFilter ? 1 : 0) +
+        (canViewAll && departmentFilter.length > 0 ? 1 : 0);
     const hasCustomizedStatementFilters =
-        activePeriodPreset !== 'month' || Boolean(canViewAll && professionalFilter);
+        activePeriodPreset !== 'month' ||
+        Boolean(canViewAll && professionalFilter) ||
+        Boolean(canViewAll && departmentFilter.length > 0);
     const resetStatementFilters = () => {
         setStartDate(monthStartIso);
         setEndDate(todayIso);
         setProfessionalFilter('');
         setProfessionalSearch('');
+        setDepartmentFilter([]);
     };
     const selectedProfessionalName = professionals.find((p) => p.id === professionalFilter)?.name;
+    const selectedDepartmentNames = departmentFilter
+        .map((departmentId) => departments.find((department) => department.id === departmentId)?.name)
+        .filter((name): name is string => Boolean(name));
     const toggleExpand = (profId: string) => {
         setExpandedProfIds((prev) => {
             const next = new Set(prev);
@@ -438,6 +455,15 @@ export function FinancialPayoutsPage() {
                                             {selectedProfessionalName}
                                         </span>
                                     )}
+                                    {showStatementFilters &&
+                                        selectedDepartmentNames.map((departmentName) => (
+                                            <span
+                                                key={departmentName}
+                                                className="rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-medium text-sky-800 dark:border-sky-800/70 dark:bg-sky-950/50 dark:text-sky-200"
+                                            >
+                                                {departmentName}
+                                            </span>
+                                        ))}
                                 </div>
                                 <p className="text-xs text-slate-500 dark:text-slate-400">
                                     Somente atendimentos quitados pelo paciente ficam elegíveis para
@@ -488,7 +514,7 @@ export function FinancialPayoutsPage() {
                         </div>
                         {showStatementFilters && (
                             <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/50">
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 items-start">
                                     <Input
                                         id="payout-start-date"
                                         label="Data inicial"
@@ -522,6 +548,14 @@ export function FinancialPayoutsPage() {
                                                     aria-hidden="true"
                                                 />
                                             }
+                                        />
+                                    )}
+                                    {canViewAll && (
+                                        <DepartmentMultiSelect
+                                            departments={departments}
+                                            selectedIds={departmentFilter}
+                                            onChange={setDepartmentFilter}
+                                            loading={isLoadingDepartments}
                                         />
                                     )}
                                 </div>
@@ -784,7 +818,7 @@ export function FinancialPayoutsPage() {
                 </>
             ) : (
                 <div className="space-y-4">
-                    <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+                    <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 items-start">
                         {canViewAll && (
                             <AsyncSearchCombobox
                                 label="Profissional"
@@ -800,6 +834,17 @@ export function FinancialPayoutsPage() {
                                 placeholder="Digite o nome do profissional..."
                                 emptyMessage="Nenhum profissional encontrado."
                                 icon={<Stethoscope className="h-3.5 w-3.5" aria-hidden="true" />}
+                            />
+                        )}
+                        {canViewAll && (
+                            <DepartmentMultiSelect
+                                departments={departments}
+                                selectedIds={departmentFilter}
+                                onChange={(ids) => {
+                                    setDepartmentFilter(ids);
+                                    setHistoryPage(1);
+                                }}
+                                loading={isLoadingDepartments}
                             />
                         )}
                         <Select

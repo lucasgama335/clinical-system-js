@@ -3,6 +3,7 @@ import { capitalizeWords } from '@/common/utils/capitalize-words';
 import { clinicalServiceCategory, financialBillingType, financialOrderStatus, financialPricingMode } from '@/database/schemas/financial.schema';
 import { createQueryDateSchema } from '@/modules/patients/registration/patients.schemas';
 import { z } from 'zod';
+import { departmentIdsQuerySchema } from './financial-query.schemas';
 
 const optionalTrimmedString = (maxLength: number) =>
     z.preprocess(
@@ -193,6 +194,7 @@ export const financialOrdersListQuerySchema = createPaginationSchema(20, 100, 50
         status: z.enum(financialOrderStatus.enumValues, { message: 'Situação da comanda inválida.' }).optional(),
         billingType: z.enum(financialBillingType.enumValues, { message: 'Tipo de faturamento inválido.' }).optional(),
         professionalId: z.uuid('O ID do profissional não é um UUID válido.').optional(),
+        departmentIds: departmentIdsQuerySchema,
         paymentMethodId: z.uuid('O ID do meio de pagamento não é um UUID válido.').optional(),
         startDate: createQueryDateSchema('start', 'A data inicial'),
         endDate: createQueryDateSchema('end', 'A data final'),
