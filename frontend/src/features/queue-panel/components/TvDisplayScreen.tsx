@@ -1,4 +1,4 @@
-import { APP_NAME } from '@/shared/config/appConfig';
+import { BrandLogo } from '@/shared/components/ui/BrandLogo';
 import { cn } from '@/shared/utils/cn';
 import { motion, useReducedMotion } from 'motion/react';
 import { Maximize2, MonitorPlay, Volume2 } from 'lucide-react';
@@ -213,17 +213,31 @@ export function TvDisplayScreen({
             )}
         >
             <header className="flex shrink-0 items-center justify-between gap-4">
-                <div className="flex min-w-0 items-center gap-3">
-                    <span
-                        className={cn(
-                            'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border',
+                <div className="flex min-w-0 items-center gap-[clamp(0.75rem,1.4vw,1.25rem)]">
+                    <BrandLogo
+                        variant="full"
+                        tone={isDark ? 'dark' : 'light'}
+                        className="shrink-0"
+                        imageClassName="h-[clamp(2.75rem,4.5vw,4rem)] w-auto max-w-[clamp(150px,18vw,260px)]"
+                        markBoxClassName="h-[clamp(2.5rem,4vw,3.5rem)] w-[clamp(2.5rem,4vw,3.5rem)]"
+                        markFallbackClassName={cn(
+                            'rounded-2xl font-display text-[clamp(0.9rem,1.4vw,1.25rem)] font-bold shadow-sm',
                             isDark
-                                ? 'border-white/10 bg-white/5 text-sky-300'
-                                : 'border-slate-200 bg-white text-sky-700',
+                                ? 'bg-white/10 text-white ring-1 ring-white/15'
+                                : 'bg-brand-700 text-white',
                         )}
-                    >
-                        <MonitorPlay className="h-6 w-6" aria-hidden="true" />
-                    </span>
+                        textClassName={cn(
+                            'text-[clamp(1.1rem,1.9vw,1.7rem)]',
+                            isDark ? 'text-white' : 'text-slate-950',
+                        )}
+                    />
+                    <span
+                        aria-hidden="true"
+                        className={cn(
+                            'hidden h-[clamp(2.25rem,3.5vw,3rem)] w-px shrink-0 sm:block',
+                            isDark ? 'bg-white/15' : 'bg-slate-300',
+                        )}
+                    />
                     <div className="min-w-0">
                         <p
                             className={cn(
@@ -239,7 +253,7 @@ export function TvDisplayScreen({
                                 isDark ? 'text-slate-400' : 'text-slate-500',
                             )}
                         >
-                            Painel de Chamadas · {APP_NAME}
+                            Painel de Chamadas
                         </p>
                     </div>
                 </div>
@@ -501,7 +515,11 @@ export function TvDisplayScreen({
 
             {panel.isActive && !audioArmed && (
                 <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-5 bg-slate-950/95 px-6 text-center text-white backdrop-blur">
-                    <MonitorPlay className="h-12 w-12 text-sky-400" aria-hidden="true" />
+                    <BrandLogo
+                        variant="full"
+                        tone="dark"
+                        imageClassName="h-[clamp(3rem,5vw,4.5rem)] w-auto max-w-[min(320px,70vw)]"
+                    />
                     <div className="space-y-1">
                         <h2 className="font-display text-3xl font-bold">{panel.name}</h2>
                         <p className="text-sm text-slate-300">

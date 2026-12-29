@@ -6,7 +6,7 @@ interface DashboardKpiStripProps {
     currentUser: AuthenticatedUser | undefined;
     canUsersShow: boolean;
     canDepartmentsShow: boolean;
-    canPermissionsShow: boolean;
+    canPatientsShow: boolean;
     loadingUsers: boolean;
     usersError: boolean;
     totalUsers: number;
@@ -19,18 +19,17 @@ interface DashboardKpiStripProps {
     loadingDepartments: boolean;
     departmentsError: boolean;
     totalDepartments: number;
-    loadingPermissions: boolean;
-    permissionsError: boolean;
-    totalPermissions: number;
-    loadingMyPermissions: boolean;
-    myPermissionCount: string;
+    loadingPatients: boolean;
+    patientsError: boolean;
+    totalPatients: number;
+    patientsVisibilityScope?: 'all' | 'scoped';
 }
 
 export function DashboardKpiStrip({
     currentUser,
     canUsersShow,
     canDepartmentsShow,
-    canPermissionsShow,
+    canPatientsShow,
     loadingUsers,
     usersError,
     totalUsers,
@@ -43,11 +42,10 @@ export function DashboardKpiStrip({
     loadingDepartments,
     departmentsError,
     totalDepartments,
-    loadingPermissions,
-    permissionsError,
-    totalPermissions,
-    loadingMyPermissions,
-    myPermissionCount,
+    loadingPatients,
+    patientsError,
+    totalPatients,
+    patientsVisibilityScope,
 }: DashboardKpiStripProps) {
     return (
         <section aria-label="Indicadores principais">
@@ -110,34 +108,33 @@ export function DashboardKpiStrip({
                     )}
                 </div>
 
-                {/* KPI 3: Catálogo de permissões ou escopo RBAC */}
+                {/* KPI 3: Pacientes cadastrados */}
                 <div className="p-5 sm:p-6">
                     <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                        {canPermissionsShow ? 'Permissões no catálogo' : 'Seu escopo RBAC'}
+                        Pacientes cadastrados
                     </p>
-                    {canPermissionsShow ? (
+                    {canPatientsShow ? (
                         <>
                             <p className="mt-2 font-display text-2xl sm:text-3xl font-bold tabular-nums text-slate-900 dark:text-white">
-                                {loadingPermissions || permissionsError ? '—' : totalPermissions}
+                                {loadingPatients || patientsError ? '—' : totalPatients}
                             </p>
                             <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-                                {permissionsError ? (
-                                    'Não foi possível carregar'
-                                ) : (
-                                    <>
-                                        Regras atômicas (
-                                        <span className="font-mono">recurso:ação</span>)
-                                    </>
-                                )}
+                                {patientsError
+                                    ? 'Não foi possível carregar'
+                                    : loadingPatients
+                                      ? 'Carregando indicadores...'
+                                      : patientsVisibilityScope === 'scoped'
+                                        ? 'Pacientes acessíveis ao seu perfil'
+                                        : 'Total de pacientes cadastrados'}
                             </p>
                         </>
                     ) : (
                         <>
-                            <p className="mt-2 font-display text-xl font-bold text-slate-900 dark:text-white">
-                                {loadingMyPermissions ? '—' : myPermissionCount}
+                            <p className="mt-2 font-display text-xl font-semibold text-slate-400 dark:text-slate-500">
+                                Restrito
                             </p>
                             <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-                                Permissões efetivas na sessão
+                                Sem permissão de visualização
                             </p>
                         </>
                     )}

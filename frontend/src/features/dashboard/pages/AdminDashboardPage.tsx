@@ -4,7 +4,7 @@ import { getTodayIsoDate } from '@/features/appointments/utils/scheduleUtils';
 import { useCurrentUser } from '@/features/auth/api/authQueries';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { useDepartmentsList } from '@/features/departments/api/departmentsQueries';
-import { usePermissionsList } from '@/features/permissions/api/permissionsQueries';
+import { usePatientsList } from '@/features/patients/api/patientsApi';
 import { useUsersList } from '@/features/users/api/usersQueries';
 import { buttonVariants } from '@/shared/components/ui/buttonVariants';
 import { PERMISSIONS } from '@/shared/constants/permissions';
@@ -38,6 +38,8 @@ export function AdminDashboardPage() {
     const canDepartmentsCreate = can(PERMISSIONS.DEPARTMENTS_CREATE);
     const canDepartmentsUpdate = can(PERMISSIONS.DEPARTMENTS_UPDATE);
     const canPermissionsShow = can(PERMISSIONS.PERMISSIONS_SHOW);
+    const canPatientsShow =
+        can(PERMISSIONS.PATIENTS_SHOW) || can(PERMISSIONS.PATIENTS_SHOW_ALL);
     const canViewSchedule = canAny([
         PERMISSIONS.APPOINTMENTS_SHOW,
         PERMISSIONS.APPOINTMENTS_SHOW_ALL,
@@ -68,9 +70,9 @@ export function AdminDashboardPage() {
         { page: 1, limit: 5 },
         !loadingMyPermissions && canDepartmentsShow,
     );
-    const permissionsQuery = usePermissionsList(
+    const patientsQuery = usePatientsList(
         { page: 1, limit: 1 },
-        !loadingMyPermissions && canPermissionsShow,
+        !loadingMyPermissions && canPatientsShow,
     );
 
     const firstName = currentUser?.firstName || '';
@@ -86,7 +88,8 @@ export function AdminDashboardPage() {
             : 0;
     const totalDepartments = departmentsQuery.data?.meta.total ?? 0;
     const recentDepartments = departmentsQuery.data?.departments ?? [];
-    const totalPermissions = permissionsQuery.data?.meta.total ?? 0;
+    const totalPatients = patientsQuery.data?.meta.total ?? 0;
+    const patientsVisibilityScope = patientsQuery.data?.meta.visibilityScope;
     const myPermissionCount = myPermissions?.isSuperUser
         ? 'Acesso total (*)'
         : `${myPermissions?.permissions.length ?? 0} permissões ativas`;
@@ -144,7 +147,7 @@ export function AdminDashboardPage() {
                 currentUser={currentUser}
                 canUsersShow={canUsersShow}
                 canDepartmentsShow={canDepartmentsShow}
-                canPermissionsShow={canPermissionsShow}
+                canPatientsShow={canPatientsShow}
                 loadingUsers={recentUsersQuery.isLoading}
                 usersError={recentUsersQuery.isError}
                 totalUsers={totalUsers}
@@ -157,11 +160,10 @@ export function AdminDashboardPage() {
                 loadingDepartments={departmentsQuery.isLoading}
                 departmentsError={departmentsQuery.isError}
                 totalDepartments={totalDepartments}
-                loadingPermissions={permissionsQuery.isLoading}
-                permissionsError={permissionsQuery.isError}
-                totalPermissions={totalPermissions}
-                loadingMyPermissions={loadingMyPermissions}
-                myPermissionCount={myPermissionCount}
+                loadingPatients={patientsQuery.isLoading}
+                patientsError={patientsQuery.isError}
+                totalPatients={totalPatients}
+                patientsVisibilityScope={patientsVisibilityScope}
             />
             <section className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-stretch">
                 <RecentUsersCard
