@@ -24,7 +24,7 @@ describe('[UNIT TEST]: Logo estático da clínica com fallback', () => {
 
         expect(screen.getByText(APP_NAME)).toBeInTheDocument();
         expect(screen.getByText(APP_NAME_INITIAL)).toBeInTheDocument();
-        expect(screen.queryByRole('img')).not.toBeInTheDocument();
+        expect(screen.queryByRole('img', { name: BRAND_LOGO_ALT })).not.toBeInTheDocument();
     });
 
     it('renderiza o logo completo quando a imagem está disponível', () => {

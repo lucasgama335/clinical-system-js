@@ -47,14 +47,14 @@ export function DashboardTopbar({ mobileSidebarOpen, onOpenMobileSidebar }: Dash
                     </button>
                     <Link
                         to={APP_ROUTES.home}
-                        className="relative flex h-8 w-8 items-center justify-center lg:hidden shrink-0"
+                        className="relative flex h-10 w-10 items-center justify-center lg:hidden shrink-0"
                         aria-label={`${APP_NAME} — Página Inicial`}
                     >
                         <BrandLogo
                             variant="mark"
                             tone={isDark ? 'dark' : 'light'}
-                            markBoxClassName="h-8 w-8"
-                            markFallbackClassName="rounded-lg bg-brand-700 text-brand-fg text-sm"
+                            markBoxClassName="h-10 w-10"
+                            markFallbackClassName="rounded-xl bg-brand-700 text-brand-fg text-sm"
                             accent={
                                 activeSeasonalTheme ? (
                                     <SeasonalLogoAccent

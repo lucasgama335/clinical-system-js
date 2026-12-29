@@ -173,7 +173,8 @@ export function AcceptConsentsPage() {
                         <div className="flex min-w-0 flex-col">
                             <BrandLogo
                                 tone={isDark ? 'dark' : 'light'}
-                                markBoxClassName="h-9 w-9"
+                                imageClassName="h-11 max-w-[190px]"
+                                markBoxClassName="h-11 w-11"
                                 markFallbackClassName="rounded-xl bg-brand-700 text-base text-white shadow-sm"
                                 textClassName="text-base text-slate-900 dark:text-white"
                             />

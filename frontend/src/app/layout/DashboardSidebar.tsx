@@ -276,7 +276,8 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                                 variant={sidebarCollapsed ? 'mark' : 'full'}
                                 tone={logoBrandTone}
                                 className="min-w-0"
-                                markBoxClassName="h-9 w-9"
+                                imageClassName="h-12 max-w-[190px]"
+                                markBoxClassName="h-11 w-11"
                                 markFallbackClassName={cn(
                                     'rounded-xl font-display text-sm font-bold shadow-sm',
                                     isBrandSidebar
@@ -422,9 +423,10 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
                                         <BrandLogo
                                             tone={logoBrandTone}
                                             className="min-w-0"
-                                            markBoxClassName="h-8 w-8"
+                                            imageClassName="h-11 max-w-[180px]"
+                                            markBoxClassName="h-11 w-11"
                                             markFallbackClassName={cn(
-                                                'rounded-lg font-display text-sm font-bold shadow-sm',
+                                                'rounded-xl font-display text-base font-bold shadow-sm',
                                                 isBrandSidebar
                                                     ? 'bg-brand-fg/15 text-brand-fg ring-1 ring-brand-fg/30'
                                                     : 'bg-linear-to-br from-brand-600 to-brand-800 text-brand-fg',

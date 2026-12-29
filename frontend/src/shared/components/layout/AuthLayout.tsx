@@ -5,7 +5,7 @@ import { APP_NAME } from '@/shared/config/appConfig';
 import { useResolvedTheme } from '@/shared/hooks/useResolvedTheme';
 import { useAuthStore } from '@/shared/stores/authStore';
 import { cn } from '@/shared/utils/cn';
-import { KeyRound, Layers, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { HeartPulse, Moon, ShieldCheck, Sun, Users } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
@@ -61,40 +61,40 @@ export function AuthLayout({ title, subtitle, children }: AuthLayoutProps) {
 
                 <div className="relative z-10 max-w-md space-y-6">
                     <h2 className="font-display text-3xl xl:text-4xl font-bold leading-tight tracking-tight text-white">
-                        Arquitetura base pronta para escalar seus produtos.
+                        Cuidar de pessoas com excelência é a nossa essência.
                     </h2>
                     <p className="text-sm leading-relaxed text-slate-200/90">
-                        Fluxos completos de autenticação, controle de acesso por perfis e gestão de
-                        equipes com foco em clareza, resposta tátil e acessibilidade.
+                        Bem-vindo ao ambiente digital do {APP_NAME}. Um espaço de confiança, onde
+                        acolhimento, profissionalismo e atenção caminham juntos em cada detalhe.
                     </p>
 
                     <div className="grid grid-cols-1 gap-3 pt-4 border-t border-white/15 text-sm text-slate-200">
+                        <div className="flex items-center gap-3">
+                            <HeartPulse
+                                className="h-4 w-4 text-brand-300 shrink-0"
+                                aria-hidden="true"
+                            />
+                            <span>Atendimento humano, atento e respeitoso com cada pessoa</span>
+                        </div>
+                        <div className="flex items-center gap-3">
+                            <Users
+                                className="h-4 w-4 text-brand-300 shrink-0"
+                                aria-hidden="true"
+                            />
+                            <span>Equipe dedicada e preparada para oferecer o melhor cuidado</span>
+                        </div>
                         <div className="flex items-center gap-3">
                             <ShieldCheck
                                 className="h-4 w-4 text-brand-300 shrink-0"
                                 aria-hidden="true"
                             />
-                            <span>Validação tipada com Zod e proteção em dois fatores</span>
-                        </div>
-                        <div className="flex items-center gap-3">
-                            <Layers
-                                className="h-4 w-4 text-brand-300 shrink-0"
-                                aria-hidden="true"
-                            />
-                            <span>Estrutura modular mobile-first preparada para API Node.js</span>
-                        </div>
-                        <div className="flex items-center gap-3">
-                            <KeyRound
-                                className="h-4 w-4 text-brand-300 shrink-0"
-                                aria-hidden="true"
-                            />
-                            <span>Matriz granular de permissões por módulo e departamento</span>
+                            <span>Privacidade, discrição e compromisso com a confidencialidade</span>
                         </div>
                     </div>
                 </div>
 
                 <div className="absolute bottom-10 left-10 right-10 z-10 text-xs text-slate-300/80 xl:bottom-12 xl:left-12">
-                    {APP_NAME} · Base Frontend React &amp; TypeScript
+                    {APP_NAME} · Todos os direitos reservados.
                 </div>
             </aside>
 
@@ -132,12 +132,12 @@ export function AuthLayout({ title, subtitle, children }: AuthLayoutProps) {
                         className="w-full max-w-110"
                     >
                         <div className="mb-7">
-                            <div className="mb-6">
+                            <div className="text-center mb-6">
                                 <BrandLogo
                                     tone={isDark ? 'dark' : 'light'}
-                                    imageClassName="h-14 sm:h-16 max-w-[260px] sm:max-w-[320px]"
-                                    markBoxClassName="h-14 w-14 sm:h-16 sm:w-16"
-                                    markFallbackClassName="rounded-2xl bg-brand-700 text-lg sm:text-xl text-white shadow-sm"
+                                    imageClassName="h-16 sm:h-20 max-w-[220px] sm:max-w-[280px]"
+                                    markBoxClassName="h-16 w-16 sm:h-20 sm:w-20"
+                                    markFallbackClassName="rounded-2xl bg-brand-700 text-xl sm:text-2xl text-white shadow-sm"
                                     textClassName="text-xl sm:text-2xl"
                                 />
                             </div>

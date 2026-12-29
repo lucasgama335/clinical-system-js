@@ -95,8 +95,9 @@ export function ErrorPage({ code, referenceId }: ErrorPageProps) {
                 >
                     <BrandLogo
                         tone={isDark ? 'dark' : 'light'}
-                        markBoxClassName="h-8 w-8"
-                        markFallbackClassName="rounded-lg bg-brand-700 text-brand-fg text-sm"
+                        imageClassName="h-11 max-w-[190px]"
+                        markBoxClassName="h-11 w-11"
+                        markFallbackClassName="rounded-xl bg-brand-700 text-brand-fg text-base"
                         textClassName="text-base"
                     />
                 </Link>

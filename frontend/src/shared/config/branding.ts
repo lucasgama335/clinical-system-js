@@ -10,7 +10,7 @@ import { APP_NAME } from './appConfig';
  * - logo para fundo escuro (opcional): `logo-on-dark.svg`, `logo-on-dark.png`, `logo-on-dark.webp`
  * - símbolo compacto: `logo-mark.svg`, `logo-mark.png`, `logo-mark.webp`
  * - símbolo para fundo escuro (opcional): `logo-mark-on-dark.*`
- * - favicon: `favicon.svg`, `favicon.ico`, `favicon.png`
+ * - favicon: `favicon.svg`, `favicon.ico`, `favicon.png`, `favicon-master.png`
  * - ícone iOS: `apple-touch-icon.png`
  */
 const BRAND_ASSET_MODULES = import.meta.glob('../../assets/brand/*.{svg,png,webp,ico}', {
@@ -23,7 +23,7 @@ const LOGO_FILES = ['logo.svg', 'logo.png', 'logo.webp'] as const;
 const LOGO_ON_DARK_FILES = ['logo-on-dark.svg', 'logo-on-dark.png', 'logo-on-dark.webp'] as const;
 const LOGO_MARK_FILES = ['logo-mark.svg', 'logo-mark.png', 'logo-mark.webp'] as const;
 const LOGO_MARK_ON_DARK_FILES = ['logo-mark-on-dark.svg', 'logo-mark-on-dark.png', 'logo-mark-on-dark.webp'] as const;
-const FAVICON_FILES = ['favicon.svg', 'favicon.ico', 'favicon.png'] as const;
+const FAVICON_FILES = ['favicon.svg', 'favicon.ico', 'favicon.png', 'favicon-master.png'] as const;
 const APPLE_TOUCH_ICON_FILES = ['apple-touch-icon.png'] as const;
 
 function getFileName(path: string): string {
@@ -113,7 +113,7 @@ export function applyBrandDocumentIcons(
     }
 }
 
-export const BRAND_LOGO_ALT = `${APP_NAME} — Página Inicial`;
+export const BRAND_LOGO_ALT = APP_NAME;
 
 /**
  * URL absoluta (ou data URI) do logo completo para uso em documentos/impressões gerados em iframe/new window.

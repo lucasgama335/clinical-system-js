@@ -13,13 +13,13 @@ Coloque os arquivos em `frontend/src/assets/brand/`. O Vite detecta os arquivos 
 | Logo completo para fundo escuro | `logo-on-dark.svg`, `logo-on-dark.png`, `logo-on-dark.webp` | Opcional |
 | Símbolo compacto | `logo-mark.svg`, `logo-mark.png`, `logo-mark.webp` | Opcional |
 | Símbolo compacto para fundo escuro | `logo-mark-on-dark.svg`, `logo-mark-on-dark.png`, `logo-mark-on-dark.webp` | Opcional |
-| Favicon | `favicon.svg`, `favicon.ico`, `favicon.png` | Opcional |
+| Favicon | `favicon.svg`, `favicon.ico`, `favicon.png`, `favicon-master.png` | Opcional |
 | Ícone iOS | `apple-touch-icon.png` | Opcional |
 
 Recomendações:
 
 - Prefira SVG para o logo e favicon (fica nítido em qualquer tamanho); PNG é aceito como alternativa.
-- `logo-on-dark` é opcional: se não existir, o sistema usa o `logo` principal em fundos escuros.
+- `logo-on-dark` é opcional: se não existir, o sistema usa o `logo` principal em fundos escuros com um contorno claro para manter a legibilidade.
 - Se só houver `logo` (sem `logo-mark`), os espaços amplos mostram o logo completo e os espaços compactos
   continuam com o fallback de inicial. Para substituir também os espaços compactos, inclua `logo-mark`.
 - `apple-touch-icon.png` deve ter 180×180 px.
