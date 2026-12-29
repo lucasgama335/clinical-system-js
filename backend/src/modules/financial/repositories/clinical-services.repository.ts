@@ -165,7 +165,7 @@ export class DrizzleClinicalServicesRepository implements IClinicalServicesRepos
                 ),
             );
         }
-        if (filters.forProfessionalId || filters.forDepartmentId) {
+        if (filters.onlyUnlinked || filters.forProfessionalId || filters.forDepartmentId) {
             const unlinkedClause = and(
                 notExists(
                     this.db.select({ id: clinicalServiceDepartments.id }).from(clinicalServiceDepartments).where(eq(clinicalServiceDepartments.serviceId, clinicalServices.id)),
@@ -178,45 +178,51 @@ export class DrizzleClinicalServicesRepository implements IClinicalServicesRepos
                 ),
             );
 
-            const scopeBranches: SQL[] = [];
-            if (unlinkedClause) {
-                scopeBranches.push(unlinkedClause);
-            }
-            if (filters.forProfessionalId) {
-                scopeBranches.push(
-                    exists(
-                        this.db
-                            .select({ id: clinicalServiceProfessionals.id })
-                            .from(clinicalServiceProfessionals)
-                            .where(
-                                and(eq(clinicalServiceProfessionals.serviceId, clinicalServices.id), eq(clinicalServiceProfessionals.professionalId, filters.forProfessionalId)),
-                            ),
-                    ),
-                );
-                scopeBranches.push(
-                    exists(
-                        this.db
-                            .select({ id: clinicalServiceDepartments.id })
-                            .from(clinicalServiceDepartments)
-                            .innerJoin(userDepartments, eq(clinicalServiceDepartments.departmentId, userDepartments.departmentId))
-                            .where(and(eq(clinicalServiceDepartments.serviceId, clinicalServices.id), eq(userDepartments.userId, filters.forProfessionalId))),
-                    ),
-                );
-            }
-            if (filters.forDepartmentId) {
-                scopeBranches.push(
-                    exists(
-                        this.db
-                            .select({ id: clinicalServiceDepartments.id })
-                            .from(clinicalServiceDepartments)
-                            .where(and(eq(clinicalServiceDepartments.serviceId, clinicalServices.id), eq(clinicalServiceDepartments.departmentId, filters.forDepartmentId))),
-                    ),
-                );
-            }
+            if (filters.onlyUnlinked) {
+                if (unlinkedClause) {
+                    conditions.push(unlinkedClause);
+                }
+            } else {
+                const scopeBranches: SQL[] = [];
+                if (unlinkedClause) {
+                    scopeBranches.push(unlinkedClause);
+                }
+                if (filters.forProfessionalId) {
+                    scopeBranches.push(
+                        exists(
+                            this.db
+                                .select({ id: clinicalServiceProfessionals.id })
+                                .from(clinicalServiceProfessionals)
+                                .where(
+                                    and(eq(clinicalServiceProfessionals.serviceId, clinicalServices.id), eq(clinicalServiceProfessionals.professionalId, filters.forProfessionalId)),
+                                ),
+                        ),
+                    );
+                    scopeBranches.push(
+                        exists(
+                            this.db
+                                .select({ id: clinicalServiceDepartments.id })
+                                .from(clinicalServiceDepartments)
+                                .innerJoin(userDepartments, eq(clinicalServiceDepartments.departmentId, userDepartments.departmentId))
+                                .where(and(eq(clinicalServiceDepartments.serviceId, clinicalServices.id), eq(userDepartments.userId, filters.forProfessionalId))),
+                        ),
+                    );
+                }
+                if (filters.forDepartmentId) {
+                    scopeBranches.push(
+                        exists(
+                            this.db
+                                .select({ id: clinicalServiceDepartments.id })
+                                .from(clinicalServiceDepartments)
+                                .where(and(eq(clinicalServiceDepartments.serviceId, clinicalServices.id), eq(clinicalServiceDepartments.departmentId, filters.forDepartmentId))),
+                        ),
+                    );
+                }
 
-            const scopeCondition = or(...scopeBranches);
-            if (scopeCondition) {
-                conditions.push(scopeCondition);
+                const scopeCondition = or(...scopeBranches);
+                if (scopeCondition) {
+                    conditions.push(scopeCondition);
+                }
             }
         }
         if (filters.isActive !== undefined) {

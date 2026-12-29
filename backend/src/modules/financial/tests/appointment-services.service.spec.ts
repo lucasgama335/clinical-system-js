@@ -61,6 +61,7 @@ describe('[UNIT TEST]: Módulo Financeiro - AppointmentServicesService', () => {
                     inProgressAt: null,
                     completedAt: null,
                     attendanceDurationSeconds: null,
+                    examDeliveryForecastDate: null,
                     notes: null,
                     createdById: RECEPTIONIST_ID,
                     updatedById: null,

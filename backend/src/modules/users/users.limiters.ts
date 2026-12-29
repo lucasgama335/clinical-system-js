@@ -18,4 +18,11 @@ export const usersLimiters = {
         prefix: 'rl:users:user_id:avatar:',
         name: 'users-avatar',
     }),
+    updateProfessionalCouncilDocumentUser: createRateLimiter({
+        scope: 'userId',
+        windowMs: WINDOW_MS,
+        max: 30,
+        prefix: 'rl:users:user_id:professional_council_document:',
+        name: 'users-professional-council-document',
+    }),
 } as const;

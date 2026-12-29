@@ -66,6 +66,38 @@ describe('[UNIT TEST]: Módulo de Agendamentos (Schemas)', () => {
             expect(parsed.patientName).toBeNull();
         });
 
+        it('deve aceitar previsão de entrega do exame e rejeitar data inválida', () => {
+            const base = {
+                patientId: VALID_UUID_B,
+                professionalId: VALID_UUID_A,
+                startsAt: '2026-12-16T14:00:00.000-03:00',
+                endsAt: '2026-12-16T14:45:00.000-03:00',
+                type: 'exam' as const,
+            };
+
+            const parsed = createAppointmentSchema.parse({
+                ...base,
+                examDeliveryForecastDate: '2026-12-20',
+            });
+            expect(parsed.examDeliveryForecastDate).toBe('2026-12-20');
+
+            expect(
+                createAppointmentSchema.parse({
+                    ...base,
+                    examDeliveryForecastDate: '',
+                }).examDeliveryForecastDate,
+            ).toBeNull();
+
+            for (const invalid of ['20/12/2026', '2026-02-30', '2026-13-01', 'data']) {
+                expect(
+                    createAppointmentSchema.safeParse({
+                        ...base,
+                        examDeliveryForecastDate: invalid,
+                    }).success,
+                ).toBe(false);
+            }
+        });
+
         it('deve rejeitar quando nem patientId nem patientName válido são informados', () => {
             const res = createAppointmentSchema.safeParse({
                 patientId: null,
@@ -132,6 +164,20 @@ describe('[UNIT TEST]: Módulo de Agendamentos (Schemas)', () => {
                     notes: 'Paciente confirmou por telefone',
                 }).success,
             ).toBe(true);
+
+            expect(
+                updateAppointmentSchema.safeParse({
+                    expectedUpdatedAt: '2026-12-16T10:00:00.000Z',
+                    type: 'exam',
+                    examDeliveryForecastDate: '2026-12-22',
+                }).success,
+            ).toBe(true);
+            expect(
+                updateAppointmentSchema.safeParse({
+                    expectedUpdatedAt: '2026-12-16T10:00:00.000Z',
+                    examDeliveryForecastDate: '2026-02-30',
+                }).success,
+            ).toBe(false);
         });
 
         it('deve validar status permitidos em updateAppointmentStatusSchema', () => {

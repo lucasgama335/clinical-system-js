@@ -116,6 +116,7 @@ export interface AppointmentView {
     inProgressAt: Date | null;
     completedAt: Date | null;
     attendanceDurationSeconds: number | null;
+    examDeliveryForecastDate: string | null;
     notes: string | null;
     createdById: string | null;
     updatedById: string | null;

@@ -435,6 +435,27 @@
       "when": 1798568292705,
       "tag": "0061_add_saved_prescription_medications",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1798569484602,
+      "tag": "0062_link_dental_followups_to_budgets",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1798571456077,
+      "tag": "0063_add_professional_council_document",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1798575638271,
+      "tag": "0064_add_exam_delivery_forecast_date",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,6 @@
 import { getValidatedQuery } from '@/common/http/typed-request';
 import type { Request, Response } from 'express';
-import type { ClinicalServicesListQuery, PaymentMethodsListQuery, ProfessionalCommissionsListQuery } from './schemas/financial-settings.schemas';
+import type { ClinicalServiceOptionsQuery, ClinicalServicesListQuery, PaymentMethodsListQuery, ProfessionalCommissionsListQuery } from './schemas/financial-settings.schemas';
 import type { ClinicalServicesService } from './services/clinical-services.service';
 import type { PaymentMethodsService } from './services/payment-methods.service';
 import type { ProfessionalCommissionsService } from './services/professional-commissions.service';
@@ -15,6 +15,12 @@ export class FinancialSettingsController {
     listServices = async (req: Request, res: Response): Promise<Response> => {
         const query = getValidatedQuery<ClinicalServicesListQuery>(req);
         const result = await this.clinicalServicesService.list(query, req.user.id);
+        return res.status(200).json(result);
+    };
+
+    listServiceOptions = async (req: Request, res: Response): Promise<Response> => {
+        const query = getValidatedQuery<ClinicalServiceOptionsQuery>(req);
+        const result = await this.clinicalServicesService.listForSelection(query, req.user.id);
         return res.status(200).json(result);
     };
 

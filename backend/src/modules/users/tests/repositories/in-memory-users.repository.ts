@@ -83,6 +83,7 @@ export class InMemoryUsersRepository implements IUsersRepository {
             professionalCouncilState: userData.professionalCouncilState ?? null,
             professionalCouncilNumber: userData.professionalCouncilNumber ?? null,
             professionalRqe: userData.professionalRqe ?? null,
+            professionalCouncilDocumentUploadId: userData.professionalCouncilDocumentUploadId ?? null,
             avatarUploadId: userData.avatarUploadId ?? null,
             totpSecret: userData.totpSecret ?? null,
             isTwoFactorEnabled: userData.isTwoFactorEnabled ?? false,
@@ -116,6 +117,17 @@ export class InMemoryUsersRepository implements IUsersRepository {
         this.items[index] = {
             ...this.items[index],
             avatarUploadId,
+            updatedAt: new Date(),
+        };
+        return this.items[index];
+    }
+
+    async updateProfessionalCouncilDocument(userId: string, uploadId: string | null, _db?: TransactionClient): Promise<User | null> {
+        const index = this.items.findIndex((u) => u.id === userId);
+        if (index === -1) return null;
+        this.items[index] = {
+            ...this.items[index],
+            professionalCouncilDocumentUploadId: uploadId,
             updatedAt: new Date(),
         };
         return this.items[index];

@@ -41,6 +41,7 @@ describe('[UNIT TEST]: DrizzleUsersRepository', () => {
                 phone: null,
                 birthDate: null,
                 avatarUploadId: null,
+                professionalCouncilDocumentUploadId: null,
                 professionalCouncilType: null,
                 professionalCouncilState: null,
                 professionalCouncilNumber: null,

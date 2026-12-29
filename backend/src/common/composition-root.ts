@@ -149,6 +149,35 @@ const uploadReadAuthorizers: UploadReadAuthorizerRegistry = {
 
         throw new AppError('Upload não encontrado.', 404, 'UPLOAD_NOT_FOUND');
     },
+    professional_council_document: async ({ upload, actorId }) => {
+        if (upload.ownerEntityType !== 'user' || !upload.ownerEntityId) {
+            throw new Error(`Upload de documento do conselho "${upload.id}" está em estado inconsistente.`);
+        }
+        if (upload.ownerEntityId === actorId) {
+            return;
+        }
+        const actorPermissions = await userPermissionsProvider.getPermissions(actorId);
+        if (
+            actorPermissions.includes(PERMISSIONS.ALL) ||
+            actorPermissions.includes(PERMISSIONS.USERS_SHOW) ||
+            actorPermissions.includes(PERMISSIONS.USERS_UPDATE)
+        ) {
+            return;
+        }
+        await auditLogsService.recordBestEffort({
+            actorId,
+            action: AUDIT_ACTIONS.ACCESS_DENIED,
+            status: 'failure',
+            entityType: 'upload',
+            entityId: upload.id,
+            subjectId: upload.ownerEntityId,
+            metadata: {
+                reason: 'professional_council_document_access_denied',
+                purpose: upload.purpose,
+            },
+        });
+        throw new AppError('Upload não encontrado.', 404, 'UPLOAD_NOT_FOUND');
+    },
     patient_avatar: async ({ upload, actorId }) => {
         if (upload.ownerEntityType !== 'patient' || !upload.ownerEntityId) {
             throw new Error(`Upload de avatar de paciente "${upload.id}" está em estado inconsistente.`);

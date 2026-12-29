@@ -423,6 +423,14 @@ patientsRoutes.post(
     patientBudgetsController.approve,
 );
 patientsRoutes.post(
+    '/:id/budgets/:budgetId/dental-followup',
+    authorizeAny(BUDGET_ACCESS_PERMISSIONS),
+    authorize([PERMISSIONS.DENTAL_FOLLOWUPS_MANAGE]),
+    patientsLimiters.writeUser.middleware,
+    validateParamsMiddleware(patientBudgetParamsSchema),
+    patientBudgetsController.sendToDentalFollowup,
+);
+patientsRoutes.post(
     '/:id/budgets/:budgetId/reject',
     authorizeAny(BUDGET_ACCESS_PERMISSIONS),
     patientsLimiters.writeUser.middleware,

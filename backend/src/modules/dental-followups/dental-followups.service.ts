@@ -6,6 +6,10 @@ import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.s
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import type { IAppointmentsRepository } from '@/modules/appointments/repositories/appointments.repository';
 import type { IFinancialOrdersRepository } from '@/modules/financial/repositories/financial-orders.repository';
+import { DENTAL_REGION_LABELS } from '@/modules/patients/budgets/patient-budgets.types';
+import type { DentalRegionCode } from '@/modules/patients/budgets/patient-budgets.types';
+import { isDentalServiceType, resolveBudgetCapabilities } from '@/modules/patients/budgets/patient-budgets.domain';
+import type { IPatientBudgetsRepository } from '@/modules/patients/budgets/patient-budgets.repository';
 import type { IPatientsRepository } from '@/modules/patients/registration/patients.repository';
 import type { PatientAccessPolicy } from '@/modules/patients/shared/patient-access-policy';
 import type { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
@@ -32,12 +36,14 @@ import type {
     DentalFollowupOptions,
     DentalFollowupProfessionalSummary,
     DentalFollowupSummary,
+    UnapprovedDentalBudgetsListResult,
     UpdateDentalFollowupInput,
     UpdateDentalFollowupLinksInput,
     UpdateDentalFollowupStageInput,
     UpdateDentalLabelInput,
     UpdateDentalLaboratoryInput,
 } from './dental-followups.types';
+import type { DentalFollowupUnapprovedBudgetsListQuery } from './dental-followups.schemas';
 import type { DentalFollowupBoardFilters } from './dental-followups.types';
 import type { DentalLabelRecord, IDentalLabelsRepository } from './repositories/dental-labels.repository';
 import type { DentalLaboratoryRecord, IDentalLaboratoriesRepository } from './repositories/dental-laboratories.repository';
@@ -51,6 +57,7 @@ export interface DentalFollowupsServiceDeps {
     usersRepository: Pick<IUsersRepository, 'findById'>;
     appointmentsRepository: Pick<IAppointmentsRepository, 'findById'>;
     financialOrdersRepository: Pick<IFinancialOrdersRepository, 'findById'>;
+    budgetsRepository?: Pick<IPatientBudgetsRepository, 'findPendingDentalBudgets'>;
     userPermissionsProvider: Pick<IUserPermissionsProvider, 'getPermissions'>;
     patientAccessPolicy?: Pick<PatientAccessPolicy, 'assertCanAccessPatient' | 'resolveListScope'>;
     auditLogger?: IAuditLogger;
@@ -288,6 +295,85 @@ export class DentalFollowupsService {
         const accessScope = this.deps.patientAccessPolicy ? await this.deps.patientAccessPolicy.resolveListScope(actorId) : undefined;
         const rows = await this.deps.followupsRepository.findBoard(filters, accessScope);
         return { cases: rows.map((row) => this.toSummary(row)) };
+    }
+
+    async listUnapprovedBudgets(
+        query: DentalFollowupUnapprovedBudgetsListQuery,
+        actorId: string,
+    ): Promise<UnapprovedDentalBudgetsListResult> {
+        assertActorId(actorId);
+        const permissions = await this.deps.userPermissionsProvider.getPermissions(actorId);
+        const canReadBudgets = [PERMISSIONS.ALL, PERMISSIONS.BUDGETS_SHOW, PERMISSIONS.BUDGETS_MANAGE, PERMISSIONS.BUDGETS_MANAGE_ALL].some((permission) =>
+            permissions.includes(permission),
+        );
+        if (!canReadBudgets) {
+            throw new AppError('Acesso negado. Você não possui permissão para visualizar orçamentos.', 403);
+        }
+        if (!this.deps.budgetsRepository) {
+            return { budgets: [], meta: { page: query.page, limit: query.limit, total: 0, totalPages: 1 } };
+        }
+        const isBudgetMaster = permissions.includes(PERMISSIONS.ALL) || permissions.includes(PERMISSIONS.BUDGETS_MANAGE_ALL);
+        const patientAccessScope = this.deps.patientAccessPolicy ? await this.deps.patientAccessPolicy.resolveListScope(actorId) : undefined;
+        const { rows, total } = await this.deps.budgetsRepository.findPendingDentalBudgets({
+            patient: query.patient,
+            treatment: query.treatment,
+            page: query.page,
+            limit: query.limit,
+            scope: isBudgetMaster ? { scope: 'all' } : { scope: 'scoped', actorId },
+            patientAccessScope,
+        });
+        const canDiscount = permissions.includes(PERMISSIONS.ALL) || permissions.includes(PERMISSIONS.FINANCIAL_DISCOUNT);
+        const budgets = rows.map(({ record, patientName }) => {
+            const { budget } = record;
+            const realizanteIds = record.items.map((item) => item.professionalId).filter((id): id is string => Boolean(id));
+            const capabilities = resolveBudgetCapabilities(
+                {
+                    createdById: budget.createdById,
+                    responsibleProfessionalId: budget.responsibleProfessionalId,
+                    realizanteProfessionalIds: realizanteIds,
+                },
+                actorId,
+                permissions,
+            );
+            const dentalItems = record.items
+                .filter((item) => isDentalServiceType(item.serviceType))
+                .map((item) => ({
+                    id: item.id,
+                    serviceId: item.serviceId,
+                    serviceName: item.serviceName,
+                    professionalName: item.professionalName,
+                    toothCodes: item.regions.filter((region) => region.kind === 'tooth').map((region) => region.code),
+                    regions: item.regions
+                        .filter((region) => region.kind === 'region')
+                        .map((region) => DENTAL_REGION_LABELS[region.code as DentalRegionCode] ?? region.code),
+                }));
+            return {
+                id: budget.id,
+                patientId: budget.patientId,
+                patientName,
+                number: budget.number,
+                description: budget.description,
+                issueDate: budget.issueDate,
+                dueDate: budget.dueDate,
+                responsibleProfessionalName: budget.responsibleProfessionalName,
+                totalCents: budget.totalCents,
+                discountCents: budget.discountCents,
+                itemsCount: record.items.length,
+                dentalItemsCount: dentalItems.length,
+                dentalItems,
+                capabilities,
+                canApprove: capabilities.canManage && (budget.discountCents === 0 || canDiscount),
+            };
+        });
+        return {
+            budgets,
+            meta: {
+                page: query.page,
+                limit: query.limit,
+                total,
+                totalPages: Math.ceil(total / query.limit) || 1,
+            },
+        };
     }
 
     async getOptions(actorId: string): Promise<DentalFollowupOptions> {

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, index, integer, pgEnum, pgTable, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
+import { check, date, index, integer, pgEnum, pgTable, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
 import { departments } from './access.schema';
 import { users } from './auth.schema';
 import { patients } from './patients.schema';
@@ -38,6 +38,7 @@ export const appointments = pgTable(
         inProgressAt: timestamp('in_progress_at', { withTimezone: true }),
         completedAt: timestamp('completed_at', { withTimezone: true }),
         attendanceDurationSeconds: integer('attendance_duration_seconds'),
+        examDeliveryForecastDate: date('exam_delivery_forecast_date'),
         notes: varchar('notes', { length: 500 }),
         createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
         updatedById: uuid('updated_by_id').references(() => users.id, { onDelete: 'set null' }),

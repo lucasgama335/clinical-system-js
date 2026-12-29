@@ -13,6 +13,7 @@ import {
     createDentalLabelSchema,
     createDentalLaboratorySchema,
     dentalFollowupsListQuerySchema,
+    dentalFollowupUnapprovedBudgetsQuerySchema,
     updateDentalFollowupLinksSchema,
     updateDentalFollowupSchema,
     updateDentalFollowupStageSchema,
@@ -24,6 +25,7 @@ export const dentalFollowupsRoutes = Router();
 
 const READ_PERMISSIONS = [PERMISSIONS.DENTAL_FOLLOWUPS_SHOW, PERMISSIONS.DENTAL_FOLLOWUPS_MANAGE];
 const MANAGE_PERMISSIONS = [PERMISSIONS.DENTAL_FOLLOWUPS_MANAGE];
+const BUDGET_READ_PERMISSIONS = [PERMISSIONS.BUDGETS_SHOW, PERMISSIONS.BUDGETS_MANAGE, PERMISSIONS.BUDGETS_MANAGE_ALL];
 
 dentalFollowupsRoutes.get(
     '/',
@@ -31,6 +33,15 @@ dentalFollowupsRoutes.get(
     dentalFollowupsLimiters.readUser.middleware,
     validateQueryMiddleware(dentalFollowupsListQuerySchema),
     dentalFollowupsController.list,
+);
+
+dentalFollowupsRoutes.get(
+    '/unapproved-budgets',
+    authorizeAny(READ_PERMISSIONS),
+    authorizeAny(BUDGET_READ_PERMISSIONS),
+    dentalFollowupsLimiters.readUser.middleware,
+    validateQueryMiddleware(dentalFollowupUnapprovedBudgetsQuerySchema),
+    dentalFollowupsController.unapprovedBudgets,
 );
 
 dentalFollowupsRoutes.get('/options', authorizeAny(READ_PERMISSIONS), dentalFollowupsLimiters.readUser.middleware, dentalFollowupsController.options);

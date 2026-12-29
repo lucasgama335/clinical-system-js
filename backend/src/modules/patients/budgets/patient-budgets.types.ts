@@ -58,6 +58,7 @@ export interface PatientBudgetListRecord {
     items: PatientBudgetItemRow[];
     financialOrder: BudgetFinancialOrderSummary | null;
     contract: { id: string; generatedAt: Date } | null;
+    dentalFollowupCount: number;
 }
 
 export interface PatientBudgetDetailRecord extends PatientBudgetListRecord {
@@ -123,6 +124,7 @@ export interface PatientBudgetSummaryView {
     capabilities: BudgetCapabilities;
     odontogramId: string | null;
     hasDentalItems: boolean;
+    dentalFollowupCount: number;
     contract: {
         id: string;
         generatedAt: Date;

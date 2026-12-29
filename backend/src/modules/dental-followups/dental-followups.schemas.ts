@@ -1,3 +1,4 @@
+import { createPaginationSchema } from '@/common/schemas/common.schemas';
 import { z } from 'zod';
 
 const optionalTrimmedQuery = (max: number, label: string) =>
@@ -60,6 +61,11 @@ export const dentalFollowupsListQuerySchema = z.object({
     treatment: optionalTrimmedQuery(120, 'O filtro de tratamento'),
     laboratory: optionalTrimmedQuery(120, 'O filtro de laboratório'),
     overdue: optionalBooleanQuery,
+});
+
+export const dentalFollowupUnapprovedBudgetsQuerySchema = createPaginationSchema(10, 100, 500).extend({
+    patient: optionalTrimmedQuery(120, 'O filtro de paciente'),
+    treatment: optionalTrimmedQuery(120, 'O filtro de tratamento'),
 });
 
 export const createDentalFollowupSchema = z.object({
@@ -175,6 +181,7 @@ export const updateDentalLaboratorySchema = z
     });
 
 export type DentalFollowupsListQueryDTO = z.infer<typeof dentalFollowupsListQuerySchema>;
+export type DentalFollowupUnapprovedBudgetsListQuery = z.infer<typeof dentalFollowupUnapprovedBudgetsQuerySchema>;
 export type CreateDentalFollowupDTO = z.infer<typeof createDentalFollowupSchema>;
 export type UpdateDentalFollowupDTO = z.infer<typeof updateDentalFollowupSchema>;
 export type UpdateDentalFollowupStageDTO = z.infer<typeof updateDentalFollowupStageSchema>;

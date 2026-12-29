@@ -10,6 +10,7 @@ import {
     confirmEmailSchema,
     registerUserSchema,
     setUserAvatarSchema,
+    setUserProfessionalCouncilDocumentSchema,
     updateOwnProfileSchema,
     updateUserSchema,
     updateUserStatusSchema,
@@ -104,6 +105,29 @@ usersRoutes.delete(
     usersLimiters.updateAvatarUser.middleware,
     validateParamsMiddleware(idParamSchema),
     usersController.removeUserAvatar,
+);
+usersRoutes.put(
+    '/:id/professional-council-document',
+    authMiddleware,
+    authenticatedUserApiLimiter.middleware,
+    emailConfirmationMiddleware,
+    consentsComplianceMiddleware,
+    authorize([PERMISSIONS.USERS_UPDATE]),
+    usersLimiters.updateProfessionalCouncilDocumentUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    validateDataMiddleware(setUserProfessionalCouncilDocumentSchema),
+    usersController.setUserProfessionalCouncilDocument,
+);
+usersRoutes.delete(
+    '/:id/professional-council-document',
+    authMiddleware,
+    authenticatedUserApiLimiter.middleware,
+    emailConfirmationMiddleware,
+    consentsComplianceMiddleware,
+    authorize([PERMISSIONS.USERS_UPDATE]),
+    usersLimiters.updateProfessionalCouncilDocumentUser.middleware,
+    validateParamsMiddleware(idParamSchema),
+    usersController.removeUserProfessionalCouncilDocument,
 );
 usersRoutes.patch(
     '/:id/status',

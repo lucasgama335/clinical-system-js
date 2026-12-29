@@ -67,6 +67,7 @@ export class InMemoryAppointmentsRepository implements IAppointmentsRepository {
             inProgressAt: record.inProgressAt,
             completedAt: record.completedAt,
             attendanceDurationSeconds: record.attendanceDurationSeconds,
+            examDeliveryForecastDate: record.examDeliveryForecastDate ?? null,
             notes: record.notes,
             createdById: record.createdById,
             updatedById: record.updatedById,

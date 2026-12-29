@@ -1,6 +1,6 @@
 import { getValidatedParams, getValidatedQuery } from '@/common/http/typed-request';
 import { Request, Response } from 'express';
-import { SetUserAvatarDTO, UsersListQuery } from './schemas/users.schemas';
+import { SetUserAvatarDTO, SetUserProfessionalCouncilDocumentDTO, UsersListQuery } from './schemas/users.schemas';
 import { UserService } from './users.service';
 
 export class UsersController {
@@ -77,6 +77,19 @@ export class UsersController {
     removeUserAvatar = async (req: Request, res: Response): Promise<Response> => {
         const { id } = getValidatedParams<{ id: string }>(req);
         const user = await this.userService.removeUserAvatar(id, req.user.id);
+        return res.status(200).json(user);
+    };
+
+    setUserProfessionalCouncilDocument = async (req: Request, res: Response): Promise<Response> => {
+        const { id } = getValidatedParams<{ id: string }>(req);
+        const { uploadId } = req.body as SetUserProfessionalCouncilDocumentDTO;
+        const user = await this.userService.updateUserProfessionalCouncilDocument(id, uploadId, req.user.id);
+        return res.status(200).json(user);
+    };
+
+    removeUserProfessionalCouncilDocument = async (req: Request, res: Response): Promise<Response> => {
+        const { id } = getValidatedParams<{ id: string }>(req);
+        const user = await this.userService.removeUserProfessionalCouncilDocument(id, req.user.id);
         return res.status(200).json(user);
     };
 

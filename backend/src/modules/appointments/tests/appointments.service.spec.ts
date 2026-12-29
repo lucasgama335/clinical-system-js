@@ -35,6 +35,7 @@ function makeCreateDto(overrides: Partial<CreateAppointmentDTO> = {}): CreateApp
         endsAt: new Date('2026-12-16T12:30:00.000Z'),
         type: 'consultation',
         status: 'scheduled',
+        examDeliveryForecastDate: null,
         notes: null,
         allowOverbooking: false,
         ...overrides,
@@ -985,6 +986,40 @@ describe('[UNIT TEST]: Módulo de Agendamentos - AppointmentsService', () => {
             const professionals = await service.listProfessionals(RECEPTION_ID);
             expect(professionals.find((item) => item.id === DOCTOR_A_ID)?.avatarUrl).toBe(avatarUrl(DOCTOR_A_AVATAR_UPLOAD_ID));
             expect(professionals.find((item) => item.id === DOCTOR_B_ID)?.avatarUrl).toBe(avatarUrl(DOCTOR_B_AVATAR_UPLOAD_ID));
+        });
+
+        it('deve persistir previsão de entrega apenas para atendimentos do tipo exame', async () => {
+            const exam = await service.create(
+                makeCreateDto({
+                    type: 'exam',
+                    examDeliveryForecastDate: '2026-12-20',
+                    startsAt: new Date('2026-12-16T13:00:00.000Z'),
+                    endsAt: new Date('2026-12-16T13:30:00.000Z'),
+                }),
+                DOCTOR_A_ID,
+            );
+            expect(exam.examDeliveryForecastDate).toBe('2026-12-20');
+
+            const consultation = await service.create(
+                makeCreateDto({
+                    type: 'consultation',
+                    examDeliveryForecastDate: '2026-12-20',
+                    startsAt: new Date('2026-12-16T14:00:00.000Z'),
+                    endsAt: new Date('2026-12-16T14:30:00.000Z'),
+                }),
+                DOCTOR_A_ID,
+            );
+            expect(consultation.examDeliveryForecastDate).toBeNull();
+
+            const updated = await service.update(
+                exam.id,
+                {
+                    expectedUpdatedAt: exam.updatedAt,
+                    type: 'consultation',
+                },
+                DOCTOR_A_ID,
+            );
+            expect(updated.examDeliveryForecastDate).toBeNull();
         });
     });
 });

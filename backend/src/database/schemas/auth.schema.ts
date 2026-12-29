@@ -22,6 +22,9 @@ export const users = pgTable(
         professionalCouncilState: varchar('professional_council_state', { length: 2 }),
         professionalCouncilNumber: varchar('professional_council_number', { length: 30 }),
         professionalRqe: varchar('professional_rqe', { length: 30 }),
+        professionalCouncilDocumentUploadId: uuid('professional_council_document_upload_id')
+            .unique()
+            .references((): AnyPgColumn => uploads.id, { onDelete: 'set null' }),
 
         // Credenciais
         email: varchar('email', { length: 255 }).notNull().unique(),

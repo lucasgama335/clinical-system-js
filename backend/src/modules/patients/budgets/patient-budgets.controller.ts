@@ -56,6 +56,13 @@ export class PatientBudgetsController {
         return res.status(200).json(result);
     };
 
+    sendToDentalFollowup = async (req: Request, res: Response): Promise<Response> => {
+        const { id, budgetId } = getValidatedParams<{ id: string; budgetId: string }>(req);
+        const result = await this.budgetsService.sendToDentalFollowup(id, budgetId, req.user.id);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).json(result);
+    };
+
     reject = async (req: Request, res: Response): Promise<Response> => {
         const { id, budgetId } = getValidatedParams<{ id: string; budgetId: string }>(req);
         const payload = req.body as RejectPatientBudgetDTO;

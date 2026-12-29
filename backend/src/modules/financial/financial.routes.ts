@@ -22,6 +22,7 @@ import {
     updateFinancialOrderSchema,
 } from './schemas/financial-orders.schemas';
 import {
+    clinicalServiceOptionsQuerySchema,
     clinicalServicesListQuerySchema,
     createClinicalServiceSchema,
     createPaymentMethodSchema,
@@ -36,6 +37,26 @@ import {
 export const financialRoutes = Router();
 
 // Catálogo de Serviços Clínicos
+financialRoutes.get(
+    '/services/options',
+    authorizeAny([
+        PERMISSIONS.SERVICES_SHOW,
+        PERMISSIONS.SERVICES_SHOW_ALL,
+        PERMISSIONS.SERVICES_MANAGE,
+        PERMISSIONS.FINANCIAL_SETTINGS_MANAGE,
+        PERMISSIONS.FINANCIAL_SHOW_ALL,
+        PERMISSIONS.FINANCIAL_CREATE,
+        PERMISSIONS.APPOINTMENTS_CREATE,
+        PERMISSIONS.APPOINTMENTS_UPDATE,
+        PERMISSIONS.BUDGETS_SHOW,
+        PERMISSIONS.BUDGETS_MANAGE,
+        PERMISSIONS.BUDGETS_MANAGE_ALL,
+    ]),
+    financialLimiters.readUser.middleware,
+    validateQueryMiddleware(clinicalServiceOptionsQuerySchema),
+    financialSettingsController.listServiceOptions,
+);
+
 financialRoutes.get(
     '/services',
     authorizeAny([

@@ -1,3 +1,4 @@
+import { getSystemLogoPng } from '@/common/branding/system-logo';
 import type { BudgetContractSnapshotJson, BudgetRichTextDocumentJson, BudgetRichTextNodeJson, BudgetRichTextMarkJson } from '@/database/schema';
 import { env } from '@/env';
 import {
@@ -204,6 +205,12 @@ function addHeader(doc: PDFKit.PDFDocument, title: string, snapshot: BudgetContr
     const left = doc.page.margins.left;
     const contentWidth = doc.page.width - left - doc.page.margins.right;
     const clinicName = snapshot.clinic.name.trim() || env.CLINIC_NAME;
+    const logo = getSystemLogoPng();
+    if (logo) {
+        const logoHeight = 40;
+        doc.image(logo, left, doc.y, { height: logoHeight });
+        doc.y += logoHeight + 10;
+    }
     doc.font('Helvetica-Bold').fontSize(14).fillColor(COLOR_TEXT).text(clinicName, left, doc.y, { width: contentWidth });
     doc.moveDown(0.55);
     doc.font('Helvetica-Bold').fontSize(14).fillColor(COLOR_TEXT).text(title, left, doc.y, { width: contentWidth });

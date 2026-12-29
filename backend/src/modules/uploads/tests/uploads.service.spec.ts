@@ -722,6 +722,63 @@ describe('[UNIT TEST]: Módulo de Uploads - Service', () => {
             expect(storage.objects.has(newKey)).toBe(false);
             expect(storage.objects.has(upload.storageKey)).toBe(true);
         });
+
+        it('deve validar conteúdo e mover PDF de documento do conselho para nova chave sem processamento de imagem', async () => {
+            const pdfBuffer = Buffer.from('%PDF-1.4\nconteudo do documento');
+            const upload = await seedUpload({
+                purpose: 'professional_council_document',
+                storageKey: 'professional_council_document/2026/12/staging.pdf',
+                originalFilename: 'carteira.pdf',
+                mimeType: 'application/pdf',
+                sizeBytes: pdfBuffer.byteLength,
+            });
+            await storage.putObject(upload.storageKey, pdfBuffer, 'application/pdf');
+
+            const result = await service.completeUpload({ uploadId: upload.id, actorId: ACTOR_UUID });
+
+            expect(result).toMatchObject({
+                id: upload.id,
+                purpose: 'professional_council_document',
+                status: 'ready',
+                originalFilename: 'carteira.pdf',
+                mimeType: 'application/pdf',
+                contentUrl: `/api/uploads/${upload.id}/content`,
+            });
+            const stored = repository.items[0];
+            expect(stored.storageKey).toMatch(
+                /^professional_council_document\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.pdf$/,
+            );
+            expect(storage.objects.has(upload.storageKey)).toBe(false);
+            expect(storage.objects.has(stored.storageKey)).toBe(true);
+            expect(vi.mocked(processImage)).not.toHaveBeenCalled();
+        });
+
+        it('deve descartar documento do conselho com conteúdo incompatível', async () => {
+            const invalidPdf = Buffer.from('nao-e-um-pdf');
+            const upload = await seedUpload({
+                purpose: 'professional_council_document',
+                storageKey: 'professional_council_document/2026/12/staging.pdf',
+                originalFilename: 'carteira.pdf',
+                mimeType: 'application/pdf',
+                sizeBytes: invalidPdf.byteLength,
+            });
+            await storage.putObject(upload.storageKey, invalidPdf, 'application/pdf');
+
+            await expect(
+                service.completeUpload({ uploadId: upload.id, actorId: ACTOR_UUID }),
+            ).rejects.toMatchObject({ statusCode: 415, code: 'UPLOAD_MIME_MISMATCH' });
+
+            expect(repository.items[0].status).toBe('deleted');
+            expect(auditLogger.recordBestEffort).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    action: AUDIT_ACTIONS.UPLOAD_DISCARDED,
+                    metadata: {
+                        purpose: 'professional_council_document',
+                        reason: 'invalid_professional_council_document_content',
+                    },
+                }),
+            );
+        });
     });
 
     describe('[method]: #getUploadContent', () => {

@@ -79,6 +79,20 @@ const optionalNullableNotesField = z.preprocess(
     z.union([z.string().trim().max(500, 'As observações devem ter no máximo 500 caracteres.'), z.null()]).optional(),
 );
 
+const optionalNullableExamDeliveryForecastDateField = z.preprocess(
+    emptyStringToNull,
+    z
+        .union([
+            z
+                .string()
+                .trim()
+                .regex(ISO_DATE_REGEX, 'A previsão de entrega do exame deve estar no formato YYYY-MM-DD.')
+                .refine((val) => parseIsoCalendarDate(val) !== null, 'Informe uma previsão de entrega do exame válida.'),
+            z.null(),
+        ])
+        .optional(),
+);
+
 function validateTimeRange(startsAt: Date, endsAt: Date, ctx: z.RefinementCtx): void {
     const durationMinutes = (endsAt.getTime() - startsAt.getTime()) / (60 * 1000);
     if (durationMinutes <= 0) {
@@ -151,6 +165,7 @@ export const createAppointmentSchema = z
                 message: 'Situação de agendamento inválida.',
             })
             .default('scheduled'),
+        examDeliveryForecastDate: optionalNullableExamDeliveryForecastDateField.default(null),
         notes: optionalNullableNotesField.default(null),
         allowOverbooking: z.boolean().default(false),
     })
@@ -184,6 +199,7 @@ export const updateAppointmentSchema = z
                 message: 'Situação de agendamento inválida.',
             })
             .optional(),
+        examDeliveryForecastDate: optionalNullableExamDeliveryForecastDateField,
         notes: optionalNullableNotesField,
         allowOverbooking: z.boolean().optional(),
     })

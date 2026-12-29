@@ -114,6 +114,7 @@ function mapRowToAppointmentView(row: {
         inProgressAt: appointment.inProgressAt,
         completedAt: appointment.completedAt,
         attendanceDurationSeconds: appointment.attendanceDurationSeconds,
+        examDeliveryForecastDate: appointment.examDeliveryForecastDate ?? null,
         notes: appointment.notes,
         createdById: appointment.createdById,
         updatedById: appointment.updatedById,

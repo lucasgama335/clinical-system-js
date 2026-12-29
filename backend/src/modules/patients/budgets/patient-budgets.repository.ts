@@ -1,11 +1,15 @@
+import { escapeLikePattern } from '@/common/utils/escape-like';
 import { DatabaseType, TransactionClient } from '@/database';
 import {
+    dentalFollowups,
     financialOrders,
     patientBudgetContracts,
     patientBudgetItems,
     patientBudgets,
     patients,
 } from '@/database/schema';
+import { buildScopedPatientAccessCondition } from '@/modules/patients/registration/patients.repository';
+import type { PatientListAccessScope } from '@/modules/patients/registration/patients.types';
 import type {
     BudgetAccessSubject,
     BudgetContractUpsertPersistenceInput,
@@ -17,7 +21,7 @@ import type {
     PatientBudgetRow,
     PatientBudgetStatus,
 } from './patient-budgets.types';
-import { and, asc, desc, eq, exists, inArray, isNull, max, or, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, exists, ilike, inArray, isNull, max, or, sql, type SQL } from 'drizzle-orm';
 
 export interface BudgetItemPersistenceInput {
     sortOrder: number;
@@ -73,11 +77,26 @@ export interface PatientBudgetStatusPatch {
 
 export type PatientBudgetsScope = { scope: 'all' } | { scope: 'scoped'; actorId: string };
 
+export interface UnapprovedDentalBudgetsQuery {
+    patient?: string;
+    treatment?: string;
+    page: number;
+    limit: number;
+    scope: PatientBudgetsScope;
+    patientAccessScope?: PatientListAccessScope;
+}
+
+export interface UnapprovedDentalBudgetResult {
+    record: PatientBudgetListRecord;
+    patientName: string;
+}
+
 export interface IPatientBudgetsRepository {
     transaction<T>(fn: (tx: TransactionClient) => Promise<T>): Promise<T>;
     lockPatientForNumbering(patientId: string, tx: TransactionClient): Promise<boolean>;
     nextNumber(patientId: string, tx: TransactionClient): Promise<number>;
     findManyByPatient(patientId: string, scope: PatientBudgetsScope): Promise<PatientBudgetListRecord[]>;
+    findPendingDentalBudgets(filters: UnapprovedDentalBudgetsQuery): Promise<{ rows: UnapprovedDentalBudgetResult[]; total: number }>;
     findById(patientId: string, budgetId: string, db?: DatabaseType | TransactionClient): Promise<PatientBudgetListRecord | null>;
     findRowByIdForUpdate(budgetId: string, tx: TransactionClient): Promise<PatientBudgetRow | null>;
     create(data: CreatePatientBudgetPersistenceInput, items: readonly BudgetItemPersistenceInput[], tx: TransactionClient): Promise<PatientBudgetListRecord>;
@@ -119,7 +138,7 @@ export class DrizzlePatientBudgetsRepository implements IPatientBudgetsRepositor
     private async hydrate(rows: PatientBudgetRow[], db: Executor): Promise<PatientBudgetListRecord[]> {
         if (rows.length === 0) return [];
         const budgetIds = rows.map((row) => row.id);
-        const [itemRows, orderRows, contractRows] = await Promise.all([
+        const [itemRows, orderRows, contractRows, followupCountRows] = await Promise.all([
             db
                 .select()
                 .from(patientBudgetItems)
@@ -143,6 +162,14 @@ export class DrizzlePatientBudgetsRepository implements IPatientBudgetsRepositor
                 })
                 .from(patientBudgetContracts)
                 .where(inArray(patientBudgetContracts.budgetId, budgetIds)),
+            db
+                .select({
+                    budgetId: dentalFollowups.budgetId,
+                    total: sql<number>`count(*)::int`,
+                })
+                .from(dentalFollowups)
+                .where(inArray(dentalFollowups.budgetId, budgetIds))
+                .groupBy(dentalFollowups.budgetId),
         ]);
 
         const itemsByBudget = new Map<string, PatientBudgetItemRow[]>();
@@ -165,12 +192,19 @@ export class DrizzlePatientBudgetsRepository implements IPatientBudgetsRepositor
         for (const contract of contractRows) {
             contractByBudget.set(contract.budgetId, { id: contract.id, generatedAt: contract.generatedAt });
         }
+        const followupCountByBudget = new Map<string, number>();
+        for (const row of followupCountRows) {
+            if (row.budgetId) {
+                followupCountByBudget.set(row.budgetId, Number(row.total ?? 0));
+            }
+        }
 
         return rows.map((budget) => ({
             budget,
             items: itemsByBudget.get(budget.id) ?? [],
             financialOrder: orderByBudget.get(budget.id) ?? null,
             contract: contractByBudget.get(budget.id) ?? null,
+            dentalFollowupCount: followupCountByBudget.get(budget.id) ?? 0,
         }));
     }
 
@@ -199,6 +233,91 @@ export class DrizzlePatientBudgetsRepository implements IPatientBudgetsRepositor
             .orderBy(desc(patientBudgets.issueDate), desc(patientBudgets.number))
             .limit(200);
         return this.hydrate(rows, this.db);
+    }
+
+    async findPendingDentalBudgets(filters: UnapprovedDentalBudgetsQuery): Promise<{ rows: UnapprovedDentalBudgetResult[]; total: number }> {
+        const conditions: SQL[] = [eq(patientBudgets.status, 'pending')];
+        conditions.push(
+            exists(
+                this.db
+                    .select({ id: patientBudgetItems.id })
+                    .from(patientBudgetItems)
+                    .where(and(eq(patientBudgetItems.budgetId, patientBudgets.id), eq(patientBudgetItems.serviceType, 'odontologia'))),
+            ),
+        );
+        if (filters.scope.scope === 'scoped') {
+            const actorId = filters.scope.actorId;
+            const realizanteCondition = exists(
+                this.db
+                    .select({ id: patientBudgetItems.id })
+                    .from(patientBudgetItems)
+                    .where(and(eq(patientBudgetItems.budgetId, patientBudgets.id), eq(patientBudgetItems.professionalId, actorId))),
+            );
+            conditions.push(
+                or(
+                    eq(patientBudgets.createdById, actorId),
+                    eq(patientBudgets.responsibleProfessionalId, actorId),
+                    realizanteCondition,
+                )!,
+            );
+        }
+        if (filters.patientAccessScope?.scope === 'scoped') {
+            conditions.push(buildScopedPatientAccessCondition(this.db, filters.patientAccessScope.actorId));
+        }
+        if (filters.patient) {
+            const pattern = `%${escapeLikePattern(filters.patient)}%`;
+            conditions.push(or(ilike(patients.fullName, pattern), ilike(patients.socialName, pattern))!);
+        }
+        if (filters.treatment) {
+            const pattern = `%${escapeLikePattern(filters.treatment)}%`;
+            conditions.push(
+                or(
+                    ilike(patientBudgets.description, pattern),
+                    exists(
+                        this.db
+                            .select({ id: patientBudgetItems.id })
+                            .from(patientBudgetItems)
+                            .where(
+                                and(
+                                    eq(patientBudgetItems.budgetId, patientBudgets.id),
+                                    eq(patientBudgetItems.serviceType, 'odontologia'),
+                                    ilike(patientBudgetItems.serviceName, pattern),
+                                ),
+                            ),
+                    ),
+                )!,
+            );
+        }
+        const where = and(...conditions);
+        const offset = (filters.page - 1) * filters.limit;
+        const patientNameSql = sql<string>`COALESCE(NULLIF(TRIM(${patients.socialName}), ''), ${patients.fullName}, '')`;
+        const [rows, totalRows] = await Promise.all([
+            this.db
+                .select({ budget: patientBudgets, patientName: patientNameSql })
+                .from(patientBudgets)
+                .leftJoin(patients, eq(patientBudgets.patientId, patients.id))
+                .where(where)
+                .orderBy(desc(patientBudgets.issueDate), desc(patientBudgets.number), desc(patientBudgets.id))
+                .limit(filters.limit)
+                .offset(offset),
+            this.db
+                .select({ total: count() })
+                .from(patientBudgets)
+                .leftJoin(patients, eq(patientBudgets.patientId, patients.id))
+                .where(where),
+        ]);
+        const hydrated = await this.hydrate(
+            rows.map((row) => row.budget),
+            this.db,
+        );
+        const patientNameByBudgetId = new Map(rows.map((row) => [row.budget.id, row.patientName]));
+        return {
+            rows: hydrated.map((record) => ({
+                record,
+                patientName: patientNameByBudgetId.get(record.budget.id) ?? '',
+            })),
+            total: Number(totalRows[0]?.total ?? 0),
+        };
     }
 
     async findById(patientId: string, budgetId: string, db: Executor = this.db): Promise<PatientBudgetListRecord | null> {

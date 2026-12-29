@@ -183,4 +183,87 @@ describe('[UNIT TEST]: Módulo Financeiro - ClinicalServicesService', () => {
         const brunoScoped = await service.list({ page: 1, limit: 20, forProfessionalId: PROF_BRUNO_ID }, MANAGER_ID);
         expect(brunoScoped.services.map((s) => s.id).sort()).toEqual([globalSvc.id, brunoOnlySvc.id].sort());
     });
+
+    it('listForSelection deve retornar somente ativos e aplicar escopo no servidor conforme services:show-all', async () => {
+        const globalSvc = await service.create(
+            {
+                name: 'Sessão Global',
+                category: 'session',
+                cashPriceCents: 10000,
+                installmentPriceCents: 11000,
+            },
+            MANAGER_ID,
+        );
+        const odontoSvc = await service.create(
+            {
+                name: 'Limpeza Odontológica',
+                category: 'procedure',
+                departmentIds: [DEPT_ODONTO_ID],
+                cashPriceCents: 18000,
+                installmentPriceCents: 20000,
+            },
+            MANAGER_ID,
+        );
+        const brunoSvc = await service.create(
+            {
+                name: 'Pilates Clínico',
+                category: 'session',
+                professionalIds: [PROF_BRUNO_ID],
+                cashPriceCents: 16000,
+                installmentPriceCents: 18000,
+            },
+            MANAGER_ID,
+        );
+        await service.create(
+            {
+                name: 'Serviço Inativo',
+                category: 'consultation',
+                cashPriceCents: 9000,
+                installmentPriceCents: 9500,
+                isActive: false,
+            },
+            MANAGER_ID,
+        );
+
+        const showAllUserId = '55555555-5555-4555-8555-555555555555';
+        const globalAdminId = '66666666-6666-4666-8666-666666666666';
+        permissionsByUser.set(showAllUserId, [PERMISSIONS.SERVICES_SHOW_ALL]);
+        permissionsByUser.set(globalAdminId, [PERMISSIONS.ALL]);
+
+        // Com services:show-all, ignora o escopo enviado e retorna todo o catálogo ativo.
+        const showAllList = await service.listForSelection(
+            { page: 1, limit: 20, forProfessionalId: PROF_ANA_ID, forDepartmentId: DEPT_ODONTO_ID, isActive: false },
+            showAllUserId,
+        );
+        expect(showAllList.services.map((s) => s.id).sort()).toEqual([globalSvc.id, odontoSvc.id, brunoSvc.id].sort());
+
+        const superAdminList = await service.listForSelection(
+            { page: 1, limit: 20, forProfessionalId: PROF_ANA_ID },
+            globalAdminId,
+        );
+        expect(superAdminList.services.map((s) => s.id).sort()).toEqual([globalSvc.id, odontoSvc.id, brunoSvc.id].sort());
+
+        // Sem a permissão, respeita o escopo informado (serviços vinculados + sem vínculo).
+        const anaScoped = await service.listForSelection(
+            { page: 1, limit: 20, forProfessionalId: PROF_ANA_ID },
+            RECEPTIONIST_ID,
+        );
+        expect(anaScoped.services.map((s) => s.id).sort()).toEqual([globalSvc.id, odontoSvc.id].sort());
+
+        const brunoScoped = await service.listForSelection(
+            { page: 1, limit: 20, forProfessionalId: PROF_BRUNO_ID },
+            RECEPTIONIST_ID,
+        );
+        expect(brunoScoped.services.map((s) => s.id).sort()).toEqual([globalSvc.id, brunoSvc.id].sort());
+
+        // Sem contexto e sem a permissão, retorna apenas serviços sem vínculo.
+        const unlinked = await service.listForSelection({ page: 1, limit: 20 }, RECEPTIONIST_ID);
+        expect(unlinked.services.map((s) => s.id)).toEqual([globalSvc.id]);
+    });
+
+    it('listForSelection deve validar ator autenticado', async () => {
+        await expect(service.listForSelection({ page: 1, limit: 20 }, '')).rejects.toMatchObject({
+            statusCode: 401,
+        });
+    });
 });

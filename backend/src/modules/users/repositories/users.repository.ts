@@ -16,6 +16,7 @@ const SAFE_USER_COLUMNS = {
     professionalCouncilState: users.professionalCouncilState,
     professionalCouncilNumber: users.professionalCouncilNumber,
     professionalRqe: users.professionalRqe,
+    professionalCouncilDocumentUploadId: users.professionalCouncilDocumentUploadId,
     avatarUploadId: users.avatarUploadId,
     email: users.email,
     isEmailConfirmed: users.isEmailConfirmed,
@@ -45,6 +46,7 @@ export interface IUsersRepository {
     create(data: CreateUserDTO, grantedById?: string, db?: TransactionClient): Promise<User>;
     update(userId: string, data: UpdateUserDTO, db?: TransactionClient): Promise<User | null>;
     updateAvatar(userId: string, avatarUploadId: string | null, db?: TransactionClient): Promise<User | null>;
+    updateProfessionalCouncilDocument(userId: string, uploadId: string | null, db?: TransactionClient): Promise<User | null>;
     delete(userId: string, db?: TransactionClient): Promise<void>;
     isUserSuperAdmin(userId: string): Promise<boolean>;
     isUserActive(userId: string, db?: TransactionClient): Promise<boolean>;
@@ -203,6 +205,22 @@ export class DrizzleUsersRepository implements IUsersRepository {
         }
         const executor = db || this.db;
         const [result] = await executor.update(users).set({ avatarUploadId, updatedAt: new Date() }).where(eq(users.id, userId)).returning();
+        return result || null;
+    }
+
+    async updateProfessionalCouncilDocument(userId: string, uploadId: string | null, db?: TransactionClient): Promise<User | null> {
+        if (!UUID_REGEX.test(userId)) {
+            return null;
+        }
+        if (uploadId !== null && !UUID_REGEX.test(uploadId)) {
+            return null;
+        }
+        const executor = db || this.db;
+        const [result] = await executor
+            .update(users)
+            .set({ professionalCouncilDocumentUploadId: uploadId, updatedAt: new Date() })
+            .where(eq(users.id, userId))
+            .returning();
         return result || null;
     }
 

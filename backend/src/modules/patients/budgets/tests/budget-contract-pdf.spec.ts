@@ -1,3 +1,4 @@
+import { getSystemLogoPng } from '@/common/branding/system-logo';
 import { describe, expect, it } from 'vitest';
 import { buildDefaultContractSignatures, renderBudgetContractPdf } from '../pdf/budget-contract-pdf';
 import type { BudgetContractSnapshotJson } from '../patient-budgets.types';
@@ -60,6 +61,13 @@ describe('[UNIT TEST]: Contrato de orçamento - PDF', () => {
         expect(Buffer.isBuffer(buffer)).toBe(true);
         expect(buffer.subarray(0, 5).toString('utf8')).toBe('%PDF-');
         expect(buffer.byteLength).toBeGreaterThan(1000);
+        expect(buffer.toString('latin1')).toContain('/Subtype /Image');
+    });
+
+    it('carrega a logo do sistema em PNG para o cabeçalho do contrato', () => {
+        const logo = getSystemLogoPng();
+        expect(logo).not.toBeNull();
+        expect(logo!.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBe(true);
     });
 
     it('gera contrato com várias páginas, cabeçalho de continuação e resumo incorporado ao texto', async () => {

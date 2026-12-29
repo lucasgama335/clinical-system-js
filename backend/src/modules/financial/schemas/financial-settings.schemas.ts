@@ -59,6 +59,19 @@ export const clinicalServicesListQuerySchema = createPaginationSchema(20, 200, 2
     isActive: optionalBooleanQuerySchema,
 });
 
+export const clinicalServiceOptionsQuerySchema = createPaginationSchema(20, 200, 200).extend({
+    search: z
+        .string()
+        .trim()
+        .max(120, 'O termo de busca deve ter no máximo 120 caracteres.')
+        .optional()
+        .transform((val) => (val === '' ? undefined : val)),
+    category: z.enum(clinicalServiceCategory.enumValues, { message: 'Categoria de serviço inválida.' }).optional(),
+    serviceType: z.enum(clinicalServiceType.enumValues, { message: 'Tipo de serviço inválido.' }).optional(),
+    forProfessionalId: z.uuid('O ID do profissional não é um UUID válido.').optional(),
+    forDepartmentId: z.uuid('O ID do departamento não é um UUID válido.').optional(),
+});
+
 export const createClinicalServiceSchema = z.object({
     name: clinicalServiceNameSchema,
     category: z.enum(clinicalServiceCategory.enumValues, { message: 'Categoria de serviço inválida.' }),
@@ -312,5 +325,6 @@ export const upsertProfessionalCommissionSchema = z
     });
 
 export type ClinicalServicesListQuery = z.infer<typeof clinicalServicesListQuerySchema>;
+export type ClinicalServiceOptionsQuery = z.infer<typeof clinicalServiceOptionsQuerySchema>;
 export type PaymentMethodsListQuery = z.infer<typeof paymentMethodsListQuerySchema>;
 export type ProfessionalCommissionsListQuery = z.infer<typeof professionalCommissionsListQuerySchema>;

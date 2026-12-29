@@ -2,6 +2,7 @@ import { formatProfessionalCouncilLabel } from '@/common/constants/health-counci
 import { PERMISSIONS } from '@/common/constants/permissions';
 import { AppError } from '@/common/exceptions/AppError';
 import { assertActorId } from '@/common/utils/assert-actor-id';
+import type { TransactionClient } from '@/database';
 import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.service';
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import type { DocumentSignatureDeleteGuard, DocumentSignatureSummaryDTO, DocumentSignatureSummaryProvider } from '@/modules/document-signatures/document-signatures.types';
@@ -29,14 +30,17 @@ import {
     isValidDentalRegionCode,
     resolveBudgetCapabilities,
 } from './patient-budgets.domain';
+import type { IBudgetDentalFollowupGateway, BudgetDentalFollowupItemInput } from './patient-budgets.dental-followup-gateway';
 import type { IBudgetFinancialOrderGateway } from './patient-budgets.gateway';
 import type { IPatientBudgetContractsRepository, IPatientBudgetsRepository, BudgetItemPersistenceInput } from './patient-budgets.repository';
+import { DENTAL_REGION_LABELS } from './patient-budgets.types';
 import type { CreatePatientBudgetDTO, RejectPatientBudgetDTO, SavePatientBudgetContractDTO, UpdatePatientBudgetDTO } from './patient-budgets.schemas';
 import type {
     BudgetCapabilities,
     BudgetContractEditableInput,
     BudgetContractSnapshotJson,
     BudgetDentalRegionJson,
+    DentalRegionCode,
     PatientBudgetContractRow,
     PatientBudgetContractView,
     PatientBudgetDetailView,
@@ -62,6 +66,7 @@ export interface PatientBudgetsServiceDeps {
     signatureDeleteGuard?: DocumentSignatureDeleteGuard;
     uploadsService?: Pick<UploadsService, 'storeGeneratedFile' | 'releaseUpload' | 'deleteObjectAfterCommit'>;
     financialOrderGateway?: IBudgetFinancialOrderGateway;
+    dentalFollowupGateway?: IBudgetDentalFollowupGateway;
     odontogramRepository?: Pick<IPatientOdontogramRepository, 'delete'>;
     now?: () => Date;
 }
@@ -229,7 +234,7 @@ export class PatientBudgetsService {
         signatures?: Map<string, DocumentSignatureSummaryDTO | null>,
     ): Promise<PatientBudgetSummaryView> {
         const budget = record.budget;
-        const userNames = names ?? (await this.resolveUserNames([budget.approvedById, budget.rejectedById]));
+        const userNames = names ?? (await this.resolveUserNames([budget.approvedById, budget.rejectedById, budget.createdById]));
         const responsibleCouncils =
             councils ?? (await this.resolveResponsibleCouncils([budget.responsibleProfessionalId]));
         const signature = record.contract
@@ -281,6 +286,7 @@ export class PatientBudgetsService {
             capabilities,
             odontogramId: budget.odontogramId ?? null,
             hasDentalItems: record.items.some((item) => isDentalServiceType(item.serviceType)),
+            dentalFollowupCount: record.dentalFollowupCount,
             contract: record.contract
                 ? {
                       id: record.contract.id,
@@ -595,6 +601,136 @@ export class PatientBudgetsService {
         return { budget: await this.mapDetail(updated, patientId, capabilities) };
     }
 
+    private async approveBudgetInTransaction(
+        tx: TransactionClient,
+        input: {
+            patient: Patient;
+            patientId: string;
+            budgetId: string;
+            actorId: string;
+            now: Date;
+            permissions: readonly string[];
+        },
+    ): Promise<{ financialOrderId: string }> {
+        const { patient, patientId, budgetId, actorId, now, permissions } = input;
+        const gateway = this.deps.financialOrderGateway;
+        if (!gateway) {
+            throw new AppError('Integração financeira do orçamento não configurada.', 500, 'BUDGET_FINANCIAL_GATEWAY_UNAVAILABLE');
+        }
+        const locked = await this.deps.budgetsRepository.findRowByIdForUpdate(budgetId, tx);
+        if (!locked || locked.patientId !== patientId) throw new AppError('Orçamento não encontrado.', 404);
+        if (locked.status !== 'pending') {
+            throw new AppError('Este orçamento já foi aprovado ou reprovado por outro usuário. Recarregue os dados.', 409, 'BUDGET_INVALID_STATUS');
+        }
+        const fresh = await this.deps.budgetsRepository.findById(patientId, budgetId, tx);
+        if (!fresh) throw new AppError('Orçamento não encontrado.', 404);
+        if (fresh.budget.discountCents > 0 && !permissions.includes(PERMISSIONS.ALL) && !permissions.includes(PERMISSIONS.FINANCIAL_DISCOUNT)) {
+            throw new AppError('Você não possui permissão para aprovar orçamento com desconto.', 403, 'FINANCIAL_DISCOUNT_FORBIDDEN');
+        }
+        const fallbackProfessionalId = fresh.budget.responsibleProfessionalId;
+        const orderItems = fresh.items.map((item) => {
+            const professionalId = item.professionalId ?? fallbackProfessionalId;
+            if (!professionalId) {
+                throw new AppError(`O serviço "${item.serviceName}" não possui profissional realizante válido para gerar o lançamento financeiro.`, 409);
+            }
+            return {
+                serviceId: item.serviceId,
+                serviceName: item.serviceName,
+                category: item.category,
+                professionalId,
+                unitPriceCents: item.totalPriceCents,
+            };
+        });
+        const createdOrder = await gateway.createFromBudget(tx, {
+            budgetId,
+            patientId,
+            patientName: patient.socialName?.trim() || patient.fullName,
+            billingType: patient.coverageType === 'convenio' ? 'insurance' : 'private',
+            notes: `Orçamento #${fresh.budget.number} — ${fresh.budget.description}`.slice(0, 500),
+            occurredAt: now,
+            actorId,
+            discountCents: fresh.budget.discountCents,
+            items: orderItems,
+        });
+        await this.deps.budgetsRepository.updateStatus(
+            budgetId,
+            {
+                status: 'approved',
+                approvedAt: now,
+                approvedById: actorId,
+                rejectionReason: null,
+                rejectedAt: null,
+                rejectedById: null,
+                updatedById: actorId,
+            },
+            tx,
+        );
+        await this.auditLogger.record(
+            {
+                actorId,
+                action: AUDIT_ACTIONS.PATIENT_BUDGET_APPROVED,
+                entityType: 'patient_budget',
+                entityId: budgetId,
+                subjectId: patientId,
+                metadata: { totalCents: fresh.budget.totalCents, financialOrderId: createdOrder.id },
+            },
+            tx,
+        );
+        await this.timelineRecorder.record(
+            {
+                patientId,
+                actorId,
+                category: 'financial',
+                visibility: 'administrative',
+                action: PATIENT_TIMELINE_ACTIONS.PATIENT_BUDGET_APPROVED,
+                title: 'Orçamento aprovado',
+                summary: `Orçamento #${fresh.budget.number} — ${fresh.budget.description} • Total ${formatBrl(fresh.budget.totalCents)}. Lançamento financeiro criado.`,
+                entityType: 'patient_budget',
+                entityId: budgetId,
+                metadata: { financialOrderId: createdOrder.id },
+                occurredAt: now,
+            },
+            tx,
+        );
+        return { financialOrderId: createdOrder.id };
+    }
+
+    private buildDentalFollowupItems(record: PatientBudgetListRecord): BudgetDentalFollowupItemInput[] {
+        const fallbackProfessionalId = record.budget.responsibleProfessionalId;
+        return record.items
+            .filter((item) => isDentalServiceType(item.serviceType))
+            .map((item) => {
+                if (!item.serviceId) {
+                    throw new AppError(
+                        `O serviço odontológico "${item.serviceName}" não possui vínculo com o catálogo de serviços.`,
+                        400,
+                        'BUDGET_DENTAL_SERVICE_UNAVAILABLE',
+                    );
+                }
+                const professionalId = item.professionalId ?? fallbackProfessionalId;
+                if (!professionalId) {
+                    throw new AppError(
+                        `O serviço "${item.serviceName}" não possui profissional realizante válido para o FollowUp Odontológico.`,
+                        400,
+                        'BUDGET_DENTAL_PROFESSIONAL_UNAVAILABLE',
+                    );
+                }
+                const toothCodes = item.regions.filter((region) => region.kind === 'tooth').map((region) => region.code);
+                const regions = item.regions
+                    .filter((region) => region.kind === 'region')
+                    .map((region) => DENTAL_REGION_LABELS[region.code as DentalRegionCode] ?? region.code);
+                return {
+                    budgetItemId: item.id,
+                    serviceId: item.serviceId,
+                    serviceName: item.serviceName,
+                    professionalId,
+                    professionalName: item.professionalName,
+                    toothCodes,
+                    regions,
+                };
+            });
+    }
+
     async approve(patientId: string, budgetId: string, actorId: string): Promise<PatientBudgetResponse> {
         assertActorId(actorId);
         const { record, permissions } = await this.loadVisibleBudget(patientId, budgetId, actorId, 'manage', 'patient_budget_approve');
@@ -605,88 +741,101 @@ export class PatientBudgetsService {
         if (record.budget.discountCents > 0 && !permissions.includes(PERMISSIONS.ALL) && !permissions.includes(PERMISSIONS.FINANCIAL_DISCOUNT)) {
             throw new AppError('Você não possui permissão para aprovar orçamento com desconto.', 403, 'FINANCIAL_DISCOUNT_FORBIDDEN');
         }
-        const gateway = this.deps.financialOrderGateway;
-        if (!gateway) {
+        if (!this.deps.financialOrderGateway) {
             throw new AppError('Integração financeira do orçamento não configurada.', 500, 'BUDGET_FINANCIAL_GATEWAY_UNAVAILABLE');
         }
         const now = this.now();
 
         await this.deps.budgetsRepository.transaction(async (tx) => {
-            const locked = await this.deps.budgetsRepository.findRowByIdForUpdate(budgetId, tx);
-            if (!locked || locked.patientId !== patientId) throw new AppError('Orçamento não encontrado.', 404);
-            if (locked.status !== 'pending') {
-                throw new AppError('Este orçamento já foi aprovado ou reprovado por outro usuário. Recarregue os dados.', 409, 'BUDGET_INVALID_STATUS');
-            }
-            const fresh = await this.deps.budgetsRepository.findById(patientId, budgetId, tx);
-            if (!fresh) throw new AppError('Orçamento não encontrado.', 404);
-            const fallbackProfessionalId = fresh.budget.responsibleProfessionalId;
-            const orderItems = fresh.items.map((item) => {
-                const professionalId = item.professionalId ?? fallbackProfessionalId;
-                if (!professionalId) {
-                    throw new AppError(`O serviço "${item.serviceName}" não possui profissional realizante válido para gerar o lançamento financeiro.`, 409);
-                }
-                return {
-                    serviceId: item.serviceId,
-                    serviceName: item.serviceName,
-                    category: item.category,
-                    professionalId,
-                    unitPriceCents: item.totalPriceCents,
-                };
-            });
-            const createdOrder = await gateway.createFromBudget(tx, {
-                budgetId,
-                patientId,
-                patientName: patient.socialName?.trim() || patient.fullName,
-                billingType: patient.coverageType === 'convenio' ? 'insurance' : 'private',
-                notes: `Orçamento #${fresh.budget.number} — ${fresh.budget.description}`.slice(0, 500),
-                occurredAt: now,
-                actorId,
-                discountCents: fresh.budget.discountCents,
-                items: orderItems,
-            });
-            await this.deps.budgetsRepository.updateStatus(
-                budgetId,
-                {
-                    status: 'approved',
-                    approvedAt: now,
-                    approvedById: actorId,
-                    rejectionReason: null,
-                    rejectedAt: null,
-                    rejectedById: null,
-                    updatedById: actorId,
-                },
-                tx,
-            );
-            await this.auditLogger.record(
-                {
-                    actorId,
-                    action: AUDIT_ACTIONS.PATIENT_BUDGET_APPROVED,
-                    entityType: 'patient_budget',
-                    entityId: budgetId,
-                    subjectId: patientId,
-                    metadata: { totalCents: fresh.budget.totalCents, financialOrderId: createdOrder.id },
-                },
-                tx,
-            );
-            await this.timelineRecorder.record(
-                {
-                    patientId,
-                    actorId,
-                    category: 'financial',
-                    visibility: 'administrative',
-                    action: PATIENT_TIMELINE_ACTIONS.PATIENT_BUDGET_APPROVED,
-                    title: 'Orçamento aprovado',
-                    summary: `Orçamento #${fresh.budget.number} — ${fresh.budget.description} • Total ${formatBrl(fresh.budget.totalCents)}. Lançamento financeiro criado.`,
-                    entityType: 'patient_budget',
-                    entityId: budgetId,
-                    metadata: { financialOrderId: createdOrder.id },
-                    occurredAt: now,
-                },
-                tx,
-            );
+            await this.approveBudgetInTransaction(tx, { patient, patientId, budgetId, actorId, now, permissions });
         });
 
         return this.show(patientId, budgetId, actorId);
+    }
+
+    async sendToDentalFollowup(
+        patientId: string,
+        budgetId: string,
+        actorId: string,
+    ): Promise<{ budget: PatientBudgetDetailView; createdCount: number; existingCount: number; approvedNow: boolean }> {
+        assertActorId(actorId);
+        const { record, capabilities, permissions } = await this.loadVisibleBudget(
+            patientId,
+            budgetId,
+            actorId,
+            'manage',
+            'patient_budget_send_dental_followup',
+        );
+        const patient = await this.assertPatientExists(patientId);
+        const dentalGateway = this.deps.dentalFollowupGateway;
+        if (!dentalGateway) {
+            throw new AppError('Integração com o FollowUp Odontológico não configurada.', 500, 'DENTAL_FOLLOWUP_GATEWAY_UNAVAILABLE');
+        }
+        if (record.budget.status === 'rejected') {
+            throw new AppError('Orçamentos reprovados não podem ser enviados ao FollowUp Odontológico.', 409, 'BUDGET_INVALID_STATUS');
+        }
+        if (record.budget.status === 'pending' && record.budget.discountCents > 0 && !permissions.includes(PERMISSIONS.ALL) && !permissions.includes(PERMISSIONS.FINANCIAL_DISCOUNT)) {
+            throw new AppError('Você não possui permissão para aprovar orçamento com desconto.', 403, 'FINANCIAL_DISCOUNT_FORBIDDEN');
+        }
+        if (this.buildDentalFollowupItems(record).length === 0) {
+            throw new AppError('Este orçamento não possui serviços de odontologia.', 400, 'BUDGET_WITHOUT_DENTAL_ITEMS');
+        }
+        const now = this.now();
+
+        const result = await this.deps.budgetsRepository.transaction(async (tx) => {
+            const locked = await this.deps.budgetsRepository.findRowByIdForUpdate(budgetId, tx);
+            if (!locked || locked.patientId !== patientId) throw new AppError('Orçamento não encontrado.', 404);
+            if (locked.status === 'rejected') {
+                throw new AppError('Orçamentos reprovados não podem ser enviados ao FollowUp Odontológico.', 409, 'BUDGET_INVALID_STATUS');
+            }
+
+            let approvedNow = false;
+            let financialOrderId: string | null;
+            if (locked.status === 'pending') {
+                const approved = await this.approveBudgetInTransaction(tx, { patient, patientId, budgetId, actorId, now, permissions });
+                approvedNow = true;
+                financialOrderId = approved.financialOrderId;
+            } else if (locked.status === 'approved') {
+                const freshApproved = await this.deps.budgetsRepository.findById(patientId, budgetId, tx);
+                if (!freshApproved) throw new AppError('Orçamento não encontrado.', 404);
+                financialOrderId = freshApproved.financialOrder?.id ?? null;
+            } else {
+                throw new AppError('Este orçamento já foi aprovado ou reprovado por outro usuário. Recarregue os dados.', 409, 'BUDGET_INVALID_STATUS');
+            }
+
+            const fresh = await this.deps.budgetsRepository.findById(patientId, budgetId, tx);
+            if (!fresh) throw new AppError('Orçamento não encontrado.', 404);
+            const dentalItems = this.buildDentalFollowupItems(fresh);
+            if (dentalItems.length === 0) {
+                throw new AppError('Este orçamento não possui serviços de odontologia.', 400, 'BUDGET_WITHOUT_DENTAL_ITEMS');
+            }
+            const followupResult = await dentalGateway.createFromBudget(tx, {
+                patientId,
+                patientName: patient.socialName?.trim() || patient.fullName,
+                budgetId,
+                budgetNumber: fresh.budget.number,
+                budgetDescription: fresh.budget.description,
+                financialOrderId,
+                actorId,
+                items: dentalItems,
+            });
+            const updatedRecord = await this.deps.budgetsRepository.findById(patientId, budgetId, tx);
+            if (!updatedRecord) throw new AppError('Orçamento não encontrado.', 404);
+
+            return {
+                approvedNow,
+                createdCount: followupResult.createdCount,
+                existingCount: followupResult.existingCount,
+                record: updatedRecord,
+            };
+        });
+
+        return {
+            budget: await this.mapDetail(result.record, patientId, capabilities),
+            createdCount: result.createdCount,
+            existingCount: result.existingCount,
+            approvedNow: result.approvedNow,
+        };
     }
 
     async reject(patientId: string, budgetId: string, dto: RejectPatientBudgetDTO, actorId: string): Promise<PatientBudgetResponse> {

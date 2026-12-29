@@ -339,6 +339,67 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
             await expect(usersService.registerUser(makeCreateUserDTO(), SUPER_ADMIN_ID)).rejects.toThrow('Outbox insert failed');
             expect(mailProvider.notifyEnqueued).not.toHaveBeenCalled();
         });
+
+        it('deve vincular atomicamente o documento do conselho informado no cadastro', async () => {
+            const documentUploadId = '11111111-1111-4111-8111-111111111111';
+            const uploadsService = {
+                claimUpload: vi.fn(async (params: { uploadId: string; actorId: string; ownerEntityId: string }) => ({
+                    id: params.uploadId,
+                    uploadedById: params.actorId,
+                    ownerEntityType: 'user',
+                    ownerEntityId: params.ownerEntityId,
+                })),
+                releaseUpload: vi.fn(),
+                deleteObjectAfterCommit: vi.fn(),
+            };
+            const service = new UserService({
+                userRepository: usersRepository,
+                hashProvider,
+                tokenProvider,
+                mailProvider,
+                userPermissionsProvider,
+                userSessionRevocationProvider,
+                refreshTokenRepository,
+                loginAttemptsRepository,
+                userEmailConfirmationProvider,
+                uploadsService: uploadsService as unknown as IUserAvatarUploadManager,
+            });
+
+            const created = await service.registerUser(
+                makeCreateUserDTO({ professionalCouncilDocumentUploadId: documentUploadId }),
+                SUPER_ADMIN_ID,
+            );
+
+            expect(created.professionalCouncilDocumentUploadId).toBe(documentUploadId);
+            expect(created.professionalCouncilDocumentUrl).toBe(
+                `/api/uploads/${documentUploadId}/content`,
+            );
+            expect(uploadsService.claimUpload).toHaveBeenCalledWith(
+                {
+                    uploadId: documentUploadId,
+                    actorId: SUPER_ADMIN_ID,
+                    expectedPurpose: 'professional_council_document',
+                    ownerEntityType: 'user',
+                    ownerEntityId: created.id,
+                },
+                undefined,
+            );
+        });
+
+        it('deve retornar 500 quando o cadastro informar documento do conselho sem uploadsService configurado', async () => {
+            await expect(
+                usersService.registerUser(
+                    makeCreateUserDTO({
+                        professionalCouncilDocumentUploadId: '11111111-1111-4111-8111-111111111111',
+                    }),
+                    SUPER_ADMIN_ID,
+                ),
+            ).rejects.toMatchObject({
+                statusCode: 500,
+                code: 'UPLOAD_SERVICE_UNAVAILABLE',
+            });
+            expect(usersRepository.items).toHaveLength(0);
+        });
     });
 
     describe('[method]: #updateOwnProfile', () => {
@@ -1066,6 +1127,107 @@ describe('[UNIT TEST]: Módulo de Usuários - Service', () => {
             expect(uploadsService.releaseUpload).toHaveBeenCalledWith(
                 {
                     uploadId: PREVIOUS_AVATAR_UPLOAD_ID,
+                    expectedOwnerEntityType: 'user',
+                    expectedOwnerEntityId: target.id,
+                },
+                undefined,
+            );
+        });
+    });
+
+    describe('[method]: #professionalCouncilDocument (updateUserProfessionalCouncilDocument, removeUserProfessionalCouncilDocument)', () => {
+        const DOCUMENT_UPLOAD_ID = '11111111-1111-4111-8111-111111111111';
+
+        function createServices() {
+            const releasedRef = {
+                id: DOCUMENT_UPLOAD_ID,
+                storageDriver: 'local' as const,
+                storageKey: 'professional_council_document/2026/12/document.pdf',
+            };
+            const uploadsService = {
+                claimUpload: vi.fn(async (params: { uploadId: string; actorId: string; ownerEntityId: string }) => ({
+                    id: params.uploadId,
+                    uploadedById: params.actorId,
+                    ownerEntityType: 'user',
+                    ownerEntityId: params.ownerEntityId,
+                })),
+                releaseUpload: vi.fn().mockResolvedValue(releasedRef),
+                deleteObjectAfterCommit: vi.fn().mockResolvedValue(undefined),
+            };
+            const auditLogger = {
+                record: vi.fn().mockResolvedValue(undefined),
+                recordBestEffort: vi.fn().mockResolvedValue(undefined),
+            };
+            const service = new UserService({
+                userRepository: usersRepository,
+                hashProvider,
+                tokenProvider,
+                mailProvider,
+                userPermissionsProvider,
+                userSessionRevocationProvider,
+                refreshTokenRepository,
+                loginAttemptsRepository,
+                userEmailConfirmationProvider,
+                auditLogger: auditLogger as unknown as IAuditLogger,
+                uploadsService: uploadsService as unknown as IUserAvatarUploadManager,
+            });
+            return { service, uploadsService, auditLogger };
+        }
+
+        it('deve validar ator, existência do alvo e permissões antes de vincular ou remover documento', async () => {
+            const { service, uploadsService } = createServices();
+            const actor = await usersRepository.create(makeCreateUser());
+            const target = await usersRepository.create(makeCreateUser());
+            const superAdminTarget = await usersRepository.create(makeCreateUser({ isSuperUser: true }));
+
+            await expect(
+                service.updateUserProfessionalCouncilDocument(target.id, DOCUMENT_UPLOAD_ID, ''),
+            ).rejects.toMatchObject({ statusCode: 401 });
+            await expect(
+                service.updateUserProfessionalCouncilDocument('usuario-inexistente', DOCUMENT_UPLOAD_ID, actor.id),
+            ).rejects.toMatchObject({ statusCode: 404 });
+            await expect(
+                service.updateUserProfessionalCouncilDocument(superAdminTarget.id, DOCUMENT_UPLOAD_ID, actor.id),
+            ).rejects.toMatchObject({ statusCode: 403 });
+            await expect(
+                service.removeUserProfessionalCouncilDocument(target.id, ''),
+            ).rejects.toMatchObject({ statusCode: 401 });
+            await expect(
+                service.removeUserProfessionalCouncilDocument('usuario-inexistente', actor.id),
+            ).rejects.toMatchObject({ statusCode: 404 });
+            await expect(
+                service.removeUserProfessionalCouncilDocument(superAdminTarget.id, actor.id),
+            ).rejects.toMatchObject({ statusCode: 403 });
+            expect(uploadsService.claimUpload).not.toHaveBeenCalled();
+            expect(uploadsService.releaseUpload).not.toHaveBeenCalled();
+        });
+
+        it('deve permitir que o próprio alvo vincule e remova o documento', async () => {
+            const { service, uploadsService } = createServices();
+            const target = await usersRepository.create(makeCreateUser());
+
+            const updated = await service.updateUserProfessionalCouncilDocument(
+                target.id,
+                DOCUMENT_UPLOAD_ID,
+                target.id,
+            );
+            expect(updated.professionalCouncilDocumentUrl).toBe(
+                `/api/uploads/${DOCUMENT_UPLOAD_ID}/content`,
+            );
+            expect(uploadsService.claimUpload).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    expectedPurpose: 'professional_council_document',
+                    ownerEntityType: 'user',
+                    ownerEntityId: target.id,
+                }),
+                undefined,
+            );
+
+            const removed = await service.removeUserProfessionalCouncilDocument(target.id, target.id);
+            expect(removed.professionalCouncilDocumentUrl).toBeNull();
+            expect(uploadsService.releaseUpload).toHaveBeenCalledWith(
+                {
+                    uploadId: DOCUMENT_UPLOAD_ID,
                     expectedOwnerEntityType: 'user',
                     expectedOwnerEntityId: target.id,
                 },

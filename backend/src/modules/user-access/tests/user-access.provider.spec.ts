@@ -78,6 +78,7 @@ function buildUser(overrides: Partial<User> = {}): User {
         phone: null,
         birthDate: null,
         avatarUploadId: null,
+        professionalCouncilDocumentUploadId: null,
         professionalCouncilType: null,
         professionalCouncilState: null,
         professionalCouncilNumber: null,

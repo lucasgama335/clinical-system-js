@@ -34,7 +34,9 @@ export class InMemoryClinicalServicesRepository implements IClinicalServicesRepo
         if (filters.professionalId) {
             rows = rows.filter((item) => item.professionals.some((p) => p.id === filters.professionalId));
         }
-        if (filters.forProfessionalId || filters.forDepartmentId) {
+        if (filters.onlyUnlinked) {
+            rows = rows.filter((item) => item.departments.length === 0 && item.professionals.length === 0);
+        } else if (filters.forProfessionalId || filters.forDepartmentId) {
             const profDeptIds = filters.forProfessionalId ? (this.userDepartments.get(filters.forProfessionalId) ?? []) : [];
             const targetDeptIds = new Set<string>(profDeptIds);
             if (filters.forDepartmentId) {

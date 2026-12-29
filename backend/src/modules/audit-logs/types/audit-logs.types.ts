@@ -15,6 +15,8 @@ export const AUDIT_ACTIONS = {
     USER_UPDATED: 'user.updated',
     USER_AVATAR_UPDATED: 'user.avatar_updated',
     USER_AVATAR_REMOVED: 'user.avatar_removed',
+    USER_PROFESSIONAL_COUNCIL_DOCUMENT_UPDATED: 'user.professional_council_document_updated',
+    USER_PROFESSIONAL_COUNCIL_DOCUMENT_REMOVED: 'user.professional_council_document_removed',
     USER_EMAIL_CHANGED: 'user.email_changed',
     USER_DELETED: 'user.deleted',
     USER_EMAIL_CONFIRMED: 'user.email_confirmed',

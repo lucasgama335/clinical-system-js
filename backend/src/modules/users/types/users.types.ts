@@ -64,11 +64,13 @@ type BaseSafeUser = Omit<User, (typeof SENSITIVE_USER_FIELDS)[number]>;
 
 export type SafeUser = BaseSafeUser & {
     avatarUrl?: string | null;
+    professionalCouncilDocumentUrl?: string | null;
 };
 
 export type SafeUserListItem = Omit<BaseSafeUser, 'departments'> & {
     departments: UserDepartmentSummary[];
     avatarUrl?: string | null;
+    professionalCouncilDocumentUrl?: string | null;
 };
 
 export interface UsersFindManyResponse {
@@ -86,15 +88,22 @@ export interface PaginatedUsersResponse {
     };
 }
 
-export function toSafeUser<T extends Omit<BaseSafeUser, 'departments'>>(user: T): Omit<T, (typeof SENSITIVE_USER_FIELDS)[number]> & { avatarUrl: string | null } {
+export function toSafeUser<T extends Omit<BaseSafeUser, 'departments'>>(
+    user: T,
+): Omit<T, (typeof SENSITIVE_USER_FIELDS)[number]> & { avatarUrl: string | null; professionalCouncilDocumentUrl: string | null } {
     const clone = { ...user };
     for (const field of SENSITIVE_USER_FIELDS) {
         delete (clone as Record<string, unknown>)[field];
     }
     const avatarUploadId = typeof clone.avatarUploadId === 'string' && clone.avatarUploadId.length > 0 ? clone.avatarUploadId : null;
+    const professionalCouncilDocumentUploadId =
+        typeof clone.professionalCouncilDocumentUploadId === 'string' && clone.professionalCouncilDocumentUploadId.length > 0
+            ? clone.professionalCouncilDocumentUploadId
+            : null;
     return {
         ...clone,
         avatarUrl: avatarUploadId ? buildUploadContentUrl(avatarUploadId) : null,
+        professionalCouncilDocumentUrl: professionalCouncilDocumentUploadId ? buildUploadContentUrl(professionalCouncilDocumentUploadId) : null,
     };
 }
 

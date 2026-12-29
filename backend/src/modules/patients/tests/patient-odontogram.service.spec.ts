@@ -46,6 +46,7 @@ function makeBudgetRecord(serviceType: string | null = 'odontologia', toothCode 
             createdAt: now,
             updatedAt: now,
         },
+        dentalFollowupCount: 0,
         items: [
             {
                 id: '44444444-4444-4444-8444-444444444444',

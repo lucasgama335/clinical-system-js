@@ -450,6 +450,117 @@ describe('[UNIT TEST]: composition-root - e-mail e autorização de leitura de u
         });
     });
 
+    describe('uploadReadAuthorizers.professional_council_document', () => {
+        it('deve lançar erro de estado inconsistente quando owner não for user ou estiver ausente', async () => {
+            mocks.uploadsFindById.mockResolvedValue(
+                makeUploadRecord({
+                    purpose: 'professional_council_document',
+                    ownerEntityType: 'patient',
+                    ownerEntityId: PATIENT_ID,
+                }),
+            );
+
+            await expect(
+                uploadsService.getUploadContent({
+                    uploadId: UPLOAD_ID,
+                    actorId: ACTOR_ID,
+                    isEmailConfirmed: true,
+                }),
+            ).rejects.toThrow('estado inconsistente');
+
+            mocks.uploadsFindById.mockResolvedValue(
+                makeUploadRecord({
+                    purpose: 'professional_council_document',
+                    ownerEntityType: 'user',
+                    ownerEntityId: null,
+                }),
+            );
+
+            await expect(
+                uploadsService.getUploadContent({
+                    uploadId: UPLOAD_ID,
+                    actorId: ACTOR_ID,
+                    isEmailConfirmed: true,
+                }),
+            ).rejects.toThrow('estado inconsistente');
+            expect(mocks.storageGetObjectStream).not.toHaveBeenCalled();
+        });
+
+        it('deve permitir ao dono do documento sem consultar permissões', async () => {
+            mocks.uploadsFindById.mockResolvedValue(
+                makeUploadRecord({
+                    purpose: 'professional_council_document',
+                    ownerEntityId: ACTOR_ID,
+                }),
+            );
+
+            const content = await uploadsService.getUploadContent({
+                uploadId: UPLOAD_ID,
+                actorId: ACTOR_ID,
+                isEmailConfirmed: true,
+            });
+
+            expect(mocks.getPermissions).not.toHaveBeenCalled();
+            content.stream.destroy();
+        });
+
+        it.each([PERMISSIONS.ALL, PERMISSIONS.USERS_SHOW, PERMISSIONS.USERS_UPDATE])(
+            'deve permitir leitura por permissão %s',
+            async (permission) => {
+                mocks.uploadsFindById.mockResolvedValue(
+                    makeUploadRecord({
+                        purpose: 'professional_council_document',
+                        ownerEntityId: OTHER_USER_ID,
+                    }),
+                );
+                mocks.getPermissions.mockResolvedValue([permission]);
+
+                const content = await uploadsService.getUploadContent({
+                    uploadId: UPLOAD_ID,
+                    actorId: ACTOR_ID,
+                    isEmailConfirmed: true,
+                });
+
+                expect(mocks.getPermissions).toHaveBeenCalledWith(ACTOR_ID);
+                content.stream.destroy();
+            },
+        );
+
+        it('deve negar com 404 e auditar ACCESS_DENIED quando o ator não tem permissão', async () => {
+            mocks.uploadsFindById.mockResolvedValue(
+                makeUploadRecord({
+                    purpose: 'professional_council_document',
+                    ownerEntityId: OTHER_USER_ID,
+                }),
+            );
+            mocks.getPermissions.mockResolvedValue([PERMISSIONS.USERS_CREATE]);
+
+            await expect(
+                uploadsService.getUploadContent({
+                    uploadId: UPLOAD_ID,
+                    actorId: ACTOR_ID,
+                    isEmailConfirmed: true,
+                }),
+            ).rejects.toMatchObject({ statusCode: 404, code: 'UPLOAD_NOT_FOUND' });
+
+            expect(mocks.auditCreate).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    actorId: ACTOR_ID,
+                    action: AUDIT_ACTIONS.ACCESS_DENIED,
+                    status: 'failure',
+                    entityType: 'upload',
+                    entityId: UPLOAD_ID,
+                    subjectId: OTHER_USER_ID,
+                    metadata: {
+                        reason: 'professional_council_document_access_denied',
+                        purpose: 'professional_council_document',
+                    },
+                }),
+            );
+            expect(mocks.storageGetObjectStream).not.toHaveBeenCalled();
+        });
+    });
+
     describe('uploadReadAuthorizers.patient_avatar', () => {
         it('deve delegar a verificação de acesso ao PatientAccessPolicy', async () => {
             mocks.uploadsFindById.mockResolvedValue(

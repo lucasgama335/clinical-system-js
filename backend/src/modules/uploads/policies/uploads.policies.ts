@@ -11,6 +11,8 @@ export type AllowedImageMimeType = (typeof ALLOWED_IMAGE_MIME_TYPES)[number];
 
 export const ALLOWED_SIGNATURE_FILE_MIME_TYPES = ['application/pdf', ...ALLOWED_IMAGE_MIME_TYPES] as const;
 
+export const ALLOWED_COUNCIL_DOCUMENT_MIME_TYPES = ['application/pdf', ...ALLOWED_IMAGE_MIME_TYPES] as const;
+
 export const DOCX_MIME_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 export const ALLOWED_PATIENT_FILE_MIME_TYPES = [
@@ -34,6 +36,7 @@ export const MIME_TYPE_TO_EXTENSION: Readonly<Record<AllowedImageMimeType | 'app
 export const AVATAR_MAX_SIZE_BYTES = 5 * 1024 * 1024; // 5 MiB (5.242.880 bytes)
 export const SIGNATURE_FILE_MAX_SIZE_BYTES = 20 * 1024 * 1024; // 20 MiB (limite do plano profissional Autentique)
 export const PATIENT_FILE_MAX_SIZE_BYTES = 20 * 1024 * 1024; // 20 MiB
+export const COUNCIL_DOCUMENT_MAX_SIZE_BYTES = 10 * 1024 * 1024; // 10 MiB
 export const UPLOAD_ORIGINAL_FILENAME_MAX_LENGTH = 255;
 export const UPLOAD_STORAGE_KEY_MAX_LENGTH = 512;
 
@@ -97,6 +100,13 @@ export const UPLOAD_POLICIES: Readonly<Record<UploadPurpose, UploadPolicy>> = {
         ownerEntityType: 'patient',
         maxSizeBytes: SIGNATURE_FILE_MAX_SIZE_BYTES,
         allowedMimeTypes: ['application/pdf'],
+        imageProcessing: null,
+    },
+    professional_council_document: {
+        purpose: 'professional_council_document',
+        ownerEntityType: 'user',
+        maxSizeBytes: COUNCIL_DOCUMENT_MAX_SIZE_BYTES,
+        allowedMimeTypes: ALLOWED_COUNCIL_DOCUMENT_MIME_TYPES,
         imageProcessing: null,
     },
 };

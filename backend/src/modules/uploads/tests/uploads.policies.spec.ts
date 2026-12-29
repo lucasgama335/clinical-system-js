@@ -22,7 +22,7 @@ describe('[UNIT TEST]: Módulo de Uploads - Policies', () => {
             expect(policy.imageProcessing).toEqual(AVATAR_IMAGE_PROCESSING);
         }
 
-        expect(Object.keys(UPLOAD_POLICIES)).toEqual(['user_avatar', 'patient_avatar', 'document_signature_file', 'patient_file', 'budget_contract_file']);
+        expect(Object.keys(UPLOAD_POLICIES)).toEqual(['user_avatar', 'patient_avatar', 'document_signature_file', 'patient_file', 'budget_contract_file', 'professional_council_document']);
         expect(AVATAR_IMAGE_PROCESSING).toMatchObject({
             maxWidth: 512,
             maxHeight: 512,
@@ -35,6 +35,14 @@ describe('[UNIT TEST]: Módulo de Uploads - Policies', () => {
         const policy = getUploadPolicy('document_signature_file');
         expect(policy.ownerEntityType).toBe('patient');
         expect(policy.maxSizeBytes).toBe(20 * 1024 * 1024);
+        expect(policy.allowedMimeTypes).toEqual(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
+        expect(policy.imageProcessing).toBeNull();
+    });
+
+    it('deve definir política de documento do conselho com PDF/imagens, limite de 10 MB e dono usuário', () => {
+        const policy = getUploadPolicy('professional_council_document');
+        expect(policy.ownerEntityType).toBe('user');
+        expect(policy.maxSizeBytes).toBe(10 * 1024 * 1024);
         expect(policy.allowedMimeTypes).toEqual(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
         expect(policy.imageProcessing).toBeNull();
     });

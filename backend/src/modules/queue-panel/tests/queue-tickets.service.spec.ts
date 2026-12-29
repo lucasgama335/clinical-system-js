@@ -62,6 +62,7 @@ function makeAppointment(overrides: Partial<AppointmentRecord> = {}): Appointmen
         inProgressAt: null,
         completedAt: null,
         attendanceDurationSeconds: null,
+        examDeliveryForecastDate: null,
         notes: null,
         createdById: 'actor-1',
         updatedById: null,

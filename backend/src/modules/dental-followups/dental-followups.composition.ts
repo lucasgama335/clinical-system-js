@@ -5,6 +5,7 @@ import {
     dentalLabelsRepository,
     dentalLaboratoriesRepository,
     financialOrdersRepository,
+    patientBudgetsRepository,
     patientsRepository,
     userRepository,
 } from '@/database/repositories';
@@ -19,6 +20,7 @@ export const dentalFollowupsService = new DentalFollowupsService({
     usersRepository: userRepository,
     appointmentsRepository,
     financialOrdersRepository,
+    budgetsRepository: patientBudgetsRepository,
     userPermissionsProvider,
     patientAccessPolicy,
     auditLogger: auditLogsService,

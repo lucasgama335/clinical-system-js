@@ -8,7 +8,11 @@ describe('[UNIT TEST]: DentalFollowupsService access isolation', () => {
     const PATIENT_ID = '33333333-3333-4333-8333-333333333333';
     const FOLLOWUP_ID = '44444444-4444-4444-8444-444444444444';
 
-    function makeService(assertCanAccessPatient = vi.fn(async () => undefined), resolveListScope = vi.fn(async () => ({ scope: 'scoped' as const, actorId: ACTOR_ID }))) {
+    function makeService(
+        assertCanAccessPatient = vi.fn(async () => undefined),
+        resolveListScope = vi.fn(async () => ({ scope: 'scoped' as const, actorId: ACTOR_ID })),
+        permissions: string[] = ['dental-followups:show', 'dental-followups:manage'],
+    ) {
         const joinedRow = {
             id: FOLLOWUP_ID,
             patientId: PATIENT_ID,
@@ -50,6 +54,7 @@ describe('[UNIT TEST]: DentalFollowupsService access isolation', () => {
         };
 
         const findBoard = vi.fn(async () => []);
+        const findPendingDentalBudgets = vi.fn(async (): Promise<{ rows: unknown[]; total: number }> => ({ rows: [], total: 0 }));
         const patientsFindById = vi.fn(async () => ({ id: PATIENT_ID, fullName: 'Paciente Sigiloso' }));
         const service = new DentalFollowupsService({
             followupsRepository: {
@@ -68,10 +73,11 @@ describe('[UNIT TEST]: DentalFollowupsService access isolation', () => {
             usersRepository: { findById: vi.fn(async () => ({ id: ACTOR_ID, firstName: 'Dr', lastName: 'Um', email: 'dr@test.com', isActive: true })) } as never,
             appointmentsRepository: {} as never,
             financialOrdersRepository: {} as never,
-            userPermissionsProvider: { getPermissions: vi.fn(async () => ['dental-followups:show', 'dental-followups:manage']) },
+            budgetsRepository: { findPendingDentalBudgets } as never,
+            userPermissionsProvider: { getPermissions: vi.fn(async () => permissions) },
             patientAccessPolicy: { assertCanAccessPatient, resolveListScope },
         });
-        return { service, findBoard, patientsFindById, assertCanAccessPatient, resolveListScope };
+        return { service, findBoard, findPendingDentalBudgets, patientsFindById, assertCanAccessPatient, resolveListScope };
     }
 
     it('passa accessScope ao listar o quadro', async () => {
@@ -79,6 +85,108 @@ describe('[UNIT TEST]: DentalFollowupsService access isolation', () => {
         await service.getBoard({}, ACTOR_ID);
         expect(resolveListScope).toHaveBeenCalledWith(ACTOR_ID);
         expect(findBoard).toHaveBeenCalledWith({}, { scope: 'scoped', actorId: ACTOR_ID });
+    });
+
+    it('lista orçamentos pendentes com odontologia aplicando filtros, escopo e mapeando dentes/regiões', async () => {
+        const { service, findPendingDentalBudgets, resolveListScope } = makeService(
+            vi.fn(async () => undefined),
+            vi.fn(async () => ({ scope: 'scoped' as const, actorId: ACTOR_ID })),
+            ['dental-followups:show', 'budgets:manage'],
+        );
+        findPendingDentalBudgets.mockResolvedValue({
+            rows: [
+                {
+                    patientName: 'Maria Oliveira',
+                    record: {
+                        budget: {
+                            id: '99999999-9999-4999-8999-999999999999',
+                            patientId: PATIENT_ID,
+                            number: 3,
+                            description: 'Reabilitação oral',
+                            issueDate: '2026-12-29',
+                            dueDate: null,
+                            responsibleProfessionalId: OTHER_PROFESSIONAL_ID,
+                            responsibleProfessionalName: 'Dr. Outro',
+                            createdById: ACTOR_ID,
+                            discountCents: 0,
+                            totalCents: 10000,
+                        },
+                        items: [
+                            {
+                                id: 'item-1',
+                                serviceId: 'service-1',
+                                serviceName: 'Restauração',
+                                serviceType: 'odontologia',
+                                professionalId: OTHER_PROFESSIONAL_ID,
+                                professionalName: 'Dr. Outro',
+                                regions: [
+                                    { kind: 'tooth', code: '11', priceCents: null },
+                                    { kind: 'region', code: 'face', priceCents: null },
+                                ],
+                            },
+                            {
+                                id: 'item-2',
+                                serviceId: 'service-2',
+                                serviceName: 'Limpeza',
+                                serviceType: null,
+                                professionalId: OTHER_PROFESSIONAL_ID,
+                                professionalName: 'Dr. Outro',
+                                regions: [],
+                            },
+                        ],
+                        financialOrder: null,
+                        contract: null,
+                        dentalFollowupCount: 0,
+                    },
+                },
+            ],
+            total: 1,
+        });
+
+        const result = await service.listUnapprovedBudgets(
+            { page: 1, limit: 10, patient: 'Maria', treatment: 'Rest' },
+            ACTOR_ID,
+        );
+
+        expect(resolveListScope).toHaveBeenCalledWith(ACTOR_ID);
+        expect(findPendingDentalBudgets).toHaveBeenCalledWith({
+            patient: 'Maria',
+            treatment: 'Rest',
+            page: 1,
+            limit: 10,
+            scope: { scope: 'scoped', actorId: ACTOR_ID },
+            patientAccessScope: { scope: 'scoped', actorId: ACTOR_ID },
+        });
+        expect(result.meta).toEqual({ page: 1, limit: 10, total: 1, totalPages: 1 });
+        expect(result.budgets[0]).toMatchObject({
+            patientName: 'Maria Oliveira',
+            number: 3,
+            itemsCount: 2,
+            dentalItemsCount: 1,
+            capabilities: { canView: true, canManage: true },
+            canApprove: true,
+            dentalItems: [
+                {
+                    serviceName: 'Restauração',
+                    professionalName: 'Dr. Outro',
+                    toothCodes: ['11'],
+                    regions: ['Face'],
+                },
+            ],
+        });
+    });
+
+    it('exige permissão de orçamento para listar não aprovados', async () => {
+        const { service, findPendingDentalBudgets } = makeService();
+        await expect(
+            service.listUnapprovedBudgets(
+                { page: 1, limit: 10, patient: undefined, treatment: undefined },
+                ACTOR_ID,
+            ),
+        ).rejects.toMatchObject({
+            statusCode: 403,
+        });
+        expect(findPendingDentalBudgets).not.toHaveBeenCalled();
     });
 
     it('bloqueia getById quando usuário restrito não tem vínculo com o paciente', async () => {

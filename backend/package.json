@@ -9,7 +9,7 @@
         "dev:whatsapp": "tsx src/workers/whatsapp.worker.ts",
         "start:mail": "node dist/src/workers/mail.worker.js",
         "start:whatsapp": "node dist/src/workers/whatsapp.worker.js",
-        "build": "tsc && tsc-alias",
+        "build": "tsc && tsc-alias && node scripts/copy-assets.cjs",
         "start": "node dist/src/server.js",
         "db:generate": "drizzle-kit generate",
         "db:push": "drizzle-kit push",

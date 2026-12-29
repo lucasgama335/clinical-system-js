@@ -41,6 +41,7 @@ export interface ClinicalServicesListFilters {
     professionalId?: string;
     forProfessionalId?: string;
     forDepartmentId?: string;
+    onlyUnlinked?: boolean;
     isActive?: boolean;
 }
 

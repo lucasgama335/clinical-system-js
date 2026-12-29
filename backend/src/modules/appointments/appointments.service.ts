@@ -217,6 +217,7 @@ function toViewFromRecord(record: AppointmentRecord, avatars: AppointmentViewAva
         inProgressAt: record.inProgressAt,
         completedAt: record.completedAt,
         attendanceDurationSeconds: record.attendanceDurationSeconds,
+        examDeliveryForecastDate: record.examDeliveryForecastDate ?? null,
         notes: record.notes,
         createdById: record.createdById,
         updatedById: record.updatedById,
@@ -655,6 +656,7 @@ export class AppointmentsService {
                     inProgressAt: initialTimestamps.inProgressAt,
                     completedAt: initialTimestamps.completedAt,
                     attendanceDurationSeconds: initialTimestamps.attendanceDurationSeconds,
+                    examDeliveryForecastDate: data.type === 'exam' ? (data.examDeliveryForecastDate ?? null) : null,
                     notes: data.notes ?? null,
                     createdById: actorId,
                     updatedById: null,
@@ -796,6 +798,12 @@ export class AppointmentsService {
             }
             const nextType = data.type ?? existing.type;
             const nextStatus = data.status ?? existing.status;
+            const nextExamDeliveryForecastDate =
+                nextType === 'exam'
+                    ? data.examDeliveryForecastDate !== undefined
+                        ? data.examDeliveryForecastDate
+                        : existing.examDeliveryForecastDate
+                    : null;
             const nextNotes = data.notes !== undefined ? data.notes : existing.notes;
             if (nextStatus === 'in_progress' && (existing.status !== 'in_progress' || nextProfessionalId !== existing.professionalId)) {
                 await this.assertOwnerToStartAttendance(nextProfessionalId, actorId, 'update', existing.id);
@@ -820,6 +828,7 @@ export class AppointmentsService {
                 inProgressAt: attendanceTimestamps.inProgressAt,
                 completedAt: attendanceTimestamps.completedAt,
                 attendanceDurationSeconds: attendanceTimestamps.attendanceDurationSeconds,
+                examDeliveryForecastDate: nextExamDeliveryForecastDate,
                 notes: nextNotes,
                 updatedById: actorId,
             };
@@ -832,6 +841,7 @@ export class AppointmentsService {
             if (nextEndsAt.getTime() !== existing.endsAt.getTime()) changedFields.push('endsAt');
             if (nextType !== existing.type) changedFields.push('type');
             if (nextStatus !== existing.status) changedFields.push('status');
+            if (nextExamDeliveryForecastDate !== existing.examDeliveryForecastDate) changedFields.push('examDeliveryForecastDate');
             if (nextNotes !== existing.notes) changedFields.push('notes');
             if (changedFields.length === 0) {
                 return {

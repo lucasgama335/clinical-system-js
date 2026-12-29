@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import { boolean, date, index, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
 import { appointments } from './appointments.schema';
 import { users } from './auth.schema';
+import { patientBudgetItems, patientBudgets } from './budgets.schema';
 import { clinicalServices, financialOrders } from './financial.schema';
 import { patients } from './patients.schema';
 
@@ -98,6 +99,8 @@ export const dentalFollowups = pgTable(
         deliveryDueDate: date('delivery_due_date'),
         appointmentId: uuid('appointment_id').references(() => appointments.id, { onDelete: 'set null' }),
         financialOrderId: uuid('financial_order_id').references(() => financialOrders.id, { onDelete: 'set null' }),
+        budgetId: uuid('budget_id').references(() => patientBudgets.id, { onDelete: 'set null' }),
+        budgetItemId: uuid('budget_item_id').references(() => patientBudgetItems.id, { onDelete: 'set null' }),
         createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
         updatedById: uuid('updated_by_id').references(() => users.id, { onDelete: 'set null' }),
         createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -112,6 +115,10 @@ export const dentalFollowups = pgTable(
         index('dental_followups_label_id_idx').on(table.labelId),
         index('dental_followups_appointment_id_idx').on(table.appointmentId),
         index('dental_followups_financial_order_id_idx').on(table.financialOrderId),
+        index('dental_followups_budget_id_idx').on(table.budgetId),
+        uniqueIndex('dental_followups_budget_item_uidx')
+            .on(table.budgetItemId)
+            .where(sql`${table.budgetItemId} IS NOT NULL`),
         index('dental_followups_patient_name_trgm_idx').using('gin', table.patientName.op('gin_trgm_ops')),
         index('dental_followups_service_name_trgm_idx').using('gin', table.serviceName.op('gin_trgm_ops')),
         index('dental_followups_laboratory_name_trgm_idx').using('gin', table.laboratoryName.op('gin_trgm_ops')),

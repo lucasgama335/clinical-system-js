@@ -116,6 +116,46 @@ export interface DentalFollowupBoardFilters {
     overdue?: boolean;
 }
 
+export interface UnapprovedDentalBudgetItemView {
+    id: string;
+    serviceId: string | null;
+    serviceName: string;
+    professionalName: string;
+    toothCodes: string[];
+    regions: string[];
+}
+
+export interface UnapprovedDentalBudgetView {
+    id: string;
+    patientId: string;
+    patientName: string;
+    number: number;
+    description: string;
+    issueDate: string;
+    dueDate: string | null;
+    responsibleProfessionalName: string;
+    totalCents: number;
+    discountCents: number;
+    itemsCount: number;
+    dentalItemsCount: number;
+    dentalItems: UnapprovedDentalBudgetItemView[];
+    capabilities: {
+        canView: boolean;
+        canManage: boolean;
+    };
+    canApprove: boolean;
+}
+
+export interface UnapprovedDentalBudgetsListResult {
+    budgets: UnapprovedDentalBudgetView[];
+    meta: {
+        page: number;
+        limit: number;
+        total: number;
+        totalPages: number;
+    };
+}
+
 export interface CreateDentalFollowupInput {
     patientId: string;
     professionalId: string;

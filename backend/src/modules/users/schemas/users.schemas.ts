@@ -131,6 +131,10 @@ export const registerUserSchema = z
         professionalCouncilState: optionalCouncilStateSchema,
         professionalCouncilNumber: optionalCouncilNumberSchema,
         professionalRqe: optionalRqeSchema,
+        professionalCouncilDocumentUploadId: z.preprocess(
+            emptyStringToNull,
+            z.union([z.uuid('O ID do upload informado não é um UUID válido.'), z.null()]).optional(),
+        ),
     })
     .refine((data) => data.password === data.passwordConfirmation, {
         message: 'As senhas não coincidem',
@@ -172,6 +176,12 @@ export const setUserAvatarSchema = z
     })
     .strict();
 
+export const setUserProfessionalCouncilDocumentSchema = z
+    .object({
+        uploadId: z.uuid('O ID do upload informado não é um UUID válido.'),
+    })
+    .strict();
+
 export const confirmEmailSchema = z.object({
     token: createJwtTokenSchema('O campo token é obrigatório.'),
 });
@@ -203,4 +213,5 @@ export type ChangeUserEmailDTO = z.infer<typeof changeUserEmailSchema>;
 export type RegisterUserDTO = z.infer<typeof registerUserSchema>;
 export type ConfirmEmailDTO = z.infer<typeof confirmEmailSchema>;
 export type SetUserAvatarDTO = z.infer<typeof setUserAvatarSchema>;
+export type SetUserProfessionalCouncilDocumentDTO = z.infer<typeof setUserProfessionalCouncilDocumentSchema>;
 export type UsersListQuery = z.infer<typeof usersListQuerySchema>;

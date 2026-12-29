@@ -153,6 +153,9 @@ const controllerMocks = vi.hoisted(() => ({
         delete: vi.fn((_req, res) => res.status(204).send()),
         duplicate: vi.fn((_req, res) => res.status(201).json({ budget: {} })),
         approve: vi.fn((_req, res) => res.status(200).json({ budget: {} })),
+        sendToDentalFollowup: vi.fn((_req, res) =>
+            res.status(200).json({ budget: {}, createdCount: 1, existingCount: 0, approvedNow: true }),
+        ),
         reject: vi.fn((_req, res) => res.status(200).json({ budget: {} })),
         restore: vi.fn((_req, res) => res.status(200).json({ budget: {} })),
         getContract: vi.fn((_req, res) => res.status(200).json({ contract: null })),
@@ -356,6 +359,28 @@ describe('[INTEGRATION TEST]: Patients Routes - Ordenação de Rotas, RBAC, Vali
         expect(
             (await request(server).put(`/api/patients/prescription-medications/${GRANT_UUID}`).send({})).status,
         ).toBe(400);
+        expect(controllerMocks.patients.show).not.toHaveBeenCalled();
+    });
+
+    it('RBAC envio de orçamento ao FollowUp: exige acesso a orçamentos e dental-followups:manage', async () => {
+        const url = `/api/patients/${PATIENT_UUID}/budgets/${GRANT_UUID}/dental-followup`;
+
+        authState.permissions = ['budgets:manage'];
+        expect((await request(server).post(url)).status).toBe(403);
+        expect(controllerMocks.budgets.sendToDentalFollowup).not.toHaveBeenCalled();
+
+        authState.permissions = ['dental-followups:manage'];
+        expect((await request(server).post(url)).status).toBe(403);
+
+        authState.permissions = ['budgets:manage', 'dental-followups:manage'];
+        expect((await request(server).post(url)).status).toBe(200);
+        expect(controllerMocks.budgets.sendToDentalFollowup).toHaveBeenCalledOnce();
+        expect(controllerMocks.budgets.sendToDentalFollowup.mock.calls[0]?.[0]?.params).toEqual({
+            id: PATIENT_UUID,
+            budgetId: GRANT_UUID,
+        });
+
+        expect((await request(server).post('/api/patients/nao-uuid/budgets/nao-uuid/dental-followup')).status).toBe(400);
         expect(controllerMocks.patients.show).not.toHaveBeenCalled();
     });
 

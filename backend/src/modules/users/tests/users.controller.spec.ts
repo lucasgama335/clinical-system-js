@@ -24,6 +24,8 @@ describe('[UNIT TEST]: Módulo de Usuários - Controller', () => {
             removeOwnAvatar: vi.fn(),
             updateUserAvatar: vi.fn(),
             removeUserAvatar: vi.fn(),
+            updateUserProfessionalCouncilDocument: vi.fn(),
+            removeUserProfessionalCouncilDocument: vi.fn(),
         };
 
         usersController = new UsersController(mockUsersService as UserService);
@@ -175,6 +177,55 @@ describe('[UNIT TEST]: Módulo de Usuários - Controller', () => {
             await usersController.removeUserAvatar(mockReq as Request, mockRes as Response);
 
             expect(mockUsersService.removeUserAvatar).toHaveBeenCalledWith('user-target', 'user-123');
+            expect(mockRes.status).toHaveBeenCalledWith(200);
+            expect(mockRes.json).toHaveBeenCalledWith(fakeUser);
+        });
+    });
+
+    describe('[methods]: #setUserProfessionalCouncilDocument / #removeUserProfessionalCouncilDocument', () => {
+        it('deve repassar id validado, uploadId e ator ao definir documento do conselho', async () => {
+            const uploadId = '22222222-2222-4222-8222-222222222222';
+            const fakeUser = {
+                id: 'user-target',
+                professionalCouncilDocumentUploadId: uploadId,
+                professionalCouncilDocumentUrl: `/api/uploads/${uploadId}/content`,
+            };
+            mockReq.params = { id: 'user-target' };
+            mockReq.body = { uploadId };
+            mockUsersService.updateUserProfessionalCouncilDocument.mockResolvedValue(fakeUser);
+
+            await usersController.setUserProfessionalCouncilDocument(
+                mockReq as Request,
+                mockRes as Response,
+            );
+
+            expect(mockUsersService.updateUserProfessionalCouncilDocument).toHaveBeenCalledWith(
+                'user-target',
+                uploadId,
+                'user-123',
+            );
+            expect(mockRes.status).toHaveBeenCalledWith(200);
+            expect(mockRes.json).toHaveBeenCalledWith(fakeUser);
+        });
+
+        it('deve repassar id validado e ator ao remover documento do conselho', async () => {
+            const fakeUser = {
+                id: 'user-target',
+                professionalCouncilDocumentUploadId: null,
+                professionalCouncilDocumentUrl: null,
+            };
+            mockReq.params = { id: 'user-target' };
+            mockUsersService.removeUserProfessionalCouncilDocument.mockResolvedValue(fakeUser);
+
+            await usersController.removeUserProfessionalCouncilDocument(
+                mockReq as Request,
+                mockRes as Response,
+            );
+
+            expect(mockUsersService.removeUserProfessionalCouncilDocument).toHaveBeenCalledWith(
+                'user-target',
+                'user-123',
+            );
             expect(mockRes.status).toHaveBeenCalledWith(200);
             expect(mockRes.json).toHaveBeenCalledWith(fakeUser);
         });

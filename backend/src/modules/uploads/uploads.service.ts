@@ -529,7 +529,12 @@ export class UploadsService {
             throw new AppError('O tamanho do arquivo enviado não corresponde ao informado na inicialização.', 400, 'UPLOAD_SIZE_MISMATCH');
         }
 
-        if (upload.purpose === 'patient_file' || upload.purpose === 'document_signature_file' || upload.purpose === 'budget_contract_file') {
+        if (
+            upload.purpose === 'patient_file' ||
+            upload.purpose === 'document_signature_file' ||
+            upload.purpose === 'budget_contract_file' ||
+            upload.purpose === 'professional_council_document'
+        ) {
             try {
                 await validatePatientFileContent(rawBuffer, upload.mimeType);
             } catch (error) {
@@ -540,7 +545,9 @@ export class UploadsService {
                         ? 'invalid_document_signature_file_content'
                         : upload.purpose === 'budget_contract_file'
                           ? 'invalid_budget_contract_file_content'
-                          : 'invalid_patient_file_content',
+                          : upload.purpose === 'professional_council_document'
+                            ? 'invalid_professional_council_document_content'
+                            : 'invalid_patient_file_content',
                 );
                 throw error;
             }
@@ -574,7 +581,12 @@ export class UploadsService {
 
             await this.storageProvider.putObject(finalStorageKey, finalBuffer, finalMimeType);
             wroteNewObject = true;
-        } else if (upload.purpose === 'patient_file' || upload.purpose === 'document_signature_file' || upload.purpose === 'budget_contract_file') {
+        } else if (
+            upload.purpose === 'patient_file' ||
+            upload.purpose === 'document_signature_file' ||
+            upload.purpose === 'budget_contract_file' ||
+            upload.purpose === 'professional_council_document'
+        ) {
             // Grava em uma chave nova desvinculada da URL pré-assinada de staging para impedir sobrescrita pós-validação
             const extension = getExtensionForMimeType(finalMimeType);
             if (!extension) {

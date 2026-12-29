@@ -18,10 +18,13 @@ import type {
 const FULL_CATALOG_PERMISSIONS: readonly string[] = [
     PERMISSIONS.ALL,
     PERMISSIONS.SERVICES_SHOW,
+    PERMISSIONS.SERVICES_SHOW_ALL,
     PERMISSIONS.SERVICES_MANAGE,
     PERMISSIONS.FINANCIAL_SETTINGS_MANAGE,
     PERMISSIONS.FINANCIAL_SHOW_ALL,
 ];
+
+const UNSCOPED_SELECTION_PERMISSIONS: readonly string[] = [PERMISSIONS.ALL, PERMISSIONS.SERVICES_SHOW_ALL];
 
 function dedupeIds(ids: readonly string[]): string[] {
     return [...new Set(ids)];
@@ -41,15 +44,45 @@ export class ClinicalServicesService {
         const canSeeInactive = FULL_CATALOG_PERMISSIONS.some((perm) => actorPermissions.includes(perm));
 
         const effectiveFilters: ClinicalServicesListFilters = canSeeInactive ? filters : { ...filters, isActive: true };
+        return this.findManyResult(effectiveFilters);
+    }
 
-        const { services, total } = await this.clinicalServicesRepository.findMany(effectiveFilters);
-        const totalPages = Math.ceil(total / effectiveFilters.limit) || 1;
+    async listForSelection(filters: ClinicalServicesListFilters, actorId: string): Promise<ClinicalServicesListResult> {
+        assertActorId(actorId);
+        const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
+        const canSeeAllServices = UNSCOPED_SELECTION_PERMISSIONS.some((perm) => actorPermissions.includes(perm));
+        const hasScopeContext = Boolean(filters.forProfessionalId || filters.forDepartmentId);
+
+        const effectiveFilters: ClinicalServicesListFilters = canSeeAllServices
+            ? {
+                  ...filters,
+                  isActive: true,
+                  departmentId: undefined,
+                  professionalId: undefined,
+                  forProfessionalId: undefined,
+                  forDepartmentId: undefined,
+                  onlyUnlinked: false,
+              }
+            : {
+                  ...filters,
+                  isActive: true,
+                  departmentId: undefined,
+                  professionalId: undefined,
+                  onlyUnlinked: !hasScopeContext,
+              };
+
+        return this.findManyResult(effectiveFilters);
+    }
+
+    private async findManyResult(filters: ClinicalServicesListFilters): Promise<ClinicalServicesListResult> {
+        const { services, total } = await this.clinicalServicesRepository.findMany(filters);
+        const totalPages = Math.ceil(total / filters.limit) || 1;
 
         return {
             services,
             meta: {
-                page: effectiveFilters.page,
-                limit: effectiveFilters.limit,
+                page: filters.page,
+                limit: filters.limit,
                 total,
                 totalPages,
             },

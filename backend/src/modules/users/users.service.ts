@@ -22,6 +22,7 @@ import { IUsersRepository } from './repositories/users.repository';
 import { RegisterUserDTO } from './schemas/users.schemas';
 import { IUserAvatarUploadManager, UserAvatarService } from './services/user-avatar.service';
 import { UserEmailVerificationService } from './services/user-email-verification.service';
+import { UserProfessionalCouncilDocumentService } from './services/user-professional-council-document.service';
 import { UserSelfService } from './services/user-self.service';
 
 export interface IProfessionalCommissionDefaultsProvider {
@@ -72,6 +73,7 @@ export class UserService {
     private readonly emailVerificationService: UserEmailVerificationService;
     private readonly selfService: UserSelfService;
     private readonly avatarService: UserAvatarService;
+    private readonly professionalCouncilDocumentService: UserProfessionalCouncilDocumentService;
 
     constructor(deps: UserServiceDeps) {
         this.userRepository = deps.userRepository;
@@ -102,6 +104,11 @@ export class UserService {
             auditLogger: this.auditLogger,
         });
         this.avatarService = new UserAvatarService({
+            userRepository: deps.userRepository,
+            uploadsService: deps.uploadsService,
+            auditLogger: this.auditLogger,
+        });
+        this.professionalCouncilDocumentService = new UserProfessionalCouncilDocumentService({
             userRepository: deps.userRepository,
             uploadsService: deps.uploadsService,
             auditLogger: this.auditLogger,
@@ -207,6 +214,26 @@ export class UserService {
         return this.avatarService.removeAvatar(id, actorId);
     }
 
+    async updateUserProfessionalCouncilDocument(id: string, uploadId: string, actorId: string): Promise<SafeUser> {
+        assertActorId(actorId);
+        const targetUser = await this.userRepository.findById(id);
+        if (!targetUser) {
+            throw new AppError('Usuário não encontrado.', 404);
+        }
+        await this.assertCanManageTargetUser(targetUser, actorId, 'update');
+        return this.professionalCouncilDocumentService.setDocument(id, uploadId, actorId);
+    }
+
+    async removeUserProfessionalCouncilDocument(id: string, actorId: string): Promise<SafeUser> {
+        assertActorId(actorId);
+        const targetUser = await this.userRepository.findById(id);
+        if (!targetUser) {
+            throw new AppError('Usuário não encontrado.', 404);
+        }
+        await this.assertCanManageTargetUser(targetUser, actorId, 'update');
+        return this.professionalCouncilDocumentService.removeDocument(id, actorId);
+    }
+
     confirmEmail(confirmEmailToken: string): Promise<void> {
         return this.emailVerificationService.confirmEmail(confirmEmailToken);
     }
@@ -221,8 +248,12 @@ export class UserService {
             password: rawPassword,
             passwordConfirmation: _passwordConfirmation,
             permissions: requestedPermissions,
+            professionalCouncilDocumentUploadId,
             ...userData
         } = data;
+        if (professionalCouncilDocumentUploadId && !this.uploadsService) {
+            throw new AppError('Serviço de uploads não configurado.', 500, 'UPLOAD_SERVICE_UNAVAILABLE');
+        }
         const userAlreadyExists = await this.userRepository.findByEmail(data.email);
         if (userAlreadyExists) {
             throw new AppError('Esse e-mail já está vinculado a uma conta cadastrada no sistema.', 409);
@@ -264,11 +295,24 @@ export class UserService {
             const user = await this.userRepository.create(
                 {
                     ...userData,
+                    ...(professionalCouncilDocumentUploadId ? { professionalCouncilDocumentUploadId } : {}),
                     passwordHash: hashedPassword,
                 },
                 actorId,
                 tx,
             );
+            if (professionalCouncilDocumentUploadId) {
+                await this.uploadsService!.claimUpload(
+                    {
+                        uploadId: professionalCouncilDocumentUploadId,
+                        actorId,
+                        expectedPurpose: 'professional_council_document',
+                        ownerEntityType: 'user',
+                        ownerEntityId: user.id,
+                    },
+                    tx,
+                );
+            }
             await this.professionalCommissionDefaultsProvider?.ensureDefaultCommissionRule(user.id, tx);
             if (uniquePermissions.length > 0) {
                 await this.userPermissionsRepository!.setPermissions(user.id, uniquePermissions, actorId, tx);
@@ -285,6 +329,7 @@ export class UserService {
                     metadata: {
                         departmentIds: data.departments ?? [],
                         ...(uniquePermissions.length > 0 ? { permissionIds: uniquePermissions } : {}),
+                        ...(professionalCouncilDocumentUploadId ? { professionalCouncilDocumentUploadId } : {}),
                     },
                 },
                 tx,
@@ -421,7 +466,7 @@ export class UserService {
             throw new AppError('Usuário não encontrado.', 404);
         }
         await this.assertCanManageTargetUser(targetUser, actorId, 'delete');
-        const releasedAvatarRef = await this.userRepository.transaction(async (tx) => {
+        const releasedRefs = await this.userRepository.transaction(async (tx) => {
             const lockedUser = await this.userRepository.findByIdForUpdate(id, tx);
             if (!lockedUser) {
                 throw new AppError('Usuário não encontrado.', 404);
@@ -429,11 +474,22 @@ export class UserService {
             if (this.loginAttemptsRepository) {
                 await this.loginAttemptsRepository.anonymizeByUser(id, lockedUser.email, tx);
             }
-            const released =
+            const releasedAvatarRef =
                 lockedUser.avatarUploadId && this.uploadsService
                     ? await this.uploadsService.releaseUpload(
                           {
                               uploadId: lockedUser.avatarUploadId,
+                              expectedOwnerEntityType: 'user',
+                              expectedOwnerEntityId: lockedUser.id,
+                          },
+                          tx,
+                      )
+                    : null;
+            const releasedDocumentRef =
+                lockedUser.professionalCouncilDocumentUploadId && this.uploadsService
+                    ? await this.uploadsService.releaseUpload(
+                          {
+                              uploadId: lockedUser.professionalCouncilDocumentUploadId,
                               expectedOwnerEntityType: 'user',
                               expectedOwnerEntityId: lockedUser.id,
                           },
@@ -451,10 +507,11 @@ export class UserService {
                 },
                 tx,
             );
-            return released;
+            return { releasedAvatarRef, releasedDocumentRef };
         });
         await Promise.all([
-            this.uploadsService ? this.uploadsService.deleteObjectAfterCommit(releasedAvatarRef) : Promise.resolve(),
+            this.uploadsService ? this.uploadsService.deleteObjectAfterCommit(releasedRefs.releasedAvatarRef) : Promise.resolve(),
+            this.uploadsService ? this.uploadsService.deleteObjectAfterCommit(releasedRefs.releasedDocumentRef) : Promise.resolve(),
             this.userPermissionsProvider.invalidatePermissions(id),
             this.userEmailConfirmationProvider ? this.userEmailConfirmationProvider.invalidate(id) : Promise.resolve(),
             this.userSessionRevocationProvider ? this.userSessionRevocationProvider.markUserRevokedInCache(id) : Promise.resolve(),

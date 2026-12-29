@@ -1,0 +1,1 @@
+ALTER TABLE "appointments" ADD COLUMN "exam_delivery_forecast_date" date;

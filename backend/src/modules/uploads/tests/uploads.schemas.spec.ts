@@ -30,6 +30,33 @@ describe('[UNIT TEST]: Módulo de Uploads - Schemas', () => {
             expect(initUploadBodySchema.safeParse({ ...validInitPayload, purpose: 'patient_avatar' }).success).toBe(true);
         });
 
+        it('deve aceitar PDF e imagens até 10 MB para documento do conselho e rejeitar acima do limite', () => {
+            expect(
+                initUploadBodySchema.safeParse({
+                    purpose: 'professional_council_document',
+                    originalFilename: 'carteira.pdf',
+                    mimeType: 'application/pdf',
+                    sizeBytes: 10 * 1024 * 1024,
+                }).success,
+            ).toBe(true);
+            expect(
+                initUploadBodySchema.safeParse({
+                    purpose: 'professional_council_document',
+                    originalFilename: 'carteira.png',
+                    mimeType: 'image/png',
+                    sizeBytes: 10 * 1024 * 1024 + 1,
+                }).success,
+            ).toBe(false);
+            expect(
+                initUploadBodySchema.safeParse({
+                    purpose: 'professional_council_document',
+                    originalFilename: 'carteira.gif',
+                    mimeType: 'image/gif',
+                    sizeBytes: 1024,
+                }).success,
+            ).toBe(false);
+        });
+
         it('deve rejeitar finalidade inválida, nome vazio/contendo NUL ou acima de 255 caracteres', () => {
             expect(initUploadBodySchema.safeParse({ ...validInitPayload, purpose: 'other' }).success).toBe(false);
             expect(initUploadBodySchema.safeParse({ ...validInitPayload, originalFilename: '   ' }).success).toBe(false);

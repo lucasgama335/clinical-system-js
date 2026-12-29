@@ -1,7 +1,7 @@
 import { escapeLikePattern } from '@/common/utils/escape-like';
 import { DatabaseType, TransactionClient } from '@/database';
 import { clinicalServices, dentalFollowupHistory, dentalFollowupNotes, dentalFollowups, dentalLabels, dentalLaboratories, patients, users } from '@/database/schema';
-import { and, asc, desc, eq, isNotNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, or, sql, type SQL } from 'drizzle-orm';
 import { buildScopedPatientAccessCondition } from '@/modules/patients/registration/patients.repository';
 import type { PatientListAccessScope } from '@/modules/patients/registration/patients.types';
 import { DENTAL_FOLLOWUP_SERVICE_TYPE, DENTAL_FOLLOWUP_STAGES, normalizeRegions, normalizeToothCodes } from '../domain/dental-followups.constants';
@@ -27,6 +27,11 @@ export type CreateDentalFollowupPersistenceInput = {
     serviceName: string;
     description: string;
     createdById: string;
+    toothCodes?: string[];
+    regions?: string[];
+    budgetId?: string | null;
+    budgetItemId?: string | null;
+    financialOrderId?: string | null;
 };
 
 export type UpdateDentalFollowupPersistenceInput = Partial<{
@@ -129,6 +134,7 @@ export interface IDentalFollowupsRepository {
     findJoinedById(id: string): Promise<DentalFollowupJoinedRow | null>;
     findRecordById(id: string, tx?: TransactionClient): Promise<DentalFollowupRecord | null>;
     findRecordByIdForUpdate(id: string, tx: TransactionClient): Promise<DentalFollowupRecord | null>;
+    findExistingBudgetItemIds(budgetItemIds: readonly string[], tx?: TransactionClient): Promise<Set<string>>;
     create(input: CreateDentalFollowupPersistenceInput, tx?: TransactionClient): Promise<DentalFollowupRecord>;
     update(id: string, data: UpdateDentalFollowupPersistenceInput, tx?: TransactionClient): Promise<DentalFollowupRecord | null>;
     updateStage(
@@ -247,6 +253,16 @@ export class DrizzleDentalFollowupsRepository implements IDentalFollowupsReposit
         return record ?? null;
     }
 
+    async findExistingBudgetItemIds(budgetItemIds: readonly string[], tx?: TransactionClient): Promise<Set<string>> {
+        if (budgetItemIds.length === 0) return new Set();
+        const executor = tx ?? this.db;
+        const rows = await executor
+            .select({ budgetItemId: dentalFollowups.budgetItemId })
+            .from(dentalFollowups)
+            .where(inArray(dentalFollowups.budgetItemId, [...budgetItemIds]));
+        return new Set(rows.map((row) => row.budgetItemId).filter((id): id is string => Boolean(id)));
+    }
+
     async create(input: CreateDentalFollowupPersistenceInput, tx?: TransactionClient): Promise<DentalFollowupRecord> {
         const executor = tx ?? this.db;
         const [created] = await executor
@@ -260,6 +276,11 @@ export class DrizzleDentalFollowupsRepository implements IDentalFollowupsReposit
                 serviceName: input.serviceName,
                 description: input.description,
                 stage: 'pre_lab',
+                toothCodes: input.toothCodes ?? [],
+                regions: input.regions ?? [],
+                budgetId: input.budgetId ?? null,
+                budgetItemId: input.budgetItemId ?? null,
+                financialOrderId: input.financialOrderId ?? null,
                 createdById: input.createdById,
                 updatedById: input.createdById,
             })

@@ -2,6 +2,7 @@ import { auditLogsService, patientAccessPolicy, uploadsService, userPermissionsP
 import {
     budgetContractTemplatesRepository,
     clinicalServicesRepository,
+    dentalFollowupsRepository,
     patientBudgetContractsRepository,
     patientBudgetsRepository,
     patientOdontogramRepository,
@@ -9,6 +10,7 @@ import {
     userRepository,
 } from '@/database/repositories';
 import { financialOrdersService } from '@/modules/financial/financial.composition';
+import { DentalFollowupBudgetGateway } from '@/modules/dental-followups/dental-followups-budget.gateway';
 import { documentSignatureService, patientTimelineService } from '@/modules/patients/patients.composition';
 import { BudgetContractTemplatesController } from './budget-contract-templates.controller';
 import { BudgetContractTemplatesService } from './budget-contract-templates.service';
@@ -29,6 +31,7 @@ export const patientBudgetsService = new PatientBudgetsService({
     signatureDeleteGuard: documentSignatureService,
     uploadsService,
     financialOrderGateway: financialOrdersService,
+    dentalFollowupGateway: new DentalFollowupBudgetGateway(dentalFollowupsRepository, userRepository, auditLogsService),
     odontogramRepository: patientOdontogramRepository,
 });
 

@@ -53,6 +53,12 @@ const controllerMock = vi.hoisted(() => ({
     update: vi.fn((_req, res) => res.status(200).json({ user: { id: USER_UUID } })),
     setUserAvatar: vi.fn((_req, res) => res.status(200).json({ user: { id: USER_UUID, avatarUrl: '/api/uploads/avatar/content' } })),
     removeUserAvatar: vi.fn((_req, res) => res.status(200).json({ user: { id: USER_UUID, avatarUrl: null } })),
+    setUserProfessionalCouncilDocument: vi.fn((_req, res) =>
+        res.status(200).json({ user: { id: USER_UUID, professionalCouncilDocumentUrl: '/api/uploads/document/content' } }),
+    ),
+    removeUserProfessionalCouncilDocument: vi.fn((_req, res) =>
+        res.status(200).json({ user: { id: USER_UUID, professionalCouncilDocumentUrl: null } }),
+    ),
     updateStatus: vi.fn((_req, res) => res.status(200).json({ user: { id: USER_UUID, isActive: false } })),
     changeEmail: vi.fn((_req, res) => res.status(200).json({ user: { id: USER_UUID } })),
     revokeSessions: vi.fn((_req, res) => res.status(200).json({ ok: true })),
@@ -230,6 +236,43 @@ describe('[INTEGRATION TEST]: Users Routes - Gates Progressivos, Ordenação, RB
         expect((await request(server).delete(`/api/users/${USER_UUID}/avatar`)).status).toBe(200);
         expect(controllerMock.setUserAvatar).toHaveBeenCalledOnce();
         expect(controllerMock.removeUserAvatar).toHaveBeenCalledOnce();
+    });
+
+    it('DOCUMENTO DO CONSELHO: /:id/professional-council-document exige users:update, valida params e body, e libera com permissão', async () => {
+        const uploadId = '99999999-9999-4999-8999-999999999999';
+
+        authState.authenticated = false;
+        expect((await request(server).put(`/api/users/${USER_UUID}/professional-council-document`).send({ uploadId })).status).toBe(401);
+        expect((await request(server).delete(`/api/users/${USER_UUID}/professional-council-document`)).status).toBe(401);
+
+        authState.authenticated = true;
+        authState.emailConfirmed = false;
+        expect((await request(server).put(`/api/users/${USER_UUID}/professional-council-document`).send({ uploadId })).status).toBe(403);
+
+        authState.emailConfirmed = true;
+        authState.consentsCompliant = false;
+        expect((await request(server).delete(`/api/users/${USER_UUID}/professional-council-document`)).status).toBe(403);
+
+        authState.consentsCompliant = true;
+        authState.permissions = ['users:show'];
+        expect((await request(server).put(`/api/users/${USER_UUID}/professional-council-document`).send({ uploadId })).status).toBe(403);
+        expect((await request(server).delete(`/api/users/${USER_UUID}/professional-council-document`)).status).toBe(403);
+        expect(controllerMock.setUserProfessionalCouncilDocument).not.toHaveBeenCalled();
+        expect(controllerMock.removeUserProfessionalCouncilDocument).not.toHaveBeenCalled();
+
+        authState.permissions = ['users:update'];
+        expect((await request(server).put('/api/users/nao-uuid/professional-council-document').send({ uploadId })).status).toBe(400);
+        expect((await request(server).put(`/api/users/${USER_UUID}/professional-council-document`).send({ uploadId: 'invalido' })).status).toBe(400);
+        expect((await request(server).put(`/api/users/${USER_UUID}/professional-council-document`).send({ uploadId, extra: true })).status).toBe(400);
+        expect((await request(server).delete('/api/users/nao-uuid/professional-council-document')).status).toBe(400);
+        expect(controllerMock.setUserProfessionalCouncilDocument).not.toHaveBeenCalled();
+        expect(controllerMock.removeUserProfessionalCouncilDocument).not.toHaveBeenCalled();
+
+        expect((await request(server).put(`/api/users/${USER_UUID}/professional-council-document`).send({ uploadId })).status).toBe(200);
+        expect((await request(server).delete(`/api/users/${USER_UUID}/professional-council-document`)).status).toBe(200);
+        expect(controllerMock.setUserProfessionalCouncilDocument).toHaveBeenCalledOnce();
+        expect(controllerMock.setUserProfessionalCouncilDocument.mock.calls[0]?.[0]?.body).toEqual({ uploadId });
+        expect(controllerMock.removeUserProfessionalCouncilDocument).toHaveBeenCalledOnce();
     });
 
     it('RBAC ADMINISTRATIVO: cada rota administrativa exige sua permissão exata', async () => {

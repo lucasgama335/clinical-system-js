@@ -2,6 +2,10 @@ import { PERMISSIONS } from '@/common/constants/permissions';
 import { AppError } from '@/common/exceptions/AppError';
 import crypto from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type {
+    CreateDentalFollowupsFromBudgetInput,
+    IBudgetDentalFollowupGateway,
+} from '../patient-budgets.dental-followup-gateway';
 import type { CreateFinancialOrderFromBudgetInput, IBudgetFinancialOrderGateway } from '../patient-budgets.gateway';
 import type { CreatePatientBudgetPersistenceInput, IPatientBudgetContractsRepository, IPatientBudgetsRepository, PatientBudgetStatusPatch, UpdatePatientBudgetPersistenceInput } from '../patient-budgets.repository';
 import { createPatientBudgetSchema, rejectPatientBudgetSchema, savePatientBudgetContractSchema, updatePatientBudgetSchema } from '../patient-budgets.schemas';
@@ -63,6 +67,7 @@ interface StoreState {
     budgets: PatientBudgetRow[];
     items: PatientBudgetItemRow[];
     contracts: PatientBudgetContractRow[];
+    financialOrders: Map<string, NonNullable<PatientBudgetListRecord['financialOrder']>>;
 }
 
 class InMemoryBudgetsRepository implements IPatientBudgetsRepository {
@@ -74,8 +79,9 @@ class InMemoryBudgetsRepository implements IPatientBudgetsRepository {
         return {
             budget,
             items,
-            financialOrder: null,
+            financialOrder: this.state.financialOrders.get(budget.id) ?? null,
             contract: contract ? { id: contract.id, generatedAt: contract.generatedAt } : null,
+            dentalFollowupCount: 0,
         };
     }
 
@@ -99,6 +105,42 @@ class InMemoryBudgetsRepository implements IPatientBudgetsRepository {
         }
         return budgets.sort((a, b) => b.number - a.number).map((budget) => this.hydrate(budget));
     }
+    async findPendingDentalBudgets(filters: Parameters<IPatientBudgetsRepository['findPendingDentalBudgets']>[0]) {
+        let records = this.state.budgets
+            .filter((budget) => budget.status === 'pending')
+            .map((budget) => this.hydrate(budget))
+            .filter((record) => record.items.some((item) => item.serviceType === 'odontologia'));
+        if (filters.scope.scope === 'scoped') {
+            const actorId = filters.scope.actorId;
+            records = records.filter(
+                (record) =>
+                    record.budget.createdById === actorId ||
+                    record.budget.responsibleProfessionalId === actorId ||
+                    record.items.some((item) => item.professionalId === actorId),
+            );
+        }
+        if (filters.patient) {
+            const needle = filters.patient.toLowerCase();
+            if (!PATIENT.fullName.toLowerCase().includes(needle)) {
+                records = [];
+            }
+        }
+        if (filters.treatment) {
+            const needle = filters.treatment.toLowerCase();
+            records = records.filter(
+                (record) =>
+                    record.budget.description.toLowerCase().includes(needle) ||
+                    record.items.some((item) => item.serviceType === 'odontologia' && item.serviceName.toLowerCase().includes(needle)),
+            );
+        }
+        const total = records.length;
+        const offset = (filters.page - 1) * filters.limit;
+        return {
+            rows: records.slice(offset, offset + filters.limit).map((record) => ({ record, patientName: PATIENT.fullName })),
+            total,
+        };
+    }
+
     async findById(patientId: string, budgetId: string): Promise<PatientBudgetListRecord | null> {
         const budget = this.state.budgets.find((b) => b.id === budgetId && b.patientId === patientId);
         return budget ? this.hydrate(budget) : null;
@@ -279,10 +321,11 @@ class InMemoryContractsRepository implements IPatientBudgetContractsRepository {
 }
 
 function makeHarness(permissionsByUser: Record<string, string[]> = {}, state?: StoreState) {
-    const store: StoreState = state ?? { budgets: [], items: [], contracts: [] };
+    const store: StoreState = state ?? { budgets: [], items: [], contracts: [], financialOrders: new Map() };
     const budgetsRepository = new InMemoryBudgetsRepository(store);
     const contractsRepository = new InMemoryContractsRepository(store);
     const createdOrders: CreateFinancialOrderFromBudgetInput[] = [];
+    const dentalFollowupCalls: CreateDentalFollowupsFromBudgetInput[] = [];
     const deletedBudgetIds: string[] = [];
     const deletedOdontogramIds: string[] = [];
     const uploads = { counter: 0 };
@@ -311,12 +354,24 @@ function makeHarness(permissionsByUser: Record<string, string[]> = {}, state?: S
     const gateway: IBudgetFinancialOrderGateway = {
         async createFromBudget(_tx, input) {
             createdOrders.push(input);
+            store.financialOrders.set(input.budgetId, {
+                id: 'order-1',
+                status: 'pending',
+                grossTotalCents: input.items.reduce((sum, item) => sum + item.unitPriceCents, 0) - input.discountCents,
+                totalPaidCents: 0,
+            });
             return { id: 'order-1' };
         },
         async deleteForBudgetInTransaction(_tx, budgetId, _actorId, options) {
             orderDeleteForce = options?.force === true;
             if (orderDeleteError && !orderDeleteForce) throw orderDeleteError;
             deletedBudgetIds.push(budgetId);
+        },
+    };
+    const dentalFollowupGateway: IBudgetDentalFollowupGateway = {
+        async createFromBudget(_tx, input) {
+            dentalFollowupCalls.push(input);
+            return { createdCount: input.items.length, existingCount: 0 };
         },
     };
     const odontogramRepository = {
@@ -380,6 +435,7 @@ function makeHarness(permissionsByUser: Record<string, string[]> = {}, state?: S
             deleteObjectAfterCommit: vi.fn(async () => undefined),
         } as never,
         financialOrderGateway: gateway,
+        dentalFollowupGateway,
         signatureDeleteGuard: signatureGuard as never,
         odontogramRepository: odontogramRepository as never,
         now: () => new Date('2026-12-28T15:00:00.000Z'),
@@ -388,6 +444,7 @@ function makeHarness(permissionsByUser: Record<string, string[]> = {}, state?: S
         service,
         store,
         createdOrders,
+        dentalFollowupCalls,
         deletedBudgetIds,
         deletedOdontogramIds,
         odontogramRepository,
@@ -493,6 +550,7 @@ describe('[UNIT TEST]: Orçamentos do paciente - serviço', () => {
             name: 'João Responsável',
             councilRegistration: 'CRO-SP 123',
         });
+        expect(budget.createdByName).toBe('Carla Criadora');
         expect(harness.timelineEvents.some((e) => e.action === 'patient_budget.created')).toBe(true);
         expect(harness.auditActions).toContain('patient.budget_created');
     });
@@ -554,6 +612,89 @@ describe('[UNIT TEST]: Orçamentos do paciente - serviço', () => {
             code: 'FINANCIAL_DISCOUNT_FORBIDDEN',
         });
         expect(noDiscountHarness.createdOrders).toHaveLength(0);
+    });
+
+    it('envia orçamento pendente com odontologia ao FollowUp aprovando automaticamente', async () => {
+        const created = await harness.service.create(PATIENT_ID, createPayload, CREATOR_ID);
+        const result = await harness.service.sendToDentalFollowup(PATIENT_ID, created.budget.id, RESPONSIBLE_ID);
+
+        expect(result.approvedNow).toBe(true);
+        expect(result.createdCount).toBe(1);
+        expect(result.existingCount).toBe(0);
+        expect(result.budget.status).toBe('approved');
+        expect(harness.createdOrders).toHaveLength(1);
+        expect(harness.dentalFollowupCalls).toHaveLength(1);
+        expect(harness.dentalFollowupCalls[0]).toMatchObject({
+            patientId: PATIENT_ID,
+            patientName: 'Maria Oliveira',
+            budgetId: created.budget.id,
+            budgetNumber: 1,
+            budgetDescription: 'Tratamento completo',
+            financialOrderId: 'order-1',
+            actorId: RESPONSIBLE_ID,
+            items: [
+                {
+                    budgetItemId: expect.any(String),
+                    serviceId: DENTAL_SERVICE_ID,
+                    serviceName: 'Restauração',
+                    professionalId: RESPONSIBLE_ID,
+                    toothCodes: ['11'],
+                    regions: ['Face'],
+                },
+            ],
+        });
+        expect(harness.auditActions).toContain('patient.budget_approved');
+        expect(harness.timelineEvents.some((e) => e.action === 'patient_budget.approved')).toBe(true);
+    });
+
+    it('envia orçamento já aprovado ao FollowUp sem criar novo lançamento financeiro', async () => {
+        const { created: budget } = await createApprovedBudget();
+        expect(harness.createdOrders).toHaveLength(1);
+
+        const result = await harness.service.sendToDentalFollowup(PATIENT_ID, budget.id, RESPONSIBLE_ID);
+
+        expect(result.approvedNow).toBe(false);
+        expect(result.createdCount).toBe(1);
+        expect(harness.createdOrders).toHaveLength(1);
+        expect(harness.dentalFollowupCalls).toHaveLength(1);
+        expect(harness.dentalFollowupCalls[0]?.financialOrderId).toBe('order-1');
+    });
+
+    it('bloqueia envio ao FollowUp sem item odontológico, reprovado ou sem permissão de desconto', async () => {
+        const nonDentalPayload = createPatientBudgetSchema.parse({
+            ...createPayload,
+            discountCents: 0,
+            items: [createPayload.items[0]],
+        });
+        const nonDental = await harness.service.create(PATIENT_ID, nonDentalPayload, CREATOR_ID);
+        await expect(harness.service.sendToDentalFollowup(PATIENT_ID, nonDental.budget.id, RESPONSIBLE_ID)).rejects.toMatchObject({
+            statusCode: 400,
+            code: 'BUDGET_WITHOUT_DENTAL_ITEMS',
+        });
+        expect(harness.createdOrders).toHaveLength(0);
+        expect(harness.dentalFollowupCalls).toHaveLength(0);
+
+        const noDiscountHarness = makeHarness({
+            ...defaultPermissions,
+            [RESPONSIBLE_ID]: [PERMISSIONS.BUDGETS_SHOW, PERMISSIONS.BUDGETS_MANAGE],
+        });
+        const withDiscount = await noDiscountHarness.service.create(PATIENT_ID, createPayload, CREATOR_ID);
+        await expect(noDiscountHarness.service.sendToDentalFollowup(PATIENT_ID, withDiscount.budget.id, RESPONSIBLE_ID)).rejects.toMatchObject({
+            statusCode: 403,
+            code: 'FINANCIAL_DISCOUNT_FORBIDDEN',
+        });
+        expect(noDiscountHarness.createdOrders).toHaveLength(0);
+
+        const rejected = await harness.service.reject(
+            PATIENT_ID,
+            nonDental.budget.id,
+            rejectPatientBudgetSchema.parse({ reason: 'Paciente desistiu' }),
+            RESPONSIBLE_ID,
+        );
+        await expect(harness.service.sendToDentalFollowup(PATIENT_ID, rejected.budget.id, RESPONSIBLE_ID)).rejects.toMatchObject({
+            statusCode: 409,
+            code: 'BUDGET_INVALID_STATUS',
+        });
     });
 
     it('reprova, bloqueia edição e restaura orçamento reprovado', async () => {

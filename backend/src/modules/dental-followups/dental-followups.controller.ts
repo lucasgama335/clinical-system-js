@@ -7,6 +7,7 @@ import type {
     CreateDentalLabelDTO,
     CreateDentalLaboratoryDTO,
     DentalFollowupsListQueryDTO,
+    DentalFollowupUnapprovedBudgetsListQuery,
     UpdateDentalFollowupDTO,
     UpdateDentalFollowupLinksDTO,
     UpdateDentalFollowupStageDTO,
@@ -20,6 +21,13 @@ export class DentalFollowupsController {
     list = async (req: Request, res: Response): Promise<Response> => {
         const query = getValidatedQuery<DentalFollowupsListQueryDTO>(req);
         const result = await this.service.getBoard(query, req.user.id);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).json(result);
+    };
+
+    unapprovedBudgets = async (req: Request, res: Response): Promise<Response> => {
+        const query = getValidatedQuery<DentalFollowupUnapprovedBudgetsListQuery>(req);
+        const result = await this.service.listUnapprovedBudgets(query, req.user.id);
         res.setHeader('Cache-Control', 'no-store');
         return res.status(200).json(result);
     };
