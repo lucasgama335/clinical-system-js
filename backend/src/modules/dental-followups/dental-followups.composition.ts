@@ -1,4 +1,4 @@
-import { auditLogsService, userPermissionsProvider } from '@/common/composition-root';
+import { auditLogsService, patientAccessPolicy, userPermissionsProvider } from '@/common/composition-root';
 import {
     appointmentsRepository,
     dentalFollowupsRepository,
@@ -20,6 +20,7 @@ export const dentalFollowupsService = new DentalFollowupsService({
     appointmentsRepository,
     financialOrdersRepository,
     userPermissionsProvider,
+    patientAccessPolicy,
     auditLogger: auditLogsService,
 });
 

@@ -2,7 +2,7 @@ import { logger } from '@/common/utils/logger';
 import { env } from '@/env';
 import * as Sentry from '@sentry/node';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
+import { Pool, type PoolClient } from 'pg';
 import * as schema from './schema';
 
 const useDatabaseSsl = env.DATABASE_SSL ? env.DATABASE_SSL === 'true' : env.NODE_ENV === 'production';
@@ -74,40 +74,131 @@ export const listenToPostgresChannel = async (channel: string, onNotification: (
         throw new Error('Nome de canal PostgreSQL inválido para LISTEN.');
     }
 
-    const client = await pool.connect();
     let closed = false;
+    let currentClient: PoolClient | null = null;
+    let currentBroken = false;
+    let reconnectTimer: NodeJS.Timeout | null = null;
+    let reconnectAttempt = 0;
+
     const handleNotification = (message: { channel: string }) => {
         if (message.channel === channel) {
             onNotification();
         }
     };
-    const handleError = (error: Error) => {
-        logger.error({ err: error, channel }, 'Erro na conexão LISTEN de notificações do PostgreSQL.');
+
+    const detachListeners = (client: PoolClient, errorHandler: (error: Error) => void, endHandler: () => void) => {
+        client.removeListener('notification', handleNotification);
+        client.removeListener('error', errorHandler);
+        client.removeListener('end', endHandler);
     };
 
-    try {
-        client.on('notification', handleNotification);
-        client.on('error', handleError);
-        await client.query(`LISTEN ${channel}`);
-    } catch (error) {
-        client.removeListener('notification', handleNotification);
-        client.removeListener('error', handleError);
-        client.release();
-        throw error;
-    }
+    const scheduleReconnect = () => {
+        if (closed || reconnectTimer) return;
+        const delayMs = Math.min(30_000, 1_000 * 2 ** reconnectAttempt);
+        reconnectAttempt += 1;
+        reconnectTimer = setTimeout(() => {
+            reconnectTimer = null;
+            if (closed) return;
+            void connectAndListen()
+                .then(() => {
+                    logger.info({ channel }, 'Conexão LISTEN do PostgreSQL restabelecida.');
+                })
+                .catch((error) => {
+                    logger.warn({ err: error, channel, attempt: reconnectAttempt }, 'Falha ao restabelecer LISTEN do PostgreSQL; tentando novamente.');
+                    scheduleReconnect();
+                });
+        }, delayMs);
+        reconnectTimer.unref?.();
+    };
+
+    let activeErrorHandler: ((error: Error) => void) | null = null;
+    let activeEndHandler: (() => void) | null = null;
+
+    const connectAndListen = async (): Promise<void> => {
+        const client = await pool.connect();
+        let handledDisconnect = false;
+
+        const onDisconnect = (reason?: Error) => {
+            if (handledDisconnect) return;
+            handledDisconnect = true;
+            if (reason) {
+                logger.error({ err: reason, channel }, 'Erro na conexão LISTEN de notificações do PostgreSQL.');
+            } else if (!closed) {
+                logger.warn({ channel }, 'Conexão LISTEN do PostgreSQL encerrada inesperadamente.');
+            }
+            if (currentClient === client) {
+                currentBroken = true;
+                currentClient = null;
+                activeErrorHandler = null;
+                activeEndHandler = null;
+            }
+            detachListeners(client, handleError, handleEnd);
+            client.release(true);
+            scheduleReconnect();
+        };
+
+        const handleError = (error: Error) => onDisconnect(error);
+        const handleEnd = () => onDisconnect();
+
+        try {
+            client.on('notification', handleNotification);
+            client.on('error', handleError);
+            client.on('end', handleEnd);
+            await client.query(`LISTEN ${channel}`);
+            if (closed) {
+                detachListeners(client, handleError, handleEnd);
+                try {
+                    await client.query(`UNLISTEN ${channel}`);
+                } catch {
+                    // Conexão pode estar fechada.
+                } finally {
+                    client.release();
+                }
+                return;
+            }
+            currentClient = client;
+            currentBroken = false;
+            activeErrorHandler = handleError;
+            activeEndHandler = handleEnd;
+            reconnectAttempt = 0;
+        } catch (error) {
+            detachListeners(client, handleError, handleEnd);
+            client.release(true);
+            throw error;
+        }
+    };
+
+    await connectAndListen();
 
     return {
         async close(): Promise<void> {
             if (closed) return;
             closed = true;
-            client.removeListener('notification', handleNotification);
-            client.removeListener('error', handleError);
+            if (reconnectTimer) {
+                clearTimeout(reconnectTimer);
+                reconnectTimer = null;
+            }
+            const client = currentClient;
+            const errorHandler = activeErrorHandler;
+            const endHandler = activeEndHandler;
+            const broken = currentBroken;
+            currentClient = null;
+            activeErrorHandler = null;
+            activeEndHandler = null;
+            if (!client) return;
+            if (errorHandler && endHandler) {
+                detachListeners(client, errorHandler, endHandler);
+            } else {
+                client.removeListener('notification', handleNotification);
+            }
             try {
-                await client.query(`UNLISTEN ${channel}`);
+                if (!broken) {
+                    await client.query(`UNLISTEN ${channel}`);
+                }
             } catch {
-                // Conexão já pode estar encerrada; o release abaixo devolve/descarta o cliente.
+                // Conexão já pode estar encerrada; o release abaixo descarta o cliente.
             } finally {
-                client.release();
+                client.release(broken ? true : undefined);
             }
         },
     };

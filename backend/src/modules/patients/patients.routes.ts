@@ -477,6 +477,10 @@ patientsRoutes.put(
     '/:id/tomographies/imports/:importId/content',
     authorize([PERMISSIONS.TOMOGRAPHIES_UPLOAD]),
     patientsLimiters.writeTomographiesUser.middleware,
+    (req, _res, next) => {
+        req.setTimeout(10 * 60 * 1000);
+        next();
+    },
     validateParamsMiddleware(patientTomographyImportParamsSchema),
     patientTomographiesController.putImportContent,
 );

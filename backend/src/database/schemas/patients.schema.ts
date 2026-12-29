@@ -275,6 +275,7 @@ export const patients = pgTable(
         index('patients_effective_activity_id_idx').on(sql`COALESCE(${table.lastActivityAt}, ${table.createdAt})`, table.id),
         index('patients_last_dept_activity_idx').on(table.lastDepartmentId, table.lastActivityAt),
         index('patients_last_prof_activity_idx').on(table.lastProfessionalId, table.lastActivityAt),
+        index('patients_birth_month_day_idx').on(sql`EXTRACT(MONTH FROM ${table.birthDate})`, sql`EXTRACT(DAY FROM ${table.birthDate})`),
         index('patients_whatsapp_recall_eligible_idx')
             .on(table.lastCompletedAppointmentAt)
             .where(sql`${table.whatsappOptIn} = true AND ${table.whatsappOptOutAt} IS NULL AND ${table.whatsappInvalidNumberAt} IS NULL`),

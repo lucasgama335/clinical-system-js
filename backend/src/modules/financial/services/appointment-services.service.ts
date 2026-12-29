@@ -10,6 +10,7 @@ import type { IUsersRepository } from '@/modules/users/repositories/users.reposi
 import type { IAppointmentServicesRepository } from '../repositories/appointment-services.repository';
 import type { IClinicalServicesRepository } from '../repositories/clinical-services.repository';
 import type { IFinancialOrdersRepository } from '../repositories/financial-orders.repository';
+import { redactOrderForOwnScope } from './financial-orders.service';
 import type { AppointmentFinancialSummaryView, AppointmentServiceView, PersistAppointmentServiceItem, SetAppointmentServiceItemInput } from '../types/financial-orders.types';
 
 const FINANCIAL_READ_SUMMARY_PERMISSIONS: readonly string[] = [PERMISSIONS.ALL, PERMISSIONS.FINANCIAL_SHOW_ALL, PERMISSIONS.FINANCIAL_CREATE, PERMISSIONS.FINANCIAL_UPDATE];
@@ -71,10 +72,8 @@ export class AppointmentServicesService {
 
         let order = rawOrder;
         if (order && !canReadAllFinancial) {
-            const ownItems = order.items
-                .filter((item) => item.professionalId === actorId)
-                .map((item) => ({ ...item, clinicAmountCents: 0 }));
-            order = ownItems.length > 0 ? { ...order, items: ownItems } : null;
+            const redacted = redactOrderForOwnScope(order, actorId);
+            order = redacted.items.length > 0 ? redacted : null;
         }
 
         return { services, order };

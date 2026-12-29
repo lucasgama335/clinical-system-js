@@ -95,11 +95,11 @@ export class PatientTimelineService implements IPatientTimelineRecorder {
             }
             decodedCursor = parsed;
         }
+        await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_timeline_list');
         const patient = await this.patientsRepository.findById(patientId);
         if (!patient) {
             throw new AppError('Paciente não encontrado.', 404);
         }
-        await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patient.id, 'patient_timeline_list');
         const actorPermissions = await this.userPermissionsProvider.getPermissions(actorId);
         const canViewGeneralClinical = actorPermissions.includes(PERMISSIONS.ALL) || actorPermissions.includes(PERMISSIONS.MEDICAL_RECORDS_SHOW);
         const evolutionScope = resolveEvolutionVisibilityScope(actorPermissions) ?? 'none';

@@ -434,6 +434,32 @@ export class UploadsService {
         await this.storageProvider.putObject(upload.storageKey, input.body, upload.mimeType);
     }
 
+    async putLocalUploadStream(input: { uploadId: string; actorId: string; contentType: string; stream: Readable; contentLengthHeader?: string }): Promise<void> {
+        const upload = await this.validatePendingLocalUpload({
+            uploadId: input.uploadId,
+            actorId: input.actorId,
+            contentType: input.contentType,
+            contentLengthHeader: input.contentLengthHeader,
+        });
+        let stored: { sizeBytes: number };
+        try {
+            stored = await this.storageProvider.putObjectStream(upload.storageKey, input.stream, upload.mimeType, upload.sizeBytes);
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException)?.code === 'STORAGE_SIZE_EXCEEDED') {
+                throw new AppError('O arquivo excede o tamanho máximo permitido.', 413, 'UPLOAD_SIZE_EXCEEDED');
+            }
+            throw error;
+        }
+        if (stored.sizeBytes === 0) {
+            await this.safeDeleteObject(upload);
+            throw new AppError('O arquivo enviado está vazio.', 400, 'UPLOAD_EMPTY_IMAGE');
+        }
+        if (stored.sizeBytes !== upload.sizeBytes) {
+            await this.safeDeleteObject(upload);
+            throw new AppError('O tamanho do arquivo enviado não corresponde ao informado na inicialização.', 400, 'UPLOAD_SIZE_MISMATCH');
+        }
+    }
+
     async completeUpload(input: CompleteUploadInput): Promise<UploadSummaryDTO> {
         assertActorId(input.actorId);
 

@@ -1,7 +1,9 @@
 import { escapeLikePattern } from '@/common/utils/escape-like';
 import { DatabaseType, TransactionClient } from '@/database';
 import { clinicalServices, dentalFollowupHistory, dentalFollowupNotes, dentalFollowups, dentalLabels, dentalLaboratories, patients, users } from '@/database/schema';
-import { and, asc, desc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, or, sql, type SQL } from 'drizzle-orm';
+import { buildScopedPatientAccessCondition } from '@/modules/patients/registration/patients.repository';
+import type { PatientListAccessScope } from '@/modules/patients/registration/patients.types';
 import { DENTAL_FOLLOWUP_SERVICE_TYPE, DENTAL_FOLLOWUP_STAGES, normalizeRegions, normalizeToothCodes } from '../domain/dental-followups.constants';
 import type {
     DentalFollowupBoardFilters,
@@ -122,7 +124,7 @@ function mapJoinedRow(row: Record<string, unknown>): DentalFollowupJoinedRow {
 
 export interface IDentalFollowupsRepository {
     transaction<T>(fn: (tx: TransactionClient) => Promise<T>): Promise<T>;
-    findBoard(filters: DentalFollowupBoardFilters): Promise<DentalFollowupJoinedRow[]>;
+    findBoard(filters: DentalFollowupBoardFilters, accessScope?: PatientListAccessScope): Promise<DentalFollowupJoinedRow[]>;
     countByStageForProfessional(professionalId: string): Promise<Record<DentalFollowupJoinedRow['stage'], number>>;
     findJoinedById(id: string): Promise<DentalFollowupJoinedRow | null>;
     findRecordById(id: string, tx?: TransactionClient): Promise<DentalFollowupRecord | null>;
@@ -175,8 +177,16 @@ export class DrizzleDentalFollowupsRepository implements IDentalFollowupsReposit
             .leftJoin(dentalLaboratories, eq(dentalFollowups.laboratoryId, dentalLaboratories.id));
     }
 
-    async findBoard(filters: DentalFollowupBoardFilters): Promise<DentalFollowupJoinedRow[]> {
+    async findBoard(filters: DentalFollowupBoardFilters, accessScope?: PatientListAccessScope): Promise<DentalFollowupJoinedRow[]> {
         const conditions: SQL[] = [];
+        if (accessScope?.scope === 'scoped') {
+            conditions.push(
+                or(
+                    eq(dentalFollowups.professionalId, accessScope.actorId),
+                    and(isNotNull(dentalFollowups.patientId), buildScopedPatientAccessCondition(this.db, accessScope.actorId)),
+                )!,
+            );
+        }
         if (filters.patient) {
             const pattern = `%${escapeLikePattern(filters.patient)}%`;
             conditions.push(sql`(COALESCE(${patients.fullName}, ${dentalFollowups.patientName}) ILIKE ${pattern} OR COALESCE(${patients.socialName}, '') ILIKE ${pattern})`);

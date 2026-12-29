@@ -245,6 +245,7 @@ export const whatsappOutbox = pgTable(
             .on(table.sentAt, table.category)
             .where(sql`${table.sentAt} IS NOT NULL`),
         index('whatsapp_outbox_patient_created_idx').on(table.patientId, table.createdAt),
+        index('whatsapp_outbox_created_at_id_idx').on(table.createdAt, table.id),
         index('whatsapp_outbox_appointment_pending_idx')
             .on(table.appointmentId)
             .where(sql`${table.status} = 'pending'`),

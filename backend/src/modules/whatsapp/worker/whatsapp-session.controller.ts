@@ -56,6 +56,7 @@ export class WhatsappSessionController {
     private lastObservedPausedAt: number | null = null;
     private lastObservedUpdatedAt: number | null = null;
     private loggedOutCleaned = false;
+    private initEpoch = 0;
 
     constructor(deps: WhatsappSessionControllerDeps) {
         this.provider = deps.provider;
@@ -89,6 +90,7 @@ export class WhatsappSessionController {
 
     async stop(): Promise<void> {
         this.stopped = true;
+        this.initEpoch += 1;
         if (this.reconcileTimer) {
             clearInterval(this.reconcileTimer);
             this.reconcileTimer = null;
@@ -148,6 +150,7 @@ export class WhatsappSessionController {
             const session = await this.sessionsRepository.getOrCreateDefault();
 
             if (session.desiredState === 'logged_out') {
+                this.initEpoch += 1;
                 if (!this.loggedOutCleaned || this.clientStarted) {
                     if (this.clientStarted) {
                         await this.provider.logout().catch(() => undefined);
@@ -215,16 +218,23 @@ export class WhatsappSessionController {
             }
 
             this.clientStarted = true;
+            const attemptEpoch = ++this.initEpoch;
             await this.updateSession({
                 status: 'initializing',
                 qrCode: null,
                 qrExpiresAt: null,
                 pausedReason: null,
             });
+            if (this.stopped || attemptEpoch !== this.initEpoch) {
+                return;
+            }
             void this.provider.initialize().catch((error: unknown) => {
+                if (this.stopped || attemptEpoch !== this.initEpoch) {
+                    return;
+                }
                 const reason = normalizeInitError(error);
                 logger.warn({ err: error }, '[WhatsAppSessionController] Falha ao inicializar o cliente do WhatsApp.');
-                void this.handleConnectionLoss('init_error', reason);
+                void this.handleConnectionLoss('init_error', reason, attemptEpoch);
             });
         } catch (error) {
             logger.error({ err: error }, '[WhatsAppSessionController] Falha ao reconciliar estado da sessão');
@@ -233,9 +243,15 @@ export class WhatsappSessionController {
         }
     }
 
-    private async handleConnectionLoss(kind: 'init_error' | 'auth_failure' | 'disconnected', reason: string): Promise<void> {
+    private async handleConnectionLoss(kind: 'init_error' | 'auth_failure' | 'disconnected', reason: string, expectedEpoch?: number): Promise<void> {
+        if (this.stopped || (expectedEpoch !== undefined && expectedEpoch !== this.initEpoch)) {
+            return;
+        }
         this.clientStarted = false;
         await this.provider.destroy();
+        if (this.stopped || (expectedEpoch !== undefined && expectedEpoch !== this.initEpoch)) {
+            return;
+        }
         this.scheduleReconnect();
         const exhausted = this.reconnectAttempts > MAX_RECONNECT_ATTEMPTS;
         const sanitized = sanitizeReason(reason);

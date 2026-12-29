@@ -140,7 +140,7 @@ describe('[UNIT TEST]: Melhoria de texto de evolução clínica - Service', () =
                 ),
             ).rejects.toMatchObject({ statusCode: 404 });
 
-            expect(harness.patientAccessPolicy.assertCanAccessPatient).not.toHaveBeenCalled();
+            expect(harness.patientAccessPolicy.assertCanAccessPatient).toHaveBeenCalledWith(ACTOR_ID, PATIENT_ID, 'patient_evolution_improve_text');
             expect(harness.aiClient.generateJson).not.toHaveBeenCalled();
         });
 

@@ -32,6 +32,7 @@ export interface IFinancialOrdersRepository {
     findByIdForUpdate(id: string, db: TransactionClient): Promise<FinancialOrderView | null>;
     findActiveByAppointmentId(appointmentId: string): Promise<FinancialOrderView | null>;
     findByBudgetId(budgetId: string, db?: DatabaseType | TransactionClient): Promise<FinancialOrderView | null>;
+    findByBudgetIdForUpdate(budgetId: string, db: TransactionClient): Promise<FinancialOrderView | null>;
     findManyAndSummarize(filters: FinancialOrdersListFilters, scope: 'all' | 'own'): Promise<{ orders: FinancialOrderView[]; total: number; summary: FinancialOrdersKpiSummary }>;
     create(data: PersistFinancialOrderPayload, db?: TransactionClient): Promise<FinancialOrderView>;
     replaceOrderGraph(
@@ -39,7 +40,7 @@ export interface IFinancialOrdersRepository {
         data: Omit<PersistFinancialOrderPayload, 'patientId' | 'patientName' | 'appointmentId'>,
         db?: TransactionClient,
     ): Promise<FinancialOrderView | null>;
-    delete(id: string, db?: TransactionClient, options?: { force?: boolean }): Promise<void>;
+    delete(id: string, db?: TransactionClient, options?: { force?: boolean; requireUnpaid?: boolean }): Promise<void>;
     transaction<T>(fn: (tx: TransactionClient) => Promise<T>): Promise<T>;
 }
 
@@ -83,6 +84,11 @@ export class DrizzleFinancialOrdersRepository implements IFinancialOrdersReposit
 
     async findByBudgetId(budgetId: string, db: DatabaseType | TransactionClient = this.db): Promise<FinancialOrderView | null> {
         const [orderRow] = await db.select().from(financialOrders).where(eq(financialOrders.budgetId, budgetId)).limit(1);
+        return this.hydrateOrder(orderRow, db);
+    }
+
+    async findByBudgetIdForUpdate(budgetId: string, db: TransactionClient): Promise<FinancialOrderView | null> {
+        const [orderRow] = await db.select().from(financialOrders).where(eq(financialOrders.budgetId, budgetId)).for('update').limit(1);
         return this.hydrateOrder(orderRow, db);
     }
 
@@ -337,7 +343,7 @@ export class DrizzleFinancialOrdersRepository implements IFinancialOrdersReposit
     async delete(
         id: string,
         db: TransactionClient = this.db as unknown as TransactionClient,
-        options?: { force?: boolean },
+        options?: { force?: boolean; requireUnpaid?: boolean },
     ): Promise<void> {
         if (!options?.force) {
             const paidOutItems = await db
@@ -349,7 +355,17 @@ export class DrizzleFinancialOrdersRepository implements IFinancialOrdersReposit
                 throw new AppError('Este lançamento pertence a um lote de repasse fechado e não pode ser excluído.', 409);
             }
         }
-        await db.delete(financialOrders).where(eq(financialOrders.id, id));
+        const whereCondition = options?.requireUnpaid
+            ? and(eq(financialOrders.id, id), eq(financialOrders.totalPaidCents, 0), ne(financialOrders.status, 'paid'))
+            : eq(financialOrders.id, id);
+        const deleted = await db.delete(financialOrders).where(whereCondition).returning({ id: financialOrders.id });
+        if (options?.requireUnpaid && deleted.length === 0) {
+            throw new AppError(
+                'Este orçamento possui lançamento financeiro com pagamentos registrados e não pode ser excluído. Cancele ou ajuste o lançamento no Financeiro primeiro.',
+                409,
+                'BUDGET_FINANCIAL_ORDER_IN_USE',
+            );
+        }
     }
 
     async transaction<T>(fn: (tx: TransactionClient) => Promise<T>): Promise<T> {

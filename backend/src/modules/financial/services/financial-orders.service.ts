@@ -54,15 +54,36 @@ function formatCouncilSubtitle(prof: {
     return null;
 }
 
-function redactOrderForOwnScope(order: FinancialOrderView, actorId: string): FinancialOrderView {
+export function redactOrderForOwnScope(order: FinancialOrderView, actorId: string): FinancialOrderView {
+    const ownItems = order.items
+        .filter((item) => item.professionalId === actorId)
+        .map((item) => ({
+            ...item,
+            clinicAmountCents: 0,
+        }));
+    const discountCents = ownItems.reduce((acc, item) => acc + item.allocatedDiscountCents, 0);
+    const grossTotalCents = ownItems.reduce((acc, item) => acc + item.grossAmountCents, 0);
+    const subtotalCents = grossTotalCents + discountCents;
+    const totalFeeCents = ownItems.reduce((acc, item) => acc + item.allocatedFeeCents, 0);
+    const totalMaterialCostCents = ownItems.reduce((acc, item) => acc + item.materialCostCents, 0);
+    const netTotalCents = ownItems.reduce((acc, item) => acc + item.netAmountCents, 0);
+    let totalPaidCents = 0;
+    if (order.status === 'paid') {
+        totalPaidCents = grossTotalCents;
+    } else if (order.status === 'partial' && order.grossTotalCents > 0) {
+        totalPaidCents = Math.min(grossTotalCents, Math.round((order.totalPaidCents * grossTotalCents) / order.grossTotalCents));
+    }
     return {
         ...order,
-        items: order.items
-            .filter((item) => item.professionalId === actorId)
-            .map((item) => ({
-                ...item,
-                clinicAmountCents: 0,
-            })),
+        subtotalCents,
+        discountCents,
+        grossTotalCents,
+        totalPaidCents,
+        totalFeeCents,
+        totalMaterialCostCents,
+        netTotalCents,
+        items: ownItems,
+        payments: [],
     };
 }
 
@@ -519,7 +540,7 @@ export class FinancialOrdersService implements IBudgetFinancialOrderGateway {
         actorId: string,
         options?: { force?: boolean },
     ): Promise<void> {
-        const order = await this.financialOrdersRepository.findByBudgetId(budgetId, tx);
+        const order = await this.financialOrdersRepository.findByBudgetIdForUpdate(budgetId, tx);
         if (!order) return;
         const force = options?.force === true;
         if (!force) {
@@ -538,7 +559,7 @@ export class FinancialOrdersService implements IBudgetFinancialOrderGateway {
                 );
             }
         }
-        await this.financialOrdersRepository.delete(order.id, tx, { force });
+        await this.financialOrdersRepository.delete(order.id, tx, { force, requireUnpaid: !force });
         await this.auditLogger.record(
             {
                 actorId,
@@ -714,6 +735,9 @@ export class FinancialOrdersService implements IBudgetFinancialOrderGateway {
             if (!existing) {
                 throw new AppError('Lançamento financeiro não encontrado.', 404);
             }
+            if (existing.status === 'cancelled') {
+                throw new AppError('Lançamentos cancelados não podem ser editados.', 409, 'FINANCIAL_ORDER_CANCELLED');
+            }
 
             if (input.expectedUpdatedAt && existing.updatedAt.getTime() !== new Date(input.expectedUpdatedAt).getTime()) {
                 throw new AppError('Este lançamento foi alterado por outro usuário. Recarregue antes de salvar.', 409);
@@ -882,6 +906,9 @@ export class FinancialOrdersService implements IBudgetFinancialOrderGateway {
             const existing = await this.financialOrdersRepository.findByIdForUpdate(orderId, tx);
             if (!existing) {
                 throw new AppError('Lançamento financeiro não encontrado.', 404);
+            }
+            if (existing.status === 'cancelled') {
+                throw new AppError('Lançamentos cancelados não podem ser editados.', 409, 'FINANCIAL_ORDER_CANCELLED');
             }
 
             if (existing.items.some((item) => item.payoutId !== null)) {

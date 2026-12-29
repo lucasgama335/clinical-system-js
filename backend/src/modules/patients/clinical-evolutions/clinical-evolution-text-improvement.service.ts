@@ -89,15 +89,15 @@ export class ClinicalEvolutionTextImprovementService {
             );
         }
 
+        await this.patientAccessPolicy?.assertCanAccessPatient(
+            actorId,
+            patientId,
+            'patient_evolution_improve_text',
+        );
         const patient = await this.patientsRepository.findById(patientId);
         if (!patient) {
             throw new AppError('Paciente não encontrado.', 404);
         }
-        await this.patientAccessPolicy?.assertCanAccessPatient(
-            actorId,
-            patient.id,
-            'patient_evolution_improve_text',
-        );
 
         if (!this.aiClient.isConfigured()) {
             throw new AppError(

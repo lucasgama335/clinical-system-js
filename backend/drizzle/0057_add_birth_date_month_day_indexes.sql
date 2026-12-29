@@ -1,0 +1,2 @@
+CREATE INDEX "users_birth_month_day_idx" ON "users" USING btree (EXTRACT(MONTH FROM "birth_date"),EXTRACT(DAY FROM "birth_date")) WHERE "users"."is_active" = true AND "users"."birth_date" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "patients_birth_month_day_idx" ON "patients" USING btree (EXTRACT(MONTH FROM "birth_date"),EXTRACT(DAY FROM "birth_date"));

@@ -400,6 +400,20 @@
       "when": 1798501574261,
       "tag": "0056_reduce_whatsapp_delays",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1798514293036,
+      "tag": "0057_add_birth_date_month_day_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1798514719168,
+      "tag": "0058_add_whatsapp_outbox_created_at_idx",
+      "breakpoints": true
     }
   ]
 }

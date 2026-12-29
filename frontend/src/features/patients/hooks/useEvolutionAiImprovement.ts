@@ -2,7 +2,7 @@ import { useImproveClinicalEvolutionText } from '@/features/patients/api/clinica
 import type { ClinicalEvolutionFormValues } from '@/features/patients/schemas/clinicalEvolutionSchemas';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { useAppStore } from '@/shared/stores/appStore';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
     UseFormGetValues,
     UseFormSetValue,
@@ -78,6 +78,18 @@ export function useEvolutionAiImprovement({
     const [undoByField, setUndoByField] = useState<
         Partial<Record<EvolutionDictationField, EvolutionAiImprovementUndo>>
     >({});
+    const inFlightRef = useRef(false);
+    const requestEpochRef = useRef(0);
+    const abortControllerRef = useRef<AbortController | null>(null);
+
+    useEffect(() => {
+        return () => {
+            requestEpochRef.current += 1;
+            abortControllerRef.current?.abort();
+            abortControllerRef.current = null;
+            inFlightRef.current = false;
+        };
+    }, [patientId]);
 
     useEffect(() => {
         const subscription = watch((values, info) => {
@@ -100,10 +112,16 @@ export function useEvolutionAiImprovement({
 
     const improveField = useCallback(
         async (field: EvolutionDictationField) => {
-            if (disabled || dictationActive || activeField || limitReached) return;
+            if (inFlightRef.current || disabled || dictationActive || activeField || limitReached) {
+                return;
+            }
             const currentValue = getValues(field) ?? '';
             if (currentValue.trim().length === 0) return;
 
+            inFlightRef.current = true;
+            const epoch = ++requestEpochRef.current;
+            const controller = new AbortController();
+            abortControllerRef.current = controller;
             setActiveField(field);
             onProcessingChange?.(true);
             try {
@@ -111,7 +129,22 @@ export function useEvolutionAiImprovement({
                     patientId,
                     field,
                     text: currentValue.trim(),
+                    signal: controller.signal,
                 });
+
+                if (epoch !== requestEpochRef.current) {
+                    return;
+                }
+
+                if ((getValues(field) ?? '') !== currentValue) {
+                    addToast({
+                        variant: 'info',
+                        title: 'Sugestão da IA descartada',
+                        description:
+                            'O texto foi alterado durante o processamento. Suas edições foram preservadas.',
+                    });
+                    return;
+                }
 
                 if (improvedText === currentValue) {
                     addToast({
@@ -138,6 +171,9 @@ export function useEvolutionAiImprovement({
                     description: 'Revise o conteúdo antes de salvar a evolução.',
                 });
             } catch (error) {
+                if (epoch !== requestEpochRef.current || controller.signal.aborted) {
+                    return;
+                }
                 addToast({
                     variant: 'error',
                     title: 'Não foi possível melhorar o texto com IA',
@@ -147,8 +183,12 @@ export function useEvolutionAiImprovement({
                     ),
                 });
             } finally {
-                setActiveField(null);
-                onProcessingChange?.(false);
+                if (epoch === requestEpochRef.current) {
+                    inFlightRef.current = false;
+                    abortControllerRef.current = null;
+                    setActiveField(null);
+                    onProcessingChange?.(false);
+                }
             }
         },
         [

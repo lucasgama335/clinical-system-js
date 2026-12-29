@@ -1,5 +1,6 @@
 import { fetchUploadBlob, uploadPatientFileStream } from '@/features/uploads/api/uploadsApi';
 import { apiClient } from '@/shared/api/httpClient';
+import { openSafeBlobInNewTab } from '@/shared/utils/openSafeBlob';
 import { useAuthStore } from '@/shared/stores/authStore';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -107,15 +108,16 @@ export async function downloadPatientFile(file: ApiPatientFile): Promise<void> {
 }
 
 export async function openPatientFileInNewTab(file: ApiPatientFile): Promise<void> {
-    const blob = await fetchPatientFileBlob(file);
-    const objectUrl = URL.createObjectURL(blob);
-    const opened = window.open(objectUrl, '_blank');
-    if (!opened) {
-        URL.revokeObjectURL(objectUrl);
-        throw new Error(
-            'Não foi possível abrir o arquivo. Verifique se o navegador está bloqueando janelas pop-up.',
-        );
+    // Pré-abre a aba sincronamente no gesto do usuário para evitar bloqueio de pop-up
+    const previewWindow = window.open('', '_blank');
+    if (previewWindow) {
+        previewWindow.opener = null;
     }
-    opened.opener = null;
-    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+    try {
+        const blob = await fetchPatientFileBlob(file);
+        openSafeBlobInNewTab(blob, file.originalFilename, previewWindow);
+    } catch (error) {
+        previewWindow?.close();
+        throw error;
+    }
 }

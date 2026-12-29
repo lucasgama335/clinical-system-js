@@ -141,8 +141,45 @@ export function syncAccessToken(accessToken: string, broadcast = true, userId?: 
     }
 }
 
+const LAST_REFRESH_TS_KEY = 'vertice:auth:last-refresh-ts';
+
+function readLastRefreshTimestamp(): number {
+    try {
+        const raw = window.localStorage.getItem(LAST_REFRESH_TS_KEY);
+        const parsed = raw ? Number(raw) : 0;
+        return Number.isFinite(parsed) ? parsed : 0;
+    } catch {
+        return 0;
+    }
+}
+
+function writeLastRefreshTimestamp(ts: number): void {
+    try {
+        window.localStorage.setItem(LAST_REFRESH_TS_KEY, String(ts));
+    } catch {
+        // Storage pode estar indisponível (modo privado/restrito).
+    }
+}
+
+async function waitForBroadcastToken(
+    previousToken: string | null,
+    requestEpoch: number,
+    timeoutMs = 150,
+): Promise<string | null> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        if (requestEpoch !== authEpoch) return null;
+        const token = useAuthStore.getState().accessToken;
+        if (token && token !== previousToken) return token;
+        await new Promise((resolve) => window.setTimeout(resolve, 15));
+    }
+    const finalToken = useAuthStore.getState().accessToken;
+    return finalToken && finalToken !== previousToken ? finalToken : null;
+}
+
 async function runCrossTabSafeRefresh(requestEpoch: number): Promise<string> {
     const tokenBeforeLock = useAuthStore.getState().accessToken;
+    const lockRequestedAt = Date.now();
 
     const executeRefresh = async (): Promise<string> => {
         if (requestEpoch !== authEpoch) {
@@ -154,6 +191,13 @@ async function runCrossTabSafeRefresh(requestEpoch: number): Promise<string> {
             return currentToken;
         }
 
+        if (readLastRefreshTimestamp() >= lockRequestedAt) {
+            const received = await waitForBroadcastToken(tokenBeforeLock, requestEpoch);
+            if (received) {
+                return received;
+            }
+        }
+
         const { data } = await refreshClient.post<unknown>('/auth/refresh');
         const parsed = refreshTokenResponseSchema.parse(data);
 
@@ -162,6 +206,7 @@ async function runCrossTabSafeRefresh(requestEpoch: number): Promise<string> {
         }
 
         syncAccessToken(parsed.accessToken);
+        writeLastRefreshTimestamp(Date.now());
 
         return parsed.accessToken;
     };

@@ -143,7 +143,11 @@ export function calculateFinancialOrder(input: {
         throw new AppError('O desconto não pode ser maior que o subtotal dos serviços.', 400);
     }
 
+    const MAX_INT4_CENTS = 2_000_000_000;
     const grossTotalCents = subtotalCents - input.discountCents;
+    if (subtotalCents > MAX_INT4_CENTS || grossTotalCents > MAX_INT4_CENTS) {
+        throw new AppError('O valor total do lançamento excede o limite suportado.', 400, 'FINANCIAL_ORDER_AMOUNT_OVERFLOW');
+    }
 
     const calculatedPayments: CalculatedOrderPayment[] = input.payments.map((payment) => {
         if (payment.grossAmountCents <= 0) {

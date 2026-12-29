@@ -519,5 +519,97 @@ describe('[UNIT TEST]: DocumentSignatureService', () => {
         expect(stored?.targetType).toBe('budget_contract');
         expect(storeGeneratedFile).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'document_signature_file', mimeType: 'application/pdf' }));
         expect(timelineRecord).toHaveBeenCalledWith(expect.objectContaining({ action: PATIENT_TIMELINE_ACTIONS.DOCUMENT_SIGNATURE_REQUESTED }));
+
+        // Operações de mutação recebem budgetId da rota e devem resolver contract.id corretamente
+        const resent = await budgetService.resendForTarget('budget_contract', PATIENT_ID, BUDGET_ID, DOCTOR_ID);
+        expect(resent.id).toBe(summary.id);
+        expect(auditRecord).toHaveBeenCalledWith(expect.objectContaining({ entityType: 'patient_budget_contract', entityId: CONTRACT_ID, action: AUDIT_ACTIONS.DOCUMENT_SIGNATURE_SENT }));
+
+        const cancelled = await budgetService.cancelForTarget('budget_contract', PATIENT_ID, BUDGET_ID, DOCTOR_ID);
+        expect(cancelled.status).toBe('cancelled');
+        expect(autentique.deleteDocument).toHaveBeenCalledWith('autentique-contract-1');
+        expect(auditRecord).toHaveBeenCalledWith(expect.objectContaining({ entityType: 'patient_budget_contract', entityId: CONTRACT_ID, action: AUDIT_ACTIONS.DOCUMENT_SIGNATURE_CANCELLED }));
+        expect(timelineRecord).toHaveBeenCalledWith(expect.objectContaining({ action: PATIENT_TIMELINE_ACTIONS.DOCUMENT_SIGNATURE_CANCELLED, metadata: { targetId: CONTRACT_ID } }));
+
+        // Sincronização também resolve contract.id (rejeita com TERMINAL em vez de 404)
+        await expect(budgetService.syncForTarget('budget_contract', PATIENT_ID, BUDGET_ID, DOCTOR_ID)).rejects.toMatchObject({ code: 'DOCUMENT_SIGNATURE_TERMINAL' });
+    });
+
+    it('sincroniza solicitação pendente de contrato de orçamento usando budgetId da rota', async () => {
+        const BUDGET_ID = '66666666-6666-4666-8666-666666666667';
+        const CONTRACT_ID = '77777777-7777-4777-8777-777777777778';
+        const contractRow = {
+            id: CONTRACT_ID,
+            budgetId: BUDGET_ID,
+            patientId: PATIENT_ID,
+            title: 'Contrato de Tratamento',
+            content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Cláusula única.' }] }] },
+            snapshot: {
+                patient: { name: 'Maria Silva', cpf: '12345678909', rg: '', birthDate: '1990-05-15', age: 36, email: '', phone: '11999999999', address: '' },
+                guardian: { name: '', cpf: '', phone: '' },
+                professional: { name: 'Dra. Ana Cardoso', cpf: '', councilRegistration: 'CRO-SP 12345' },
+                clinic: { name: 'Clínica Vértice', cnpj: '', phone: '', address: '' },
+                budget: {
+                    number: 11,
+                    description: 'Implante',
+                    issueDate: '2026-12-21',
+                    dueDate: null,
+                    subtotalCents: 150000,
+                    discountCents: 0,
+                    totalCents: 150000,
+                    treatments: [{ serviceName: 'Implante', professionalName: 'Dra. Ana Cardoso', regionsLabel: '—', totalPriceCents: 150000 }],
+                    generatedAt: '2026-12-21T12:00:00.000Z',
+                },
+            },
+            allowPatientSignature: true,
+            allowProfessionalSignature: false,
+            pdfUploadId: 'existing-pdf-upload',
+            generatedById: DOCTOR_ID,
+            generatedAt: new Date('2026-12-21T12:00:00Z'),
+            createdAt: new Date('2026-12-21T12:00:00Z'),
+            updatedAt: new Date('2026-12-21T12:00:00Z'),
+        };
+        const accessContext = {
+            contractId: CONTRACT_ID,
+            budgetId: BUDGET_ID,
+            patientId: PATIENT_ID,
+            budget: { createdById: DOCTOR_ID, responsibleProfessionalId: DOCTOR_ID, realizanteProfessionalIds: [] },
+            contract: contractRow,
+        };
+        autentique.createDocument.mockResolvedValue({
+            id: 'autentique-contract-2',
+            signatures: [
+                { publicId: 'sig-patient-2', name: 'Maria Silva', email: null, shortLink: 'https://assina.ae/p2', signedAt: null, rejectedAt: null, viewedAt: null, rejectionReason: null },
+            ],
+        });
+        const budgetService = new DocumentSignatureService({
+            repository,
+            documentsRepository: { findById: async () => null },
+            evolutionsRepository: { findByIdAndPatientId: async () => null },
+            budgetContractsRepository: {
+                findAccessContextById: async () => accessContext as never,
+                findAccessContextByBudgetId: async () => accessContext as never,
+                findById: async () => contractRow as never,
+            },
+            patientsRepository: { findById: async (id) => (id === PATIENT_ID ? patient : null) },
+            usersRepository: {
+                findById: async (id) => (id === DOCTOR_ID ? ({ id: DOCTOR_ID, firstName: 'Ana', lastName: 'Cardoso', phone: '11988887777' } as never) : null),
+            },
+            userPermissionsProvider: { getPermissions: async () => ['budgets:show', 'budgets:manage'] } as unknown as IUserPermissionsProvider,
+            auditLogger: { recordBestEffort: auditRecord, record: vi.fn(async () => undefined) } as IAuditLogger,
+            timelineRecorder: { record: timelineRecord } as unknown as IPatientTimelineRecorder,
+            uploadsService: { storeGeneratedFile, claimUpload } as never,
+            autentiqueClient: autentique as unknown as IAutentiqueClient,
+            outboxRepository: { enqueue } as unknown as Pick<IWhatsappOutboxRepository, 'enqueue'>,
+            sessionsRepository: { getOrCreateDefault: getSession } as never,
+            sandbox: true,
+            webhookSecret: WEBHOOK_SECRET,
+            now: () => new Date('2026-12-21T12:00:00Z'),
+        });
+
+        const summary = await budgetService.createForBudgetContract(PATIENT_ID, BUDGET_ID, DOCTOR_ID);
+        const synced = await budgetService.syncForTarget('budget_contract', PATIENT_ID, BUDGET_ID, DOCTOR_ID);
+        expect(synced.id).toBe(summary.id);
+        expect(autentique.getDocument).toHaveBeenCalledWith('autentique-contract-2');
     });
 });

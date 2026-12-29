@@ -43,6 +43,7 @@ export interface IWhatsappCampaignsRepository {
     updateIfStatusIn?(id: string, allowedStatuses: readonly WhatsappCampaign['status'][], data: UpdateWhatsappCampaignInput, db?: TransactionClient): Promise<WhatsappCampaign | null>;
     incrementEnqueued(id: string, amount: number): Promise<void>;
     getStatusCounts(campaignId: string): Promise<WhatsappCampaignStatusCounts>;
+    getStatusCountsByCampaignIds?(campaignIds: readonly string[]): Promise<Map<string, WhatsappCampaignStatusCounts>>;
     findEnqueuedPatientIds(campaignId: string): Promise<Set<string>>;
     transaction?<T>(fn: (tx: TransactionClient) => Promise<T>): Promise<T>;
 }
@@ -65,7 +66,7 @@ export class DrizzleWhatsappCampaignsRepository implements IWhatsappCampaignsRep
     constructor(private readonly db: DatabaseType) {}
 
     async findAll(): Promise<WhatsappCampaign[]> {
-        return this.db.select().from(whatsappCampaigns).orderBy(desc(whatsappCampaigns.createdAt));
+        return this.db.select().from(whatsappCampaigns).orderBy(desc(whatsappCampaigns.createdAt)).limit(200);
     }
 
     async findById(id: string): Promise<WhatsappCampaign | null> {
@@ -124,19 +125,32 @@ export class DrizzleWhatsappCampaignsRepository implements IWhatsappCampaignsRep
     }
 
     async getStatusCounts(campaignId: string): Promise<WhatsappCampaignStatusCounts> {
+        const map = await this.getStatusCountsByCampaignIds([campaignId]);
+        return map.get(campaignId) ?? { ...EMPTY_COUNTS };
+    }
+
+    async getStatusCountsByCampaignIds(campaignIds: readonly string[]): Promise<Map<string, WhatsappCampaignStatusCounts>> {
+        const uniqueIds = [...new Set(campaignIds)];
+        const result = new Map<string, WhatsappCampaignStatusCounts>();
+        if (uniqueIds.length === 0) return result;
+        for (const id of uniqueIds) {
+            result.set(id, { ...EMPTY_COUNTS });
+        }
         const rows = await this.db
-            .select({ status: whatsappOutbox.status, total: count() })
+            .select({ campaignId: whatsappOutbox.campaignId, status: whatsappOutbox.status, total: count() })
             .from(whatsappOutbox)
-            .where(eq(whatsappOutbox.campaignId, campaignId))
-            .groupBy(whatsappOutbox.status);
-        const counts: WhatsappCampaignStatusCounts = { ...EMPTY_COUNTS };
+            .where(inArray(whatsappOutbox.campaignId, uniqueIds))
+            .groupBy(whatsappOutbox.campaignId, whatsappOutbox.status);
         for (const row of rows) {
+            if (!row.campaignId) continue;
+            const counts = result.get(row.campaignId) ?? { ...EMPTY_COUNTS };
             const value = Number(row.total ?? 0);
             counts[row.status] = value;
             counts.total += value;
+            counts.unfinished = counts.pending + counts.processing;
+            result.set(row.campaignId, counts);
         }
-        counts.unfinished = counts.pending + counts.processing;
-        return counts;
+        return result;
     }
 
     /** Pacientes que já tiveram qualquer item enfileirado nesta campanha (a chave de idempotência impede repetição). */

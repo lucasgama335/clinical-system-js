@@ -162,6 +162,28 @@ export class UploadsController {
             maxBodyBytes = validatedUpload.sizeBytes;
         }
 
+        if (typeof this.uploadsService.putLocalUploadStream === 'function') {
+            if (req.readableEnded) {
+                throw new Error('O corpo da requisição já foi consumido por um middleware antes do controller de upload.');
+            }
+            try {
+                assertValidContentLengthHeader(req.headers['content-length'], maxBodyBytes);
+                await this.uploadsService.putLocalUploadStream({
+                    uploadId,
+                    actorId: req.user.id,
+                    contentType: parsedContentType.data,
+                    stream: req,
+                    contentLengthHeader: rawContentLength,
+                });
+            } catch (error) {
+                if (error instanceof AppError && error.statusCode === 413) {
+                    res.setHeader('Connection', 'close');
+                }
+                throw error;
+            }
+            return res.status(204).send();
+        }
+
         let body: Buffer;
         try {
             assertValidContentLengthHeader(req.headers['content-length'], maxBodyBytes);

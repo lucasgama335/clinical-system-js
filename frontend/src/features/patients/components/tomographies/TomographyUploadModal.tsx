@@ -18,6 +18,7 @@ type UploadMode = 'zip' | 'folder' | 'files';
 type UploadStage = 'idle' | 'preparing' | 'uploading' | 'processing' | 'success' | 'error';
 
 const MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024;
+const MAX_IN_BROWSER_ZIP_BYTES = 400 * 1024 * 1024;
 
 interface TomographyUploadModalProps {
     open: boolean;
@@ -204,9 +205,11 @@ export function TomographyUploadModal({
                     return;
                 }
                 const totalSelectedBytes = selectedFiles.reduce((acc, file) => acc + file.size, 0);
-                if (totalSelectedBytes > MAX_ARCHIVE_BYTES) {
+                if (totalSelectedBytes > MAX_IN_BROWSER_ZIP_BYTES) {
                     abortRef.current = null;
-                    setErrorMessage('O conteúdo selecionado excede o limite de 2 GB.');
+                    setErrorMessage(
+                        'Para evitar travamento do navegador, o envio de pasta/arquivos soltos tem limite de 400 MB. Compacte a pasta em um arquivo .zip no computador e envie no modo ".zip" (suporta até 2 GB).',
+                    );
                     return;
                 }
                 setStage('preparing');

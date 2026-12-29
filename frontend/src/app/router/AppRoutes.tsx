@@ -1,4 +1,3 @@
-import { DashboardLayout } from '@/app/layout/DashboardLayout';
 import { SessionCrossTabRedirector } from '@/app/providers/SessionSynchronizer';
 import { APP_ROUTES, buildRoute } from '@/app/router/routeMeta';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
@@ -15,6 +14,9 @@ import { PermissionRoute } from './PermissionRoute';
 import { ProtectedRoute } from './ProtectedRoute';
 import { RootEntry } from './RootEntry';
 import { RouteTitleManager } from './RouteTitleManager';
+const DashboardLayout = lazy(() =>
+    import('@/app/layout/DashboardLayout').then((m) => ({ default: m.DashboardLayout })),
+);
 const ConfirmEmailPage = lazy(() =>
     import('@/features/auth/pages/ConfirmEmailPage').then((m) => ({ default: m.ConfirmEmailPage })),
 );

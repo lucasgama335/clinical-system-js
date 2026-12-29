@@ -57,7 +57,7 @@ import {
     Smile,
     Trash2,
 } from 'lucide-react';
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { isWebGLAvailable } from '@/features/patients/components/odontogram/three/webglSupport';
 import {
@@ -363,9 +363,11 @@ export function PatientOdontogramTab() {
     };
 
     const isSaving = createMutation.isPending || updateMutation.isPending;
+    const savingRef = useRef(false);
 
     const handleSave = async () => {
-        if (!canUpdateClinical || !effectiveDraft) return;
+        if (!canUpdateClinical || !effectiveDraft || savingRef.current) return;
+        savingRef.current = true;
         const payload = {
             title: effectiveDraft.title.trim() || null,
             recordedAt: fromLocalDateTimeInputValue(effectiveDraft.recordedAtLocal),
@@ -405,6 +407,8 @@ export function PatientOdontogramTab() {
                 title: 'Não foi possível salvar o odontograma',
                 description: getApiErrorMessage(err),
             });
+        } finally {
+            savingRef.current = false;
         }
     };
 

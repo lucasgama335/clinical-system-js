@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ZodError } from 'zod';
 import { createAppQueryClient, shouldRetryQuery } from '../queryClient';
 
 function axiosLikeError(status?: number) {
@@ -6,7 +7,8 @@ function axiosLikeError(status?: number) {
 }
 
 describe('[UNIT TEST]: configuração do QueryClient', () => {
-    it('não repete requisições com erro 4xx', () => {
+    it('não repete requisições com erro 4xx nem falhas determinísticas de schema (ZodError)', () => {
+        expect(shouldRetryQuery(0, new ZodError([]))).toBe(false);
         expect(shouldRetryQuery(0, axiosLikeError(400))).toBe(false);
         expect(shouldRetryQuery(0, axiosLikeError(401))).toBe(false);
         expect(shouldRetryQuery(0, axiosLikeError(404))).toBe(false);

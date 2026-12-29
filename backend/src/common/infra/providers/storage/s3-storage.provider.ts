@@ -142,13 +142,16 @@ export class S3StorageProvider implements IStorageProvider {
     }
 
     async putObjectStream(key: string, stream: Readable, contentType: string, expectedSizeBytes?: number): Promise<{ sizeBytes: number }> {
+        const maxBytes = expectedSizeBytes ?? 50 * 1024 * 1024;
         const chunks: Buffer[] = [];
         let totalBytes = 0;
         for await (const chunk of stream) {
             const bufferChunk = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array | string);
             totalBytes += bufferChunk.byteLength;
-            if (expectedSizeBytes !== undefined && totalBytes > expectedSizeBytes) {
-                throw new Error('O arquivo excede o tamanho máximo permitido.');
+            if (totalBytes > maxBytes) {
+                const error = new Error('O arquivo excede o tamanho máximo permitido.') as NodeJS.ErrnoException;
+                error.code = 'STORAGE_SIZE_EXCEEDED';
+                throw error;
             }
             chunks.push(bufferChunk);
         }

@@ -313,19 +313,38 @@ export class MetricsService {
 
         const now = new Date();
         const inactiveCutoff90 = new Date(now.getTime() - 90 * 86_400_000);
-        const [apptCurrent, apptPrevious, finCurrent, finPrevious, inactive90, apptSeries, finSeries] = await Promise.all([
-            this.metricsRepository.getAppointmentSummary(period.filters),
-            query.comparePrevious ? this.metricsRepository.getAppointmentSummary(period.previousFilters) : Promise.resolve(null),
-            canViewFinancial ? this.metricsRepository.getFinancialSummary(period.filters) : Promise.resolve(null),
-            canViewFinancial && query.comparePrevious ? this.metricsRepository.getFinancialSummary(period.previousFilters) : Promise.resolve(null),
-            this.metricsRepository.countInactivePatients(inactiveCutoff90, {
-                excludeWithFutureAppointment: true,
-                activityScope: 'all',
-                coverageType: 'all',
-            }),
-            this.metricsRepository.getAppointmentSeries(period.filters, period.granularity),
-            canViewFinancial ? this.metricsRepository.getFinancialSeries(period.filters, period.granularity) : Promise.resolve([]),
-        ]);
+        const fetchOverview = async (tx?: Parameters<NonNullable<typeof this.metricsRepository.getAppointmentSummary>>[1]) => {
+            if (tx) {
+                const apptCurrent = await this.metricsRepository.getAppointmentSummary(period.filters, tx);
+                const apptPrevious = query.comparePrevious ? await this.metricsRepository.getAppointmentSummary(period.previousFilters, tx) : null;
+                const finCurrent = canViewFinancial ? await this.metricsRepository.getFinancialSummary(period.filters, tx) : null;
+                const finPrevious = canViewFinancial && query.comparePrevious ? await this.metricsRepository.getFinancialSummary(period.previousFilters, tx) : null;
+                const inactive90 = await this.metricsRepository.countInactivePatients(
+                    inactiveCutoff90,
+                    { excludeWithFutureAppointment: true, activityScope: 'all', coverageType: 'all' },
+                    tx,
+                );
+                const apptSeries = await this.metricsRepository.getAppointmentSeries(period.filters, period.granularity, tx);
+                const finSeries = canViewFinancial ? await this.metricsRepository.getFinancialSeries(period.filters, period.granularity, tx) : [];
+                return [apptCurrent, apptPrevious, finCurrent, finPrevious, inactive90, apptSeries, finSeries] as const;
+            }
+            return Promise.all([
+                this.metricsRepository.getAppointmentSummary(period.filters),
+                query.comparePrevious ? this.metricsRepository.getAppointmentSummary(period.previousFilters) : Promise.resolve(null),
+                canViewFinancial ? this.metricsRepository.getFinancialSummary(period.filters) : Promise.resolve(null),
+                canViewFinancial && query.comparePrevious ? this.metricsRepository.getFinancialSummary(period.previousFilters) : Promise.resolve(null),
+                this.metricsRepository.countInactivePatients(inactiveCutoff90, {
+                    excludeWithFutureAppointment: true,
+                    activityScope: 'all',
+                    coverageType: 'all',
+                }),
+                this.metricsRepository.getAppointmentSeries(period.filters, period.granularity),
+                canViewFinancial ? this.metricsRepository.getFinancialSeries(period.filters, period.granularity) : Promise.resolve([]),
+            ]);
+        };
+        const [apptCurrent, apptPrevious, finCurrent, finPrevious, inactive90, apptSeries, finSeries] = this.metricsRepository.withReadOnlyTransaction
+            ? await this.metricsRepository.withReadOnlyTransaction((tx) => fetchOverview(tx))
+            : await fetchOverview();
 
         const prev = apptPrevious;
         const cur = apptCurrent;
@@ -650,6 +669,17 @@ export class MetricsService {
 
     private async getInactiveCounts(query: InactivePatientsSummaryQuery, cutoffDate: Date, now = new Date()) {
         const base = buildInactiveBaseFilters(query);
+        if (this.metricsRepository.countInactivePatientsBatch) {
+            return this.metricsRepository.countInactivePatientsBatch(
+                {
+                    current: cutoffDate,
+                    m3: subtractMonths(now, 3),
+                    m6: subtractMonths(now, 6),
+                    m12: subtractMonths(now, 12),
+                },
+                base,
+            );
+        }
         const [totalMatching, count3m, count6m, count1y] = await Promise.all([
             this.metricsRepository.countInactivePatients(cutoffDate, base),
             this.metricsRepository.countInactivePatients(subtractMonths(now, 3), base),

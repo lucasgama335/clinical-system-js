@@ -46,6 +46,9 @@ export const users = pgTable(
         index('users_last_name_trgm_idx').using('gin', table.lastName.op('gin_trgm_ops')),
         index('users_email_trgm_idx').using('gin', table.email.op('gin_trgm_ops')),
         index('users_created_at_idx').on(table.createdAt),
+        index('users_birth_month_day_idx')
+            .on(sql`EXTRACT(MONTH FROM ${table.birthDate})`, sql`EXTRACT(DAY FROM ${table.birthDate})`)
+            .where(sql`${table.isActive} = true AND ${table.birthDate} IS NOT NULL`),
     ],
 );
 

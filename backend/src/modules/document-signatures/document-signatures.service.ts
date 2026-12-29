@@ -1264,19 +1264,21 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
         patientId: string,
         targetId: string,
         actorId: string,
-    ): Promise<{ entry: DocumentSignatureRequestWithSigners; permissions: readonly string[] }> {
+    ): Promise<{ entry: DocumentSignatureRequestWithSigners; permissions: readonly string[]; resolvedTargetId: string }> {
+        let resolvedTargetId = targetId;
         if (targetType === 'patient_document') {
             await this.loadDocumentTarget(patientId, targetId, actorId, 'mutate');
         } else if (targetType === 'clinical_evolution') {
             await this.loadEvolutionTarget(patientId, targetId, actorId, 'mutate');
         } else {
-            await this.loadBudgetContractTarget(patientId, targetId, actorId, 'mutate');
+            const { contract } = await this.loadBudgetContractTarget(patientId, targetId, actorId, 'mutate');
+            resolvedTargetId = contract.id;
         }
-        const entry = await this.deps.repository.findLatestByTarget(targetType, targetId);
+        const entry = await this.deps.repository.findLatestByTarget(targetType, resolvedTargetId);
         if (!entry || entry.request.patientId !== patientId) {
             throw new AppError('Nenhuma solicitação de assinatura encontrada para este documento.', 404, 'DOCUMENT_SIGNATURE_NOT_FOUND');
         }
-        return { entry, permissions: await this.getPermissions(actorId) };
+        return { entry, permissions: await this.getPermissions(actorId), resolvedTargetId };
     }
 
     private async resendEntry(
@@ -1338,8 +1340,8 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
 
     async resendForTarget(targetType: DocumentSignatureTargetType, patientId: string, targetId: string, actorId: string): Promise<DocumentSignatureSummaryDTO> {
         assertActorId(actorId);
-        const { entry } = await this.loadLatestForMutation(targetType, patientId, targetId, actorId);
-        return this.resendEntry(entry, actorId, targetType, targetId);
+        const { entry, resolvedTargetId } = await this.loadLatestForMutation(targetType, patientId, targetId, actorId);
+        return this.resendEntry(entry, actorId, targetType, resolvedTargetId);
     }
 
     async syncForTarget(targetType: DocumentSignatureTargetType, patientId: string, targetId: string, actorId: string): Promise<DocumentSignatureSummaryDTO> {
@@ -1359,7 +1361,7 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
 
     async cancelForTarget(targetType: DocumentSignatureTargetType, patientId: string, targetId: string, actorId: string): Promise<DocumentSignatureSummaryDTO> {
         assertActorId(actorId);
-        const { entry } = await this.loadLatestForMutation(targetType, patientId, targetId, actorId);
+        const { entry, resolvedTargetId } = await this.loadLatestForMutation(targetType, patientId, targetId, actorId);
         if (!SIGNATURE_ACTIVE_STATUSES.includes(entry.request.status) || entry.request.method !== 'autentique') {
             throw new AppError('Apenas solicitações pendentes criadas na Autentique podem ser canceladas.', 409, 'DOCUMENT_SIGNATURE_NOT_CANCELLABLE');
         }
@@ -1374,7 +1376,7 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
             actorId,
             action: AUDIT_ACTIONS.DOCUMENT_SIGNATURE_CANCELLED,
             entityType: targetEntityType(targetType),
-            entityId: targetId,
+            entityId: resolvedTargetId,
             subjectId: patientId,
             metadata: { requestId: entry.request.id },
         });
@@ -1388,7 +1390,7 @@ export class DocumentSignatureService implements DocumentSignatureSummaryProvide
             summary: `A solicitação de assinatura de "${entry.request.title}" foi cancelada.`,
             entityType: 'document_signature_request',
             entityId: entry.request.id,
-            metadata: { targetId },
+            metadata: { targetId: resolvedTargetId },
             occurredAt: this.now(),
         });
         return this.mapSummaryWithCurrentMode((await this.deps.repository.findById(entry.request.id)) ?? entry);

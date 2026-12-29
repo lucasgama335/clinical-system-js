@@ -24,7 +24,7 @@ import {
     ShieldAlert,
     XCircle,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import {
     useCreateWhatsAppCampaign,
@@ -312,7 +312,10 @@ export function WhatsAppCampaignsPage() {
         }
     };
 
+    const inFlightRef = useRef(false);
+
     const handleCreate = async () => {
+        if (inFlightRef.current) return;
         const validationError = validateForm();
         if (validationError) {
             addToast({
@@ -322,6 +325,7 @@ export function WhatsAppCampaignsPage() {
             });
             return;
         }
+        inFlightRef.current = true;
         try {
             await createMutation.mutateAsync({
                 name: form.name.trim(),
@@ -344,6 +348,8 @@ export function WhatsAppCampaignsPage() {
                 title: 'Não foi possível criar a campanha',
                 description: getApiErrorMessage(error),
             });
+        } finally {
+            inFlightRef.current = false;
         }
     };
 
@@ -351,6 +357,8 @@ export function WhatsAppCampaignsPage() {
         campaign: WhatsappCampaign,
         action: 'start' | 'pause' | 'cancel',
     ) => {
+        if (inFlightRef.current) return;
+        inFlightRef.current = true;
         setCancelTarget(null);
         try {
             await actionMutation.mutateAsync({ id: campaign.id, action });
@@ -370,6 +378,8 @@ export function WhatsAppCampaignsPage() {
                 title: 'Não foi possível concluir a ação',
                 description: getApiErrorMessage(error),
             });
+        } finally {
+            inFlightRef.current = false;
         }
     };
 

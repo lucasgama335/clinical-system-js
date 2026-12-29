@@ -90,6 +90,16 @@ export const createProfessionalPayoutSchema = z
                 path: ['periodEnd'],
                 message: 'A data final do período não pode ser anterior à data inicial.',
             });
+            return;
+        }
+        const startMs = Date.parse(`${data.periodStart}T00:00:00Z`);
+        const endMs = Date.parse(`${data.periodEnd}T00:00:00Z`);
+        if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs - startMs > 366 * 86_400_000) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['periodEnd'],
+                message: 'O período de fechamento de repasse não pode ultrapassar 366 dias.',
+            });
         }
     });
 

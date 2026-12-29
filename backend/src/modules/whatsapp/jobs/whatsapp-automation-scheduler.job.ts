@@ -27,6 +27,7 @@ const REVIEW_FATIGUE_DAYS = 90;
 /** Lembretes/recomendações pendentes há mais que isso com a sessão indisponível caem para e-mail. */
 const STALE_PENDING_FALLBACK_MINUTES = 20;
 const STALE_PENDING_FALLBACK_BATCH = 50;
+const BIRTHDAY_CHECK_INTERVAL_MS = 15 * 60_000;
 
 export interface WhatsappAutomationSchedulerDeps {
     rulesRepository: IWhatsappAutomationRulesRepository;
@@ -144,7 +145,10 @@ function warnInvalidTemplate(rule: WhatsappAutomationRule, expectedCategory: 'al
     return false;
 }
 
-async function runSchedulerCycle(deps: WhatsappAutomationSchedulerDeps): Promise<WhatsappAutomationSchedulerCycleResult> {
+async function runSchedulerCycle(
+    deps: WhatsappAutomationSchedulerDeps,
+    options?: { skipBirthdayScan?: boolean },
+): Promise<WhatsappAutomationSchedulerCycleResult> {
     const now = deps.now ? deps.now() : new Date();
     const session = await deps.sessionsRepository.getOrCreateDefault();
     const businessHours = session.businessHours;
@@ -160,23 +164,30 @@ async function runSchedulerCycle(deps: WhatsappAutomationSchedulerDeps): Promise
     // deixaram de fazer sentido para a situação atual (ex.: lembrete após voltar para Agendado,
     // pedido de confirmação após a consulta já estar Confirmada).
     const pending = await deps.automationRepository.findPendingAppointmentMessages();
-    for (const row of pending) {
-        if (row.category === 'alert') {
-            const appointment = await deps.automationRepository.findAppointmentContextById(row.appointmentId);
-            const valid = isAppointmentAlertStillValid(
-                appointment ? { appointmentStatus: appointment.appointmentStatus, startsAt: appointment.startsAt } : null,
-                row.idempotencyKey,
-            );
-            if (!valid) {
-                if (await deps.outboxRepository.cancelPending(row.id)) {
-                    cancelled += 1;
+    if (pending.length > 0) {
+        const uniqueAppointmentIds = [...new Set(pending.map((row) => row.appointmentId))];
+        const contextsById = deps.automationRepository.findAppointmentContextsByIds
+            ? await deps.automationRepository.findAppointmentContextsByIds(uniqueAppointmentIds)
+            : null;
+        for (const row of pending) {
+            const appointment = contextsById
+                ? (contextsById.get(row.appointmentId) ?? null)
+                : await deps.automationRepository.findAppointmentContextById(row.appointmentId);
+            if (row.category === 'alert') {
+                const valid = isAppointmentAlertStillValid(
+                    appointment ? { appointmentStatus: appointment.appointmentStatus, startsAt: appointment.startsAt } : null,
+                    row.idempotencyKey,
+                );
+                if (!valid) {
+                    if (await deps.outboxRepository.cancelPending(row.id)) {
+                        cancelled += 1;
+                    }
                 }
-            }
-        } else if (row.category === 'recommendation') {
-            const appointment = await deps.automationRepository.findAppointmentContextById(row.appointmentId);
-            if (!appointment || appointment.appointmentStatus !== 'completed') {
-                if (await deps.outboxRepository.cancelPending(row.id)) {
-                    cancelled += 1;
+            } else if (row.category === 'recommendation') {
+                if (!appointment || appointment.appointmentStatus !== 'completed') {
+                    if (await deps.outboxRepository.cancelPending(row.id)) {
+                        cancelled += 1;
+                    }
                 }
             }
         }
@@ -318,7 +329,7 @@ async function runSchedulerCycle(deps: WhatsappAutomationSchedulerDeps): Promise
     // 5) Aniversário do paciente (no dia ou N dias antes, configurável por regra)
     const todayParts = getZonedParts(now, timezone);
     const endOfToday = zonedDateTimeToUtc(todayParts.dateIso, 24 * 60 - 1, timezone);
-    const birthdayTargetDates = endOfToday.getTime() > now.getTime() ? resolveBirthdayTargetDates(businessHours, todayParts.dateIso) : [];
+    const birthdayTargetDates = !options?.skipBirthdayScan && endOfToday.getTime() > now.getTime() ? resolveBirthdayTargetDates(businessHours, todayParts.dateIso) : [];
     if (birthdayTargetDates.length > 0) {
         for (const rule of await deps.rulesRepository.findActiveByTrigger('patient_birthday')) {
             const template = templatesById.get(rule.templateId);
@@ -446,6 +457,8 @@ export function startWhatsappAutomationScheduler(deps: WhatsappAutomationSchedul
     let timer: NodeJS.Timeout | null = null;
     let activeRun: Promise<WhatsappAutomationSchedulerCycleResult> | null = null;
     let lastErrorReportedAt = 0;
+    let lastBirthdayScanAt = 0;
+    let lastBirthdayScanDateIso: string | null = null;
 
     const runOnce = async (): Promise<WhatsappAutomationSchedulerCycleResult> => {
         if (activeRun) {
@@ -453,7 +466,15 @@ export function startWhatsappAutomationScheduler(deps: WhatsappAutomationSchedul
         }
         const run = (async () => {
             try {
-                const result = await runSchedulerCycle(deps);
+                const cycleNow = deps.now ? deps.now() : new Date();
+                const currentDateIso = cycleNow.toISOString().slice(0, 10);
+                const shouldScanBirthdays =
+                    lastBirthdayScanDateIso !== currentDateIso || cycleNow.getTime() - lastBirthdayScanAt >= BIRTHDAY_CHECK_INTERVAL_MS;
+                const result = await runSchedulerCycle(deps, { skipBirthdayScan: !shouldScanBirthdays });
+                if (shouldScanBirthdays) {
+                    lastBirthdayScanAt = cycleNow.getTime();
+                    lastBirthdayScanDateIso = currentDateIso;
+                }
                 if (result.remindersCreated > 0 || result.recommendationsCreated > 0 || result.cancelled > 0) {
                     logger.info(result, '[WhatsappAutomationScheduler] Ciclo concluído.');
                 }

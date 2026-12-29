@@ -172,19 +172,32 @@ export class PatientBudgetsService {
         return { record, capabilities, permissions };
     }
 
-    private async resolveUserNames(ids: readonly (string | null | undefined)[]): Promise<Map<string, string>> {
+    private async resolveUsersMetadata(ids: readonly (string | null | undefined)[]): Promise<{
+        names: Map<string, string>;
+        councils: Map<string, string | null>;
+    }> {
         const uniqueIds = [...new Set(ids.filter((id): id is string => Boolean(id)))];
+        const names = new Map<string, string>();
+        const councils = new Map<string, string | null>();
         const entries = await Promise.all(
             uniqueIds.map(async (id) => {
                 const user = await this.deps.usersRepository.findById(id);
-                return [id, user ? userName(user) : null] as const;
+                return [id, user] as const;
             }),
         );
-        const map = new Map<string, string>();
-        for (const [id, name] of entries) {
-            if (name) map.set(id, name);
+        for (const [id, user] of entries) {
+            if (user) {
+                names.set(id, userName(user));
+                councils.set(id, formatProfessionalCouncilLabel(user) ?? null);
+            } else {
+                councils.set(id, null);
+            }
         }
-        return map;
+        return { names, councils };
+    }
+
+    private async resolveUserNames(ids: readonly (string | null | undefined)[]): Promise<Map<string, string>> {
+        return (await this.resolveUsersMetadata(ids)).names;
     }
 
     private async signatureSummaryFor(patientId: string, contractId: string) {
@@ -192,20 +205,15 @@ export class PatientBudgetsService {
     }
 
     private async resolveResponsibleCouncils(ids: readonly (string | null | undefined)[]): Promise<Map<string, string | null>> {
-        const uniqueIds = [...new Set(ids.filter((id): id is string => Boolean(id)))];
-        const entries = await Promise.all(
-            uniqueIds.map(async (id) => {
-                const user = await this.deps.usersRepository.findById(id);
-                return [id, user ? (formatProfessionalCouncilLabel(user) ?? null) : null] as const;
-            }),
-        );
-        return new Map(entries);
+        return (await this.resolveUsersMetadata(ids)).councils;
     }
 
     private async mapDetail(record: PatientBudgetListRecord, patientId: string, capabilities: BudgetCapabilities, names?: Map<string, string>): Promise<PatientBudgetDetailView> {
         const contractRow = record.contract ? await this.deps.contractsRepository.findByBudgetId(patientId, record.budget.id) : null;
-        const summary = await this.mapSummary(record, capabilities, names);
         const signature = contractRow ? await this.signatureSummaryFor(patientId, contractRow.id) : null;
+        const signaturesMap = new Map<string, typeof signature>();
+        if (contractRow) signaturesMap.set(contractRow.id, signature);
+        const summary = await this.mapSummary(record, capabilities, names, undefined, signaturesMap);
         return {
             ...summary,
             items: record.items.map(mapItemView),
@@ -218,12 +226,17 @@ export class PatientBudgetsService {
         capabilities: BudgetCapabilities,
         names?: Map<string, string>,
         councils?: Map<string, string | null>,
+        signatures?: Map<string, DocumentSignatureSummaryDTO | null>,
     ): Promise<PatientBudgetSummaryView> {
         const budget = record.budget;
         const userNames = names ?? (await this.resolveUserNames([budget.approvedById, budget.rejectedById]));
         const responsibleCouncils =
             councils ?? (await this.resolveResponsibleCouncils([budget.responsibleProfessionalId]));
-        const signature = record.contract ? await this.signatureSummaryFor(budget.patientId, record.contract.id) : null;
+        const signature = record.contract
+            ? signatures !== undefined
+                ? (signatures.get(record.contract.id) ?? null)
+                : await this.signatureSummaryFor(budget.patientId, record.contract.id)
+            : null;
         return {
             id: budget.id,
             patientId: budget.patientId,
@@ -375,8 +388,8 @@ export class PatientBudgetsService {
 
     async list(patientId: string, actorId: string): Promise<PatientBudgetsListResponse> {
         assertActorId(actorId);
-        await this.assertPatientExists(patientId);
         await this.deps.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_budgets_list');
+        await this.assertPatientExists(patientId);
         const permissions = await this.deps.userPermissionsProvider.getPermissions(actorId);
         if (
             !permissions.includes(PERMISSIONS.ALL) &&
@@ -388,11 +401,13 @@ export class PatientBudgetsService {
         }
         const scope = this.isMaster(permissions) ? ('all' as const) : ('scoped' as const);
         const records = await this.deps.budgetsRepository.findManyByPatient(patientId, scope === 'all' ? { scope: 'all' } : { scope: 'scoped', actorId });
-        const userIds = records.flatMap((record) => [record.budget.approvedById, record.budget.rejectedById, record.budget.createdById]);
-        const names = await this.resolveUserNames(userIds);
-        const councils = await this.resolveResponsibleCouncils(
-            records.map((record) => record.budget.responsibleProfessionalId),
-        );
+        const userIds = records.flatMap((record) => [
+            record.budget.approvedById,
+            record.budget.rejectedById,
+            record.budget.createdById,
+            record.budget.responsibleProfessionalId,
+        ]);
+        const { names, councils } = await this.resolveUsersMetadata(userIds);
         const visible: { record: PatientBudgetListRecord; capabilities: BudgetCapabilities }[] = [];
         for (const record of records) {
             const realizanteIds = record.items.map((item) => item.professionalId).filter((id): id is string => Boolean(id));
@@ -410,23 +425,19 @@ export class PatientBudgetsService {
             }
         }
         const contractIds = visible.map(({ record }) => record.contract?.id).filter((id): id is string => Boolean(id));
-        const signatures = await this.deps.signatureSummaryProvider?.getLatestSummaries(patientId, 'budget_contract', contractIds);
+        const signatures =
+            (await this.deps.signatureSummaryProvider?.getLatestSummaries(patientId, 'budget_contract', contractIds)) ??
+            new Map<string, DocumentSignatureSummaryDTO | null>();
         const budgets = await Promise.all(
-            visible.map(async ({ record, capabilities }) => {
-                const summary = await this.mapSummary(record, capabilities, names, councils);
-                if (summary.contract) {
-                    summary.contract.signature = signatures?.get(summary.contract.id) ?? summary.contract.signature;
-                }
-                return summary;
-            }),
+            visible.map(({ record, capabilities }) => this.mapSummary(record, capabilities, names, councils, signatures)),
         );
         return { budgets };
     }
 
     async show(patientId: string, budgetId: string, actorId: string): Promise<PatientBudgetResponse> {
         assertActorId(actorId);
-        await this.assertPatientExists(patientId);
         const { record, capabilities } = await this.loadVisibleBudget(patientId, budgetId, actorId, 'view', 'patient_budget_show');
+        await this.assertPatientExists(patientId);
         const budget = await this.mapDetail(record, patientId, capabilities);
         await this.auditLogger.recordBestEffort({
             actorId,
@@ -449,8 +460,8 @@ export class PatientBudgetsService {
 
     async create(patientId: string, dto: CreatePatientBudgetDTO, actorId: string): Promise<PatientBudgetResponse> {
         assertActorId(actorId);
-        await this.assertPatientExists(patientId);
         await this.deps.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_budget_create');
+        await this.assertPatientExists(patientId);
         await this.assertCanCreateBudget(actorId);
         const responsible = await this.resolveResponsibleProfessional(dto.responsibleProfessionalId);
         const resolvedItems = await this.resolveItems(dto.items);
@@ -513,8 +524,8 @@ export class PatientBudgetsService {
 
     async update(patientId: string, budgetId: string, dto: UpdatePatientBudgetDTO, actorId: string): Promise<PatientBudgetResponse> {
         assertActorId(actorId);
-        await this.assertPatientExists(patientId);
         const { record, capabilities } = await this.loadVisibleBudget(patientId, budgetId, actorId, 'manage', 'patient_budget_update');
+        await this.assertPatientExists(patientId);
         if (record.budget.status !== 'pending') {
             throw new AppError('Este orçamento está bloqueado e não pode ser editado. Somente orçamentos em aberto são editáveis.', 409, 'BUDGET_LOCKED');
         }
@@ -586,8 +597,8 @@ export class PatientBudgetsService {
 
     async approve(patientId: string, budgetId: string, actorId: string): Promise<PatientBudgetResponse> {
         assertActorId(actorId);
-        const patient = await this.assertPatientExists(patientId);
         const { record, permissions } = await this.loadVisibleBudget(patientId, budgetId, actorId, 'manage', 'patient_budget_approve');
+        const patient = await this.assertPatientExists(patientId);
         if (record.budget.status !== 'pending') {
             throw new AppError('Apenas orçamentos em aberto podem ser aprovados.', 409, 'BUDGET_INVALID_STATUS');
         }
@@ -680,8 +691,8 @@ export class PatientBudgetsService {
 
     async reject(patientId: string, budgetId: string, dto: RejectPatientBudgetDTO, actorId: string): Promise<PatientBudgetResponse> {
         assertActorId(actorId);
-        await this.assertPatientExists(patientId);
         const { record, capabilities } = await this.loadVisibleBudget(patientId, budgetId, actorId, 'manage', 'patient_budget_reject');
+        await this.assertPatientExists(patientId);
         if (record.budget.status !== 'pending') {
             throw new AppError('Apenas orçamentos em aberto podem ser reprovados.', 409, 'BUDGET_INVALID_STATUS');
         }
@@ -739,8 +750,8 @@ export class PatientBudgetsService {
 
     async restore(patientId: string, budgetId: string, actorId: string): Promise<PatientBudgetResponse> {
         assertActorId(actorId);
-        await this.assertPatientExists(patientId);
         const { record, capabilities } = await this.loadVisibleBudget(patientId, budgetId, actorId, 'manage', 'patient_budget_restore');
+        await this.assertPatientExists(patientId);
         if (record.budget.status !== 'rejected') {
             throw new AppError('Apenas orçamentos reprovados podem ser restaurados.', 409, 'BUDGET_INVALID_STATUS');
         }
@@ -798,8 +809,8 @@ export class PatientBudgetsService {
 
     async duplicate(patientId: string, budgetId: string, actorId: string): Promise<PatientBudgetResponse> {
         assertActorId(actorId);
-        await this.assertPatientExists(patientId);
         const { record } = await this.loadVisibleBudget(patientId, budgetId, actorId, 'manage', 'patient_budget_duplicate');
+        await this.assertPatientExists(patientId);
         const now = this.now();
         const today = currentDateInSaoPaulo(now);
         const description = `Duplicata de: ${record.budget.description}`.slice(0, 200);
@@ -874,8 +885,8 @@ export class PatientBudgetsService {
 
     async delete(patientId: string, budgetId: string, actorId: string): Promise<void> {
         assertActorId(actorId);
-        await this.assertPatientExists(patientId);
         const { record, permissions } = await this.loadVisibleBudget(patientId, budgetId, actorId, 'manage', 'patient_budget_delete');
+        await this.assertPatientExists(patientId);
         const canDeleteSigned = permissions.includes(PERMISSIONS.ALL) || permissions.includes(PERMISSIONS.MEDICAL_RECORDS_DELETE_SIGNED);
         const canForceDeleteFinancial = permissions.includes(PERMISSIONS.ALL) || permissions.includes(PERMISSIONS.FINANCIAL_DELETE);
         const gateway = this.deps.financialOrderGateway;
@@ -1018,8 +1029,8 @@ export class PatientBudgetsService {
 
     async getContract(patientId: string, budgetId: string, actorId: string): Promise<{ contract: PatientBudgetContractView | null }> {
         assertActorId(actorId);
-        await this.assertPatientExists(patientId);
         await this.loadVisibleBudget(patientId, budgetId, actorId, 'view', 'patient_budget_contract_show');
+        await this.assertPatientExists(patientId);
         const contract = await this.deps.contractsRepository.findByBudgetId(patientId, budgetId);
         if (!contract) return { contract: null };
         const signature = await this.signatureSummaryFor(patientId, contract.id);
@@ -1028,8 +1039,8 @@ export class PatientBudgetsService {
 
     async saveContract(patientId: string, budgetId: string, dto: SavePatientBudgetContractDTO, actorId: string): Promise<{ contract: PatientBudgetContractView }> {
         assertActorId(actorId);
-        await this.assertPatientExists(patientId);
         const { record } = await this.loadVisibleBudget(patientId, budgetId, actorId, 'manage', 'patient_budget_contract_save');
+        await this.assertPatientExists(patientId);
         if (record.budget.status !== 'approved') {
             throw new AppError('O contrato só pode ser gerado para orçamentos aprovados.', 409, 'BUDGET_NOT_APPROVED');
         }
@@ -1065,14 +1076,29 @@ export class PatientBudgetsService {
             mimeType: 'application/pdf',
             buffer: pdfBuffer,
         });
-        const oldUploadId = existing?.pdfUploadId ?? null;
         let oldReleased: UploadStorageRef | null = null;
+        let replacedExisting = Boolean(existing);
+        let hadOldUpload = false;
         let contractRow: PatientBudgetContractRow;
         try {
             contractRow = await this.deps.budgetsRepository.transaction(async (tx) => {
-                if (existing) {
-                    await this.deps.signatureDeleteGuard?.assertCanUpdateTarget?.(patientId, 'budget_contract', existing.id, tx);
+                const lockedBudget = await this.deps.budgetsRepository.findRowByIdForUpdate(budgetId, tx);
+                if (!lockedBudget || lockedBudget.patientId !== patientId) {
+                    throw new AppError('Orçamento não encontrado.', 404);
                 }
+                if (lockedBudget.status !== 'approved') {
+                    throw new AppError('O contrato só pode ser gerado para orçamentos aprovados.', 409, 'BUDGET_NOT_APPROVED');
+                }
+                const lockedContract = await this.deps.contractsRepository.findByBudgetId(patientId, budgetId, tx);
+                replacedExisting = Boolean(lockedContract);
+                if (lockedContract) {
+                    if (dto.expectedUpdatedAt && lockedContract.updatedAt.getTime() !== new Date(dto.expectedUpdatedAt).getTime()) {
+                        throw new AppError('Este contrato foi alterado por outro usuário. Recarregue antes de salvar.', 409, 'BUDGET_CONTRACT_CONFLICT');
+                    }
+                    await this.deps.signatureDeleteGuard?.assertCanUpdateTarget?.(patientId, 'budget_contract', lockedContract.id, tx);
+                }
+                const liveOldUploadId = lockedContract?.pdfUploadId ?? null;
+                hadOldUpload = Boolean(liveOldUploadId);
                 const saved = await this.deps.contractsRepository.upsert(
                     {
                         budgetId,
@@ -1087,10 +1113,10 @@ export class PatientBudgetsService {
                     },
                     tx,
                 );
-                if (oldUploadId && oldUploadId !== newUpload.id) {
+                if (liveOldUploadId && liveOldUploadId !== newUpload.id) {
                     oldReleased = await uploadsService.releaseUpload(
                         {
-                            uploadId: oldUploadId,
+                            uploadId: liveOldUploadId,
                             expectedOwnerEntityType: 'patient',
                             expectedOwnerEntityId: patientId,
                         },
@@ -1106,7 +1132,7 @@ export class PatientBudgetsService {
                         subjectId: patientId,
                         metadata: {
                             budgetId,
-                            replaced: Boolean(existing),
+                            replaced: replacedExisting,
                             allowPatientSignature: dto.allowPatientSignature,
                             allowProfessionalSignature: dto.allowProfessionalSignature,
                         },
@@ -1120,8 +1146,8 @@ export class PatientBudgetsService {
                         category: 'document',
                         visibility: 'clinical',
                         action: PATIENT_TIMELINE_ACTIONS.PATIENT_BUDGET_CONTRACT_SAVED,
-                        title: existing ? 'Contrato atualizado' : 'Contrato gerado',
-                        summary: `${saved.title} — orçamento #${record.budget.number}${oldUploadId ? ' (PDF regenerado)' : ''}.`,
+                        title: replacedExisting ? 'Contrato atualizado' : 'Contrato gerado',
+                        summary: `${saved.title} — orçamento #${record.budget.number}${hadOldUpload ? ' (PDF regenerado)' : ''}.`,
                         entityType: 'patient_budget_contract',
                         entityId: saved.id,
                         metadata: { budgetId, generatedAt: saved.generatedAt.toISOString() },

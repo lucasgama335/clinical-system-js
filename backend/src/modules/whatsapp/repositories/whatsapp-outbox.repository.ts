@@ -1,5 +1,6 @@
 import { DatabaseType, TransactionClient } from '@/database';
 import { patients, whatsappCampaigns, whatsappMessageCategory, whatsappOutbox, whatsappTemplates } from '@/database/schema';
+import { deleteInBatches } from '@/database/utils/delete-in-batches';
 import { and, asc, count, desc, eq, exists, gte, inArray, isNotNull, isNull, like, lt, lte, ne, notInArray, or, sql } from 'drizzle-orm';
 
 export type WhatsappOutboxRecord = typeof whatsappOutbox.$inferSelect;
@@ -471,11 +472,7 @@ export class DrizzleWhatsappOutboxRepository implements IWhatsappOutboxRepositor
     }
 
     async deleteFinishedOlderThan(before: Date): Promise<number> {
-        const deleted = await this.db
-            .delete(whatsappOutbox)
-            .where(and(inArray(whatsappOutbox.status, FINISHED_STATUSES), lt(whatsappOutbox.updatedAt, before)))
-            .returning({ id: whatsappOutbox.id });
-        return deleted.length;
+        return deleteInBatches(this.db, whatsappOutbox, whatsappOutbox.id, and(inArray(whatsappOutbox.status, FINISHED_STATUSES), lt(whatsappOutbox.updatedAt, before)));
     }
 
     async listMessages(filters: WhatsappMessageListFilters): Promise<{ messages: WhatsappMessageListItem[]; total: number }> {
@@ -534,33 +531,37 @@ export class DrizzleWhatsappOutboxRepository implements IWhatsappOutboxRepositor
     async getMetricsSummary(from: Date, to: Date): Promise<WhatsappMetricsSummary> {
         const range = and(gte(whatsappOutbox.createdAt, from), lte(whatsappOutbox.createdAt, to));
 
-        const grouped = await this.db
-            .select({ status: whatsappOutbox.status, category: whatsappOutbox.category, total: count() })
-            .from(whatsappOutbox)
-            .where(range)
-            .groupBy(whatsappOutbox.status, whatsappOutbox.category);
+        const [grouped, skipRows] = await Promise.all([
+            this.db
+                .select({
+                    status: whatsappOutbox.status,
+                    category: whatsappOutbox.category,
+                    total: count(),
+                    fallbackTotal: sql<number>`COUNT(*) FILTER (WHERE ${whatsappOutbox.fallbackEmailEnqueuedAt} IS NOT NULL)`,
+                })
+                .from(whatsappOutbox)
+                .where(range)
+                .groupBy(whatsappOutbox.status, whatsappOutbox.category),
+            this.db
+                .select({ reason: whatsappOutbox.skipReason, total: count() })
+                .from(whatsappOutbox)
+                .where(and(range, eq(whatsappOutbox.status, 'skipped')))
+                .groupBy(whatsappOutbox.skipReason),
+        ]);
 
         const byStatus = Object.fromEntries(ALL_OUTBOX_STATUSES.map((status) => [status, 0])) as Record<WhatsappOutboxStatus, number>;
         const byCategory: Record<WhatsappMessageCategory, number> = { alert: 0, recommendation: 0, recall: 0 };
         let total = 0;
+        let fallbackEmails = 0;
         for (const row of grouped) {
             const value = Number(row.total ?? 0);
             byStatus[row.status] = (byStatus[row.status] ?? 0) + value;
             byCategory[row.category] += value;
             total += value;
+            fallbackEmails += Number(row.fallbackTotal ?? 0);
         }
 
-        const skipRows = await this.db
-            .select({ reason: whatsappOutbox.skipReason, total: count() })
-            .from(whatsappOutbox)
-            .where(and(range, eq(whatsappOutbox.status, 'skipped')))
-            .groupBy(whatsappOutbox.skipReason);
         const skipReasons = skipRows.map((row) => ({ reason: row.reason ?? 'unknown', total: Number(row.total ?? 0) })).sort((a, b) => b.total - a.total);
-
-        const [fallbackRow] = await this.db
-            .select({ total: count() })
-            .from(whatsappOutbox)
-            .where(and(range, isNotNull(whatsappOutbox.fallbackEmailEnqueuedAt)));
 
         const acceptedByWhatsapp = byStatus.sent + byStatus.delivered + byStatus.read;
         const delivered = byStatus.delivered + byStatus.read;
@@ -581,7 +582,7 @@ export class DrizzleWhatsappOutboxRepository implements IWhatsappOutboxRepositor
             pendingTotal: byStatus.pending + byStatus.processing,
             deliveryRate: rate(delivered, acceptedByWhatsapp),
             readRate: rate(read, acceptedByWhatsapp),
-            fallbackEmails: Number(fallbackRow?.total ?? 0),
+            fallbackEmails,
             skipReasons,
         };
     }

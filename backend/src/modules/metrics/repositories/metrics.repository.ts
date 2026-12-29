@@ -67,17 +67,23 @@ export interface PayoutPaidStatsRow {
 }
 
 export interface MetricsRepository {
-    getAppointmentSummary(filters: MetricsPeriodFilters): Promise<MetricsAppointmentAggregate>;
-    getFinancialSummary(filters: MetricsPeriodFilters): Promise<MetricsFinancialAggregate>;
-    getAppointmentSeries(filters: MetricsPeriodFilters, granularity: MetricsGranularity): Promise<{ period: string; appointments: number; completed: number; evasion: number }[]>;
-    getFinancialSeries(filters: MetricsPeriodFilters, granularity: MetricsGranularity): Promise<{ period: string; clinicRevenueCents: number; payoutsGeneratedCents: number }[]>;
+    withReadOnlyTransaction?<T>(work: (tx: TransactionClient) => Promise<T>): Promise<T>;
+    getAppointmentSummary(filters: MetricsPeriodFilters, tx?: TransactionClient): Promise<MetricsAppointmentAggregate>;
+    getFinancialSummary(filters: MetricsPeriodFilters, tx?: TransactionClient): Promise<MetricsFinancialAggregate>;
+    getAppointmentSeries(filters: MetricsPeriodFilters, granularity: MetricsGranularity, tx?: TransactionClient): Promise<{ period: string; appointments: number; completed: number; evasion: number }[]>;
+    getFinancialSeries(filters: MetricsPeriodFilters, granularity: MetricsGranularity, tx?: TransactionClient): Promise<{ period: string; clinicRevenueCents: number; payoutsGeneratedCents: number }[]>;
     getProfessionalAppointmentStats(filters: MetricsPeriodFilters): Promise<AppointmentStatsRow[]>;
     getProfessionalFinancialStats(filters: MetricsPeriodFilters): Promise<FinancialStatsRow[]>;
     getProfessionalPaidPayoutStats(filters: MetricsPeriodFilters): Promise<PayoutPaidStatsRow[]>;
     getDepartmentAppointmentStats(filters: MetricsPeriodFilters): Promise<AppointmentStatsRow[]>;
     getDepartmentFinancialStats(filters: MetricsPeriodFilters): Promise<FinancialStatsRow[]>;
     getDepartmentPaidPayoutStats(filters: MetricsPeriodFilters): Promise<PayoutPaidStatsRow[]>;
-    countInactivePatients(cutoffDate: Date, filters: Omit<InactivePatientsFilters, 'cutoffDate' | 'sortBy'>): Promise<number>;
+    countInactivePatients(cutoffDate: Date, filters: Omit<InactivePatientsFilters, 'cutoffDate' | 'sortBy'>, tx?: TransactionClient): Promise<number>;
+    countInactivePatientsBatch?(
+        cutoffs: { current: Date; m3: Date; m6: Date; m12: Date },
+        filters: Omit<InactivePatientsFilters, 'cutoffDate' | 'sortBy'>,
+        tx?: TransactionClient,
+    ): Promise<{ totalMatching: number; count3m: number; count6m: number; count1y: number }>;
     listInactivePatients(filters: InactivePatientsFilters, limit: number, offset: number): Promise<InactivePatientItem[]>;
 }
 
@@ -90,6 +96,17 @@ export class DrizzleMetricsRepository implements MetricsRepository {
             await tx.execute(sql`SET LOCAL statement_timeout = '8000ms'`);
             return work(tx);
         });
+    }
+
+    async withReadOnlyTransaction<T>(work: (tx: TransactionClient) => Promise<T>): Promise<T> {
+        return this.runReadOnly(work);
+    }
+
+    private async executeReadOnly<T>(tx: TransactionClient | undefined, work: (executor: TransactionClient) => Promise<T>): Promise<T> {
+        if (tx) {
+            return work(tx);
+        }
+        return this.runReadOnly(work);
     }
 
     private appointmentWhere(filters: MetricsPeriodFilters, alias = 'a'): SQL {
@@ -115,9 +132,9 @@ export class DrizzleMetricsRepository implements MetricsRepository {
         `;
     }
 
-    async getAppointmentSummary(filters: MetricsPeriodFilters): Promise<MetricsAppointmentAggregate> {
-        const result = await this.runReadOnly((tx) =>
-            tx.execute(sql`
+    async getAppointmentSummary(filters: MetricsPeriodFilters, tx?: TransactionClient): Promise<MetricsAppointmentAggregate> {
+        const result = await this.executeReadOnly(tx, (executor) =>
+            executor.execute(sql`
             SELECT
                 COUNT(*)::int AS total_appointments,
                 COUNT(*) FILTER (WHERE a.status = 'completed')::int AS completed_count,
@@ -146,9 +163,9 @@ export class DrizzleMetricsRepository implements MetricsRepository {
         };
     }
 
-    async getFinancialSummary(filters: MetricsPeriodFilters): Promise<MetricsFinancialAggregate> {
-        const revenueResult = await this.runReadOnly((tx) =>
-            tx.execute(sql`
+    async getFinancialSummary(filters: MetricsPeriodFilters, tx?: TransactionClient): Promise<MetricsFinancialAggregate> {
+        const revenueResult = await this.executeReadOnly(tx, (executor) =>
+            executor.execute(sql`
             SELECT
                 COUNT(DISTINCT fo.id)::int AS orders_count,
                 COALESCE(SUM(foi.gross_amount_cents), 0)::bigint AS gross_revenue_cents,
@@ -162,8 +179,8 @@ export class DrizzleMetricsRepository implements MetricsRepository {
         );
         const revenue = extractRows<Record<string, unknown>>(revenueResult)[0] ?? {};
 
-        const payoutResult = await this.runReadOnly((tx) =>
-            tx.execute(sql`
+        const payoutResult = await this.executeReadOnly(tx, (executor) =>
+            executor.execute(sql`
             SELECT COALESCE(SUM(foi.professional_amount_cents), 0)::bigint AS payouts_paid_cents
             FROM financial_order_items foi
             INNER JOIN professional_payouts pp ON pp.id = foi.payout_id
@@ -189,10 +206,11 @@ export class DrizzleMetricsRepository implements MetricsRepository {
     async getAppointmentSeries(
         filters: MetricsPeriodFilters,
         granularity: MetricsGranularity,
+        tx?: TransactionClient,
     ): Promise<{ period: string; appointments: number; completed: number; evasion: number }[]> {
         const bucket = bucketExpression(granularity, sql`a.starts_at`);
-        const result = await this.runReadOnly((tx) =>
-            tx.execute(sql`
+        const result = await this.executeReadOnly(tx, (executor) =>
+            executor.execute(sql`
             SELECT
                 ${bucket} AS period,
                 COUNT(*)::int AS appointments,
@@ -215,10 +233,11 @@ export class DrizzleMetricsRepository implements MetricsRepository {
     async getFinancialSeries(
         filters: MetricsPeriodFilters,
         granularity: MetricsGranularity,
+        tx?: TransactionClient,
     ): Promise<{ period: string; clinicRevenueCents: number; payoutsGeneratedCents: number }[]> {
         const bucket = bucketExpression(granularity, sql`fo.occurred_at`);
-        const result = await this.runReadOnly((tx) =>
-            tx.execute(sql`
+        const result = await this.executeReadOnly(tx, (executor) =>
+            executor.execute(sql`
             SELECT
                 ${bucket} AS period,
                 COALESCE(SUM(foi.clinic_amount_cents), 0)::bigint AS clinic_revenue_cents,
@@ -421,9 +440,8 @@ export class DrizzleMetricsRepository implements MetricsRepository {
         }));
     }
 
-    private buildInactiveWhere(cutoffDate: Date, filters: Omit<InactivePatientsFilters, 'cutoffDate' | 'sortBy'>): SQL {
+    private buildInactiveBaseConditions(filters: Omit<InactivePatientsFilters, 'cutoffDate' | 'sortBy'>): SQL {
         const conditions: SQL[] = [
-            sql`COALESCE(p.last_activity_at, p.created_at) <= ${cutoffDate}`,
             sql`(${filters.lastDepartmentId ?? null}::uuid IS NULL OR p.last_department_id = ${filters.lastDepartmentId ?? null}::uuid)`,
             sql`(${filters.lastProfessionalId ?? null}::uuid IS NULL OR p.last_professional_id = ${filters.lastProfessionalId ?? null}::uuid)`,
             filters.coverageType === 'all' ? sql`TRUE` : sql`p.coverage_type = ${filters.coverageType}`,
@@ -453,15 +471,46 @@ export class DrizzleMetricsRepository implements MetricsRepository {
         return sql.join(conditions, sql` AND `);
     }
 
-    async countInactivePatients(cutoffDate: Date, filters: Omit<InactivePatientsFilters, 'cutoffDate' | 'sortBy'>): Promise<number> {
-        const result = await this.runReadOnly((tx) =>
-            tx.execute(sql`
+    private buildInactiveWhere(cutoffDate: Date, filters: Omit<InactivePatientsFilters, 'cutoffDate' | 'sortBy'>): SQL {
+        return sql`COALESCE(p.last_activity_at, p.created_at) <= ${cutoffDate} AND ${this.buildInactiveBaseConditions(filters)}`;
+    }
+
+    async countInactivePatients(cutoffDate: Date, filters: Omit<InactivePatientsFilters, 'cutoffDate' | 'sortBy'>, tx?: TransactionClient): Promise<number> {
+        const result = await this.executeReadOnly(tx, (executor) =>
+            executor.execute(sql`
             SELECT COUNT(*)::int AS total
             FROM patients p
             WHERE ${this.buildInactiveWhere(cutoffDate, filters)}
         `),
         );
         return toNumber(extractRows<Record<string, unknown>>(result)[0]?.total);
+    }
+
+    async countInactivePatientsBatch(
+        cutoffs: { current: Date; m3: Date; m6: Date; m12: Date },
+        filters: Omit<InactivePatientsFilters, 'cutoffDate' | 'sortBy'>,
+        tx?: TransactionClient,
+    ): Promise<{ totalMatching: number; count3m: number; count6m: number; count1y: number }> {
+        const maxCutoff = new Date(Math.max(cutoffs.current.getTime(), cutoffs.m3.getTime(), cutoffs.m6.getTime(), cutoffs.m12.getTime()));
+        const result = await this.executeReadOnly(tx, (executor) =>
+            executor.execute(sql`
+            SELECT
+                COUNT(*) FILTER (WHERE COALESCE(p.last_activity_at, p.created_at) <= ${cutoffs.current})::int AS total_matching,
+                COUNT(*) FILTER (WHERE COALESCE(p.last_activity_at, p.created_at) <= ${cutoffs.m3})::int AS count_3m,
+                COUNT(*) FILTER (WHERE COALESCE(p.last_activity_at, p.created_at) <= ${cutoffs.m6})::int AS count_6m,
+                COUNT(*) FILTER (WHERE COALESCE(p.last_activity_at, p.created_at) <= ${cutoffs.m12})::int AS count_1y
+            FROM patients p
+            WHERE COALESCE(p.last_activity_at, p.created_at) <= ${maxCutoff}
+              AND ${this.buildInactiveBaseConditions(filters)}
+        `),
+        );
+        const row = extractRows<Record<string, unknown>>(result)[0] ?? {};
+        return {
+            totalMatching: toNumber(row.total_matching),
+            count3m: toNumber(row.count_3m),
+            count6m: toNumber(row.count_6m),
+            count1y: toNumber(row.count_1y),
+        };
     }
 
     async listInactivePatients(filters: InactivePatientsFilters, limit: number, offset: number): Promise<InactivePatientItem[]> {

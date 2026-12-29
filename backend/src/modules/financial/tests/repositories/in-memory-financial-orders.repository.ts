@@ -1,3 +1,4 @@
+import { AppError } from '@/common/exceptions/AppError';
 import { TransactionClient } from '@/database';
 import crypto from 'node:crypto';
 import type { IFinancialOrdersRepository, PersistFinancialOrderPayload } from '../../repositories/financial-orders.repository';
@@ -30,6 +31,10 @@ export class InMemoryFinancialOrdersRepository implements IFinancialOrdersReposi
             }
         }
         return null;
+    }
+
+    async findByBudgetIdForUpdate(budgetId: string): Promise<FinancialOrderView | null> {
+        return this.findByBudgetId(budgetId);
     }
 
     async findManyAndSummarize(
@@ -195,7 +200,17 @@ export class InMemoryFinancialOrdersRepository implements IFinancialOrdersReposi
         return updated;
     }
 
-    async delete(id: string): Promise<void> {
+    async delete(id: string, _db?: TransactionClient, options?: { force?: boolean; requireUnpaid?: boolean }): Promise<void> {
+        if (options?.requireUnpaid) {
+            const existing = this.orders.get(id);
+            if (!existing || existing.totalPaidCents > 0 || existing.status === 'paid') {
+                throw new AppError(
+                    'Este orçamento possui lançamento financeiro com pagamentos registrados e não pode ser excluído. Cancele ou ajuste o lançamento no Financeiro primeiro.',
+                    409,
+                    'BUDGET_FINANCIAL_ORDER_IN_USE',
+                );
+            }
+        }
         this.orders.delete(id);
     }
 

@@ -228,13 +228,21 @@ export class WhatsAppWebJsProvider implements IWhatsAppProvider {
                 await chat.sendStateTyping().catch(() => undefined);
                 await sleep(typingMs);
             }
+            const sendPromise = client.sendMessage(wid, text);
+            // Evita unhandledRejection caso sendMessage falhe depois que o timeout já rejeitou o race
+            sendPromise.catch(() => undefined);
+            let timeoutId: NodeJS.Timeout | undefined;
             const message = await Promise.race([
-                client.sendMessage(wid, text),
+                sendPromise,
                 new Promise<never>((_resolve, reject) => {
-                    const timer = setTimeout(() => reject(new WhatsAppProviderError('Tempo limite excedido ao enviar mensagem pelo WhatsApp.', 'timeout')), timeoutMs);
-                    timer.unref?.();
+                    timeoutId = setTimeout(() => reject(new WhatsAppProviderError('Tempo limite excedido ao enviar mensagem pelo WhatsApp.', 'timeout')), timeoutMs);
+                    timeoutId.unref?.();
                 }),
-            ]);
+            ]).finally(() => {
+                if (timeoutId) {
+                    clearTimeout(timeoutId);
+                }
+            });
             const waMessageId = message?.id?._serialized;
             if (!waMessageId) {
                 throw new WhatsAppProviderError('WhatsApp não retornou o identificador da mensagem.', 'send_failed');

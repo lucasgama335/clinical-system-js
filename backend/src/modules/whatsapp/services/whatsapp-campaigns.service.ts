@@ -95,6 +95,26 @@ export class WhatsappCampaignsService {
 
     async list(): Promise<WhatsappCampaignView[]> {
         const campaigns = await this.campaignsRepository.findAll();
+        if (campaigns.length === 0) return [];
+        if (this.campaignsRepository.getStatusCountsByCampaignIds) {
+            const countsById = await this.campaignsRepository.getStatusCountsByCampaignIds(campaigns.map((c) => c.id));
+            return campaigns.map((campaign) => ({
+                ...campaign,
+                stats: countsById.get(campaign.id) ?? {
+                    pending: 0,
+                    processing: 0,
+                    sent: 0,
+                    delivered: 0,
+                    read: 0,
+                    failed: 0,
+                    dead: 0,
+                    cancelled: 0,
+                    skipped: 0,
+                    total: 0,
+                    unfinished: 0,
+                },
+            }));
+        }
         return Promise.all(campaigns.map((campaign) => this.toView(campaign)));
     }
 

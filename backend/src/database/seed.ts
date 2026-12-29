@@ -24,7 +24,7 @@ async function main() {
     try {
         const isMockMode = process.argv.includes('--mock') || process.env.SEED_MOCK?.trim().toLowerCase() === 'true';
         if (isMockMode && process.env.NODE_ENV === 'production') {
-            logger.warn('[Seed] Executando seed mock em produção — dados de teste serão inseridos.');
+            throw new Error('[Seed] Seed mock é proibido em ambiente de produção.');
         }
 
         await testDatabaseConnection();
@@ -70,7 +70,7 @@ async function main() {
                     departmentLinksInserted: mockResult.departmentLinksInserted,
                     patientsTotal: mockResult.patientsTotal,
                     patientsInserted: mockResult.patientsInserted,
-                    defaultPassword: mockResult.defaultPassword,
+                    ...(process.env.NODE_ENV === 'development' ? { defaultPassword: mockResult.defaultPassword } : {}),
                 },
                 '[Seed] Seed mock concluído com sucesso.',
             );

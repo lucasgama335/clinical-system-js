@@ -13,7 +13,13 @@ export interface IDashboardRepository {
 export class DrizzleDashboardRepository implements IDashboardRepository {
     constructor(private readonly db: DatabaseType) {}
 
+    private parseMonthDay(monthDay: string): { month: number; day: number } {
+        const [monthStr, dayStr] = monthDay.split('-');
+        return { month: Number(monthStr), day: Number(dayStr) };
+    }
+
     async findActiveUsersWithBirthday(monthDay: string): Promise<DashboardBirthdayUserRow[]> {
+        const { month, day } = this.parseMonthDay(monthDay);
         return this.db
             .select({
                 id: users.id,
@@ -23,12 +29,17 @@ export class DrizzleDashboardRepository implements IDashboardRepository {
                 birthDate: users.birthDate,
             })
             .from(users)
-            .where(and(eq(users.isActive, true), sql`TO_CHAR(${users.birthDate}, 'MM-DD') = ${monthDay}`))
-            .orderBy(asc(users.firstName), asc(users.lastName));
+            .where(and(eq(users.isActive, true), sql`EXTRACT(MONTH FROM ${users.birthDate}) = ${month}`, sql`EXTRACT(DAY FROM ${users.birthDate}) = ${day}`))
+            .orderBy(asc(users.firstName), asc(users.lastName))
+            .limit(200);
     }
 
     async findPatientsWithBirthday(monthDay: string, accessScope: PatientListAccessScope): Promise<DashboardBirthdayPatientRow[]> {
-        const conditions: SQL[] = [sql`TO_CHAR(${patients.birthDate}, 'MM-DD') = ${monthDay}`];
+        const { month, day } = this.parseMonthDay(monthDay);
+        const conditions: SQL[] = [
+            sql`EXTRACT(MONTH FROM ${patients.birthDate}) = ${month}`,
+            sql`EXTRACT(DAY FROM ${patients.birthDate}) = ${day}`,
+        ];
         if (accessScope.scope === 'scoped') {
             conditions.push(buildScopedPatientAccessCondition(this.db, accessScope.actorId));
         }
@@ -43,6 +54,7 @@ export class DrizzleDashboardRepository implements IDashboardRepository {
             })
             .from(patients)
             .where(and(...conditions))
-            .orderBy(asc(patients.fullName));
+            .orderBy(asc(patients.fullName))
+            .limit(200);
     }
 }

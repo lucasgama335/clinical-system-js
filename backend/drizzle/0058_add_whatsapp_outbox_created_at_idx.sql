@@ -1,0 +1,1 @@
+CREATE INDEX "whatsapp_outbox_created_at_id_idx" ON "whatsapp_outbox" USING btree ("created_at","id");

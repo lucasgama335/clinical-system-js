@@ -119,6 +119,7 @@ export interface IWhatsappAutomationRepository {
     findBirthdayCandidates(input: { month: number; day: number }): Promise<WhatsappBirthdayCandidate[]>;
     findPatientsForCampaign(filters: WhatsappCampaignFilters, now: Date, options?: { eligibleOnly?: boolean; limit?: number }): Promise<WhatsappCampaignPatient[]>;
     findAppointmentContextById(appointmentId: string): Promise<AppointmentContext | null>;
+    findAppointmentContextsByIds?(appointmentIds: readonly string[]): Promise<Map<string, AppointmentContext>>;
     hasActiveFutureAppointment?(patientId: string, now: Date): Promise<boolean>;
     findPendingAppointmentMessages(limit?: number): Promise<PendingAppointmentOutboxRow[]>;
     findPatientByPhoneForOptOut(localDigits: string): Promise<{ id: string; whatsappOptIn: boolean } | null>;
@@ -282,6 +283,21 @@ export class DrizzleWhatsappAutomationRepository implements IWhatsappAutomationR
             .where(eq(appointments.id, appointmentId))
             .limit(1);
         return row ?? null;
+    }
+
+    async findAppointmentContextsByIds(appointmentIds: readonly string[]): Promise<Map<string, AppointmentContext>> {
+        const uniqueIds = [...new Set(appointmentIds)];
+        const result = new Map<string, AppointmentContext>();
+        if (uniqueIds.length === 0) return result;
+        const rows = await this.db
+            .select(appointmentContextSelection)
+            .from(appointments)
+            .leftJoin(departments, eq(appointments.departmentId, departments.id))
+            .where(inArray(appointments.id, uniqueIds));
+        for (const row of rows) {
+            result.set(row.appointmentId, row);
+        }
+        return result;
     }
 
     async hasActiveFutureAppointment(patientId: string, now: Date): Promise<boolean> {

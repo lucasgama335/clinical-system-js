@@ -7,6 +7,7 @@ import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import type { IAppointmentsRepository } from '@/modules/appointments/repositories/appointments.repository';
 import type { IFinancialOrdersRepository } from '@/modules/financial/repositories/financial-orders.repository';
 import type { IPatientsRepository } from '@/modules/patients/registration/patients.repository';
+import type { PatientAccessPolicy } from '@/modules/patients/shared/patient-access-policy';
 import type { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
 import type { IUsersRepository } from '@/modules/users/repositories/users.repository';
 import type { DentalFollowupHistoryChange } from '@/database/schema';
@@ -51,6 +52,7 @@ export interface DentalFollowupsServiceDeps {
     appointmentsRepository: Pick<IAppointmentsRepository, 'findById'>;
     financialOrdersRepository: Pick<IFinancialOrdersRepository, 'findById'>;
     userPermissionsProvider: Pick<IUserPermissionsProvider, 'getPermissions'>;
+    patientAccessPolicy?: Pick<PatientAccessPolicy, 'assertCanAccessPatient' | 'resolveListScope'>;
     auditLogger?: IAuditLogger;
 }
 
@@ -104,7 +106,15 @@ export class DentalFollowupsService {
         return fullName || user.email;
     }
 
-    private async validatePatient(patientId: string): Promise<{ id: string; name: string }> {
+    private async assertPatientAccess(actorId: string, patientId: string | null, operation: string): Promise<void> {
+        if (!patientId || !this.deps.patientAccessPolicy) {
+            return;
+        }
+        await this.deps.patientAccessPolicy.assertCanAccessPatient(actorId, patientId, operation);
+    }
+
+    private async validatePatient(patientId: string, actorId: string, operation: string): Promise<{ id: string; name: string }> {
+        await this.assertPatientAccess(actorId, patientId, operation);
         const patient = await this.deps.patientsRepository.findById(patientId);
         if (!patient) {
             throw new AppError('Paciente não encontrado.', 400, 'DENTAL_FOLLOWUP_PATIENT_NOT_FOUND');
@@ -275,7 +285,8 @@ export class DentalFollowupsService {
 
     async getBoard(filters: DentalFollowupBoardFilters, actorId: string): Promise<{ cases: DentalFollowupSummary[] }> {
         assertActorId(actorId);
-        const rows = await this.deps.followupsRepository.findBoard(filters);
+        const accessScope = this.deps.patientAccessPolicy ? await this.deps.patientAccessPolicy.resolveListScope(actorId) : undefined;
+        const rows = await this.deps.followupsRepository.findBoard(filters, accessScope);
         return { cases: rows.map((row) => this.toSummary(row)) };
     }
 
@@ -311,13 +322,16 @@ export class DentalFollowupsService {
         if (!row) {
             throw new AppError('Serviço do FollowUp Odontológico não encontrado.', 404, 'DENTAL_FOLLOWUP_NOT_FOUND');
         }
+        if (row.professionalId !== actorId) {
+            await this.assertPatientAccess(actorId, row.patientId, 'dental_followup_show');
+        }
         return { case: await this.buildDetail(row, actorId) };
     }
 
     async create(input: CreateDentalFollowupInput, actorId: string): Promise<{ case: DentalFollowupDetail }> {
         assertActorId(actorId);
         const [patient, professional, service, actorName] = await Promise.all([
-            this.validatePatient(input.patientId),
+            this.validatePatient(input.patientId, actorId, 'dental_followup_create'),
             this.validateProfessional(input.professionalId),
             this.validateDentalService(input.serviceId),
             this.getActorName(actorId),
@@ -371,12 +385,18 @@ export class DentalFollowupsService {
         if (!existingRow) {
             throw new AppError('Serviço do FollowUp Odontológico não encontrado.', 404, 'DENTAL_FOLLOWUP_NOT_FOUND');
         }
+        if (existingRow.professionalId !== actorId) {
+            await this.assertPatientAccess(actorId, existingRow.patientId, 'dental_followup_update');
+        }
         const actorName = await this.getActorName(actorId);
 
         const changed = await this.deps.followupsRepository.transaction(async (tx) => {
             const record = await this.deps.followupsRepository.findRecordByIdForUpdate(id, tx);
             if (!record) {
                 throw new AppError('Serviço do FollowUp Odontológico não encontrado.', 404, 'DENTAL_FOLLOWUP_NOT_FOUND');
+            }
+            if (record.professionalId !== actorId) {
+                await this.assertPatientAccess(actorId, record.patientId, 'dental_followup_update_stage');
             }
             if (input.expectedUpdatedAt && record.updatedAt.getTime() !== new Date(input.expectedUpdatedAt).getTime()) {
                 throw new AppError('Este serviço foi alterado por outro usuário. Atualize o quadro antes de salvar.', 409, 'DENTAL_FOLLOWUP_CONFLICT');
@@ -399,7 +419,7 @@ export class DentalFollowupsService {
                         'DENTAL_FOLLOWUP_PATIENT_LINKED',
                     );
                 }
-                const patient = await this.validatePatient(input.patientId);
+                const patient = await this.validatePatient(input.patientId, actorId, 'dental_followup_update');
                 updateData.patientId = patient.id;
                 updateData.patientName = patient.name;
                 pushChange('patientId', 'Paciente', existingRow.patientName, patient.name);
@@ -544,6 +564,9 @@ export class DentalFollowupsService {
             if (!record) {
                 throw new AppError('Serviço do FollowUp Odontológico não encontrado.', 404, 'DENTAL_FOLLOWUP_NOT_FOUND');
             }
+            if (record.professionalId !== actorId) {
+                await this.assertPatientAccess(actorId, record.patientId, 'dental_followup_update_stage');
+            }
             if (input.expectedUpdatedAt && record.updatedAt.getTime() !== new Date(input.expectedUpdatedAt).getTime()) {
                 throw new AppError('Este serviço foi alterado por outro usuário. Atualize o quadro antes de mover.', 409, 'DENTAL_FOLLOWUP_CONFLICT');
             }
@@ -628,6 +651,9 @@ export class DentalFollowupsService {
             const record = await this.deps.followupsRepository.findRecordByIdForUpdate(id, tx);
             if (!record) {
                 throw new AppError('Serviço do FollowUp Odontológico não encontrado.', 404, 'DENTAL_FOLLOWUP_NOT_FOUND');
+            }
+            if (record.professionalId !== actorId) {
+                await this.assertPatientAccess(actorId, record.patientId, 'dental_followup_update_links');
             }
 
             let hasChanges = false;
@@ -766,6 +792,9 @@ export class DentalFollowupsService {
         const record = await this.deps.followupsRepository.findRecordById(id);
         if (!record) {
             throw new AppError('Serviço do FollowUp Odontológico não encontrado.', 404, 'DENTAL_FOLLOWUP_NOT_FOUND');
+        }
+        if (record.professionalId !== actorId) {
+            await this.assertPatientAccess(actorId, record.patientId, 'dental_followup_add_note');
         }
         const actorName = await this.getActorName(actorId);
         const created = await this.deps.followupsRepository.createNote({

@@ -292,13 +292,25 @@ export const updateWhatsappCampaignSchema = z
 
 const WHATSAPP_OUTBOX_STATUS_VALUES = ['pending', 'processing', 'sent', 'delivered', 'read', 'failed', 'dead', 'cancelled', 'skipped'] as const;
 
+const MAX_WHATSAPP_QUERY_SPAN_MS = 366 * 86_400_000;
+
 function assertValidDateRange(data: { from?: Date; to?: Date }, ctx: z.RefinementCtx): void {
-    if (data.from && data.to && data.from.getTime() > data.to.getTime()) {
-        ctx.addIssue({
-            code: 'custom',
-            path: ['from'],
-            message: 'A data inicial não pode ser posterior à data final.',
-        });
+    if (data.from && data.to) {
+        if (data.from.getTime() > data.to.getTime()) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['from'],
+                message: 'A data inicial não pode ser posterior à data final.',
+            });
+            return;
+        }
+        if (data.to.getTime() - data.from.getTime() > MAX_WHATSAPP_QUERY_SPAN_MS) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['to'],
+                message: 'O período consultado não pode ultrapassar 366 dias.',
+            });
+        }
     }
 }
 

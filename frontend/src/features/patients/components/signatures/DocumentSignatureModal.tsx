@@ -24,6 +24,7 @@ import {
 } from '@/features/uploads/constants/uploadConstants';
 import { validateSignatureFile } from '@/features/uploads/utils/validateSignatureFile';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
+import { openSafeBlobInNewTab, triggerSafeBlobDownload } from '@/shared/utils/openSafeBlob';
 import { Button } from '@/shared/components/ui/Button';
 import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
 import { Modal } from '@/shared/components/ui/Modal';
@@ -236,20 +237,12 @@ export function DocumentSignatureModal({
         }
         try {
             const blob = await fetchUploadBlob(url);
-            const objectUrl = URL.createObjectURL(blob);
-            if (mode === 'view' && previewWindow) {
-                previewWindow.location.href = objectUrl;
+            if (mode === 'view') {
+                openSafeBlobInNewTab(blob, filename, previewWindow);
             } else {
                 previewWindow?.close();
-                const link = document.createElement('a');
-                link.href = objectUrl;
-                link.download = filename;
-                link.rel = 'noopener';
-                document.body.appendChild(link);
-                link.click();
-                link.remove();
+                triggerSafeBlobDownload(blob, filename);
             }
-            window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
         } catch (error) {
             previewWindow?.close();
             const message = getApiErrorMessage(

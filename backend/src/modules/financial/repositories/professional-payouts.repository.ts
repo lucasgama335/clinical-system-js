@@ -265,6 +265,13 @@ export class DrizzleProfessionalPayoutsRepository implements IProfessionalPayout
         if (eligibleRows.length === 0 || (uniqueRequestedIds && eligibleRows.length !== uniqueRequestedIds.length)) {
             throw new AppError('Não há itens quitados pendentes de repasse para fechar neste período (ou parte dos itens já foi fechada em outro lote).', 409);
         }
+        if (eligibleRows.length > 500) {
+            throw new AppError(
+                'O período selecionado possui mais de 500 itens elegíveis. Reduza o período ou selecione os itens manualmente.',
+                400,
+                'PAYOUT_BATCH_TOO_LARGE',
+            );
+        }
 
         const grossTotalCents = eligibleRows.reduce((acc, r) => acc + r.grossAmountCents, 0);
         const feeTotalCents = eligibleRows.reduce((acc, r) => acc + r.allocatedFeeCents, 0);

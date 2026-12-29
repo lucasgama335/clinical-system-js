@@ -100,6 +100,13 @@ const orderItemInputSchema = z
                 message: 'Informe o valor unitário para itens avulsos.',
             });
         }
+        if (item.unitPriceCents !== undefined && item.unitPriceCents * item.quantity > 2_000_000_000) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['unitPriceCents'],
+                message: 'O valor total do item excede o limite máximo suportado (R$ 20.000.000,00).',
+            });
+        }
     });
 
 const orderPaymentInputSchema = z.object({

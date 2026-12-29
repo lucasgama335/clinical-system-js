@@ -315,4 +315,46 @@ describe('[UNIT TEST]: Módulo Financeiro - FinancialOrdersService', () => {
         expect(ownResult.meta.total).toBe(1);
         expect(ownResult.orders[0]?.items[0]?.professionalId).toBe(PROF_ID);
     });
+
+    it('deve impedir edição de lançamento cancelado e não vazar totais ou pagamentos de colegas no escopo próprio', async () => {
+        const OTHER_PROF_ID = '22222222-2222-4222-8222-222222222288';
+        commissionsRepo.professionals.set(OTHER_PROF_ID, {
+            id: OTHER_PROF_ID,
+            name: 'Dr. Colega',
+            email: 'colega@clinica.com',
+            isActive: true,
+            professionalCouncilType: 'CRM',
+            professionalCouncilState: 'SP',
+            professionalCouncilNumber: '8888',
+            departments: [],
+        });
+
+        const multiOrder = await service.create(
+            {
+                patientName: 'Paciente Multiprofissional',
+                items: [
+                    { serviceId, professionalId: PROF_ID, quantity: 1 },
+                    { serviceId, professionalId: OTHER_PROF_ID, quantity: 2 },
+                ],
+                payments: [{ paymentMethodId: pixId, installments: 1, grossAmountCents: 60000 }],
+            },
+            OPERATOR_ID,
+        );
+
+        const ownView = await service.show(multiOrder.id, PROF_ID);
+        expect(ownView.items).toHaveLength(1);
+        expect(ownView.items[0]?.professionalId).toBe(PROF_ID);
+        expect(ownView.grossTotalCents).toBe(ownView.items[0]?.grossAmountCents);
+        expect(ownView.subtotalCents).toBe((ownView.items[0]?.grossAmountCents ?? 0) + (ownView.items[0]?.allocatedDiscountCents ?? 0));
+        expect(ownView.totalPaidCents).toBe(ownView.grossTotalCents);
+        expect(ownView.payments).toEqual([]);
+
+        const stored = ordersRepo.orders.get(multiOrder.id);
+        if (!stored) throw new Error('Comanda não encontrada.');
+        stored.status = 'cancelled';
+        await expect(service.update(multiOrder.id, { notes: 'Tentativa em cancelado' }, OPERATOR_ID)).rejects.toMatchObject({
+            statusCode: 409,
+            code: 'FINANCIAL_ORDER_CANCELLED',
+        });
+    });
 });

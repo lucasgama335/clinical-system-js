@@ -105,6 +105,7 @@ describe('[UNIT TEST]: useEvolutionAiImprovement', () => {
             patientId: 'patient-1',
             field: 'subjective',
             text: 'paciente relata dor há 3 dias',
+            signal: expect.any(AbortSignal),
         });
         expect(form.setValue).toHaveBeenCalledWith(
             'subjective',
@@ -269,5 +270,55 @@ describe('[UNIT TEST]: useEvolutionAiImprovement', () => {
             act(() => result.current.fields[field].button.onClick());
         }
         expect(mocks.improveText).not.toHaveBeenCalled();
+    });
+
+    it('bloqueia duplo clique síncrono, descarta resposta se usuário editar durante o processamento e aborta ao desmontar', async () => {
+        const form = createFormHarness({ subjective: 'texto inicial' });
+        let resolveFirst: (value: { improvedText: string }) => void = () => undefined;
+        let receivedSignal: AbortSignal | undefined;
+        mocks.improveText.mockImplementation((payload: { signal?: AbortSignal }) => {
+            receivedSignal = payload.signal;
+            return new Promise<{ improvedText: string }>((resolve) => {
+                resolveFirst = resolve;
+            });
+        });
+
+        const { result, unmount } = renderHook(() => useEvolutionAiImprovement(form.params));
+
+        act(() => {
+            result.current.fields.subjective.button.onClick();
+            result.current.fields.subjective.button.onClick();
+        });
+        expect(mocks.improveText).toHaveBeenCalledTimes(1);
+
+        // Simula médico editando o campo enquanto a IA responde
+        form.values.subjective = 'texto mais recente digitado pelo médico';
+        await act(async () => {
+            resolveFirst({ improvedText: 'texto obsoleto da IA' });
+            await Promise.resolve();
+        });
+        expect(form.values.subjective).toBe('texto mais recente digitado pelo médico');
+        expect(form.setValue).not.toHaveBeenCalled();
+        expect(latestToast()).toMatchObject({
+            variant: 'info',
+            title: 'Sugestão da IA descartada',
+        });
+
+        // Nova chamada abortada ao desmontar o formulário
+        mocks.improveText.mockImplementation((payload: { signal?: AbortSignal }) => {
+            receivedSignal = payload.signal;
+            return new Promise<{ improvedText: string }>((resolve) => {
+                resolveFirst = resolve;
+            });
+        });
+        act(() => result.current.fields.subjective.button.onClick());
+        expect(receivedSignal?.aborted).toBe(false);
+        unmount();
+        expect(receivedSignal?.aborted).toBe(true);
+        await act(async () => {
+            resolveFirst({ improvedText: 'resposta após desmontar' });
+            await Promise.resolve();
+        });
+        expect(form.setValue).not.toHaveBeenCalled();
     });
 });

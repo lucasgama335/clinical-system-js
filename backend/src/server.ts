@@ -166,8 +166,8 @@ async function bootstrap() {
     });
     server.keepAliveTimeout = 65_000;
     server.headersTimeout = 66_000;
-    // Uploads de tomografias podem ser grandes; conexões lentas seguem limitadas pelo timeout de socket.
-    server.requestTimeout = 10 * 60 * 1000;
+    // Timeouts globais mais curtos; o upload de tomografia estende o timeout apenas na sua própria rota.
+    server.requestTimeout = 60_000;
     let isShuttingDown = false;
     const gracefulShutdown = (signal: string) => {
         if (isShuttingDown) return;

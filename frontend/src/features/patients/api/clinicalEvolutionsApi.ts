@@ -266,10 +266,12 @@ export function useImproveClinicalEvolutionText() {
             patientId,
             field,
             text,
-        }: ImproveClinicalEvolutionTextPayload & { patientId: string }) => {
+            signal,
+        }: ImproveClinicalEvolutionTextPayload & { patientId: string; signal?: AbortSignal }) => {
             const { data } = await apiClient.post<unknown>(
                 `/patients/${patientId}/evolutions/improve-text`,
                 { field, text },
+                signal ? { signal } : undefined,
             );
             return improveClinicalEvolutionTextResponseSchema.parse(data);
         },

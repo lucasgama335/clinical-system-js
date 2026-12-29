@@ -88,7 +88,7 @@ export interface IPatientBudgetsRepository {
 }
 
 export interface IPatientBudgetContractsRepository {
-    findByBudgetId(patientId: string, budgetId: string): Promise<PatientBudgetContractRow | null>;
+    findByBudgetId(patientId: string, budgetId: string, db?: DatabaseType | TransactionClient): Promise<PatientBudgetContractRow | null>;
     findById(contractId: string): Promise<PatientBudgetContractRow | null>;
     findAccessContextById(contractId: string): Promise<BudgetSignatureAccessContext | null>;
     findAccessContextByBudgetId(patientId: string, budgetId: string): Promise<BudgetSignatureAccessContext | null>;
@@ -196,7 +196,8 @@ export class DrizzlePatientBudgetsRepository implements IPatientBudgetsRepositor
             .select()
             .from(patientBudgets)
             .where(and(...conditions))
-            .orderBy(desc(patientBudgets.issueDate), desc(patientBudgets.number));
+            .orderBy(desc(patientBudgets.issueDate), desc(patientBudgets.number))
+            .limit(200);
         return this.hydrate(rows, this.db);
     }
 
@@ -344,8 +345,8 @@ export class DrizzlePatientBudgetsRepository implements IPatientBudgetsRepositor
 export class DrizzlePatientBudgetContractsRepository implements IPatientBudgetContractsRepository {
     constructor(private readonly db: DatabaseType) {}
 
-    async findByBudgetId(patientId: string, budgetId: string): Promise<PatientBudgetContractRow | null> {
-        const [row] = await this.db
+    async findByBudgetId(patientId: string, budgetId: string, db: Executor = this.db): Promise<PatientBudgetContractRow | null> {
+        const [row] = await db
             .select()
             .from(patientBudgetContracts)
             .where(and(eq(patientBudgetContracts.patientId, patientId), eq(patientBudgetContracts.budgetId, budgetId)))

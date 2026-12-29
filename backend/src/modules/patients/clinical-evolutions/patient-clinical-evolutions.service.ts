@@ -187,11 +187,11 @@ export class PatientClinicalEvolutionsService {
     }
     async listAuthorsByPatient(patientId: string, actorId: string): Promise<PatientClinicalEvolutionAuthorSummary[]> {
         assertActorId(actorId);
+        await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_evolutions_authors');
         const patient = await this.patientsRepository.findById(patientId);
         if (!patient) {
             throw new AppError('Paciente não encontrado.', 404);
         }
-        await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patient.id, 'patient_evolutions_authors');
         const { policy } = await this.resolveReadPolicy(actorId, patient.id, 'list_authors');
         return this.evolutionsRepository.findAuthorsByPatient(patient.id, policy);
     }
@@ -211,11 +211,11 @@ export class PatientClinicalEvolutionsService {
             }
             decodedCursor = parsed;
         }
+        await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_evolutions_list');
         const patient = await this.patientsRepository.findById(patientId);
         if (!patient) {
             throw new AppError('Paciente não encontrado.', 404);
         }
-        await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patient.id, 'patient_evolutions_list');
         const { policy, hasActiveGrants } = await this.resolveReadPolicy(actorId, patient.id, 'list');
         const dedupeKey = `audit:patient-evolutions-listed:${actorId}:${patient.id}:${policy.scope}:${hasActiveGrants ? 'granted' : 'base'}`;
         if (await shouldAuditPatientView(this.viewDedupeCache, dedupeKey)) {
@@ -266,11 +266,11 @@ export class PatientClinicalEvolutionsService {
     }
     async show(patientId: string, evolutionId: string, actorId: string): Promise<PatientClinicalEvolutionView> {
         assertActorId(actorId);
+        await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_evolution_show');
         const patient = await this.patientsRepository.findById(patientId);
         if (!patient) {
             throw new AppError('Paciente não encontrado.', 404);
         }
-        await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patient.id, 'patient_evolution_show');
         const { policy, hasActiveGrants } = await this.resolveReadPolicy(actorId, patient.id, 'show');
         const evolution = await this.evolutionsRepository.findByIdAndPatientId(evolutionId, patient.id);
         if (!evolution) {
@@ -308,11 +308,11 @@ export class PatientClinicalEvolutionsService {
     }
     async getForPrint(patientId: string, evolutionId: string, actorId: string): Promise<PatientClinicalEvolutionView> {
         assertActorId(actorId);
+        await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_evolution_print');
         const patient = await this.patientsRepository.findById(patientId);
         if (!patient) {
             throw new AppError('Paciente não encontrado.', 404);
         }
-        await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patient.id, 'patient_evolution_print');
         const { policy, hasActiveGrants } = await this.resolveReadPolicy(actorId, patient.id, 'print');
         const evolution = await this.evolutionsRepository.findByIdAndPatientId(evolutionId, patient.id);
         if (!evolution) {
@@ -350,11 +350,11 @@ export class PatientClinicalEvolutionsService {
     }
     async listByAuthorForPrint(patientId: string, authorId: string, actorId: string): Promise<PatientClinicalEvolutionsPrintResponse> {
         assertActorId(actorId);
+        await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_evolutions_print_by_author');
         const patient = await this.patientsRepository.findById(patientId);
         if (!patient) {
             throw new AppError('Paciente não encontrado.', 404);
         }
-        await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patient.id, 'patient_evolutions_print_by_author');
         const { policy, hasActiveGrants } = await this.resolveReadPolicy(actorId, patient.id, 'print_by_author');
         const { evolutions, truncated } = await this.evolutionsRepository.findAllByPatientAndAuthor(patient.id, authorId, policy);
         if (evolutions.length === 0) {
@@ -396,11 +396,11 @@ export class PatientClinicalEvolutionsService {
         if (!canCreate) {
             throw new AppError('Acesso negado. Você não possui permissão para registrar evoluções clínicas.', 403);
         }
+        await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_evolution_attendance_status');
         const existingPatient = await this.patientsRepository.findById(patientId);
         if (!existingPatient) {
             throw new AppError('Paciente não encontrado.', 404);
         }
-        await this.patientAccessPolicy?.assertCanAccessPatient(actorId, existingPatient.id, 'patient_evolution_attendance_status');
         const canCreateOutsideAttendance = actorPermissions.includes(PERMISSIONS.ALL) || actorPermissions.includes(PERMISSIONS.CLINICAL_EVOLUTIONS_CREATE_OUTSIDE_ATTENDANCE);
         const isInProgress = this.inProgressAttendanceChecker ? await this.inProgressAttendanceChecker.hasInProgressForPatientAndProfessional(existingPatient.id, actorId) : true;
         return {
@@ -425,11 +425,11 @@ export class PatientClinicalEvolutionsService {
             });
             throw new AppError('Acesso negado. Você não possui permissão para registrar evoluções clínicas.', 403);
         }
+        await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_evolution_create');
         const existingPatient = await this.patientsRepository.findById(patientId);
         if (!existingPatient) {
             throw new AppError('Paciente não encontrado.', 404);
         }
-        await this.patientAccessPolicy?.assertCanAccessPatient(actorId, existingPatient.id, 'patient_evolution_create');
         const canCreateOutsideAttendance = actorPermissions.includes(PERMISSIONS.ALL) || actorPermissions.includes(PERMISSIONS.CLINICAL_EVOLUTIONS_CREATE_OUTSIDE_ATTENDANCE);
         if (!canCreateOutsideAttendance && this.inProgressAttendanceChecker) {
             const isInProgress = await this.inProgressAttendanceChecker.hasInProgressForPatientAndProfessional(existingPatient.id, actorId);

@@ -44,9 +44,23 @@ const HEADER_COPY: Record<RecoveryStep, { title: string; subtitle: string }> = {
 export function ForgotPasswordPage() {
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
-    const resetToken = searchParams.get('token')?.trim() || '';
+    const [resetToken, setResetToken] = useState(() => searchParams.get('token')?.trim() || '');
     const authStatus = useAuthStore((s) => s.status);
     const addToast = useAppStore((s) => s.addToast);
+
+    // Captura e remove ?token= da URL imediatamente para não expô-lo na barra de endereço/histórico
+    useEffect(() => {
+        const urlToken = searchParams.get('token');
+        if (urlToken !== null) {
+            const trimmed = urlToken.trim();
+            if (trimmed) {
+                setResetToken(trimmed);
+            }
+            const nextParams = new URLSearchParams(searchParams);
+            nextParams.delete('token');
+            setSearchParams(nextParams, { replace: true });
+        }
+    }, [searchParams, setSearchParams]);
 
     const forgotMutation = useForgotPassword();
     const resetMutation = useResetPassword();
@@ -127,6 +141,7 @@ export function ForgotPasswordPage() {
 
     const handleRequestNewLink = () => {
         resetForm.reset();
+        setResetToken('');
         setSearchParams({}, { replace: true });
         setStep('request');
     };
@@ -149,6 +164,7 @@ export function ForgotPasswordPage() {
                 passwordConfirmation: values.confirmPassword,
             });
 
+            setResetToken('');
             setSearchParams({}, { replace: true });
             setStep('done');
             addToast({

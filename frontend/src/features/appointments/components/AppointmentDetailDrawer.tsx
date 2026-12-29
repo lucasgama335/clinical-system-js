@@ -298,7 +298,7 @@ export function AppointmentDetailDrawer({
     };
 
     const handleQuickRemoveService = async (serviceRowId: string) => {
-        if (!appointment || activeOrder) return;
+        if (!appointment || activeOrder || setServicesMutation.isPending) return;
         try {
             await setServicesMutation.mutateAsync({
                 appointmentId: appointment.id,
@@ -1193,6 +1193,7 @@ export function AppointmentDetailDrawer({
                                                                             disabled={
                                                                                 setServicesMutation.isPending
                                                                             }
+                                                                            disabled={setServicesMutation.isPending}
                                                                             aria-label={`Remover ${svc.serviceName}`}
                                                                             onClick={() =>
                                                                                 void handleQuickRemoveService(

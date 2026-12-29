@@ -704,6 +704,7 @@ export function PatientBudgetsTab() {
     const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
     const [financialFilter, setFinancialFilter] = useState<FinancialFilter>('all');
     const [busyAction, setBusyAction] = useState<{ budgetId: string; action: string } | null>(null);
+    const actionInFlightRef = useRef(false);
     const [paymentTarget, setPaymentTarget] = useState<{
         orderId: string;
         budgetNumber: number;
@@ -821,7 +822,8 @@ export function PatientBudgetsTab() {
     };
 
     const handleConfirmApprove = async () => {
-        if (!approvingBudget) return;
+        if (!approvingBudget || actionInFlightRef.current) return;
+        actionInFlightRef.current = true;
         const target = approvingBudget;
         setAction(target.id, 'approve');
         try {
@@ -840,12 +842,14 @@ export function PatientBudgetsTab() {
                 description: getApiErrorMessage(err),
             });
         } finally {
+            actionInFlightRef.current = false;
             clearAction();
         }
     };
 
     const handleConfirmReject = async () => {
-        if (!rejectingBudget) return;
+        if (!rejectingBudget || actionInFlightRef.current) return;
+        actionInFlightRef.current = true;
         const target = rejectingBudget;
         setAction(target.id, 'reject');
         try {
@@ -867,12 +871,14 @@ export function PatientBudgetsTab() {
                 description: getApiErrorMessage(err),
             });
         } finally {
+            actionInFlightRef.current = false;
             clearAction();
         }
     };
 
     const handleConfirmRestore = async () => {
-        if (!restoringBudget) return;
+        if (!restoringBudget || actionInFlightRef.current) return;
+        actionInFlightRef.current = true;
         const target = restoringBudget;
         setAction(target.id, 'restore');
         try {
@@ -890,12 +896,14 @@ export function PatientBudgetsTab() {
                 description: getApiErrorMessage(err),
             });
         } finally {
+            actionInFlightRef.current = false;
             clearAction();
         }
     };
 
     const handleConfirmDelete = async () => {
-        if (!deletingBudget) return;
+        if (!deletingBudget || actionInFlightRef.current) return;
+        actionInFlightRef.current = true;
         const target = deletingBudget;
         setAction(target.id, 'delete');
         try {
@@ -913,6 +921,7 @@ export function PatientBudgetsTab() {
                 description: getApiErrorMessage(err),
             });
         } finally {
+            actionInFlightRef.current = false;
             clearAction();
         }
     };

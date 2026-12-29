@@ -202,7 +202,11 @@ export function PatientTomographyViewerPage() {
                                 </div>
                             }
                         >
-                            <TomographyViewer patientId={patient.id} tomography={tomography} />
+                            <TomographyViewer
+                                key={tomography.id}
+                                patientId={patient.id}
+                                tomography={tomography}
+                            />
                         </Suspense>
                     </div>
                     {canEdit && editingTitle && (

@@ -68,7 +68,7 @@ const WINDOW_PRESETS: readonly WindowPreset[] = [
     { id: 'panoramic', label: 'Panorâmico', lower: -1050, upper: 2450 },
 ];
 
-const MPR_MAX_VOLUME_BYTES = 600 * 1024 * 1024;
+const MPR_MAX_VOLUME_BYTES = 300 * 1024 * 1024;
 
 function sortInstancesForViewing(instances: PatientTomographyInstance[]): PatientTomographyInstance[] {
     const sorted = [...instances];
@@ -444,12 +444,24 @@ export default function TomographyViewer({ patientId, tomography }: TomographyVi
             selectableSeries[0],
         [selectableSeries, effectiveSeriesId],
     );
+    const selectedSeriesKey = useMemo(
+        () =>
+            selectedSeries
+                ? `${selectedSeries.id}:${selectedSeries.instances.map((i) => i.id).join(',')}`
+                : '',
+        [selectedSeries],
+    );
+    const selectedSeriesRef = useRef(selectedSeries);
+    useEffect(() => {
+        selectedSeriesRef.current = selectedSeries;
+    }, [selectedSeries]);
     const mprEligible = selectedSeries ? isSeriesMprEligible(selectedSeries) : false;
     const effectiveMode: ViewerMode = mode === 'mpr' && mprEligible ? 'mpr' : 'stack';
 
     // Carrega os arquivos DICOM da série selecionada via API autenticada e registra no fileManager local.
     useEffect(() => {
-        if (!selectedSeries) {
+        const seriesToLoad = selectedSeriesRef.current;
+        if (!seriesToLoad || !selectedSeriesKey) {
             return;
         }
         let cancelled = false;
@@ -473,7 +485,7 @@ export default function TomographyViewer({ patientId, tomography }: TomographyVi
                 const ids = await fetchSeriesImageIds(
                     patientId,
                     tomography.id,
-                    selectedSeries.instances,
+                    seriesToLoad.instances,
                     controller.signal,
                     (percent) => {
                         if (!cancelled) setImagesProgress(percent);
@@ -505,7 +517,7 @@ export default function TomographyViewer({ patientId, tomography }: TomographyVi
             dicomImageLoader.wadouri.fileManager.purge();
             cornerstone.cache.purgeCache();
         };
-    }, [patientId, selectedSeries, tomography.id]);
+    }, [patientId, selectedSeriesKey, tomography.id]);
 
     const handleStackNewImage = useCallback(() => {
         const viewport = stackViewportRef.current;
@@ -655,6 +667,14 @@ export default function TomographyViewer({ patientId, tomography }: TomographyVi
                     volumeId,
                     imageIds,
                 );
+                // Libera as imagens individuais decodificadas após o volume 3D assumir a memória
+                for (const id of imageIds) {
+                    try {
+                        cornerstone.cache.removeImageLoadObject(id);
+                    } catch {
+                        // ignora caso a entrada já tenha sido removida pelo cache LRU
+                    }
+                }
                 if (cancelled) {
                     try {
                         cornerstone.cache.removeVolumeLoadObject(volumeId);
