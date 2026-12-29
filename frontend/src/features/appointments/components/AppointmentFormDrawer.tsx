@@ -192,6 +192,7 @@ function AppointmentFormDrawerContent({
         editedServices ?? (activeEditing ? serverPlannedServices : (initialServices ?? []));
     const isServicesLockedByPaidOrder = appointmentFinancialSummary?.order?.status === 'paid';
     const [staleVersionBanner, setStaleVersionBanner] = useState(false);
+    const [referenceNowMs] = useState(() => Date.now());
     const [isReloadingLatest, setIsReloadingLatest] = useState(false);
     const [pendingDiscardAction, setPendingDiscardAction] = useState<
         'close' | 'new-patient' | null
@@ -330,6 +331,12 @@ function AppointmentFormDrawerContent({
     const todayIso = getTodayIsoDate();
     const tomorrowIso = addDaysIso(todayIso, 1);
     const nextWeekIso = addDaysIso(todayIso, 7);
+    const isPastStart =
+        !activeEditing &&
+        Boolean(watchedDate) &&
+        Boolean(watchedStartTime) &&
+        new Date(buildClinicIsoTimestamp(watchedDate, watchedStartTime)).getTime() <
+            referenceNowMs;
 
     const handleSelectPatient = (patient: ApiPatientListItem) => {
         const displayName = getPatientDisplayName(patient);
@@ -1035,6 +1042,23 @@ function AppointmentFormDrawerContent({
                                             {...register('endTime')}
                                         />
                                     </div>
+
+                                    {isPastStart && (
+                                        <div
+                                            role="status"
+                                            className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50/90 p-3 text-xs text-amber-950 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-200"
+                                        >
+                                            <AlertTriangle
+                                                className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400"
+                                                aria-hidden="true"
+                                            />
+                                            <p>
+                                                Este horário já passou. O aviso automático de
+                                                WhatsApp só é enviado para agendamentos com horário
+                                                futuro.
+                                            </p>
+                                        </div>
+                                    )}
 
                                     <div className="space-y-1.5">
                                         <div className="flex items-center justify-between text-xs">

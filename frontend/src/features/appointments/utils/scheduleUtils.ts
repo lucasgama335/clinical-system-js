@@ -66,8 +66,47 @@ const clinicTodayFormatter = new Intl.DateTimeFormat('en-CA', {
     day: '2-digit',
 });
 
-export function getTodayIsoDate(): string {
-    return clinicTodayFormatter.format(new Date());
+export function getTodayIsoDate(reference: Date = new Date()): string {
+    return clinicTodayFormatter.format(reference);
+}
+
+const clinicTime24Formatter = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/Sao_Paulo',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+});
+
+/**
+ * Sugere um horário futuro para um novo agendamento.
+ * Para datas futuras (ou passadas), mantém o padrão histórico de 09:00.
+ * Para o dia atual, escolhe a próxima marca de 30 minutos ainda no futuro
+ * (ou o dia seguinte às 09:00 quando não houver mais margem no dia).
+ */
+export function getDefaultAppointmentSlot(
+    dateIso: string,
+    now: Date = new Date(),
+): { date: string; startTime: string } {
+    const todayIso = getTodayIsoDate(now);
+    if (dateIso !== todayIso) {
+        return { date: dateIso, startTime: '09:00' };
+    }
+
+    const parts = clinicTime24Formatter.formatToParts(now);
+    const hour = Number(parts.find((part) => part.type === 'hour')?.value ?? 9);
+    const minute = Number(parts.find((part) => part.type === 'minute')?.value ?? 0);
+    const currentMinutes = hour * 60 + minute;
+    let nextStartMinutes = Math.ceil((currentMinutes + 1) / 30) * 30;
+    let nextDate = dateIso;
+
+    if (nextStartMinutes > 23 * 60) {
+        nextDate = addDaysIso(todayIso, 1);
+        nextStartMinutes = 9 * 60;
+    }
+
+    const nextHour = String(Math.floor(nextStartMinutes / 60)).padStart(2, '0');
+    const nextMinute = String(nextStartMinutes % 60).padStart(2, '0');
+    return { date: nextDate, startTime: `${nextHour}:${nextMinute}` };
 }
 
 export function addDaysIso(isoDate: string, deltaDays: number): string {

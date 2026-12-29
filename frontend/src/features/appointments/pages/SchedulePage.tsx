@@ -65,10 +65,12 @@ import {
     addMonthsIso,
     ALL_APPOINTMENT_STATUSES,
     APPOINTMENT_STATUS_LABELS,
+    buildClinicIsoTimestamp,
     formatAttendanceDuration,
     formatDayHeading,
     formatMonthHeading,
     formatWeekRangeHeading,
+    getDefaultAppointmentSlot,
     getMonthCalendarRange,
     getTodayIsoDate,
     getWeekDays,
@@ -455,10 +457,20 @@ export function SchedulePage() {
     };
     const handleOpenCreate = (date = selectedDate, startTime = '09:00') => {
         if (!canCreateInSelectedContext) return;
+        let resolvedDate = date;
+        let resolvedStartTime = startTime;
+        if (date === getTodayIsoDate()) {
+            const candidateStart = new Date(buildClinicIsoTimestamp(date, startTime));
+            if (candidateStart.getTime() <= Date.now()) {
+                const defaultSlot = getDefaultAppointmentSlot(date);
+                resolvedDate = defaultSlot.date;
+                resolvedStartTime = defaultSlot.startTime;
+            }
+        }
         setInspectedId(null);
         setEditingAppointment(null);
-        setDraftDate(date);
-        setDraftStartTime(startTime);
+        setDraftDate(resolvedDate);
+        setDraftStartTime(resolvedStartTime);
         setFormDrawerOpen(true);
     };
     const handleOpenEdit = (appointment: ApiAppointment) => {

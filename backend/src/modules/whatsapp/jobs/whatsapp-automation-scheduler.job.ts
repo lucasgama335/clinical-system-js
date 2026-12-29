@@ -12,10 +12,10 @@ import type { IWhatsappSessionsRepository } from '../repositories/whatsapp-sessi
 import type { IWhatsappTemplatesRepository, WhatsappTemplate } from '../repositories/whatsapp-templates.repository';
 import type { WhatsappEmailFallbackService } from '../services/whatsapp-email-fallback.service';
 
-// Ciclo de 1 minuto: aviso de agendamento sai logo após a criação da consulta e as demais regras
+// Ciclo curto: aviso de agendamento sai logo após a criação da consulta e as demais regras
 // entram na janela programada sem atraso perceptível.
-const DEFAULT_INTERVAL_MS = 60_000;
-const INITIAL_DELAY_MS = 5_000;
+const DEFAULT_INTERVAL_MS = 15_000;
+const INITIAL_DELAY_MS = 3_000;
 const ENQUEUE_LOOKAHEAD_MS = 48 * 60 * 60_000;
 const ENQUEUE_PAST_TOLERANCE_MS = 5 * 60_000;
 /** Aviso de agendamento: considera consultas criadas nas últimas 24h e ainda futuras. */

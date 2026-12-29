@@ -108,6 +108,82 @@ describe('[UNIT TEST]: Agendador de automações do WhatsApp', () => {
         expect(result.cancelled).toBe(0);
     });
 
+    it('enfileira aviso de agendamento para consulta futura recém-criada', async () => {
+        const enqueue = vi.fn(async () => ({ id: 'outbox-1' }));
+        const findActiveByTrigger = vi.fn(async (trigger: string) =>
+            trigger === 'appointment_created'
+                ? [{ id: RULE_ID, trigger, templateId: 'template-1', isActive: true }]
+                : [],
+        );
+        const handle = startWhatsappAutomationScheduler({
+            rulesRepository: { findActiveByTrigger } as unknown as WhatsappAutomationSchedulerDeps['rulesRepository'],
+            templatesRepository: {
+                findAll: vi.fn(async () => [
+                    { id: 'template-1', isActive: true, category: 'alert' },
+                ]),
+            } as unknown as WhatsappAutomationSchedulerDeps['templatesRepository'],
+            outboxRepository: { enqueue } as unknown as WhatsappAutomationSchedulerDeps['outboxRepository'],
+            automationRepository: {
+                resetIgnoredRecallsForScheduledPatients: vi.fn(async () => 0),
+                findPendingAppointmentMessages: vi.fn(async () => []),
+                findCreatedCandidates: vi.fn(async () => [
+                    {
+                        appointmentId: APPOINTMENT_ID,
+                        startsAt: STARTS_AT,
+                        appointmentStatus: 'scheduled',
+                        appointmentType: 'consultation',
+                        completedAt: null,
+                        departmentId: null,
+                        departmentName: null,
+                        departmentHideInExternalMessages: false,
+                        professionalId: null,
+                        professionalName: 'Dra. Ana',
+                        patientId: 'patient-1',
+                        patientFullName: 'Maria Souza',
+                        patientSocialName: null,
+                        patientPhone: '11999998888',
+                        patientEmail: null,
+                        patientIsIncapable: false,
+                        patientBirthDate: '1990-01-01',
+                        patientLegalGuardianPhone: null,
+                        whatsappOptIn: true,
+                        whatsappOptOutAt: null,
+                        whatsappInvalidNumberAt: null,
+                        whatsappWid: null,
+                        whatsappLastRecallAt: null,
+                        whatsappLastRecommendationAt: null,
+                        whatsappLastReviewRequestAt: null,
+                        whatsappConsecutiveIgnoredRecalls: 0,
+                    },
+                ]),
+            } as unknown as WhatsappAutomationSchedulerDeps['automationRepository'],
+            sessionsRepository: {
+                getOrCreateDefault: vi.fn(async () => session),
+            } as unknown as WhatsappAutomationSchedulerDeps['sessionsRepository'],
+            now: () => NOW,
+            initialDelayMs: 60_000_000,
+            intervalMs: 60_000_000,
+        });
+        try {
+            const result = await handle.runOnce();
+            expect(result.remindersCreated).toBe(1);
+            expect(enqueue).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    patientId: 'patient-1',
+                    appointmentId: APPOINTMENT_ID,
+                    automationRuleId: RULE_ID,
+                    templateId: 'template-1',
+                    category: 'alert',
+                    idempotencyKey: `alert:notice-${RULE_ID}:${APPOINTMENT_ID}:${STARTS_AT_EPOCH}`,
+                    scheduledFor: NOW,
+                    expiresAt: STARTS_AT,
+                }),
+            );
+        } finally {
+            await handle.stop();
+        }
+    });
+
     it('cancela lembrete e confirmação quando o horário de início mudou', async () => {
         const later = new Date(STARTS_AT.getTime() + 60_000);
         const first = await runCycle(

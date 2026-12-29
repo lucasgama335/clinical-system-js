@@ -8,6 +8,7 @@ import {
     APPOINTMENT_TYPE_LABELS,
     buildClinicIsoTimestamp,
     findOverlappingAppointmentIds,
+    getDefaultAppointmentSlot,
     formatAttendanceDuration,
     formatClinicTimeFromIso,
     formatDayHeading,
@@ -64,6 +65,34 @@ describe('[UNIT TEST]: utilitários de agenda', () => {
         expect(buildClinicIsoTimestamp('2024-03-05', '09:30')).toBe(
             '2024-03-05T09:30:00.000-03:00',
         );
+    });
+
+    it('sugere próximo horário futuro de 30 em 30 minutos ao criar agendamento hoje', () => {
+        const now = new Date('2026-12-29T17:07:00.000Z'); // 14:07 em São Paulo
+        expect(getDefaultAppointmentSlot('2026-12-29', now)).toEqual({
+            date: '2026-12-29',
+            startTime: '14:30',
+        });
+
+        const exactHalfHour = new Date('2026-12-29T17:30:00.000Z'); // 14:30 em São Paulo
+        expect(getDefaultAppointmentSlot('2026-12-29', exactHalfHour)).toEqual({
+            date: '2026-12-29',
+            startTime: '15:00',
+        });
+    });
+
+    it('mantém 09:00 em datas futuras e avança para o dia seguinte no fim do dia', () => {
+        const now = new Date('2026-12-29T17:07:00.000Z');
+        expect(getDefaultAppointmentSlot('2026-12-30', now)).toEqual({
+            date: '2026-12-30',
+            startTime: '09:00',
+        });
+
+        const lateNight = new Date('2026-12-30T02:50:00.000Z'); // 23:50 em São Paulo
+        expect(getDefaultAppointmentSlot('2026-12-29', lateNight)).toEqual({
+            date: '2026-12-30',
+            startTime: '09:00',
+        });
     });
 
     it('converte valores de datetime-local', () => {
