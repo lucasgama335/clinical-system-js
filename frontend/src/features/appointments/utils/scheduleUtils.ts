@@ -1,4 +1,7 @@
+import { addDaysIso } from '@/shared/utils/date';
 import type { ApiAppointment, AppointmentStatus, AppointmentType } from '../types';
+
+export { addDaysIso };
 
 export const DURATION_PRESETS = [15, 30, 45, 60, 90] as const;
 
@@ -107,12 +110,6 @@ export function getDefaultAppointmentSlot(
     const nextHour = String(Math.floor(nextStartMinutes / 60)).padStart(2, '0');
     const nextMinute = String(nextStartMinutes % 60).padStart(2, '0');
     return { date: nextDate, startTime: `${nextHour}:${nextMinute}` };
-}
-
-export function addDaysIso(isoDate: string, deltaDays: number): string {
-    const date = parseIsoDate(isoDate);
-    date.setDate(date.getDate() + deltaDays);
-    return toIsoDate(date);
 }
 
 export function addMonthsIso(isoDate: string, deltaMonths: number): string {

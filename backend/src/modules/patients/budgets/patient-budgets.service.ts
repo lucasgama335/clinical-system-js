@@ -1,4 +1,3 @@
-import { formatProfessionalCouncilLabel } from '@/common/constants/health-councils';
 import { PERMISSIONS } from '@/common/constants/permissions';
 import { AppError } from '@/common/exceptions/AppError';
 import { assertActorId } from '@/common/utils/assert-actor-id';
@@ -15,36 +14,23 @@ import { IPatientTimelineRecorder, noopPatientTimelineRecorder } from '@/modules
 import { PATIENT_TIMELINE_ACTIONS } from '@/modules/patients/timeline/patient-timeline.types';
 import type { UploadStorageRef } from '@/modules/uploads/types/uploads.types';
 import type { UploadsService } from '@/modules/uploads/uploads.service';
-import { buildUploadContentUrl } from '@/modules/uploads/utils/uploads.helpers';
 import type { IUserPermissionsProvider } from '@/modules/user-access/providers/user-access.provider';
 import type { IUsersRepository } from '@/modules/users/repositories/users.repository';
-import { buildDefaultContractSignatures, renderBudgetContractPdf } from './pdf/budget-contract-pdf';
 import {
-    buildBudgetSnapshotBlock,
     calculateBudgetTotals,
-    calculateAgeFromIsoDate,
-    collectRichTextPlainText,
     currentDateInSaoPaulo,
     formatBrl,
     isDentalServiceType,
-    isValidDentalRegionCode,
     resolveBudgetCapabilities,
 } from './patient-budgets.domain';
 import type { IBudgetDentalFollowupGateway, BudgetDentalFollowupItemInput } from './patient-budgets.dental-followup-gateway';
 import type { IBudgetFinancialOrderGateway } from './patient-budgets.gateway';
 import type { IPatientBudgetContractsRepository, IPatientBudgetsRepository, BudgetItemPersistenceInput } from './patient-budgets.repository';
-import { DENTAL_REGION_LABELS } from './patient-budgets.types';
 import type { CreatePatientBudgetDTO, RejectPatientBudgetDTO, SavePatientBudgetContractDTO, UpdatePatientBudgetDTO } from './patient-budgets.schemas';
 import type {
     BudgetCapabilities,
-    BudgetContractEditableInput,
-    BudgetContractSnapshotJson,
-    BudgetDentalRegionJson,
-    DentalRegionCode,
-    PatientBudgetContractRow,
     PatientBudgetContractView,
     PatientBudgetDetailView,
-    PatientBudgetItemView,
     PatientBudgetListRecord,
     PatientBudgetResponse,
     PatientBudgetsListResponse,
@@ -71,44 +57,14 @@ export interface PatientBudgetsServiceDeps {
     now?: () => Date;
 }
 
-function userName(user: { firstName: string; lastName: string }): string {
-    return `${user.firstName} ${user.lastName}`.trim();
-}
-
-function mapItemView(item: PatientBudgetListRecord['items'][number]): PatientBudgetItemView {
-    return {
-        id: item.id,
-        sortOrder: item.sortOrder,
-        serviceId: item.serviceId,
-        serviceName: item.serviceName,
-        category: item.category,
-        serviceType: item.serviceType,
-        professionalId: item.professionalId,
-        professionalName: item.professionalName,
-        singleValueForRegions: item.singleValueForRegions,
-        totalPriceCents: item.totalPriceCents,
-        regions: item.regions ?? [],
-    };
-}
-
-function mapContractView(contract: PatientBudgetContractRow, signature: DocumentSignatureSummaryDTO | null): PatientBudgetContractView {
-    return {
-        id: contract.id,
-        budgetId: contract.budgetId,
-        patientId: contract.patientId,
-        title: contract.title,
-        content: contract.content,
-        snapshot: contract.snapshot,
-        allowPatientSignature: contract.allowPatientSignature,
-        allowProfessionalSignature: contract.allowProfessionalSignature,
-        pdfUploadId: contract.pdfUploadId,
-        pdfUrl: contract.pdfUploadId ? buildUploadContentUrl(contract.pdfUploadId) : null,
-        generatedAt: contract.generatedAt,
-        createdAt: contract.createdAt,
-        updatedAt: contract.updatedAt,
-        signature,
-    };
-}
+import { saveBudgetContractHelper } from './patient-budget-contracts.helper';
+import { resolveBudgetItems, resolveBudgetUsersMetadata } from './patient-budgets.resolver';
+import {
+    buildDentalFollowupItemsFromRecord,
+    formatBudgetUserName as userName,
+    mapBudgetContractView as mapContractView,
+    mapBudgetItemView as mapItemView,
+} from './patient-budgets.mapper';
 
 export class PatientBudgetsService {
     private readonly auditLogger: IAuditLogger;
@@ -181,24 +137,7 @@ export class PatientBudgetsService {
         names: Map<string, string>;
         councils: Map<string, string | null>;
     }> {
-        const uniqueIds = [...new Set(ids.filter((id): id is string => Boolean(id)))];
-        const names = new Map<string, string>();
-        const councils = new Map<string, string | null>();
-        const entries = await Promise.all(
-            uniqueIds.map(async (id) => {
-                const user = await this.deps.usersRepository.findById(id);
-                return [id, user] as const;
-            }),
-        );
-        for (const [id, user] of entries) {
-            if (user) {
-                names.set(id, userName(user));
-                councils.set(id, formatProfessionalCouncilLabel(user) ?? null);
-            } else {
-                councils.set(id, null);
-            }
-        }
-        return { names, councils };
+        return resolveBudgetUsersMetadata(this.deps.usersRepository, ids);
     }
 
     private async resolveUserNames(ids: readonly (string | null | undefined)[]): Promise<Map<string, string>> {
@@ -304,69 +243,13 @@ export class PatientBudgetsService {
     }
 
     private async resolveItems(items: CreatePatientBudgetDTO['items']): Promise<ResolvedBudgetItem[]> {
-        const resolved: ResolvedBudgetItem[] = [];
-        for (let index = 0; index < items.length; index += 1) {
-            const item = items[index];
-            const service = await this.deps.clinicalServicesRepository.findById(item.serviceId);
-            if (!service) {
-                throw new AppError(`Serviço clínico do item ${index + 1} não encontrado.`, 400);
-            }
-            const professional = await this.deps.usersRepository.findById(item.professionalId);
-            if (!professional) {
-                throw new AppError(`Profissional realizante do item ${index + 1} não encontrado.`, 400);
-            }
-            const dental = service.serviceType === 'odontologia';
-            const rawRegions = item.regions ?? [];
-            let regions: BudgetDentalRegionJson[] = [];
-            let totalPriceCents: number;
-
-            if (dental) {
-                if (rawRegions.length === 0) {
-                    throw new AppError(`Selecione pelo menos um dente ou região no serviço odontológico "${service.name}".`, 400);
-                }
-                for (const region of rawRegions) {
-                    if (!isValidDentalRegionCode(region.kind, region.code)) {
-                        throw new AppError(`Dente ou região inválido no serviço "${service.name}".`, 400);
-                    }
-                }
-                if (item.singleValueForRegions !== false) {
-                    if (item.totalPriceCents === null || item.totalPriceCents === undefined) {
-                        throw new AppError(`Informe o valor único do serviço odontológico "${service.name}".`, 400);
-                    }
-                    totalPriceCents = item.totalPriceCents;
-                    regions = rawRegions.map((region) => ({ kind: region.kind, code: region.code, priceCents: null }));
-                } else {
-                    const missingPrice = rawRegions.find((region) => region.priceCents === null || region.priceCents === undefined);
-                    if (missingPrice) {
-                        throw new AppError(`Informe o valor de cada região do serviço odontológico "${service.name}".`, 400);
-                    }
-                    regions = rawRegions.map((region) => ({ kind: region.kind, code: region.code, priceCents: region.priceCents ?? 0 }));
-                    totalPriceCents = regions.reduce((sum, region) => sum + (region.priceCents ?? 0), 0);
-                }
-            } else {
-                if (rawRegions.length > 0) {
-                    throw new AppError(`Dentes e regiões só podem ser vinculados a serviços odontológicos (item "${service.name}").`, 400);
-                }
-                if (item.totalPriceCents === null || item.totalPriceCents === undefined) {
-                    throw new AppError(`Informe o valor do serviço "${service.name}".`, 400);
-                }
-                totalPriceCents = item.totalPriceCents;
-            }
-
-            resolved.push({
-                serviceId: service.id,
-                serviceName: service.name,
-                category: service.category,
-                serviceType: service.serviceType,
-                professionalId: professional.id,
-                professionalName: userName(professional),
-                singleValueForRegions: item.singleValueForRegions !== false,
-                totalPriceCents,
-                regions,
-                sortOrder: index,
-            });
-        }
-        return resolved;
+        return resolveBudgetItems(
+            {
+                clinicalServicesRepository: this.deps.clinicalServicesRepository,
+                usersRepository: this.deps.usersRepository,
+            },
+            items,
+        );
     }
 
     private toPersistenceItems(items: readonly ResolvedBudgetItem[]): BudgetItemPersistenceInput[] {
@@ -696,39 +579,7 @@ export class PatientBudgetsService {
     }
 
     private buildDentalFollowupItems(record: PatientBudgetListRecord): BudgetDentalFollowupItemInput[] {
-        const fallbackProfessionalId = record.budget.responsibleProfessionalId;
-        return record.items
-            .filter((item) => isDentalServiceType(item.serviceType))
-            .map((item) => {
-                if (!item.serviceId) {
-                    throw new AppError(
-                        `O serviço odontológico "${item.serviceName}" não possui vínculo com o catálogo de serviços.`,
-                        400,
-                        'BUDGET_DENTAL_SERVICE_UNAVAILABLE',
-                    );
-                }
-                const professionalId = item.professionalId ?? fallbackProfessionalId;
-                if (!professionalId) {
-                    throw new AppError(
-                        `O serviço "${item.serviceName}" não possui profissional realizante válido para o FollowUp Odontológico.`,
-                        400,
-                        'BUDGET_DENTAL_PROFESSIONAL_UNAVAILABLE',
-                    );
-                }
-                const toothCodes = item.regions.filter((region) => region.kind === 'tooth').map((region) => region.code);
-                const regions = item.regions
-                    .filter((region) => region.kind === 'region')
-                    .map((region) => DENTAL_REGION_LABELS[region.code as DentalRegionCode] ?? region.code);
-                return {
-                    budgetItemId: item.id,
-                    serviceId: item.serviceId,
-                    serviceName: item.serviceName,
-                    professionalId,
-                    professionalName: item.professionalName,
-                    toothCodes,
-                    regions,
-                };
-            });
+        return buildDentalFollowupItemsFromRecord(record);
     }
 
     async approve(patientId: string, budgetId: string, actorId: string): Promise<PatientBudgetResponse> {
@@ -1190,177 +1041,20 @@ export class PatientBudgetsService {
         assertActorId(actorId);
         const { record } = await this.loadVisibleBudget(patientId, budgetId, actorId, 'manage', 'patient_budget_contract_save');
         await this.assertPatientExists(patientId);
-        if (record.budget.status !== 'approved') {
-            throw new AppError('O contrato só pode ser gerado para orçamentos aprovados.', 409, 'BUDGET_NOT_APPROVED');
-        }
-        const uploadsService = this.deps.uploadsService;
-        if (!uploadsService) {
-            throw new AppError('Serviço de uploads não configurado para gerar o PDF do contrato.', 500, 'UPLOAD_SERVICE_UNAVAILABLE');
-        }
-        const existing = await this.deps.contractsRepository.findByBudgetId(patientId, budgetId);
-        if (existing) {
-            if (dto.expectedUpdatedAt && existing.updatedAt.getTime() !== new Date(dto.expectedUpdatedAt).getTime()) {
-                throw new AppError('Este contrato foi alterado por outro usuário. Recarregue antes de salvar.', 409, 'BUDGET_CONTRACT_CONFLICT');
-            }
-            await this.deps.signatureDeleteGuard?.assertCanUpdateTarget?.(patientId, 'budget_contract', existing.id);
-        }
-        const plainText = collectRichTextPlainText(dto.content);
-        if (!plainText) {
-            throw new AppError('Informe o conteúdo do contrato antes de gerar o PDF.', 400);
-        }
-        const now = this.now();
-        const snapshot = this.buildContractSnapshot(dto.snapshot, record.budget, record.items, now);
-        const fileName = `contrato-orcamento-${record.budget.number}.pdf`;
-        const pdfBuffer = await renderBudgetContractPdf({
-            title: dto.title,
-            content: dto.content,
-            snapshot,
-            signatures: buildDefaultContractSignatures(snapshot, dto.allowPatientSignature, dto.allowProfessionalSignature),
-        });
-        const newUpload = await uploadsService.storeGeneratedFile({
-            purpose: 'budget_contract_file',
+        return saveBudgetContractHelper({
+            budgetsRepository: this.deps.budgetsRepository,
+            contractsRepository: this.deps.contractsRepository,
+            uploadsService: this.deps.uploadsService,
+            signatureDeleteGuard: this.deps.signatureDeleteGuard,
+            auditLogger: this.auditLogger,
+            timelineRecorder: this.timelineRecorder,
+            getSignatureSummary: (pId, cId) => this.signatureSummaryFor(pId, cId),
+            now: this.now(),
             patientId,
+            budgetId,
+            record,
+            dto,
             actorId,
-            originalFilename: fileName,
-            mimeType: 'application/pdf',
-            buffer: pdfBuffer,
         });
-        let oldReleased: UploadStorageRef | null = null;
-        let replacedExisting = Boolean(existing);
-        let hadOldUpload = false;
-        let contractRow: PatientBudgetContractRow;
-        try {
-            contractRow = await this.deps.budgetsRepository.transaction(async (tx) => {
-                const lockedBudget = await this.deps.budgetsRepository.findRowByIdForUpdate(budgetId, tx);
-                if (!lockedBudget || lockedBudget.patientId !== patientId) {
-                    throw new AppError('Orçamento não encontrado.', 404);
-                }
-                if (lockedBudget.status !== 'approved') {
-                    throw new AppError('O contrato só pode ser gerado para orçamentos aprovados.', 409, 'BUDGET_NOT_APPROVED');
-                }
-                const lockedContract = await this.deps.contractsRepository.findByBudgetId(patientId, budgetId, tx);
-                replacedExisting = Boolean(lockedContract);
-                if (lockedContract) {
-                    if (dto.expectedUpdatedAt && lockedContract.updatedAt.getTime() !== new Date(dto.expectedUpdatedAt).getTime()) {
-                        throw new AppError('Este contrato foi alterado por outro usuário. Recarregue antes de salvar.', 409, 'BUDGET_CONTRACT_CONFLICT');
-                    }
-                    await this.deps.signatureDeleteGuard?.assertCanUpdateTarget?.(patientId, 'budget_contract', lockedContract.id, tx);
-                }
-                const liveOldUploadId = lockedContract?.pdfUploadId ?? null;
-                hadOldUpload = Boolean(liveOldUploadId);
-                const saved = await this.deps.contractsRepository.upsert(
-                    {
-                        budgetId,
-                        patientId,
-                        title: dto.title,
-                        content: dto.content,
-                        snapshot,
-                        allowPatientSignature: dto.allowPatientSignature,
-                        allowProfessionalSignature: dto.allowProfessionalSignature,
-                        pdfUploadId: newUpload.id,
-                        generatedById: actorId,
-                    },
-                    tx,
-                );
-                if (liveOldUploadId && liveOldUploadId !== newUpload.id) {
-                    oldReleased = await uploadsService.releaseUpload(
-                        {
-                            uploadId: liveOldUploadId,
-                            expectedOwnerEntityType: 'patient',
-                            expectedOwnerEntityId: patientId,
-                        },
-                        tx,
-                    );
-                }
-                await this.auditLogger.record(
-                    {
-                        actorId,
-                        action: AUDIT_ACTIONS.PATIENT_BUDGET_CONTRACT_SAVED,
-                        entityType: 'patient_budget_contract',
-                        entityId: saved.id,
-                        subjectId: patientId,
-                        metadata: {
-                            budgetId,
-                            replaced: replacedExisting,
-                            allowPatientSignature: dto.allowPatientSignature,
-                            allowProfessionalSignature: dto.allowProfessionalSignature,
-                        },
-                    },
-                    tx,
-                );
-                await this.timelineRecorder.record(
-                    {
-                        patientId,
-                        actorId,
-                        category: 'document',
-                        visibility: 'clinical',
-                        action: PATIENT_TIMELINE_ACTIONS.PATIENT_BUDGET_CONTRACT_SAVED,
-                        title: replacedExisting ? 'Contrato atualizado' : 'Contrato gerado',
-                        summary: `${saved.title} — orçamento #${record.budget.number}${hadOldUpload ? ' (PDF regenerado)' : ''}.`,
-                        entityType: 'patient_budget_contract',
-                        entityId: saved.id,
-                        metadata: { budgetId, generatedAt: saved.generatedAt.toISOString() },
-                        occurredAt: now,
-                    },
-                    tx,
-                );
-                return saved;
-            });
-        } catch (error) {
-            const released = await uploadsService.releaseUpload({
-                uploadId: newUpload.id,
-                expectedOwnerEntityType: 'patient',
-                expectedOwnerEntityId: patientId,
-            });
-            if (released) {
-                await uploadsService.deleteObjectAfterCommit(released);
-            }
-            throw error;
-        }
-        if (oldReleased) {
-            await uploadsService.deleteObjectAfterCommit(oldReleased);
-        }
-        const signature = await this.signatureSummaryFor(patientId, contractRow.id);
-        return { contract: mapContractView(contractRow, signature) };
     }
-
-    private buildContractSnapshot(
-        editable: BudgetContractEditableInput,
-        budget: PatientBudgetListRecord['budget'],
-        items: PatientBudgetListRecord['items'],
-        generatedAt: Date,
-    ): BudgetContractSnapshotJson {
-        const birthDate = editable.patient.birthDate.trim();
-        const age = /^\d{4}-\d{2}-\d{2}$/.test(birthDate) ? calculateAgeFromIsoDate(birthDate, generatedAt) : null;
-        return {
-            patient: {
-                name: editable.patient.name.trim(),
-                cpf: editable.patient.cpf.trim(),
-                rg: editable.patient.rg.trim(),
-                birthDate,
-                age,
-                email: editable.patient.email.trim(),
-                phone: editable.patient.phone.trim(),
-                address: editable.patient.address.trim(),
-            },
-            guardian: {
-                name: editable.guardian.name.trim(),
-                cpf: editable.guardian.cpf.trim(),
-                phone: editable.guardian.phone.trim(),
-            },
-            professional: {
-                name: editable.professional.name.trim(),
-                cpf: editable.professional.cpf.trim(),
-                councilRegistration: editable.professional.councilRegistration.trim(),
-            },
-            clinic: {
-                name: editable.clinic.name.trim(),
-                cnpj: editable.clinic.cnpj.trim(),
-                phone: editable.clinic.phone.trim(),
-                address: editable.clinic.address.trim(),
-            },
-            budget: buildBudgetSnapshotBlock(budget, items, generatedAt),
-        };
-    }
-
 }

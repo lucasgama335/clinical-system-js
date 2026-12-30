@@ -11,6 +11,7 @@ import { resolveActiveSeasonalTheme, SEASONAL_THEMES } from '@/features/seasonal
 import { BrandLogo } from '@/shared/components/ui/BrandLogo';
 import { APP_NAME } from '@/shared/config/appConfig';
 import { PERMISSIONS } from '@/shared/constants/permissions';
+import { useBodyScrollLock } from '@/shared/hooks/useBodyScrollLock';
 import { useResolvedTheme } from '@/shared/hooks/useResolvedTheme';
 import {
     DEFAULT_SIDEBAR_COLOR_SCHEME,
@@ -177,10 +178,10 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
         seasonalPreviewOverride,
     );
 
+    useBodyScrollLock(mobileOpen);
+
     useEffect(() => {
         if (!mobileOpen) return;
-        const previousOverflow = document.body.style.overflow;
-        document.body.style.overflow = 'hidden';
         const handleEscape = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
                 onCloseMobile();
@@ -188,7 +189,6 @@ export function DashboardSidebar({ mobileOpen, onCloseMobile }: DashboardSidebar
         };
         document.addEventListener('keydown', handleEscape);
         return () => {
-            document.body.style.overflow = previousOverflow;
             document.removeEventListener('keydown', handleEscape);
         };
     }, [mobileOpen, onCloseMobile]);

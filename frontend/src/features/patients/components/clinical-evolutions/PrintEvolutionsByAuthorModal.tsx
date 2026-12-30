@@ -11,18 +11,11 @@ import {
     type AsyncSearchComboboxOption,
 } from '@/shared/components/ui/AsyncSearchCombobox';
 import { Button } from '@/shared/components/ui/Button';
+import { normalizeTextForSearch } from '@/shared/utils/normalizeTextForSearch';
 import { Modal } from '@/shared/components/ui/Modal';
 import { useAppStore } from '@/shared/stores/appStore';
 import { Loader2, Printer, ShieldAlert, Stethoscope } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
-
-function normalizeTextForSearch(value: string): string {
-    return value
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .trim();
-}
 
 interface PrintEvolutionsByAuthorModalProps {
     open: boolean;

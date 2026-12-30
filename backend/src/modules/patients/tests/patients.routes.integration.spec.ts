@@ -205,6 +205,11 @@ vi.mock('@/common/composition-root', async () => {
     };
 });
 
+vi.mock('@/modules/document-signatures/document-signatures.composition', () => ({
+    documentSignaturesController: controllerMocks.documentSignatures,
+    documentSignatureService: {},
+}));
+
 vi.mock('../patients.composition', () => ({
     patientsController: controllerMocks.patients,
     patientAccessGrantsController: controllerMocks.accessGrants,

@@ -18,7 +18,7 @@ import {
     Wallet,
 } from 'lucide-react';
 import { useEffect, useState, type ChangeEvent } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import {
     centsToBrlInput,
     formatBrlCurrencyMask,
@@ -69,7 +69,7 @@ export function ExpensePaymentModal({ open, expenseId, onClose }: ExpensePayment
             notes: '',
         },
     });
-    const amountValue = form.watch('amount');
+    const amountValue = useWatch({ control: form.control, name: 'amount' });
 
     useEffect(() => {
         if (!open || !detail) return;

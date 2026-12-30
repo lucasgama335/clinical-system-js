@@ -11,16 +11,9 @@ import {
 import { Button } from '@/shared/components/ui/Button';
 import { SearchInput } from '@/shared/components/ui/SearchInput';
 import { cn } from '@/shared/utils/cn';
+import { normalizeTextForSearch } from '@/shared/utils/normalizeTextForSearch';
 import { Building2, Filter, RotateCcw } from 'lucide-react';
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
-
-function normalizeTextForSearch(value: string): string {
-    return value
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .trim();
-}
 
 interface ClinicalEvolutionsFiltersProps {
     filters: EvolutionsFilterState;

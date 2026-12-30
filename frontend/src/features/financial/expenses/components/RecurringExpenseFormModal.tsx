@@ -9,10 +9,11 @@ import { Modal } from '@/shared/components/ui/Modal';
 import { Switch } from '@/shared/components/ui/Switch';
 import { useAppStore } from '@/shared/stores/appStore';
 import { formatDateBr, getTodayIsoDate } from '@/shared/utils/date';
+import { normalizeTextForSearch } from '@/shared/utils/normalizeTextForSearch';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Building2, Check, Save, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { centsToBrlInput, formatBrlCurrencyMask, parseInputToCents } from '../../utils/money';
 import {
     useCreateRecurringExpense,
@@ -33,14 +34,6 @@ interface RecurringExpenseFormModalProps {
     recurring: ApiRecurringExpense | null;
     onClose: () => void;
     onSaved?: (recurring: ApiRecurringExpense) => void;
-}
-
-function normalizeSearchText(value: string): string {
-    return value
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .trim();
 }
 
 function toFormValues(recurring: ApiRecurringExpense | null): RecurringExpenseFormValues {
@@ -78,20 +71,29 @@ export function RecurringExpenseFormModal({
         resolver: zodResolver(recurringExpenseFormSchema),
         defaultValues: toFormValues(recurring),
     });
-    const amountValue = form.watch('amount');
-    const isActive = form.watch('isActive');
-    const dayOfMonthValue = form.watch('dayOfMonth');
-    const selectedProfessionalId = form.watch('professionalId');
-    const selectedDepartmentId = form.watch('departmentId');
+    const amountValue = useWatch({ control: form.control, name: 'amount' });
+    const isActive = useWatch({ control: form.control, name: 'isActive' });
+    const dayOfMonthValue = useWatch({ control: form.control, name: 'dayOfMonth' });
+    const selectedProfessionalId = useWatch({ control: form.control, name: 'professionalId' });
+    const selectedDepartmentId = useWatch({ control: form.control, name: 'departmentId' });
+    const startDateValue = useWatch({ control: form.control, name: 'startDate' });
 
     const [professionalSearch, setProfessionalSearch] = useState('');
     const [departmentSearch, setDepartmentSearch] = useState('');
+    const resetKey = open ? (recurring?.id ?? 'new') : null;
+    const [lastResetKey, setLastResetKey] = useState<string | null>(resetKey);
+
+    if (resetKey !== lastResetKey) {
+        setLastResetKey(resetKey);
+        if (resetKey !== null) {
+            setProfessionalSearch('');
+            setDepartmentSearch('');
+        }
+    }
 
     useEffect(() => {
         if (!open) return;
         form.reset(toFormValues(recurring));
-        setProfessionalSearch('');
-        setDepartmentSearch('');
     }, [open, recurring, form]);
 
     const partners = useMemo(() => {
@@ -105,7 +107,7 @@ export function RecurringExpenseFormModal({
         return [...map.entries()]
             .map(([id, name]) => ({ id, name }))
             .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-    }, [recurring?.supplierId, recurring?.supplierName, partnersQuery.data]);
+    }, [recurring, partnersQuery.data]);
 
     const categories = useMemo(() => {
         const map = new Map<string, string>();
@@ -118,7 +120,7 @@ export function RecurringExpenseFormModal({
         return [...map.entries()]
             .map(([id, name]) => ({ id, name }))
             .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-    }, [recurring?.categoryId, recurring?.categoryName, categoriesQuery.data]);
+    }, [recurring, categoriesQuery.data]);
 
     const professionals = useMemo(() => {
         const map = new Map<string, string>();
@@ -131,7 +133,7 @@ export function RecurringExpenseFormModal({
         return [...map.entries()]
             .map(([id, name]) => ({ id, name }))
             .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-    }, [recurring?.professionalId, recurring?.professionalName, optionsQuery.data?.professionals]);
+    }, [recurring, optionsQuery.data?.professionals]);
 
     const departments = useMemo(() => {
         const map = new Map<string, string>();
@@ -144,7 +146,7 @@ export function RecurringExpenseFormModal({
         return [...map.entries()]
             .map(([id, name]) => ({ id, name }))
             .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-    }, [recurring?.departmentId, recurring?.departmentName, optionsQuery.data?.departments]);
+    }, [recurring, optionsQuery.data?.departments]);
 
     const selectedProfessionalOption = useMemo<AsyncSearchComboboxOption | null>(() => {
         if (!selectedProfessionalId) return null;
@@ -161,10 +163,10 @@ export function RecurringExpenseFormModal({
     }, [departments, selectedDepartmentId]);
 
     const professionalOptions = useMemo<AsyncSearchComboboxOption[]>(() => {
-        const needle = normalizeSearchText(professionalSearch);
+        const needle = normalizeTextForSearch(professionalSearch);
         if (!needle) return [];
         return professionals
-            .filter((professional) => normalizeSearchText(professional.name).includes(needle))
+            .filter((professional) => normalizeTextForSearch(professional.name).includes(needle))
             .slice(0, 50)
             .map((professional) => ({
                 id: professional.id,
@@ -174,10 +176,10 @@ export function RecurringExpenseFormModal({
     }, [professionalSearch, professionals]);
 
     const departmentOptions = useMemo<AsyncSearchComboboxOption[]>(() => {
-        const needle = normalizeSearchText(departmentSearch);
+        const needle = normalizeTextForSearch(departmentSearch);
         if (!needle) return [];
         return departments
-            .filter((department) => normalizeSearchText(department.name).includes(needle))
+            .filter((department) => normalizeTextForSearch(department.name).includes(needle))
             .slice(0, 50)
             .map((department) => ({
                 id: department.id,
@@ -241,7 +243,7 @@ export function RecurringExpenseFormModal({
 
     const isSubmitting = createMutation.isPending || updateMutation.isPending;
     const previewDueDate = buildDueDatePreview(
-        form.watch('startDate').slice(0, 7) || getCurrentCompetenceMonth(),
+        startDateValue.slice(0, 7) || getCurrentCompetenceMonth(),
         Number(dayOfMonthValue) || 1,
     );
 

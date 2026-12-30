@@ -2,7 +2,6 @@ import { APP_ROUTES } from '@/app/router/routeMeta';
 import { useCurrentUser } from '@/features/auth/api/authQueries';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { getApiErrorCode, getApiErrorMessage, getApiErrorStatus } from '@/shared/api/httpClient';
-import { Avatar } from '@/shared/components/ui/Avatar';
 import { Button } from '@/shared/components/ui/Button';
 import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
@@ -45,14 +44,13 @@ import { WhatsAppConfirmationModal } from '../components/WhatsAppConfirmationMod
 import { AppointmentFormDrawer } from '../components/AppointmentFormDrawer';
 import { AppointmentGrantsModal } from '../components/AppointmentGrantsModal';
 import { DailySummaryBanner } from '../components/DailySummaryBanner';
-import { MiniCalendar } from '../components/MiniCalendar';
+import { ScheduleSidebarRail } from '../components/ScheduleSidebarRail';
 import { ProfessionalSelector } from '../components/ProfessionalSelector';
 import {
     DayAgendaListView,
     MonthAgendaListView,
     WeekAgendaListView,
 } from '../components/ScheduleListViews';
-import { APPOINTMENT_STATUS_DOT_STYLES } from '../components/scheduleStyles';
 import type {
     ApiAppointment,
     AppointmentsDailySummary,
@@ -705,215 +703,31 @@ export function SchedulePage() {
             </div>
         );
     }
-    const railContent = (
-        <div className="space-y-6">
-            <MiniCalendar
-                selectedDate={selectedDate}
-                browsedMonthIso={browsedMonthIso}
-                onBrowseMonth={setBrowsedMonthIso}
-                onSelectDate={(iso) => {
-                    updateActiveDate(iso);
-                    setMobileRailOpen(false);
-                }}
-                appointmentCountByDate={selectedProfessionalId ? countByDate : {}}
-            />
-            {hasMultipleProfessionals && (
-                <div className="border-t border-slate-200/80 pt-4 dark:border-slate-800 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                            <Star
-                                className="h-3.5 w-3.5 text-amber-500 fill-current shrink-0"
-                                aria-hidden="true"
-                            />
-                            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
-                                Favoritos
-                            </p>
-                            {favoriteProfessionals.length > 0 && (
-                                <span className="rounded-full bg-amber-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">
-                                    {favoriteProfessionals.length}
-                                </span>
-                            )}
-                        </div>
-                    </div>
-
-                    {favoriteProfessionals.length === 0 ? (
-                        <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-2.5 py-2 text-[11px] text-slate-500 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-400">
-                            Clique em ★ no seletor de agenda para fixar profissionais aqui.
-                        </p>
-                    ) : (
-                        <ul className="max-h-56 overflow-y-auto space-y-1 pr-0.5">
-                            {favoriteProfessionals.map((prof) => {
-                                const isActive = selectedProfessionalId === prof.id;
-                                return (
-                                    <li key={prof.id} className="flex items-center gap-1">
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                handleSelectFavoriteProfessional(prof.id);
-                                                setMobileRailOpen(false);
-                                            }}
-                                            aria-pressed={isActive}
-                                            className={cn(
-                                                'flex-1 min-w-0 flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors cursor-pointer text-left',
-                                                isActive
-                                                    ? 'bg-brand-700 text-brand-fg dark:bg-brand-600 dark:text-white'
-                                                    : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800',
-                                            )}
-                                        >
-                                            <span className="flex items-center gap-2 min-w-0">
-                                                <Avatar
-                                                    name={prof.name}
-                                                    src={prof.avatarUrl}
-                                                    size="sm"
-                                                    className="h-7 w-7 text-[10px] shrink-0"
-                                                />
-                                                <span className="truncate">{prof.name}</span>
-                                            </span>
-                                            <span
-                                                className={cn(
-                                                    'font-mono tabular-nums text-[11px] shrink-0',
-                                                    isActive
-                                                        ? 'opacity-85'
-                                                        : 'text-slate-400 dark:text-slate-500',
-                                                )}
-                                            >
-                                                {countByProfessional[prof.id] ?? 0}
-                                            </span>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                handleToggleFavoriteProfessional(prof.id)
-                                            }
-                                            aria-label={`Remover ${prof.name} dos favoritos`}
-                                            title="Remover dos favoritos"
-                                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-500/10 transition-colors cursor-pointer"
-                                        >
-                                            <Star
-                                                className="h-3.5 w-3.5 fill-current"
-                                                aria-hidden="true"
-                                            />
-                                        </button>
-                                    </li>
-                                );
-                            })}
-                        </ul>
-                    )}
-                </div>
-            )}
-            {selectedProfessionalId && (
-                <div className="border-t border-slate-200/80 pt-4 dark:border-slate-800 space-y-3">
-                    <div className="space-y-1">
-                        <button
-                            type="button"
-                            onClick={() => setSelectedStatus('all')}
-                            aria-pressed={selectedStatus === 'all'}
-                            className={cn(
-                                'w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
-                                selectedStatus === 'all'
-                                    ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950'
-                                    : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800',
-                            )}
-                        >
-                            <span className="inline-flex items-center gap-2 min-w-0">
-                                <span
-                                    aria-hidden="true"
-                                    className="h-2 w-2 rounded-full shrink-0 bg-slate-400"
-                                />
-                                <span className="truncate">Todas as situações</span>
-                            </span>
-                            <span className="font-mono tabular-nums text-[11px] opacity-75 shrink-0">
-                                {countByStatus ? (countByStatus.all ?? 0) : 0}
-                            </span>
-                        </button>
-                    </div>
-                    <div className="space-y-1">
-                        <p className="px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                            Ativos do dia
-                        </p>
-                        {STATUS_FILTER_ACTIVE_OPTIONS.map((opt) => {
-                            const active = selectedStatus === opt.id;
-                            const dotClass =
-                                opt.id === 'all'
-                                    ? 'bg-slate-400'
-                                    : APPOINTMENT_STATUS_DOT_STYLES[opt.id];
-                            return (
-                                <button
-                                    key={opt.id}
-                                    type="button"
-                                    onClick={() => setSelectedStatus(opt.id)}
-                                    aria-pressed={active}
-                                    className={cn(
-                                        'w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
-                                        active
-                                            ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950'
-                                            : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800',
-                                    )}
-                                >
-                                    <span className="inline-flex items-center gap-2 min-w-0">
-                                        <span
-                                            aria-hidden="true"
-                                            className={cn(
-                                                'h-2 w-2 rounded-full shrink-0',
-                                                dotClass,
-                                            )}
-                                        />
-                                        <span className="truncate">{opt.label}</span>
-                                    </span>
-                                    <span className="font-mono tabular-nums text-[11px] opacity-75 shrink-0">
-                                        {countByStatus ? (countByStatus[opt.id] ?? 0) : 0}
-                                    </span>
-                                </button>
-                            );
-                        })}
-                    </div>
-                    <div className="space-y-1 border-t border-slate-100 pt-2.5 dark:border-slate-800/80">
-                        <p className="px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                            Finalizados e outros
-                        </p>
-                        {STATUS_FILTER_OTHER_OPTIONS.map((opt) => {
-                            const active = selectedStatus === opt.id;
-                            const dotClass =
-                                opt.id === 'all'
-                                    ? 'bg-slate-400'
-                                    : APPOINTMENT_STATUS_DOT_STYLES[opt.id];
-                            return (
-                                <button
-                                    key={opt.id}
-                                    type="button"
-                                    onClick={() => setSelectedStatus(opt.id)}
-                                    aria-pressed={active}
-                                    className={cn(
-                                        'w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
-                                        active
-                                            ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950'
-                                            : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800',
-                                    )}
-                                >
-                                    <span className="inline-flex items-center gap-2 min-w-0">
-                                        <span
-                                            aria-hidden="true"
-                                            className={cn(
-                                                'h-2 w-2 rounded-full shrink-0',
-                                                dotClass,
-                                            )}
-                                        />
-                                        <span className="truncate">{opt.label}</span>
-                                    </span>
-                                    <span className="font-mono tabular-nums text-[11px] opacity-75 shrink-0">
-                                        {countByStatus ? (countByStatus[opt.id] ?? 0) : 0}
-                                    </span>
-                                </button>
-                            );
-                        })}
-                    </div>
-                </div>
-            )}
-        </div>
-    );
     const pendingHasSavedDuration =
         pendingStartAppointment !== null &&
         pendingStartAppointment.attendanceDurationSeconds !== null;
+    const renderRail = (onCloseMobileRail?: () => void) => (
+        <ScheduleSidebarRail
+            selectedDate={selectedDate}
+            browsedMonthIso={browsedMonthIso}
+            onBrowseMonth={setBrowsedMonthIso}
+            onSelectDate={updateActiveDate}
+            countByDate={countByDate}
+            hasMultipleProfessionals={hasMultipleProfessionals}
+            favoriteProfessionals={favoriteProfessionals}
+            selectedProfessionalId={selectedProfessionalId}
+            countByProfessional={countByProfessional}
+            onSelectFavoriteProfessional={handleSelectFavoriteProfessional}
+            onToggleFavoriteProfessional={handleToggleFavoriteProfessional}
+            selectedStatus={selectedStatus}
+            countByStatus={countByStatus}
+            activeStatusOptions={STATUS_FILTER_ACTIVE_OPTIONS}
+            otherStatusOptions={STATUS_FILTER_OTHER_OPTIONS}
+            onSelectStatus={setSelectedStatus}
+            onCloseMobileRail={onCloseMobileRail}
+        />
+    );
+    const railContent = renderRail(() => setMobileRailOpen(false));
     return (
         <div className="space-y-4 min-w-0">
             <header className="flex flex-col gap-3 min-w-0">

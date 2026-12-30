@@ -1,6 +1,7 @@
 import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { Input, Select, Textarea } from '@/shared/components/ui/FormFields';
+import { useBodyScrollLock } from '@/shared/hooks/useBodyScrollLock';
 import { useAppStore } from '@/shared/stores/appStore';
 import { cn } from '@/shared/utils/cn';
 import { formatDateTime } from '@/shared/utils/date';
@@ -359,6 +360,8 @@ export function FollowUpDetailDrawer({
 
     const detail = detailQuery.data ?? null;
 
+    useBodyScrollLock(Boolean(caseId));
+
     useEffect(() => {
         if (!caseId) return;
         const handleKeyDown = (event: KeyboardEvent) => {
@@ -369,11 +372,8 @@ export function FollowUpDetailDrawer({
             }
         };
         document.addEventListener('keydown', handleKeyDown);
-        const previousOverflow = document.body.style.overflow;
-        document.body.style.overflow = 'hidden';
         return () => {
             document.removeEventListener('keydown', handleKeyDown);
-            document.body.style.overflow = previousOverflow;
         };
     }, [caseId, onClose, stageDatesModal, stageMutation.isPending]);
 

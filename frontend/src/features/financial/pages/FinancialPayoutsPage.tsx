@@ -14,7 +14,8 @@ import { formatProfessionalCouncilLabel } from '@/shared/constants/healthCouncil
 import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useAppStore } from '@/shared/stores/appStore';
 import { cn } from '@/shared/utils/cn';
-import { formatDateBr, formatDateTime, getTodayIsoDate } from '@/shared/utils/date';
+import { addDaysIso, formatDateBr, formatDateTime, getFirstDayOfCurrentMonthIso, getTodayIsoDate } from '@/shared/utils/date';
+import { normalizeTextForSearch } from '@/shared/utils/normalizeTextForSearch';
 import {
     Calendar,
     CheckCircle2,
@@ -51,18 +52,7 @@ import {
 } from '../utils/money';
 import { printProfessionalPayout } from '../utils/printProfessionalPayout';
 
-function normalizeTextForSearch(value: string): string {
-    return value
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .trim();
-}
-
 type PayoutsSubTab = 'statement' | 'history';
-function getFirstDayOfCurrentMonthIso(): string {
-    return `${getTodayIsoDate().slice(0, 7)}-01`;
-}
 function getPreviousMonthRange(): { start: string; end: string } {
     const today = getTodayIsoDate();
     const [y, m] = today.split('-').map(Number);
@@ -70,11 +60,6 @@ function getPreviousMonthRange(): { start: string; end: string } {
     const lastOfPrev = new Date(Date.UTC(y, (m || 1) - 1, 0));
     const toIso = (d: Date) => d.toISOString().slice(0, 10);
     return { start: toIso(firstOfPrev), end: toIso(lastOfPrev) };
-}
-function addDaysToIso(baseIso: string, deltaDays: number): string {
-    const [y, m, d] = baseIso.split('-').map(Number);
-    const dt = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + deltaDays));
-    return dt.toISOString().slice(0, 10);
 }
 export function FinancialPayoutsPage() {
     const addToast = useAppStore((s) => s.addToast);
@@ -174,7 +159,7 @@ export function FinancialPayoutsPage() {
     }
     const todayIso = getTodayIsoDate();
     const monthStartIso = getFirstDayOfCurrentMonthIso();
-    const sevenDaysStartIso = addDaysToIso(todayIso, -6);
+    const sevenDaysStartIso = addDaysIso(todayIso, -6);
     const prevMonth = getPreviousMonthRange();
     const activePeriodPreset: 'month' | 'prev' | '7d' | 'custom' =
         startDate === monthStartIso && endDate === todayIso

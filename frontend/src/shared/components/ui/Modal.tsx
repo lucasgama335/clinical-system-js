@@ -1,3 +1,4 @@
+import { useBodyScrollLock } from '@/shared/hooks/useBodyScrollLock';
 import { cn } from '@/shared/utils/cn';
 import { X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -21,7 +22,6 @@ const SIZE_CLASSES: Record<NonNullable<ModalProps['size']>, string> = {
     full: 'sm:max-w-[96vw] sm:h-[94dvh] max-h-[94dvh]',
 };
 const openModalStack: string[] = [];
-let savedBodyOverflow: string | null = null;
 const FOCUSABLE_SELECTOR = [
     'a[href]',
     'button:not([disabled])',
@@ -46,6 +46,8 @@ export function Modal({
     const onCloseRef = useRef(onClose);
     const dismissibleRef = useRef(dismissible);
 
+    useBodyScrollLock(open);
+
     useEffect(() => {
         onCloseRef.current = onClose;
         dismissibleRef.current = dismissible;
@@ -54,10 +56,6 @@ export function Modal({
     useEffect(() => {
         if (!open) return;
         openModalStack.push(modalId);
-        if (openModalStack.length === 1) {
-            savedBodyOverflow = document.body.style.overflow;
-            document.body.style.overflow = 'hidden';
-        }
         const previousActiveElement = document.activeElement as HTMLElement | null;
         if (panelRef.current && !panelRef.current.contains(document.activeElement)) {
             panelRef.current.focus();
@@ -100,10 +98,6 @@ export function Modal({
             const idx = openModalStack.lastIndexOf(modalId);
             if (idx !== -1) {
                 openModalStack.splice(idx, 1);
-            }
-            if (openModalStack.length === 0 && savedBodyOverflow !== null) {
-                document.body.style.overflow = savedBodyOverflow;
-                savedBodyOverflow = null;
             }
             previousActiveElement?.focus?.();
         };

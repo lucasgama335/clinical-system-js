@@ -13,17 +13,10 @@ import {
     type AsyncSearchComboboxOption,
 } from '@/shared/components/ui/AsyncSearchCombobox';
 import { Input, Select } from '@/shared/components/ui/FormFields';
+import { normalizeTextForSearch } from '@/shared/utils/normalizeTextForSearch';
 import { Building2, Stethoscope } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { useWatch, type Control, type FieldErrors, type UseFormRegister } from 'react-hook-form';
-
-function normalizeTextForSearch(value: string): string {
-    return value
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .trim();
-}
 
 interface EvolutionMetadataSectionProps {
     control: Control<ClinicalEvolutionFormValues>;

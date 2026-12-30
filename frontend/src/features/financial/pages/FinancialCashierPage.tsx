@@ -15,7 +15,8 @@ import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useDebounce } from '@/shared/hooks/useDebounce';
 import { useAppStore } from '@/shared/stores/appStore';
 import { cn } from '@/shared/utils/cn';
-import { formatDateBr, formatDateTime, getTodayIsoDate } from '@/shared/utils/date';
+import { addDaysIso, formatDateBr, formatDateTime, getFirstDayOfCurrentMonthIso, getTodayIsoDate } from '@/shared/utils/date';
+import { normalizeTextForSearch } from '@/shared/utils/normalizeTextForSearch';
 import {
     Calendar,
     CheckCircle2,
@@ -60,26 +61,6 @@ import {
     formatCentsToBRL,
 } from '../utils/money';
 
-function normalizeTextForSearch(value: string): string {
-    return value
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .trim();
-}
-
-function getFirstDayOfCurrentMonthIso(): string {
-    const today = getTodayIsoDate();
-    return `${today.slice(0, 7)}-01`;
-}
-function addDaysToIso(baseIso: string, deltaDays: number): string {
-    const [y, m, d] = baseIso.split('-').map(Number);
-    const dt = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + deltaDays));
-    const yy = dt.getUTCFullYear();
-    const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
-    const dd = String(dt.getUTCDate()).padStart(2, '0');
-    return `${yy}-${mm}-${dd}`;
-}
 function formatSharePercent(partCents: number, totalCents: number): string {
     if (totalCents <= 0) return '0%';
     const pct = (partCents / totalCents) * 100;
@@ -215,7 +196,7 @@ export function FinancialCashierPage() {
     const meta = data?.meta;
     const todayIso = getTodayIsoDate();
     const monthStartIso = getFirstDayOfCurrentMonthIso();
-    const sevenDaysStartIso = addDaysToIso(todayIso, -6);
+    const sevenDaysStartIso = addDaysIso(todayIso, -6);
     const activePreset: 'today' | '7d' | 'month' | 'all' | 'custom' =
         startDate === todayIso && endDate === todayIso
             ? 'today'

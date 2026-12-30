@@ -5,6 +5,7 @@ import {
     type AsyncSearchComboboxOption,
 } from '@/shared/components/ui/AsyncSearchCombobox';
 import { Button } from '@/shared/components/ui/Button';
+import { normalizeTextForSearch } from '@/shared/utils/normalizeTextForSearch';
 import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { Select } from '@/shared/components/ui/FormFields';
@@ -30,14 +31,6 @@ import {
     formatCentsToBRL,
 } from '../utils/money';
 import { ClinicalServiceFormModal } from './ClinicalServiceFormModal';
-
-function normalizeTextForSearch(value: string): string {
-    return value
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .trim();
-}
 
 export function ClinicalServicesSection() {
     const addToast = useAppStore((s) => s.addToast);

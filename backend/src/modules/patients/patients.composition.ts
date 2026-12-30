@@ -4,11 +4,9 @@ import { databaseInstance } from '@/database';
 import {
     appointmentsRepository,
     departmentsRepository,
-    documentSignaturesRepository,
     patientAccessGrantsRepository,
-    patientBudgetContractsRepository,
-    patientBudgetsRepository,
     patientAnthropometryRepository,
+    patientBudgetsRepository,
     patientClinicalEvolutionGrantsRepository,
     patientClinicalEvolutionsRepository,
     patientClinicalProfileRepository,
@@ -16,19 +14,13 @@ import {
     patientFilesRepository,
     patientOdontogramRepository,
     patientsRepository,
-    patientTimelineRepository,
     patientTomographiesRepository,
     userDepartmentsRepository,
     userRepository,
-    whatsappOutboxRepository,
-    whatsappSessionsRepository,
 } from '@/database/repositories';
 import { env } from '@/env';
 import { GeminiClient } from '@/modules/ai/gemini.client';
-import { AutentiqueClient } from '@/modules/document-signatures/autentique/autentique.client';
-import { DocumentSignaturesController } from '@/modules/document-signatures/document-signatures.controller';
-import { DocumentSignatureService } from '@/modules/document-signatures/document-signatures.service';
-import { PatientActivityTracker } from './shared/patient-activity-tracker';
+import { documentSignatureService, documentSignaturesController } from '@/modules/document-signatures/document-signatures.composition';
 import { PatientAnthropometryController } from './anthropometry/patient-anthropometry.controller';
 import { PatientAnthropometryService } from './anthropometry/patient-anthropometry.service';
 import { ClinicalEvolutionTextImprovementService } from './clinical-evolutions/clinical-evolution-text-improvement.service';
@@ -44,33 +36,17 @@ import { PatientAccessGrantsController } from './grants/patient-access-grants.co
 import { PatientAccessGrantsService } from './grants/patient-access-grants.service';
 import { PatientOdontogramController } from './odontogram/patient-odontogram.controller';
 import { PatientOdontogramService } from './odontogram/patient-odontogram.service';
+import { EVOLUTION_TEXT_IMPROVEMENT_RATE_LIMIT, patientsLimiters } from './patients.limiters';
 import { PatientsController } from './registration/patients.controller';
+import { PatientsService } from './registration/patients.service';
+import { PatientActivityTracker } from './shared/patient-activity-tracker';
+import { patientTimelineController, patientTimelineService } from './timeline/patient-timeline.composition';
 import { PatientTomographiesController } from './tomographies/patient-tomographies.controller';
 import { PatientTomographiesService } from './tomographies/patient-tomographies.service';
-import { PatientsService } from './registration/patients.service';
-import { PatientTimelineController } from './timeline/patient-timeline.controller';
-import { PatientTimelineService } from './timeline/patient-timeline.service';
-import { EVOLUTION_TEXT_IMPROVEMENT_RATE_LIMIT, patientsLimiters } from './patients.limiters';
 
-export { patientAccessPolicy };
+export { documentSignatureService, documentSignaturesController, patientAccessPolicy, patientTimelineController, patientTimelineService };
 export const patientActivityTracker = new PatientActivityTracker(databaseInstance, metricsCacheService);
 
-export const patientTimelineService = new PatientTimelineService(
-    patientTimelineRepository,
-    patientsRepository,
-    userPermissionsProvider,
-    auditLogsService,
-    redisClient,
-    userRepository,
-    userDepartmentsRepository,
-    patientClinicalEvolutionGrantsRepository,
-    patientAccessPolicy,
-);
-const autentiqueClient = new AutentiqueClient({
-    token: env.AUTENTIQUE_API_TOKEN,
-    apiUrl: env.AUTENTIQUE_API_URL,
-    timeoutMs: env.AUTENTIQUE_REQUEST_TIMEOUT_MS,
-});
 const geminiClient = new GeminiClient({
     apiKey: env.GEMINI_API_KEY,
     model: env.GEMINI_MODEL,
@@ -87,25 +63,6 @@ const clinicalEvolutionTextImprovementService = new ClinicalEvolutionTextImprove
         getStatus: (actorId: string) => patientsLimiters.improveEvolutionTextUser.getStatus(actorId),
     },
 );
-export const documentSignatureService = new DocumentSignatureService({
-    repository: documentSignaturesRepository,
-    documentsRepository: patientDocumentsRepository,
-    evolutionsRepository: patientClinicalEvolutionsRepository,
-    budgetContractsRepository: patientBudgetContractsRepository,
-    patientsRepository,
-    usersRepository: userRepository,
-    userPermissionsProvider,
-    userDepartmentsRepository,
-    evolutionGrantsRepository: patientClinicalEvolutionGrantsRepository,
-    patientAccessPolicy,
-    auditLogger: auditLogsService,
-    timelineRecorder: patientTimelineService,
-    uploadsService,
-    autentiqueClient,
-    outboxRepository: whatsappOutboxRepository,
-    sessionsRepository: whatsappSessionsRepository,
-    sandbox: env.AUTENTIQUE_SANDBOX === 'true',
-});
 const patientsService = new PatientsService(
     patientsRepository,
     auditLogsService,
@@ -212,12 +169,10 @@ export const patientTomographiesService = new PatientTomographiesService(
 );
 
 export const patientsController = new PatientsController(patientsService);
-export const patientTimelineController = new PatientTimelineController(patientTimelineService);
 export const patientClinicalProfileController = new PatientClinicalProfileController(patientClinicalProfileService);
 export const patientClinicalEvolutionsController = new PatientClinicalEvolutionsController(patientClinicalEvolutionsService, clinicalEvolutionTextImprovementService);
 export const patientAccessGrantsController = new PatientAccessGrantsController(patientAccessGrantsService);
 export const patientDocumentsController = new PatientDocumentsController(patientDocumentsService);
-export const documentSignaturesController = new DocumentSignaturesController(documentSignatureService);
 export const patientOdontogramController = new PatientOdontogramController(patientOdontogramService);
 export const patientAnthropometryController = new PatientAnthropometryController(patientAnthropometryService);
 export const patientTomographiesController = new PatientTomographiesController(patientTomographiesService);

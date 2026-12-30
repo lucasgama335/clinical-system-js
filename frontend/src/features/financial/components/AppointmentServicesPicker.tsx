@@ -3,6 +3,7 @@ import {
     type AsyncSearchComboboxOption,
 } from '@/shared/components/ui/AsyncSearchCombobox';
 import { Button } from '@/shared/components/ui/Button';
+import { normalizeTextForSearch } from '@/shared/utils/normalizeTextForSearch';
 import { ClipboardList, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useClinicalServiceSelectionOptions } from '../hooks/useClinicalServiceSelectionOptions';
@@ -27,14 +28,6 @@ let pickerCounter = 0;
 function nextPickerKey(): string {
     pickerCounter += 1;
     return `plan-svc-${pickerCounter}`;
-}
-
-function normalizeTextForSearch(value: string): string {
-    return value
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .trim();
 }
 
 export function AppointmentServicesPicker({

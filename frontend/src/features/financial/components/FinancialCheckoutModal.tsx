@@ -14,12 +14,13 @@ import {
 } from '@/shared/components/ui/AsyncSearchCombobox';
 import { Button } from '@/shared/components/ui/Button';
 import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
-import { Input, Select, Textarea } from '@/shared/components/ui/FormFields';
+import { Input, Select } from '@/shared/components/ui/FormFields';
 import { Modal } from '@/shared/components/ui/Modal';
 import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useDebounce } from '@/shared/hooks/useDebounce';
 import { useAppStore } from '@/shared/stores/appStore';
 import { cn } from '@/shared/utils/cn';
+import { normalizeTextForSearch } from '@/shared/utils/normalizeTextForSearch';
 import {
     AlertTriangle,
     ClipboardList,
@@ -46,7 +47,6 @@ import type {
     ApiCheckoutProfessionalOption,
     ApiFinancialOrder,
     ApiPaymentMethod,
-    ClinicalServiceCategory,
     FinancialBillingType,
     FinancialPricingMode,
     PlannedServiceDraft,
@@ -62,6 +62,17 @@ import {
     parseInputToCents,
 } from '../utils/money';
 import { matchesProfessionalOrDepartmentScope } from '../utils/scopeFilter';
+import {
+    buildInitialDraftItems,
+    buildInitialDraftPayments,
+    nextCheckoutRowKey as nextKey,
+    type DraftItemRow,
+    type DraftPaymentRow,
+} from './checkout/checkoutDraftHelpers';
+import { CheckoutPaymentsTab } from './checkout/CheckoutPaymentsTab';
+import { CheckoutSummaryTab } from './checkout/CheckoutSummaryTab';
+import { ItemProfessionalCombobox } from './checkout/ItemProfessionalCombobox';
+
 import {
     buildClinicalServiceSearchText,
     formatClinicalServiceLinks,
@@ -89,165 +100,6 @@ type CheckoutTab = 'items' | 'payments' | 'summary';
 
 interface FinancialCheckoutModalExtraProps {
     initialTab?: CheckoutTab;
-}
-
-interface DraftItemRow {
-    rowKey: string;
-    serviceId: string | null;
-    serviceName: string;
-    category: ClinicalServiceCategory;
-    professionalId: string;
-    quantity: number;
-    cashPriceCents: number;
-    installmentPriceCents: number;
-    manualUnitPriceRaw: string;
-    materialCostRaw: string;
-    materialCostNotes: string;
-}
-
-interface DraftPaymentRow {
-    rowKey: string;
-    paymentMethodId: string;
-    installments: number;
-    amountRaw: string;
-}
-
-interface ItemProfessionalComboboxProps {
-    professionals: readonly ApiCheckoutProfessionalOption[];
-    selectedId: string;
-    fallbackName: string;
-    disabled: boolean;
-    onSelect: (professionalId: string) => void;
-}
-
-let rowCounter = 0;
-function nextKey(prefix: string): string {
-    rowCounter += 1;
-    return `${prefix}-${rowCounter}`;
-}
-
-function normalizeTextForSearch(value: string): string {
-    return value
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .trim();
-}
-
-function ItemProfessionalCombobox({
-    professionals,
-    selectedId,
-    fallbackName,
-    disabled,
-    onSelect,
-}: ItemProfessionalComboboxProps) {
-    const [search, setSearch] = useState('');
-
-    const selectedOption: AsyncSearchComboboxOption | null = useMemo(() => {
-        if (!selectedId) return null;
-        const matched = professionals.find((prof) => prof.id === selectedId);
-        if (matched) {
-            return {
-                id: matched.id,
-                label: matched.name,
-                sublabel: matched.subtitle ?? undefined,
-            };
-        }
-        return {
-            id: selectedId,
-            label: fallbackName,
-        };
-    }, [fallbackName, professionals, selectedId]);
-
-    const filteredOptions: AsyncSearchComboboxOption[] = useMemo(() => {
-        const needle = normalizeTextForSearch(search);
-        if (!needle) return [];
-        return professionals
-            .filter((prof) =>
-                normalizeTextForSearch(`${prof.name} ${prof.subtitle ?? ''}`).includes(needle),
-            )
-            .map((prof) => ({
-                id: prof.id,
-                label: prof.name,
-                sublabel: prof.subtitle ?? undefined,
-            }));
-    }, [professionals, search]);
-
-    return (
-        <AsyncSearchCombobox
-            label="Profissional"
-            disabled={disabled}
-            minSearchLength={1}
-            searchValue={search}
-            onSearchChange={setSearch}
-            selectedOption={selectedOption}
-            onSelect={(option) => onSelect(option?.id ?? '')}
-            options={filteredOptions}
-            placeholder="Digite o nome do profissional..."
-            emptyMessage="Nenhum profissional encontrado."
-            icon={<Stethoscope className="h-3.5 w-3.5" aria-hidden="true" />}
-        />
-    );
-}
-
-function buildInitialDraftItems(
-    existingOrder: ApiFinancialOrder | null,
-    plannedServices: readonly ApiAppointmentService[],
-    appointment: ApiAppointment | null,
-    defaultProfId: string,
-): DraftItemRow[] {
-    if (existingOrder) {
-        return existingOrder.items.map((item) => ({
-            rowKey: nextKey('item'),
-            serviceId: item.serviceId,
-            serviceName: item.serviceName,
-            category: item.category,
-            professionalId: item.professionalId ?? defaultProfId,
-            quantity: item.quantity,
-            cashPriceCents: item.unitPriceCents,
-            installmentPriceCents: item.unitPriceCents,
-            manualUnitPriceRaw: centsToBrlInput(item.unitPriceCents),
-            materialCostRaw: centsToBrlInput(item.materialCostCents),
-            materialCostNotes: item.materialCostNotes ?? '',
-        }));
-    }
-    return plannedServices.map((svc) => ({
-        rowKey: nextKey('item'),
-        serviceId: svc.serviceId,
-        serviceName: svc.serviceName,
-        category: svc.category,
-        professionalId: svc.professionalId ?? appointment?.professionalId ?? defaultProfId,
-        quantity: svc.quantity,
-        cashPriceCents: svc.cashPriceCents,
-        installmentPriceCents: svc.installmentPriceCents,
-        manualUnitPriceRaw: centsToBrlInput(svc.cashPriceCents),
-        materialCostRaw: centsToBrlInput(svc.materialCostCents),
-        materialCostNotes: svc.materialCostNotes ?? '',
-    }));
-}
-
-function buildInitialDraftPayments(
-    existingOrder: ApiFinancialOrder | null,
-    defaultMethodId: string,
-    plannedCashTotalCents: number,
-): DraftPaymentRow[] {
-    if (existingOrder) {
-        return existingOrder.payments.map((p) => ({
-            rowKey: nextKey('pay'),
-            paymentMethodId: p.paymentMethodId ?? defaultMethodId,
-            installments: p.installments,
-            amountRaw: centsToBrlInput(p.grossAmountCents),
-        }));
-    }
-    if (!defaultMethodId) return [];
-    return [
-        {
-            rowKey: nextKey('pay'),
-            paymentMethodId: defaultMethodId,
-            installments: 1,
-            amountRaw: plannedCashTotalCents > 0 ? centsToBrlInput(plannedCashTotalCents) : '',
-        },
-    ];
 }
 
 function FinancialCheckoutContent({
@@ -1558,351 +1410,30 @@ function FinancialCheckoutContent({
                         )}
                     </section>
                 </div>
-                <div
-                    role="tabpanel"
-                    className={cn('space-y-4', activeTab !== 'payments' && 'hidden')}
-                >
-                    <section className="space-y-3">
-                        <div className="flex items-center justify-between gap-2">
-                            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                                {isSettlePartialOnly
-                                    ? 'Registrar novo(s) pagamento(s)'
-                                    : 'Formas de pagamento'}
-                            </h3>
-                            {(isFullEditable || isSettlePartialOnly) && (
-                                <Button
-                                    type="button"
-                                    variant="secondary"
-                                    size="sm"
-                                    leftIcon={
-                                        <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
-                                    }
-                                    onClick={handleAddPaymentRow}
-                                >
-                                    Adicionar pagamento
-                                </Button>
-                            )}
-                        </div>
-                        {isSettlePartialOnly &&
-                            existingOrder &&
-                            existingOrder.payments.length > 0 && (
-                                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs space-y-1 dark:border-slate-800 dark:bg-slate-950/40">
-                                    <p className="font-semibold text-slate-700 dark:text-slate-300">
-                                        Pagamentos já registrados (
-                                        {formatCentsToBRL(existingOrder.totalPaidCents)})
-                                    </p>
-                                    {existingOrder.payments.map((p) => (
-                                        <div
-                                            key={p.id}
-                                            className="flex justify-between text-slate-600 dark:text-slate-400"
-                                        >
-                                            <span>
-                                                {p.paymentMethodName} ({p.installments}x)
-                                            </span>
-                                            <span className="font-mono">
-                                                {formatCentsToBRL(p.grossAmountCents)}
-                                            </span>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        {payments.length === 0 ? (
-                            <p className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
-                                Nenhum pagamento adicionado — a comanda será salva como Pendente.
-                            </p>
-                        ) : (
-                            <div className="space-y-2.5">
-                                {payments.map((row) => {
-                                    const resolvedMethodId = eligiblePaymentMethodsById.has(
-                                        row.paymentMethodId,
-                                    )
-                                        ? row.paymentMethodId
-                                        : fallbackEligibleMethodId;
-                                    const method = methodsById.get(resolvedMethodId);
-                                    const maxInst = method?.supportsInstallments
-                                        ? method.maxInstallments
-                                        : 1;
-                                    const resolvedInstallments = method?.supportsInstallments
-                                        ? Math.min(row.installments, maxInst)
-                                        : 1;
-                                    const feeEntry = method?.fees.find(
-                                        (f) => f.installments === resolvedInstallments,
-                                    );
-                                    const feeBps = feeEntry
-                                        ? feeEntry.feeBps
-                                        : (method?.defaultFeeBps ?? 0);
-                                    const grossCents = parseInputToCents(row.amountRaw) ?? 0;
-                                    const feeCents = Math.round((grossCents * feeBps) / 10000);
-                                    return (
-                                        <div
-                                            key={row.rowKey}
-                                            className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_110px_180px_auto] gap-2.5 items-end rounded-xl border border-slate-200 bg-slate-50/40 p-3 dark:border-slate-800 dark:bg-slate-950/30"
-                                        >
-                                            <Select
-                                                id={`pay-method-${row.rowKey}`}
-                                                label="Meio de pagamento"
-                                                disabled={!isFullEditable && !isSettlePartialOnly}
-                                                value={resolvedMethodId}
-                                                onChange={(e) => {
-                                                    const nextMethod = methodsById.get(
-                                                        e.target.value,
-                                                    );
-                                                    setPayments((prev) =>
-                                                        prev.map((p) =>
-                                                            p.rowKey === row.rowKey
-                                                                ? {
-                                                                      ...p,
-                                                                      paymentMethodId:
-                                                                          e.target.value,
-                                                                      installments:
-                                                                          nextMethod?.supportsInstallments
-                                                                              ? Math.min(
-                                                                                    p.installments,
-                                                                                    nextMethod.maxInstallments,
-                                                                                )
-                                                                              : 1,
-                                                                  }
-                                                                : p,
-                                                        ),
-                                                    );
-                                                }}
-                                            >
-                                                {eligiblePaymentMethods.length === 0 && (
-                                                    <option value="">
-                                                        Nenhum meio de pagamento vinculado
-                                                    </option>
-                                                )}
-                                                {eligiblePaymentMethods.map((m) => (
-                                                    <option key={m.id} value={m.id}>
-                                                        {m.name}
-                                                    </option>
-                                                ))}
-                                            </Select>
-                                            <Select
-                                                id={`pay-inst-${row.rowKey}`}
-                                                label="Parcelas"
-                                                disabled={
-                                                    (!isFullEditable && !isSettlePartialOnly) ||
-                                                    !method?.supportsInstallments
-                                                }
-                                                value={String(resolvedInstallments)}
-                                                onChange={(e) => {
-                                                    const inst = Number(e.target.value) || 1;
-                                                    setPayments((prev) =>
-                                                        prev.map((p) =>
-                                                            p.rowKey === row.rowKey
-                                                                ? { ...p, installments: inst }
-                                                                : p,
-                                                        ),
-                                                    );
-                                                }}
-                                            >
-                                                {Array.from(
-                                                    { length: maxInst },
-                                                    (_, idx) => idx + 1,
-                                                ).map((inst) => (
-                                                    <option key={inst} value={inst}>
-                                                        {inst}x
-                                                    </option>
-                                                ))}
-                                            </Select>
-                                            <Input
-                                                id={`pay-amt-${row.rowKey}`}
-                                                label="Valor (R$)"
-                                                inputMode="numeric"
-                                                placeholder="R$ 0,00"
-                                                disabled={!isFullEditable && !isSettlePartialOnly}
-                                                value={row.amountRaw}
-                                                onChange={(e) =>
-                                                    setPayments((prev) =>
-                                                        prev.map((p) =>
-                                                            p.rowKey === row.rowKey
-                                                                ? {
-                                                                      ...p,
-                                                                      amountRaw:
-                                                                          formatBrlCurrencyMask(
-                                                                              e.target.value,
-                                                                              p.amountRaw,
-                                                                          ),
-                                                                  }
-                                                                : p,
-                                                        ),
-                                                    )
-                                                }
-                                                labelAction={
-                                                    (isFullEditable || isSettlePartialOnly) &&
-                                                    preview.remainingCents > 0 ? (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() =>
-                                                                handleFillRemainingOnRow(row.rowKey)
-                                                            }
-                                                            className="text-[11px] font-medium text-brand-700 hover:text-brand-800 dark:text-brand-400 cursor-pointer"
-                                                        >
-                                                            Restante
-                                                        </button>
-                                                    ) : undefined
-                                                }
-                                                helperText={
-                                                    feeCents > 0
-                                                        ? `Taxa ${formatBpsToPercent(feeBps)}: ${formatCentsToBRL(feeCents)}`
-                                                        : undefined
-                                                }
-                                            />
-                                            {(isFullEditable || isSettlePartialOnly) && (
-                                                <Button
-                                                    type="button"
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    aria-label="Remover pagamento"
-                                                    className="text-red-600 hover:bg-red-50 dark:text-red-400"
-                                                    onClick={() =>
-                                                        setPayments((prev) =>
-                                                            prev.filter(
-                                                                (p) => p.rowKey !== row.rowKey,
-                                                            ),
-                                                        )
-                                                    }
-                                                >
-                                                    <Trash2
-                                                        className="h-4 w-4"
-                                                        aria-hidden="true"
-                                                    />
-                                                </Button>
-                                            )}
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        )}
-                    </section>
-                    <Textarea
-                        id="checkout-notes"
-                        label="Observações financeiras"
-                        rows={3}
-                        maxLength={500}
-                        disabled={!isFullEditable}
-                        placeholder="Observações sobre negociação, comprovante ou material..."
-                        value={notes}
-                        onChange={(e) => setNotes(e.target.value)}
-                    />
-                </div>
-                <div
-                    role="tabpanel"
-                    className={cn('space-y-4', activeTab !== 'summary' && 'hidden')}
-                >
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/40">
-                            <span className="block text-[11px] text-slate-500">
-                                Subtotal (
-                                {effectivePricingMode === 'installment' ? 'a prazo' : 'à vista'})
-                            </span>
-                            <strong className="mt-0.5 block font-mono text-sm text-slate-900 dark:text-white">
-                                {formatCentsToBRL(preview.subtotalCents)}
-                            </strong>
-                        </div>
-                        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/40">
-                            <span className="block text-[11px] text-slate-500">Desconto</span>
-                            <strong className="mt-0.5 block font-mono text-sm text-amber-700 dark:text-amber-300">
-                                - {formatCentsToBRL(preview.discountCents)}
-                            </strong>
-                        </div>
-                        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/40">
-                            <span className="block text-[11px] text-slate-500">
-                                Taxas operadora
-                            </span>
-                            <strong className="mt-0.5 block font-mono text-sm text-slate-800 dark:text-slate-200">
-                                - {formatCentsToBRL(preview.totalFeeCents)}
-                            </strong>
-                        </div>
-                        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/40">
-                            <span className="block text-[11px] text-slate-500">
-                                Materiais / Lab
-                            </span>
-                            <strong className="mt-0.5 block font-mono text-sm text-slate-800 dark:text-slate-200">
-                                - {formatCentsToBRL(preview.totalMaterialCostCents)}
-                            </strong>
-                        </div>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                        <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-3.5 dark:border-sky-800/70 dark:bg-sky-950/30">
-                            <span className="block text-sky-800 dark:text-sky-300">
-                                Repasse total dos profissionais
-                            </span>
-                            <strong className="mt-0.5 block font-mono text-base text-sky-950 dark:text-sky-100">
-                                {formatCentsToBRL(preview.professionalTotalCents)}
-                            </strong>
-                        </div>
-                        <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5 dark:border-emerald-800/70 dark:bg-emerald-950/30">
-                            <span className="block text-emerald-800 dark:text-emerald-300">
-                                Resultado líquido da clínica
-                            </span>
-                            <strong className="mt-0.5 block font-mono text-base text-emerald-950 dark:text-emerald-100">
-                                {formatCentsToBRL(preview.clinicTotalCents)}
-                            </strong>
-                        </div>
-                    </div>
-                    {preview.items.length > 0 && (
-                        <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
-                            <table className="w-full text-left border-collapse text-xs">
-                                <thead className="bg-slate-50 border-b border-slate-200 text-[11px] text-slate-500 dark:bg-slate-950 dark:border-slate-800">
-                                    <tr>
-                                        <th className="py-2 px-3">Item / Profissional</th>
-                                        <th className="py-2 px-3 text-right">Bruto</th>
-                                        <th className="py-2 px-3 text-right">Taxa</th>
-                                        <th className="py-2 px-3 text-right">Material</th>
-                                        <th className="py-2 px-3 text-right">Repasse</th>
-                                        <th className="py-2 px-3 text-right">Clínica</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                                    {preview.items.map((calc, idx) => {
-                                        const draftRow = items[idx];
-                                        const prof = draftRow?.professionalId
-                                            ? professionalsById.get(draftRow.professionalId)
-                                            : undefined;
-                                        return (
-                                            <tr key={draftRow?.rowKey ?? idx}>
-                                                <td className="py-2 px-3">
-                                                    <div className="font-medium text-slate-900 dark:text-white">
-                                                        {draftRow?.quantity ?? 1}x{' '}
-                                                        {draftRow?.serviceName}
-                                                    </div>
-                                                    <div className="text-[11px] text-slate-500">
-                                                        {prof?.name ?? 'Profissional'} ·{' '}
-                                                        {formatBpsToPercent(
-                                                            calc.professionalPercentageBps,
-                                                        )}{' '}
-                                                        (
-                                                        {calc.commissionBase === 'net'
-                                                            ? 'Líq.'
-                                                            : 'Bruto'}
-                                                        )
-                                                    </div>
-                                                </td>
-                                                <td className="py-2 px-3 text-right font-mono">
-                                                    {formatCentsToBRL(calc.grossAmountCents)}
-                                                </td>
-                                                <td className="py-2 px-3 text-right font-mono text-slate-500">
-                                                    {formatCentsToBRL(calc.allocatedFeeCents)}
-                                                </td>
-                                                <td className="py-2 px-3 text-right font-mono text-slate-500">
-                                                    {formatCentsToBRL(calc.materialCostCents)}
-                                                </td>
-                                                <td className="py-2 px-3 text-right font-mono font-semibold text-sky-700 dark:text-sky-300">
-                                                    {formatCentsToBRL(calc.professionalAmountCents)}
-                                                </td>
-                                                <td className="py-2 px-3 text-right font-mono font-semibold text-emerald-700 dark:text-emerald-300">
-                                                    {formatCentsToBRL(calc.clinicAmountCents)}
-                                                </td>
-                                            </tr>
-                                        );
-                                    })}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
-                </div>
+                <CheckoutPaymentsTab
+                    hidden={activeTab !== 'payments'}
+                    isFullEditable={isFullEditable}
+                    isSettlePartialOnly={isSettlePartialOnly}
+                    existingOrder={existingOrder}
+                    payments={payments}
+                    setPayments={setPayments}
+                    eligiblePaymentMethods={eligiblePaymentMethods}
+                    eligiblePaymentMethodsById={eligiblePaymentMethodsById}
+                    fallbackEligibleMethodId={fallbackEligibleMethodId}
+                    methodsById={methodsById}
+                    remainingCents={preview.remainingCents}
+                    notes={notes}
+                    onChangeNotes={setNotes}
+                    onAddPaymentRow={handleAddPaymentRow}
+                    onFillRemainingOnRow={handleFillRemainingOnRow}
+                />
+                <CheckoutSummaryTab
+                    hidden={activeTab !== 'summary'}
+                    effectivePricingMode={effectivePricingMode}
+                    preview={preview}
+                    items={items}
+                    professionalsById={professionalsById}
+                />
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
                     {existingOrder && canDelete && !hasClosedPayout ? (
                         <Button

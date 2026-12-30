@@ -1,4 +1,7 @@
+import { addDaysIso } from '@/shared/utils/date';
 import type { InactivePatientsPreset, MetricsPeriodPreset } from '../types';
+
+export { addDaysIso };
 
 export const METRICS_CLINIC_TIMEZONE = 'America/Sao_Paulo';
 
@@ -51,12 +54,6 @@ function toUtcDate(iso: string): Date {
 
 function toIsoDate(date: Date): string {
     return date.toISOString().slice(0, 10);
-}
-
-export function addDaysIso(iso: string, days: number): string {
-    const date = toUtcDate(iso);
-    date.setUTCDate(date.getUTCDate() + days);
-    return toIsoDate(date);
 }
 
 export function addMonthsIso(iso: string, months: number): string {

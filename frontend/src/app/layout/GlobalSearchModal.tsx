@@ -4,6 +4,7 @@ import { usePatientsList } from '@/features/patients/api/patientsApi';
 import { getPatientDisplayName } from '@/features/patients/utils/clinical';
 import { Avatar } from '@/shared/components/ui/Avatar';
 import { PERMISSIONS } from '@/shared/constants/permissions';
+import { useBodyScrollLock } from '@/shared/hooks/useBodyScrollLock';
 import { useDebounce } from '@/shared/hooks/useDebounce';
 import { formatCpfDisplay, formatPhoneMask } from '@/shared/utils/masks';
 import { ArrowRight, CalendarDays, HeartPulse, Loader2, Search, UserPlus, X } from 'lucide-react';
@@ -42,6 +43,8 @@ export function GlobalSearchModal({
         shouldSearchPatients,
     );
 
+    useBodyScrollLock(open);
+
     useEffect(() => {
         if (!open) return;
         const frame = window.requestAnimationFrame(() => {
@@ -53,12 +56,9 @@ export function GlobalSearchModal({
                 onClose();
             }
         };
-        const previousOverflow = document.body.style.overflow;
-        document.body.style.overflow = 'hidden';
         document.addEventListener('keydown', handleKeyDown);
         return () => {
             window.cancelAnimationFrame(frame);
-            document.body.style.overflow = previousOverflow;
             document.removeEventListener('keydown', handleKeyDown);
         };
     }, [open, onClose]);

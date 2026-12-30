@@ -7,7 +7,6 @@ import {
 import { FinancialCheckoutModal } from '@/features/financial/components/FinancialCheckoutModal';
 import { useClinicalServiceSelectionOptions } from '@/features/financial/hooks/useClinicalServiceSelectionOptions';
 import {
-    CLINICAL_SERVICE_CATEGORY_LABELS,
     FINANCIAL_ORDER_STATUS_BADGE_CLASSES,
     FINANCIAL_ORDER_STATUS_LABELS,
     formatCentsToBRL,
@@ -22,13 +21,12 @@ import {
     QUEUE_PRIORITY_LABELS,
 } from '@/features/queue-panel/utils/queuePanelUtils';
 import { getApiErrorMessage } from '@/shared/api/httpClient';
-import {
-    AsyncSearchCombobox,
-    type AsyncSearchComboboxOption,
-} from '@/shared/components/ui/AsyncSearchCombobox';
+import { type AsyncSearchComboboxOption } from '@/shared/components/ui/AsyncSearchCombobox';
 import { Avatar } from '@/shared/components/ui/Avatar';
 import { Button } from '@/shared/components/ui/Button';
+import { normalizeTextForSearch } from '@/shared/utils/normalizeTextForSearch';
 import { PERMISSIONS } from '@/shared/constants/permissions';
+import { useBodyScrollLock } from '@/shared/hooks/useBodyScrollLock';
 import { useAppStore } from '@/shared/stores/appStore';
 import { cn } from '@/shared/utils/cn';
 import { formatDateBr } from '@/shared/utils/date';
@@ -39,9 +37,7 @@ import {
     Building2,
     Calendar,
     CheckCircle2,
-    ClipboardList,
     Clock,
-    CreditCard,
     FileText,
     IdCard,
     Loader2,
@@ -64,7 +60,6 @@ import { Link } from 'react-router';
 import { useAppointmentDetail } from '../api/appointmentsApi';
 import type { ApiAppointment, AppointmentStatus } from '../types';
 import {
-    ALL_APPOINTMENT_STATUSES,
     APPOINTMENT_STATUS_LABELS,
     APPOINTMENT_TYPE_LABELS,
     formatAttendanceDuration,
@@ -75,14 +70,8 @@ import {
 } from '../utils/scheduleUtils';
 import { printAppointmentReceipt } from '../utils/printAppointmentReceipt';
 import { APPOINTMENT_STATUS_DOT_STYLES } from './scheduleStyles';
-
-function normalizeTextForSearch(value: string): string {
-    return value
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .trim();
-}
+import { AppointmentFinancialTab } from './detail/AppointmentFinancialTab';
+import { AppointmentStatusTab } from './detail/AppointmentStatusTab';
 
 interface AppointmentDetailDrawerProps {
     appointmentId: string | null;
@@ -226,6 +215,8 @@ export function AppointmentDetailDrawer({
         onClose();
     };
 
+    useBodyScrollLock(isOpen);
+
     useEffect(() => {
         if (!isOpen) return;
         const handleKeyDown = (event: KeyboardEvent) => {
@@ -235,11 +226,8 @@ export function AppointmentDetailDrawer({
             }
         };
         document.addEventListener('keydown', handleKeyDown);
-        const prevOverflow = document.body.style.overflow;
-        document.body.style.overflow = 'hidden';
         return () => {
             document.removeEventListener('keydown', handleKeyDown);
-            document.body.style.overflow = prevOverflow;
         };
     }, [isOpen, isBusy, effectiveSuspendDismiss, onClose]);
 
@@ -919,399 +907,40 @@ export function AppointmentDetailDrawer({
                             )}
 
                             {activeTab === 'status' && canUpdate && (
-                                <div role="tabpanel" className="space-y-5">
-                                    <section className="space-y-3">
-                                        <div>
-                                            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                                                Alterar situação do agendamento
-                                            </h3>
-                                            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                                                Selecione abaixo a nova etapa do fluxo de recepção e
-                                                atendimento.
-                                            </p>
-                                        </div>
-                                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                                            {ALL_APPOINTMENT_STATUSES.map((st) => {
-                                                const active = appointment.status === st;
-                                                const isStartRestricted =
-                                                    st === 'in_progress' &&
-                                                    !isScheduleOwner &&
-                                                    !active;
-                                                return (
-                                                    <button
-                                                        key={st}
-                                                        type="button"
-                                                        disabled={
-                                                            isBusy || active || isStartRestricted
-                                                        }
-                                                        title={
-                                                            isStartRestricted
-                                                                ? 'Apenas o dono da agenda pode iniciar o atendimento'
-                                                                : undefined
-                                                        }
-                                                        onClick={() =>
-                                                            onChangeStatus(appointment, st)
-                                                        }
-                                                        aria-pressed={active}
-                                                        className={cn(
-                                                            'flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-medium transition-colors cursor-pointer disabled:cursor-default whitespace-nowrap',
-                                                            active
-                                                                ? 'border-brand-600 bg-brand-50 text-brand-900 dark:border-brand-400 dark:bg-brand-500/20 dark:text-brand-100'
-                                                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800',
-                                                        )}
-                                                    >
-                                                        <span
-                                                            aria-hidden="true"
-                                                            className={cn(
-                                                                'h-2.5 w-2.5 rounded-full shrink-0',
-                                                                APPOINTMENT_STATUS_DOT_STYLES[st],
-                                                            )}
-                                                        />
-                                                        <span className="truncate">
-                                                            {APPOINTMENT_STATUS_LABELS[st]}
-                                                        </span>
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-                                    </section>
-
-                                    {(waitingRoomTime ||
-                                        inProgressTime ||
-                                        completedTime ||
-                                        (appointment.status === 'completed' &&
-                                            appointment.attendanceDurationSeconds !== null)) && (
-                                        <section className="space-y-2.5">
-                                            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                                                Linha do tempo do atendimento
-                                            </h3>
-                                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                                                {waitingRoomTime && (
-                                                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/50">
-                                                        <span className="block text-[11px] text-slate-500 dark:text-slate-400">
-                                                            Chegada / Espera
-                                                        </span>
-                                                        <strong className="font-mono text-sm text-slate-900 dark:text-white">
-                                                            {waitingRoomTime}
-                                                        </strong>
-                                                    </div>
-                                                )}
-                                                {inProgressTime && (
-                                                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/50">
-                                                        <span className="block text-[11px] text-slate-500 dark:text-slate-400">
-                                                            Início do atendimento
-                                                        </span>
-                                                        <strong className="font-mono text-sm text-slate-900 dark:text-white">
-                                                            {inProgressTime}
-                                                        </strong>
-                                                    </div>
-                                                )}
-                                                {completedTime && (
-                                                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/50">
-                                                        <span className="block text-[11px] text-slate-500 dark:text-slate-400">
-                                                            Conclusão
-                                                        </span>
-                                                        <strong className="font-mono text-sm text-slate-900 dark:text-white">
-                                                            {completedTime}
-                                                        </strong>
-                                                    </div>
-                                                )}
-                                                {appointment.status === 'completed' &&
-                                                    appointment.attendanceDurationSeconds !==
-                                                        null && (
-                                                        <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 dark:border-emerald-900/60 dark:bg-emerald-950/30">
-                                                            <span className="block text-[11px] text-emerald-700 dark:text-emerald-300">
-                                                                Duração total
-                                                            </span>
-                                                            <strong className="font-mono text-sm text-emerald-800 dark:text-emerald-200">
-                                                                {formatAttendanceDuration(
-                                                                    appointment.attendanceDurationSeconds,
-                                                                )}
-                                                            </strong>
-                                                        </div>
-                                                    )}
-                                            </div>
-                                        </section>
-                                    )}
-                                </div>
+                                <AppointmentStatusTab
+                                    appointment={appointment}
+                                    isScheduleOwner={isScheduleOwner}
+                                    isBusy={isBusy}
+                                    waitingRoomTime={waitingRoomTime}
+                                    inProgressTime={inProgressTime}
+                                    completedTime={completedTime}
+                                    onChangeStatus={onChangeStatus}
+                                />
                             )}
 
                             {activeTab === 'financial' && (
-                                <div role="tabpanel" className="space-y-4">
-                                    {isLoadingFinancial ? (
-                                        <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50/50 p-8 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-950/40">
-                                            <Loader2
-                                                className="h-4 w-4 animate-spin"
-                                                aria-hidden="true"
-                                            />
-                                            <span>Carregando dados financeiros...</span>
-                                        </div>
-                                    ) : activeOrder ? (
-                                        <>
-                                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/50">
-                                                    <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                                                        Total da comanda
-                                                    </span>
-                                                    <strong className="mt-0.5 block font-mono text-base text-slate-950 dark:text-white">
-                                                        {formatCentsToBRL(
-                                                            activeOrder.grossTotalCents,
-                                                        )}
-                                                    </strong>
-                                                </div>
-                                                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/50">
-                                                    <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                                                        Total pago
-                                                    </span>
-                                                    <strong className="mt-0.5 block font-mono text-base text-emerald-700 dark:text-emerald-300">
-                                                        {formatCentsToBRL(
-                                                            activeOrder.totalPaidCents,
-                                                        )}
-                                                    </strong>
-                                                </div>
-                                                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/50">
-                                                    <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                                                        Situação / Saldo
-                                                    </span>
-                                                    <div className="mt-1 flex items-center justify-between gap-2">
-                                                        <span
-                                                            className={cn(
-                                                                'rounded-full border px-2 py-0.5 text-[11px] font-semibold',
-                                                                FINANCIAL_ORDER_STATUS_BADGE_CLASSES[
-                                                                    activeOrder.status
-                                                                ],
-                                                            )}
-                                                        >
-                                                            {
-                                                                FINANCIAL_ORDER_STATUS_LABELS[
-                                                                    activeOrder.status
-                                                                ]
-                                                            }
-                                                        </span>
-                                                        {activeOrder.grossTotalCents >
-                                                            activeOrder.totalPaidCents && (
-                                                            <span className="font-mono text-xs font-semibold text-amber-700 dark:text-amber-300">
-                                                                {formatCentsToBRL(
-                                                                    activeOrder.grossTotalCents -
-                                                                        activeOrder.totalPaidCents,
-                                                                )}
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                            <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5 text-xs dark:border-slate-800 dark:bg-slate-950/40">
-                                                <h4 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                                                    Itens faturados
-                                                </h4>
-                                                <div className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                                                    {activeOrder.items.map((item) => (
-                                                        <div
-                                                            key={item.id}
-                                                            className="flex items-center justify-between gap-3 py-2 text-slate-700 dark:text-slate-300"
-                                                        >
-                                                            <div className="min-w-0">
-                                                                <span className="font-medium text-slate-900 dark:text-white">
-                                                                    {item.quantity}x{' '}
-                                                                    {item.serviceName}
-                                                                </span>
-                                                                <span className="block text-[11px] text-slate-500 dark:text-slate-400">
-                                                                    {item.professionalName}
-                                                                </span>
-                                                            </div>
-                                                            <span className="font-mono font-semibold text-slate-900 dark:text-white shrink-0">
-                                                                {formatCentsToBRL(
-                                                                    item.grossAmountCents,
-                                                                )}
-                                                            </span>
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            </div>
-                                            {activeOrder.payments.length > 0 && (
-                                                <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2 text-xs dark:border-slate-800 dark:bg-slate-950/40">
-                                                    <h4 className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                                                        <CreditCard
-                                                            className="h-3.5 w-3.5"
-                                                            aria-hidden="true"
-                                                        />
-                                                        <span>Pagamentos registrados</span>
-                                                    </h4>
-                                                    <div className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                                                        {activeOrder.payments.map((pay) => (
-                                                            <div
-                                                                key={pay.id}
-                                                                className="flex items-center justify-between gap-2 py-1.5 text-slate-700 dark:text-slate-300"
-                                                            >
-                                                                <span>
-                                                                    {pay.paymentMethodName} (
-                                                                    {pay.installments}x)
-                                                                </span>
-                                                                <span className="font-mono font-medium text-slate-900 dark:text-white">
-                                                                    {formatCentsToBRL(
-                                                                        pay.grossAmountCents,
-                                                                    )}
-                                                                </span>
-                                                            </div>
-                                                        ))}
-                                                    </div>
-                                                </div>
-                                            )}
-                                            {canReadFinancial && (
-                                                <Button
-                                                    type="button"
-                                                    variant={
-                                                        activeOrder.status === 'paid'
-                                                            ? 'secondary'
-                                                            : 'primary'
-                                                    }
-                                                    size="md"
-                                                    className="w-full"
-                                                    leftIcon={
-                                                        <Wallet
-                                                            className="h-4 w-4"
-                                                            aria-hidden="true"
-                                                        />
-                                                    }
-                                                    onClick={() => setCheckoutModalOpen(true)}
-                                                >
-                                                    {activeOrder.status === 'paid'
-                                                        ? 'Ver / Editar lançamento financeiro'
-                                                        : 'Completar recebimento'}
-                                                </Button>
-                                            )}
-                                        </>
-                                    ) : (
-                                        <div className="space-y-4">
-                                            <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-3 text-xs dark:border-slate-800 dark:bg-slate-950/40">
-                                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                                    <h4 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                                                        Serviços planejados
-                                                    </h4>
-                                                    {plannedServices.length > 0 && (
-                                                        <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300">
-                                                            À vista:{' '}
-                                                            <strong className="text-slate-900 dark:text-white">
-                                                                {formatCentsToBRL(
-                                                                    plannedCashTotalCents,
-                                                                )}
-                                                            </strong>{' '}
-                                                            · A prazo:{' '}
-                                                            <strong className="text-slate-900 dark:text-white">
-                                                                {formatCentsToBRL(
-                                                                    plannedInstallmentTotalCents,
-                                                                )}
-                                                            </strong>
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                {plannedServices.length === 0 ? (
-                                                    <p className="rounded-lg border border-dashed border-slate-300 bg-white/70 p-4 text-center text-slate-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400">
-                                                        Nenhum serviço planejado para este
-                                                        agendamento.
-                                                    </p>
-                                                ) : (
-                                                    <div className="space-y-2">
-                                                        {plannedServices.map((svc) => (
-                                                            <div
-                                                                key={svc.id}
-                                                                className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-900"
-                                                            >
-                                                                <div className="min-w-0">
-                                                                    <span className="block truncate font-medium text-slate-900 dark:text-white">
-                                                                        {svc.quantity}x{' '}
-                                                                        {svc.serviceName}
-                                                                    </span>
-                                                                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                                                                        {
-                                                                            CLINICAL_SERVICE_CATEGORY_LABELS[
-                                                                                svc.category
-                                                                            ]
-                                                                        }
-                                                                    </span>
-                                                                </div>
-                                                                <div className="flex items-center gap-2 shrink-0">
-                                                                    <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
-                                                                        {formatCentsToBRL(
-                                                                            svc.cashPriceCents *
-                                                                                svc.quantity,
-                                                                        )}
-                                                                    </span>
-                                                                    {canUpdate && (
-                                                                        <button
-                                                                            type="button"
-                                                                            disabled={
-                                                                                setServicesMutation.isPending
-                                                                            }
-                                                                            aria-label={`Remover ${svc.serviceName}`}
-                                                                            onClick={() =>
-                                                                                void handleQuickRemoveService(
-                                                                                    svc.id,
-                                                                                )
-                                                                            }
-                                                                            className="p-1 text-red-600 hover:text-red-700 dark:text-red-400 cursor-pointer"
-                                                                        >
-                                                                            <Trash2
-                                                                                className="h-3.5 w-3.5"
-                                                                                aria-hidden="true"
-                                                                            />
-                                                                        </button>
-                                                                    )}
-                                                                </div>
-                                                            </div>
-                                                        ))}
-                                                    </div>
-                                                )}
-                                                {canUpdate && quickCatalogServices.length > 0 && (
-                                                    <div className="pt-1">
-                                                        <AsyncSearchCombobox
-                                                            label="Adicionar serviço rápido"
-                                                            disabled={setServicesMutation.isPending}
-                                                            loading={setServicesMutation.isPending}
-                                                            minSearchLength={1}
-                                                            searchValue={quickServiceSearch}
-                                                            onSearchChange={setQuickServiceSearch}
-                                                            selectedOption={null}
-                                                            onSelect={(option) => {
-                                                                if (option) {
-                                                                    void handleQuickAddServiceById(
-                                                                        option.id,
-                                                                    );
-                                                                }
-                                                            }}
-                                                            options={filteredQuickServiceOptions}
-                                                            placeholder="Digite o nome ou categoria do serviço..."
-                                                            emptyMessage="Nenhum serviço encontrado."
-                                                            icon={
-                                                                <ClipboardList
-                                                                    className="h-3.5 w-3.5"
-                                                                    aria-hidden="true"
-                                                                />
-                                                            }
-                                                        />
-                                                    </div>
-                                                )}
-                                            </div>
-                                            {canCreateOrder && (
-                                                <Button
-                                                    type="button"
-                                                    variant="primary"
-                                                    size="md"
-                                                    className="w-full"
-                                                    leftIcon={
-                                                        <Wallet
-                                                            className="h-4 w-4"
-                                                            aria-hidden="true"
-                                                        />
-                                                    }
-                                                    onClick={() => setCheckoutModalOpen(true)}
-                                                >
-                                                    Receber / Lançar pagamento
-                                                </Button>
-                                            )}
-                                        </div>
-                                    )}
-                                </div>
+                                <AppointmentFinancialTab
+                                    isLoadingFinancial={isLoadingFinancial}
+                                    activeOrder={activeOrder}
+                                    plannedServices={plannedServices}
+                                    plannedCashTotalCents={plannedCashTotalCents}
+                                    plannedInstallmentTotalCents={plannedInstallmentTotalCents}
+                                    canReadFinancial={canReadFinancial}
+                                    canCreateOrder={canCreateOrder}
+                                    canUpdate={canUpdate}
+                                    isMutatingServices={setServicesMutation.isPending}
+                                    quickCatalogServices={quickCatalogServices}
+                                    quickServiceSearch={quickServiceSearch}
+                                    onQuickServiceSearchChange={setQuickServiceSearch}
+                                    filteredQuickServiceOptions={filteredQuickServiceOptions}
+                                    onQuickAddServiceById={(serviceId) =>
+                                        void handleQuickAddServiceById(serviceId)
+                                    }
+                                    onQuickRemoveService={(serviceId) =>
+                                        void handleQuickRemoveService(serviceId)
+                                    }
+                                    onOpenCheckout={() => setCheckoutModalOpen(true)}
+                                />
                             )}
                         </div>
 

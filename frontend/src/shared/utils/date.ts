@@ -41,6 +41,22 @@ export function getTodayIsoDate(): string {
     return `${year}-${month}-${day}`;
 }
 
+export function getFirstDayOfCurrentMonthIso(): string {
+    return `${getTodayIsoDate().slice(0, 7)}-01`;
+}
+
+/**
+ * Soma (ou subtrai) dias a uma data civil YYYY-MM-DD usando UTC para evitar deslocamento de fuso.
+ */
+export function addDaysIso(baseIso: string, deltaDays: number): string {
+    const [year, month, day] = baseIso.split('-').map(Number);
+    const date = new Date(Date.UTC(year, (month || 1) - 1, (day || 1) + deltaDays));
+    const yy = date.getUTCFullYear();
+    const mm = String(date.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(date.getUTCDate()).padStart(2, '0');
+    return `${yy}-${mm}-${dd}`;
+}
+
 /**
  * Formata datas civis no padrão YYYY-MM-DD para DD/MM/YYYY sem deslocamento de fuso horário.
  */

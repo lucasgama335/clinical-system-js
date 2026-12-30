@@ -7,7 +7,7 @@ import { useAppStore } from '@/shared/stores/appStore';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Check, Loader2, Save } from 'lucide-react';
 import { useEffect } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { useCreateFinancialPartner, useUpdateFinancialPartner } from '../api/expensesApi';
 import { partnerFormSchema, type PartnerFormValues } from '../schemas/expenseFormSchemas';
 import type { ApiFinancialPartner } from '../types';
@@ -53,8 +53,8 @@ export function PartnerFormModal({
         resolver: zodResolver(partnerFormSchema),
         defaultValues: toFormValues(partner, defaultKind),
     });
-    const personType = form.watch('personType');
-    const isActive = form.watch('isActive');
+    const personType = useWatch({ control: form.control, name: 'personType' });
+    const isActive = useWatch({ control: form.control, name: 'isActive' });
 
     useEffect(() => {
         if (!open) return;

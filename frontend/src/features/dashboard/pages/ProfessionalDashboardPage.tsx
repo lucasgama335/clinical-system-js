@@ -13,7 +13,7 @@ import { buttonVariants } from '@/shared/components/ui/buttonVariants';
 import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useAppStore } from '@/shared/stores/appStore';
 import { cn } from '@/shared/utils/cn';
-import { formatDateBr } from '@/shared/utils/date';
+import { addDaysIso, formatDateBr } from '@/shared/utils/date';
 import { CalendarDays, User, Wallet } from 'lucide-react';
 import { Link } from 'react-router';
 import { BirthdaysCard } from '../components/BirthdaysCard';
@@ -35,12 +35,6 @@ const ACTIVE_UPCOMING_STATUSES: ReadonlySet<AppointmentStatus> = new Set([
 
 function formatInteger(value: number): string {
     return INTEGER_FORMATTER.format(value);
-}
-
-function addDaysIso(iso: string, days: number): string {
-    const [year, month, day] = iso.split('-').map(Number);
-    const date = new Date(Date.UTC(year, (month || 1) - 1, (day || 1) + days));
-    return date.toISOString().slice(0, 10);
 }
 
 interface ProfessionalStatTileProps {

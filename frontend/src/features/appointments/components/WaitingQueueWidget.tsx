@@ -16,6 +16,7 @@ import {
 import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useAppStore } from '@/shared/stores/appStore';
 import { cn } from '@/shared/utils/cn';
+import { normalizeTextForSearch } from '@/shared/utils/normalizeTextForSearch';
 import { useQueryClient } from '@tanstack/react-query';
 import {
     ArrowUpRight,
@@ -39,14 +40,6 @@ import {
 import type { ApiAppointment } from '../types';
 import { APPOINTMENT_TYPE_LABELS, formatClinicTimeFromIso } from '../utils/scheduleUtils';
 import { StartAttendanceConfirmDialog } from './StartAttendanceConfirmDialog';
-
-function normalizeTextForSearch(value: string): string {
-    return value
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .trim();
-}
 
 function formatWaitMinutesLabel(waitingSinceMs: number, nowMs: number): string {
     const diffMinutes = Math.max(0, Math.floor((nowMs - waitingSinceMs) / 60000));

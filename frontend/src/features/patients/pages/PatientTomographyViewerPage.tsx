@@ -3,10 +3,11 @@ import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { getApiErrorMessage, getApiErrorStatus } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { PERMISSIONS } from '@/shared/constants/permissions';
+import { useBodyScrollLock } from '@/shared/hooks/useBodyScrollLock';
 import { useAppStore } from '@/shared/stores/appStore';
 import { formatDateBr, formatDateTime } from '@/shared/utils/date';
 import { AlertTriangle, ArrowLeft, Loader2, Pencil, ScanLine, X } from 'lucide-react';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useParams } from 'react-router';
 import {
@@ -46,13 +47,7 @@ export function PatientTomographyViewerPage() {
     const backPath = buildRoute('patientRecordTomographies', { patientId: patient.id });
     const patientDisplayName = getPatientDisplayName(patient);
 
-    useEffect(() => {
-        const previousOverflow = document.body.style.overflow;
-        document.body.style.overflow = 'hidden';
-        return () => {
-            document.body.style.overflow = previousOverflow;
-        };
-    }, []);
+    useBodyScrollLock(true);
 
     const tomography = detailQuery.data;
 

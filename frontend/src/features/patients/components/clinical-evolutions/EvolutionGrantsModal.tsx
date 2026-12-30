@@ -18,6 +18,7 @@ import {
     type AsyncSearchComboboxOption,
 } from '@/shared/components/ui/AsyncSearchCombobox';
 import { Button } from '@/shared/components/ui/Button';
+import { normalizeTextForSearch } from '@/shared/utils/normalizeTextForSearch';
 import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
 import { Input } from '@/shared/components/ui/FormFields';
@@ -47,14 +48,6 @@ import {
 import { useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
-
-function normalizeTextForSearch(value: string): string {
-    return value
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .trim();
-}
 
 function toDateTimeLocalAfterHours(hours: number): string {
     const dt = new Date(Date.now() + hours * 3_600_000);

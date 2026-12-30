@@ -8,7 +8,7 @@ import { formatDateBr, getTodayIsoDate } from '@/shared/utils/date';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Check, Plus, Save } from 'lucide-react';
 import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { centsToBrlInput, formatBrlCurrencyMask, parseInputToCents } from '../../utils/money';
 import {
     useCreateFinancialExpense,
@@ -65,8 +65,15 @@ export function ExpenseFormModal({ open, expense, onClose, onSaved }: ExpenseFor
         defaultValues: toFormValues(expense),
     });
 
-    const registerInitialPayment = form.watch('registerInitialPayment');
-    const amountValue = form.watch('amount');
+    const registerInitialPayment = useWatch({
+        control: form.control,
+        name: 'registerInitialPayment',
+    });
+    const amountValue = useWatch({ control: form.control, name: 'amount' });
+    const initialPaymentAmountValue = useWatch({
+        control: form.control,
+        name: 'initialPaymentAmount',
+    });
 
     useEffect(() => {
         if (!open) return;
@@ -82,7 +89,7 @@ export function ExpenseFormModal({ open, expense, onClose, onSaved }: ExpenseFor
             map.set(partner.id, { id: partner.id, name: partner.name });
         }
         return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-    }, [expense?.supplierId, expense?.supplierName, partnersQuery.data]);
+    }, [expense, partnersQuery.data]);
 
     const categories = useMemo(() => {
         const map = new Map<string, string>();
@@ -95,7 +102,7 @@ export function ExpenseFormModal({ open, expense, onClose, onSaved }: ExpenseFor
         return [...map.entries()]
             .map(([id, name]) => ({ id, name }))
             .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-    }, [expense?.categoryId, expense?.categoryName, categoriesQuery.data]);
+    }, [expense, categoriesQuery.data]);
 
     const professionals = useMemo(() => {
         const map = new Map<string, string>();
@@ -108,7 +115,7 @@ export function ExpenseFormModal({ open, expense, onClose, onSaved }: ExpenseFor
         return [...map.entries()]
             .map(([id, name]) => ({ id, name }))
             .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-    }, [expense?.professionalId, expense?.professionalName, optionsQuery.data?.professionals]);
+    }, [expense, optionsQuery.data?.professionals]);
 
     const departments = useMemo(() => {
         const map = new Map<string, string>();
@@ -121,7 +128,7 @@ export function ExpenseFormModal({ open, expense, onClose, onSaved }: ExpenseFor
         return [...map.entries()]
             .map(([id, name]) => ({ id, name }))
             .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-    }, [expense?.departmentId, expense?.departmentName, optionsQuery.data?.departments]);
+    }, [expense, optionsQuery.data?.departments]);
 
     const paymentMethods = optionsQuery.data?.paymentMethods ?? [];
 
@@ -375,7 +382,7 @@ export function ExpenseFormModal({ open, expense, onClose, onSaved }: ExpenseFor
                                         placeholder="R$ 0,00"
                                         inputMode="numeric"
                                         error={form.formState.errors.initialPaymentAmount?.message}
-                                        value={form.watch('initialPaymentAmount')}
+                                        value={initialPaymentAmountValue}
                                         onChange={(event) =>
                                             form.setValue(
                                                 'initialPaymentAmount',

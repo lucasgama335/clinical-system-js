@@ -7,7 +7,7 @@ import { useAppStore } from '@/shared/stores/appStore';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Check, Save } from 'lucide-react';
 import { useEffect } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { useCreateExpenseCategory, useUpdateExpenseCategory } from '../api/expensesApi';
 import { categoryFormSchema, type CategoryFormValues } from '../schemas/expenseFormSchemas';
 import type { ApiExpenseCategory } from '../types';
@@ -42,7 +42,7 @@ export function ExpenseCategoryFormModal({
         resolver: zodResolver(categoryFormSchema),
         defaultValues: toFormValues(category),
     });
-    const isActive = form.watch('isActive');
+    const isActive = useWatch({ control: form.control, name: 'isActive' });
 
     useEffect(() => {
         if (!open) return;

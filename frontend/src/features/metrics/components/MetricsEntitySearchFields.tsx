@@ -1,18 +1,11 @@
 import type { AppointmentProfessionalOption } from '@/features/appointments/types';
+import { normalizeTextForSearch } from '@/shared/utils/normalizeTextForSearch';
 import {
     AsyncSearchCombobox,
     type AsyncSearchComboboxOption,
 } from '@/shared/components/ui/AsyncSearchCombobox';
 import { Building2, Stethoscope } from 'lucide-react';
 import { useMemo, useState } from 'react';
-
-function normalizeTextForSearch(value: string): string {
-    return value
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .trim();
-}
 
 interface MetricsDepartmentSearchFieldProps {
     label?: string;

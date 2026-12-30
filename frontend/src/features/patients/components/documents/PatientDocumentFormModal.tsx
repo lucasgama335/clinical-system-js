@@ -40,6 +40,7 @@ import {
     type AsyncSearchComboboxOption,
 } from '@/shared/components/ui/AsyncSearchCombobox';
 import { Button } from '@/shared/components/ui/Button';
+import { normalizeTextForSearch } from '@/shared/utils/normalizeTextForSearch';
 import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
 import { Input, Select, Textarea } from '@/shared/components/ui/FormFields';
 import { Modal } from '@/shared/components/ui/Modal';
@@ -91,14 +92,6 @@ interface PatientDocumentFormModalProps {
     departments: readonly ApiClinicalEvolutionDepartmentOption[];
     onClose: () => void;
     onSavedAndPrint?: (doc: ApiPatientDocument) => void | Promise<void>;
-}
-
-function normalizeTextForSearch(value: string): string {
-    return value
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .trim();
 }
 
 function PatientDocumentFormContent({
