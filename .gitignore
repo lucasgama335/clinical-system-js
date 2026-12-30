@@ -2,3 +2,4 @@ start-dev.bat
 .agents/
 .antigravityignore
 docs/
+.vscode/
