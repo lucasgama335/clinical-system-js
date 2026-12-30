@@ -6,10 +6,11 @@ import { useEffectiveSeasonalOverride } from '@/features/seasonal/hooks/useEffec
 import { resolveActiveSeasonalTheme } from '@/features/seasonal/utils/seasonal';
 import { BrandLogo } from '@/shared/components/ui/BrandLogo';
 import { APP_NAME } from '@/shared/config/appConfig';
+import { useFullscreen } from '@/shared/hooks/useFullscreen';
 import { useResolvedTheme } from '@/shared/hooks/useResolvedTheme';
 import { useAppStore } from '@/shared/stores/appStore';
 import { cn } from '@/shared/utils/cn';
-import { Moon, Sun } from 'lucide-react';
+import { Maximize2, Minimize2, Moon, Sun } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
 import { getBreadcrumbs } from './dashboardNav';
 import { GlobalSearchTrigger } from './GlobalSearchModal';
@@ -18,6 +19,7 @@ import { UserAccountMenu } from './UserAccountMenu';
 export function DashboardTopbar() {
     const location = useLocation();
     const { isDark, toggleTheme } = useResolvedTheme();
+    const { isFullscreen, isSupported: isFullscreenSupported, toggleFullscreen } = useFullscreen();
     const seasonalEffectsEnabled = useAppStore((s) => s.seasonalEffectsEnabled);
     const seasonalPreviewOverride = useEffectiveSeasonalOverride();
     const activeSeasonalTheme = resolveActiveSeasonalTheme(
@@ -104,6 +106,24 @@ export function DashboardTopbar() {
                         aria-hidden="true"
                         className="hidden sm:block h-5 w-px bg-slate-200 dark:bg-slate-800 mx-0.5"
                     />
+                    {isFullscreenSupported && (
+                        <button
+                            type="button"
+                            onClick={() => void toggleFullscreen()}
+                            aria-label={
+                                isFullscreen ? 'Sair da tela cheia' : 'Entrar em tela cheia'
+                            }
+                            title={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+                            aria-pressed={isFullscreen}
+                            className="hidden sm:flex min-h-11 min-w-11 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white cursor-pointer transition-colors"
+                        >
+                            {isFullscreen ? (
+                                <Minimize2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            ) : (
+                                <Maximize2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            )}
+                        </button>
+                    )}
                     <button
                         type="button"
                         onClick={toggleTheme}

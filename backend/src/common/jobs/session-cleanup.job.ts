@@ -25,6 +25,7 @@ export interface SessionCleanupDeps {
 
 export interface SessionCleanupHandle {
     stop(): void;
+    waitForCurrentRun(): Promise<void>;
 }
 
 interface CleanupStepResult {
@@ -138,11 +139,26 @@ export async function runSessionCleanup({
 }
 
 export function startSessionCleanupJob(deps: SessionCleanupDeps, intervalMs = DEFAULT_INTERVAL_MS, initialDelayMs = DEFAULT_INITIAL_DELAY_MS): SessionCleanupHandle {
+    let inFlight: Promise<void> | null = null;
+
     const execute = async () => {
+        if (inFlight) {
+            return;
+        }
+        const currentRun = (async () => {
+            try {
+                await runSessionCleanup(deps);
+            } catch (error) {
+                logger.error({ err: error }, '[SessionCleanup] Falha ao executar rotina de limpeza periódica');
+            }
+        })();
+        inFlight = currentRun;
         try {
-            await runSessionCleanup(deps);
-        } catch (error) {
-            logger.error({ err: error }, '[SessionCleanup] Falha ao executar rotina de limpeza periódica');
+            await currentRun;
+        } finally {
+            if (inFlight === currentRun) {
+                inFlight = null;
+            }
         }
     };
 
@@ -160,6 +176,11 @@ export function startSessionCleanupJob(deps: SessionCleanupDeps, intervalMs = DE
         stop() {
             clearTimeout(initialTimer);
             clearInterval(intervalTimer);
+        },
+        async waitForCurrentRun() {
+            if (inFlight) {
+                await inFlight;
+            }
         },
     };
 }

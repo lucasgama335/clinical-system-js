@@ -97,6 +97,9 @@ export class Odontogram3DScene {
     } | null = null;
     private frameHandle: number | null = null;
     private lastFrameTime = 0;
+    private isControlsActive = false;
+    private readonly prevCameraPos = new THREE.Vector3();
+    private readonly prevControlsTarget = new THREE.Vector3();
     private disposed = false;
     private pointerDown: {
         pointerId: number;
@@ -170,6 +173,8 @@ export class Odontogram3DScene {
         this.controls.minPolarAngle = 0.05;
         this.controls.maxPolarAngle = Math.PI - 0.05;
         this.controls.addEventListener('start', this.handleControlStart);
+        this.controls.addEventListener('change', this.handleControlChange);
+        this.controls.addEventListener('end', this.handleControlEnd);
 
         this.canvas.addEventListener('pointerdown', this.handlePointerDown);
         this.canvas.addEventListener('pointerup', this.handlePointerUp);
@@ -178,13 +183,13 @@ export class Odontogram3DScene {
         this.canvas.addEventListener('pointercancel', this.handlePointerCancel);
         this.canvas.addEventListener('wheel', this.handleControlStart, { passive: true });
         this.canvas.addEventListener('webglcontextlost', this.handleContextLost);
+        document.addEventListener('visibilitychange', this.handleVisibilityChange);
 
         this.resizeObserver = new ResizeObserver(() => this.handleResize());
         this.resizeObserver.observe(container);
         this.handleResize();
 
-        this.lastFrameTime = performance.now();
-        this.frameHandle = requestAnimationFrame(this.animate);
+        this.scheduleRender();
     }
 
     setDentition(
@@ -293,6 +298,7 @@ export class Odontogram3DScene {
         } else {
             this.applyPreset('perspective', false);
         }
+        this.scheduleRender();
     }
 
     setTeeth(teeth: OdontogramTeethMap): void {
@@ -300,6 +306,7 @@ export class Odontogram3DScene {
         if (this.disposed) return;
         this.applyTeethData();
         this.updateLabelStyles();
+        this.scheduleRender();
     }
 
     setSelectedTooth(code: string | null): void {
@@ -309,6 +316,7 @@ export class Odontogram3DScene {
         this.refreshEntryPresentation(previous);
         this.refreshEntryPresentation(code);
         this.updateLabelStyles();
+        this.scheduleRender();
     }
 
     setIsolatedTooth(code: string | null): void {
@@ -332,9 +340,11 @@ export class Odontogram3DScene {
         if (nextCode) {
             const entry = this.entries.get(nextCode);
             if (entry) this.focusIsolatedTooth(entry, false);
+            this.scheduleRender();
             return;
         }
         this.restoreViewAfterIsolation(false);
+        this.scheduleRender();
     }
 
     setEditable(canEdit: boolean): void {
@@ -350,6 +360,7 @@ export class Odontogram3DScene {
     setCameraPreset(preset: Odontogram3DCameraPreset): void {
         if (this.disposed || this.isolatedCode !== null) return;
         this.applyPreset(preset, false);
+        this.scheduleRender();
     }
 
     resetView(): void {
@@ -357,9 +368,11 @@ export class Odontogram3DScene {
         if (this.isolatedCode !== null) {
             const entry = this.entries.get(this.isolatedCode);
             if (entry) this.focusIsolatedTooth(entry, false);
+            this.scheduleRender();
             return;
         }
         this.applyPreset('perspective', false);
+        this.scheduleRender();
     }
 
     dispose(): void {
@@ -379,7 +392,10 @@ export class Odontogram3DScene {
         this.canvas.removeEventListener('pointercancel', this.handlePointerCancel);
         this.canvas.removeEventListener('wheel', this.handleControlStart);
         this.canvas.removeEventListener('webglcontextlost', this.handleContextLost);
+        document.removeEventListener('visibilitychange', this.handleVisibilityChange);
         this.controls.removeEventListener('start', this.handleControlStart);
+        this.controls.removeEventListener('change', this.handleControlChange);
+        this.controls.removeEventListener('end', this.handleControlEnd);
         this.controls.dispose();
 
         this.clearTeeth(false);
@@ -645,6 +661,28 @@ export class Odontogram3DScene {
 
     private readonly handleControlStart = () => {
         this.cameraGoal = null;
+        this.isControlsActive = true;
+        this.scheduleRender();
+    };
+
+    private readonly handleControlChange = () => {
+        this.scheduleRender();
+    };
+
+    private readonly handleControlEnd = () => {
+        this.isControlsActive = false;
+        this.scheduleRender();
+    };
+
+    private readonly handleVisibilityChange = () => {
+        if (document.hidden) {
+            if (this.frameHandle !== null) {
+                cancelAnimationFrame(this.frameHandle);
+                this.frameHandle = null;
+            }
+            return;
+        }
+        this.scheduleRender();
     };
 
     private readonly handlePointerDown = (event: PointerEvent) => {
@@ -733,6 +771,7 @@ export class Odontogram3DScene {
         }
         this.callbacks.onHover(hit);
         this.updateCursor();
+        this.scheduleRender();
     }
 
     private updateCursor(): void {
@@ -791,15 +830,25 @@ export class Odontogram3DScene {
         this.camera.aspect = width / height;
         this.camera.updateProjectionMatrix();
         this.recomputeFitDistance();
+        this.scheduleRender();
+    }
+
+    private scheduleRender(): void {
+        if (this.disposed || document.hidden || this.frameHandle !== null) return;
+        this.lastFrameTime = performance.now();
+        this.frameHandle = requestAnimationFrame(this.animate);
     }
 
     private readonly animate = () => {
-        if (this.disposed) return;
-        this.frameHandle = requestAnimationFrame(this.animate);
+        this.frameHandle = null;
+        if (this.disposed || document.hidden) return;
 
         const now = performance.now();
         const deltaSeconds = Math.min((now - this.lastFrameTime) / 1000, 0.1);
         this.lastFrameTime = now;
+
+        this.prevCameraPos.copy(this.camera.position);
+        this.prevControlsTarget.copy(this.controls.target);
 
         if (this.cameraGoal) {
             const factor = 1 - Math.exp(-10 * deltaSeconds);
@@ -826,6 +875,13 @@ export class Odontogram3DScene {
             }
             this.renderer.render(this.scene, this.camera);
             this.labelRenderer.render(this.scene, this.camera);
+        }
+
+        const cameraMoved =
+            this.camera.position.distanceToSquared(this.prevCameraPos) > 1e-7 ||
+            this.controls.target.distanceToSquared(this.prevControlsTarget) > 1e-7;
+        if (this.cameraGoal !== null || this.isControlsActive || cameraMoved) {
+            this.frameHandle = requestAnimationFrame(this.animate);
         }
     };
 }

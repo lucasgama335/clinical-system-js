@@ -50,6 +50,9 @@ export class Anthropometry3DScene {
     private cameraGoal: { position: THREE.Vector3; target: THREE.Vector3 } | null = null;
     private frameHandle: number | null = null;
     private lastFrameTime = 0;
+    private isControlsActive = false;
+    private readonly prevCameraPos = new THREE.Vector3();
+    private readonly prevControlsTarget = new THREE.Vector3();
     private contextLost = false;
     private disposed = false;
 
@@ -110,6 +113,8 @@ export class Anthropometry3DScene {
         this.controls.minPolarAngle = 0.55;
         this.controls.maxPolarAngle = 1.85;
         this.controls.addEventListener('start', this.handleControlStart);
+        this.controls.addEventListener('change', this.handleControlChange);
+        this.controls.addEventListener('end', this.handleControlEnd);
 
         this.controls.target.set(0, 0, 0);
         this.camera.position.set(3.2, 0.75, 8.9);
@@ -117,13 +122,13 @@ export class Anthropometry3DScene {
 
         this.canvas.addEventListener('wheel', this.handleControlStart, { passive: true });
         this.canvas.addEventListener('webglcontextlost', this.handleContextLost);
+        document.addEventListener('visibilitychange', this.handleVisibilityChange);
 
         this.resizeObserver = new ResizeObserver(() => this.handleResize());
         this.resizeObserver.observe(container);
         this.handleResize();
 
-        this.lastFrameTime = performance.now();
-        this.frameHandle = requestAnimationFrame(this.animate);
+        this.scheduleRender();
     }
 
     setBodyProfile(profile: Anthropometry3DBodyProfile): void {
@@ -131,16 +136,19 @@ export class Anthropometry3DScene {
         this.clearBody();
         this.bodyRoot = this.createBody(profile);
         this.scene.add(this.bodyRoot);
+        this.scheduleRender();
     }
 
     setCameraPreset(preset: Anthropometry3DCameraPreset): void {
         if (this.disposed) return;
         this.applyPreset(preset, false);
+        this.scheduleRender();
     }
 
     resetView(): void {
         if (this.disposed) return;
         this.applyPreset('oblique', false);
+        this.scheduleRender();
     }
 
     dispose(): void {
@@ -155,7 +163,10 @@ export class Anthropometry3DScene {
         this.resizeObserver.disconnect();
         this.canvas.removeEventListener('wheel', this.handleControlStart);
         this.canvas.removeEventListener('webglcontextlost', this.handleContextLost);
+        document.removeEventListener('visibilitychange', this.handleVisibilityChange);
         this.controls.removeEventListener('start', this.handleControlStart);
+        this.controls.removeEventListener('change', this.handleControlChange);
+        this.controls.removeEventListener('end', this.handleControlEnd);
         this.controls.dispose();
 
         this.clearBody();
@@ -398,6 +409,28 @@ export class Anthropometry3DScene {
 
     private readonly handleControlStart = () => {
         this.cameraGoal = null;
+        this.isControlsActive = true;
+        this.scheduleRender();
+    };
+
+    private readonly handleControlChange = () => {
+        this.scheduleRender();
+    };
+
+    private readonly handleControlEnd = () => {
+        this.isControlsActive = false;
+        this.scheduleRender();
+    };
+
+    private readonly handleVisibilityChange = () => {
+        if (document.hidden) {
+            if (this.frameHandle !== null) {
+                cancelAnimationFrame(this.frameHandle);
+                this.frameHandle = null;
+            }
+            return;
+        }
+        this.scheduleRender();
     };
 
     private readonly handleContextLost = (event: Event) => {
@@ -414,15 +447,25 @@ export class Anthropometry3DScene {
         this.renderer.setSize(width, height, false);
         this.camera.aspect = width / height;
         this.camera.updateProjectionMatrix();
+        this.scheduleRender();
+    }
+
+    private scheduleRender(): void {
+        if (this.disposed || document.hidden || this.frameHandle !== null) return;
+        this.lastFrameTime = performance.now();
+        this.frameHandle = requestAnimationFrame(this.animate);
     }
 
     private readonly animate = () => {
-        if (this.disposed) return;
-        this.frameHandle = requestAnimationFrame(this.animate);
+        this.frameHandle = null;
+        if (this.disposed || document.hidden) return;
 
         const now = performance.now();
         const deltaSeconds = Math.min((now - this.lastFrameTime) / 1000, 0.1);
         this.lastFrameTime = now;
+
+        this.prevCameraPos.copy(this.camera.position);
+        this.prevControlsTarget.copy(this.controls.target);
 
         if (this.cameraGoal) {
             const factor = 1 - Math.exp(-10 * deltaSeconds);
@@ -439,6 +482,13 @@ export class Anthropometry3DScene {
         this.controls.update();
         if (!this.contextLost) {
             this.renderer.render(this.scene, this.camera);
+        }
+
+        const cameraMoved =
+            this.camera.position.distanceToSquared(this.prevCameraPos) > 1e-7 ||
+            this.controls.target.distanceToSquared(this.prevControlsTarget) > 1e-7;
+        if (this.cameraGoal !== null || this.isControlsActive || cameraMoved) {
+            this.frameHandle = requestAnimationFrame(this.animate);
         }
     };
 }

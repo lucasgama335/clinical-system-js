@@ -338,6 +338,10 @@ export class InMemoryFinancialExpensesRepository implements IFinancialExpensesRe
         };
     }
 
+    async findByIdForUpdate(id: string): Promise<FinancialExpenseView | null> {
+        return this.findById(id);
+    }
+
     async create(data: CreateExpenseDTO): Promise<FinancialExpenseView> {
         const now = new Date(2026, 11, 29);
         const created: FinancialExpenseView = {

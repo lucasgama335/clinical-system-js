@@ -13,10 +13,12 @@ const DOCUMENTS_STALE_TIME_MS = 30 * 1000;
 function normalizeDocumentsParams(
     params: PatientDocumentsFilterParams,
 ): PatientDocumentsFilterParams {
+    const page = params.page ?? 1;
     const limit = params.limit ?? 50;
     const type = params.type || undefined;
     const search = params.search?.trim() || undefined;
     return {
+        page,
         limit,
         ...(type ? { type } : {}),
         ...(search ? { search } : {}),

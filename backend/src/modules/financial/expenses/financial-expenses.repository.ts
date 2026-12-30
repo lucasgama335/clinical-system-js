@@ -29,11 +29,12 @@ export interface CashFlowAggregate {
 export interface IFinancialExpensesRepository {
     findMany(filters: FinancialExpensesListFilters, todayIso: string): Promise<FinancialExpensesListResult>;
     findById(id: string): Promise<FinancialExpenseView | null>;
+    findByIdForUpdate(id: string, db: TransactionClient): Promise<FinancialExpenseView | null>;
     create(data: CreateExpenseDTO, db?: TransactionClient): Promise<FinancialExpenseView>;
     update(id: string, data: UpdateExpenseDTO, db?: TransactionClient): Promise<FinancialExpenseView | null>;
     delete(id: string, db?: TransactionClient): Promise<void>;
     addPayment(data: AddExpensePaymentDTO, db?: TransactionClient): Promise<ExpensePaymentView>;
-    findPaymentById(expenseId: string, paymentId: string): Promise<ExpensePaymentView | null>;
+    findPaymentById(expenseId: string, paymentId: string, db?: TransactionClient): Promise<ExpensePaymentView | null>;
     removePayment(expenseId: string, paymentId: string, db?: TransactionClient): Promise<boolean>;
     syncPaymentSummary(expenseId: string, actorId: string, db?: TransactionClient): Promise<FinancialExpenseView | null>;
     cancel(id: string, data: CancelExpenseDTO, db?: TransactionClient): Promise<FinancialExpenseView | null>;
@@ -182,13 +183,18 @@ export class DrizzleFinancialExpensesRepository implements IFinancialExpensesRep
     }
 
     async findById(id: string): Promise<FinancialExpenseView | null> {
-        const today = new Intl.DateTimeFormat('en-CA', {
-            timeZone: 'America/Sao_Paulo',
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-        }).format(new Date());
-        return this.loadById(id, this.db, today, true);
+        return this.loadById(id, this.db, this.todayIso(), true);
+    }
+
+    async findByIdForUpdate(id: string, db: TransactionClient): Promise<FinancialExpenseView | null> {
+        const [locked] = await db
+            .select({ id: financialExpenses.id })
+            .from(financialExpenses)
+            .where(eq(financialExpenses.id, id))
+            .for('update')
+            .limit(1);
+        if (!locked) return null;
+        return this.loadById(id, db, this.todayIso(), true);
     }
 
     async create(data: CreateExpenseDTO, db?: TransactionClient): Promise<FinancialExpenseView> {
@@ -277,8 +283,9 @@ export class DrizzleFinancialExpensesRepository implements IFinancialExpensesRep
         return created;
     }
 
-    async findPaymentById(expenseId: string, paymentId: string): Promise<ExpensePaymentView | null> {
-        const [row] = await this.db
+    async findPaymentById(expenseId: string, paymentId: string, db?: TransactionClient): Promise<ExpensePaymentView | null> {
+        const executor = db ?? this.db;
+        const [row] = await executor
             .select()
             .from(expensePayments)
             .where(and(eq(expensePayments.expenseId, expenseId), eq(expensePayments.id, paymentId)))

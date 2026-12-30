@@ -237,7 +237,12 @@ export class PatientDocumentsService {
         await this.assertMedicalRecordPermissions(actorId, patientId, [PERMISSIONS.MEDICAL_RECORDS_SHOW]);
         await this.patientAccessPolicy?.assertCanAccessPatient(actorId, patientId, 'patient_documents_list');
         await this.assertPatientExists(patientId);
-        const [documents, countsByType] = await Promise.all([this.documentsRepository.findMany(patientId, filters), this.documentsRepository.countByType(patientId)]);
+        const page = Math.max(1, filters.page ?? 1);
+        const [documents, countsByType, filteredTotal] = await Promise.all([
+            this.documentsRepository.findMany(patientId, { ...filters, page }),
+            this.documentsRepository.countByType(patientId),
+            this.documentsRepository.count ? this.documentsRepository.count(patientId, { type: filters.type, search: filters.search }) : Promise.resolve(null),
+        ]);
         const signatures = await this.signatureSummaryProvider?.getLatestSummaries(
             patientId,
             'patient_document',
@@ -247,6 +252,8 @@ export class PatientDocumentsService {
             ...document,
             signature: signatures?.get(document.id) ?? document.signature ?? null,
         }));
+        const total = filteredTotal ?? (filters.type && !filters.search ? countsByType[filters.type] : enrichedDocuments.length);
+        const totalPages = Math.max(1, Math.ceil(total / filters.limit));
         const dedupeKey = `audit:patient-documents-listed:${actorId}:${patientId}:${filters.type ?? 'all'}`;
         const shouldAudit = await shouldAuditPatientView(this.viewDedupeCache, dedupeKey, PATIENT_VIEW_DEDUPE_TTL_SECONDS);
         if (shouldAudit) {
@@ -265,7 +272,10 @@ export class PatientDocumentsService {
         return {
             documents: enrichedDocuments,
             meta: {
-                total: enrichedDocuments.length,
+                total,
+                page,
+                limit: filters.limit,
+                totalPages,
                 countsByType,
             },
         };

@@ -80,7 +80,13 @@ routes.use(
     authMiddleware,
     emailConfirmationMiddleware,
     consentsComplianceMiddleware,
-    blockingNoticesMiddleware,
+    (req, res, next) => {
+        if (req.method === 'GET' && tomographyFilePathPattern.test(req.path)) {
+            next();
+            return;
+        }
+        return blockingNoticesMiddleware(req, res, next);
+    },
     (req, res, next) => {
         if (req.method === 'GET' && tomographyFilePathPattern.test(req.path)) {
             next();

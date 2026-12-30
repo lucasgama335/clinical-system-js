@@ -16,6 +16,7 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 
 export interface IPatientDocumentsRepository {
     findMany(patientId: string, filters: PatientDocumentsListFilters): Promise<PatientDocumentItem[]>;
+    count?(patientId: string, filters: Omit<PatientDocumentsListFilters, 'page' | 'limit'>): Promise<number>;
     countByType(patientId: string): Promise<PatientDocumentCountsByType>;
     findById(patientId: string, documentId: string): Promise<PatientDocumentItem | null>;
     findRecordByIdForUpdate(patientId: string, documentId: string, db: TransactionClient): Promise<PatientDocumentRecord | null>;
@@ -111,6 +112,9 @@ export class DrizzlePatientDocumentsRepository implements IPatientDocumentsRepos
             }
         }
 
+        const page = Math.max(1, filters.page ?? 1);
+        const offset = (page - 1) * filters.limit;
+
         const rows = await this.db
             .select({
                 document: patientDocuments,
@@ -126,9 +130,43 @@ export class DrizzlePatientDocumentsRepository implements IPatientDocumentsRepos
             .leftJoin(departments, eq(patientDocuments.departmentId, departments.id))
             .where(and(...conditions))
             .orderBy(desc(patientDocuments.issuedAt), desc(patientDocuments.id))
-            .limit(filters.limit);
+            .limit(filters.limit)
+            .offset(offset);
 
         return rows.map(mapRowToItem);
+    }
+
+    async count(patientId: string, filters: Omit<PatientDocumentsListFilters, 'page' | 'limit'>): Promise<number> {
+        if (!UUID_REGEX.test(patientId)) {
+            return 0;
+        }
+        const profUsers = alias(users, 'doc_prof_users');
+        const conditions: SQL[] = [eq(patientDocuments.patientId, patientId)];
+
+        if (filters.type) {
+            conditions.push(eq(patientDocuments.type, filters.type));
+        }
+
+        if (filters.search && filters.search.trim().length > 0) {
+            const pattern = `%${escapeLikePattern(filters.search.trim())}%`;
+            const searchCond = or(
+                ilike(patientDocuments.title, pattern),
+                ilike(patientDocuments.professionalName, pattern),
+                ilike(profUsers.firstName, pattern),
+                ilike(profUsers.lastName, pattern),
+            );
+            if (searchCond) {
+                conditions.push(searchCond);
+            }
+        }
+
+        const [row] = await this.db
+            .select({ total: sql<number>`count(*)::int` })
+            .from(patientDocuments)
+            .leftJoin(profUsers, eq(patientDocuments.professionalId, profUsers.id))
+            .where(and(...conditions));
+
+        return Number(row?.total ?? 0);
     }
 
     async countByType(patientId: string): Promise<PatientDocumentCountsByType> {

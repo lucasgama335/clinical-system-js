@@ -172,8 +172,9 @@ async function bootstrap() {
     });
     server.keepAliveTimeout = 65_000;
     server.headersTimeout = 66_000;
-    // Timeouts globais mais curtos; o upload de tomografia estende o timeout apenas na sua própria rota.
-    server.requestTimeout = 60_000;
+    // Permite uploads longos de tomografia (estendido até 10 min de inatividade na rota); mantém socket idle padrão em 60s.
+    server.requestTimeout = 15 * 60_000;
+    server.setTimeout(60_000);
     let isShuttingDown = false;
     const gracefulShutdown = (signal: string) => {
         if (isShuttingDown) return;
@@ -184,6 +185,9 @@ async function bootstrap() {
         recurringExpensesJob.stop();
         tomographyImportWorker?.stop();
         tvPanelBroker.shutdown();
+        const stopSessionCleanupPromise = cleanupJob.waitForCurrentRun().catch((error) => {
+            logger.error({ err: error }, 'Erro ao aguardar encerramento do job de limpeza de sessões.');
+        });
         const stopUploadCleanupPromise = uploadCleanupJob.waitForCurrentRun().catch((error) => {
             logger.error({ err: error }, 'Erro ao aguardar encerramento do job de limpeza de uploads.');
         });
@@ -203,7 +207,7 @@ async function bootstrap() {
         forceExitTimer.unref();
         server.closeIdleConnections?.();
         server.close(async () => {
-            await Promise.all([stopUploadCleanupPromise, stopTomographyWorkerPromise, stopRecurringExpensesPromise]);
+            await Promise.all([stopSessionCleanupPromise, stopUploadCleanupPromise, stopTomographyWorkerPromise, stopRecurringExpensesPromise]);
             try {
                 await redisClient.quit();
             } catch {

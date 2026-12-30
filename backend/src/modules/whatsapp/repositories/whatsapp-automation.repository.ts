@@ -1,7 +1,7 @@
 import { DatabaseType, TransactionClient } from '@/database';
 import { appointments, departments, patients, users, whatsappOutbox, type WhatsappCampaignFilters } from '@/database/schema';
 import type { AppointmentStatus } from '@/modules/appointments/types/appointments.types';
-import { and, asc, eq, exists, gt, gte, inArray, isNotNull, lte, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, exists, gt, gte, inArray, isNotNull, lte, notExists, or, sql, type SQL } from 'drizzle-orm';
 
 const ACTIVE_APPOINTMENT_STATUSES: readonly AppointmentStatus[] = ['scheduled', 'rescheduled', 'confirmed'];
 import type { WhatsappMessageCategory } from './whatsapp-outbox.repository';
@@ -117,7 +117,11 @@ export interface IWhatsappAutomationRepository {
     findRecommendationCandidates(input: { completedAtFrom: Date; completedAtTo: Date }): Promise<WhatsappReminderCandidate[]>;
     findCreatedCandidates(input: { createdAtFrom: Date; createdAtTo: Date; startsAtAfter: Date }): Promise<WhatsappReminderCandidate[]>;
     findBirthdayCandidates(input: { month: number; day: number }): Promise<WhatsappBirthdayCandidate[]>;
-    findPatientsForCampaign(filters: WhatsappCampaignFilters, now: Date, options?: { eligibleOnly?: boolean; limit?: number }): Promise<WhatsappCampaignPatient[]>;
+    findPatientsForCampaign(
+        filters: WhatsappCampaignFilters,
+        now: Date,
+        options?: { eligibleOnly?: boolean; limit?: number; excludeCampaignId?: string },
+    ): Promise<WhatsappCampaignPatient[]>;
     findAppointmentContextById(appointmentId: string): Promise<AppointmentContext | null>;
     findAppointmentContextsByIds?(appointmentIds: readonly string[]): Promise<Map<string, AppointmentContext>>;
     hasActiveFutureAppointment?(patientId: string, now: Date): Promise<boolean>;
@@ -211,13 +215,28 @@ export class DrizzleWhatsappAutomationRepository implements IWhatsappAutomationR
             .orderBy(asc(appointments.completedAt));
     }
 
-    async findPatientsForCampaign(filters: WhatsappCampaignFilters, now: Date, options?: { eligibleOnly?: boolean; limit?: number }): Promise<WhatsappCampaignPatient[]> {
+    async findPatientsForCampaign(
+        filters: WhatsappCampaignFilters,
+        now: Date,
+        options?: { eligibleOnly?: boolean; limit?: number; excludeCampaignId?: string },
+    ): Promise<WhatsappCampaignPatient[]> {
         const conditions: SQL[] = [];
 
         if (options?.eligibleOnly) {
             conditions.push(eq(patients.whatsappOptIn, true));
             conditions.push(sql`${patients.whatsappOptOutAt} IS NULL`);
             conditions.push(sql`${patients.whatsappInvalidNumberAt} IS NULL`);
+        }
+
+        if (options?.excludeCampaignId) {
+            conditions.push(
+                notExists(
+                    this.db
+                        .select({ id: whatsappOutbox.id })
+                        .from(whatsappOutbox)
+                        .where(and(eq(whatsappOutbox.campaignId, options.excludeCampaignId), eq(whatsappOutbox.patientId, patients.id))),
+                ),
+            );
         }
 
         if (typeof filters.inactiveDaysMin === 'number' && filters.inactiveDaysMin > 0) {

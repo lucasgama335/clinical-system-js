@@ -44,7 +44,7 @@ const UPLOAD_ERROR_FALLBACKS: Readonly<Record<string, string>> = {
     UPLOAD_CLAIM_FAILED: 'Não foi possível vincular a imagem enviada. Tente novamente.',
 };
 
-function sanitizeUploadHeaders(headers: Record<string, string>): Record<string, string> {
+export function sanitizeUploadHeaders(headers: Record<string, string>): Record<string, string> {
     const clean: Record<string, string> = {};
     for (const [key, value] of Object.entries(headers)) {
         if (!FORBIDDEN_BROWSER_HEADERS.has(key.toLowerCase())) {

@@ -76,10 +76,13 @@ async function runDispatcherCycle(deps: WhatsappCampaignDispatcherDeps): Promise
                 continue;
             }
 
-            const patients = await deps.automationRepository.findPatientsForCampaign(campaign.filters, now, { eligibleOnly: true, limit: 1000 });
+            const patients = await deps.automationRepository.findPatientsForCampaign(campaign.filters, now, {
+                eligibleOnly: true,
+                limit: 1000,
+                excludeCampaignId: campaign.id,
+            });
             const { eligible } = classifyCampaignPatients(patients, { category, filters: campaign.filters, now });
-            const alreadyEnqueued = await deps.campaignsRepository.findEnqueuedPatientIds(campaign.id);
-            const remainingEligible = eligible.filter((patient) => !alreadyEnqueued.has(patient.id));
+            const remainingEligible = eligible;
 
             if (remainingEligible.length === 0) {
                 if (statsBefore.unfinished === 0) {

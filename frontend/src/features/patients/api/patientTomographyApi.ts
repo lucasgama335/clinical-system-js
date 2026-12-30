@@ -1,3 +1,4 @@
+import { sanitizeUploadHeaders } from '@/features/uploads/api/uploadsApi';
 import { apiClient } from '@/shared/api/httpClient';
 import { useAuthStore } from '@/shared/stores/authStore';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -103,12 +104,16 @@ function uploadArchiveToTarget(
     }
 
     return new Promise((resolve, reject) => {
+        if (signal?.aborted) {
+            reject(new DOMException('Envio cancelado.', 'AbortError'));
+            return;
+        }
         const xhr = new XMLHttpRequest();
         xhr.open(target.method, target.uploadUrl);
-        for (const [key, value] of Object.entries(target.headers)) {
-            if (key.toLowerCase() !== 'content-length') {
-                xhr.setRequestHeader(key, value);
-            }
+        xhr.timeout = 15 * 60 * 1000;
+        const safeHeaders = sanitizeUploadHeaders(target.headers);
+        for (const [key, value] of Object.entries(safeHeaders)) {
+            xhr.setRequestHeader(key, value);
         }
         xhr.upload.onprogress = (event) => {
             if (onProgress && event.lengthComputable && event.total > 0) {
@@ -124,6 +129,8 @@ function uploadArchiveToTarget(
             }
         };
         xhr.onerror = () => reject(new Error('Falha de rede ao enviar o arquivo.'));
+        xhr.ontimeout = () =>
+            reject(new Error('Tempo limite excedido ao enviar o arquivo para o armazenamento.'));
         xhr.onabort = () => reject(new DOMException('Envio cancelado.', 'AbortError'));
 
         const handleAbort = () => xhr.abort();

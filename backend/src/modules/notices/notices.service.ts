@@ -4,6 +4,7 @@ import { IAuditLogger, noopAuditLogger } from '@/modules/audit-logs/audit-logs.s
 import { AUDIT_ACTIONS } from '@/modules/audit-logs/types/audit-logs.types';
 import type { AdminNotice, AudienceOptions, CreateNoticeInput, NoticesListFilters, UpdateNoticeInput, UserNotice } from './types/notices.types';
 import type { INoticesRepository } from './notices.repository';
+import type { INoticesBlockingCacheInvalidator } from './providers/notices-blocking.provider';
 
 const uniqueIds = (ids: string[] | undefined): string[] => [...new Set(ids ?? [])];
 
@@ -24,6 +25,7 @@ export class NoticesService {
         private readonly noticesRepository: INoticesRepository,
         private readonly auditLogger: IAuditLogger = noopAuditLogger,
         private readonly now: () => Date = () => new Date(),
+        private readonly blockingCache?: INoticesBlockingCacheInvalidator,
     ) {}
 
     private assertFutureExpiration(expiresAt: Date | null | undefined): void {
@@ -139,6 +141,7 @@ export class NoticesService {
             return notice;
         });
 
+        await this.blockingCache?.invalidateAll();
         return created;
     }
 
@@ -232,6 +235,7 @@ export class NoticesService {
             return notice;
         });
 
+        await this.blockingCache?.invalidateAll();
         return updated;
     }
 
@@ -258,6 +262,8 @@ export class NoticesService {
                 tx,
             );
         });
+
+        await this.blockingCache?.invalidateAll();
     }
 
     async listMine(userId: string): Promise<UserNotice[]> {
@@ -285,6 +291,7 @@ export class NoticesService {
         if (!updated) {
             throw new AppError('Aviso não encontrado ou indisponível.', 404);
         }
+        await this.blockingCache?.invalidateUser(userId);
         return updated;
     }
 }

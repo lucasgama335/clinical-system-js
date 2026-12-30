@@ -4,15 +4,19 @@ import {
     type AsyncSearchComboboxOption,
 } from '@/shared/components/ui/AsyncSearchCombobox';
 import { Button } from '@/shared/components/ui/Button';
-import { normalizeTextForSearch } from '@/shared/utils/normalizeTextForSearch';
 import { Input, Select } from '@/shared/components/ui/FormFields';
 import { Modal } from '@/shared/components/ui/Modal';
+import { useDebounce } from '@/shared/hooks/useDebounce';
 import { useAppStore } from '@/shared/stores/appStore';
 import { cn } from '@/shared/utils/cn';
 import { ClipboardList, Percent, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { useClinicalServicesList, useUpsertProfessionalCommission } from '../api/financialApi';
-import type { ApiProfessionalCommission, CommissionBase } from '../types';
+import type {
+    ApiProfessionalCommission,
+    ClinicalServiceCategory,
+    CommissionBase,
+} from '../types';
 import {
     CLINICAL_SERVICE_CATEGORY_LABELS,
     COMMISSION_BASE_LABELS,
@@ -42,12 +46,6 @@ function ProfessionalCommissionFormContent({
 }) {
     const addToast = useAppStore((s) => s.addToast);
     const upsertMutation = useUpsertProfessionalCommission();
-    const { data: servicesData } = useClinicalServicesList({
-        page: 1,
-        limit: 100,
-        forProfessionalId: commissionItem.professional.id,
-    });
-    const allServices = useMemo(() => servicesData?.services ?? [], [servicesData]);
     const [activeTab, setActiveTab] = useState<CommissionModalTab>('default');
     const [defaultPctRaw, setDefaultPctRaw] = useState(
         commissionItem.rule
@@ -64,8 +62,23 @@ function ProfessionalCommissionFormContent({
             percentageRaw: bpsToPercentInput(exc.percentageBps),
         })),
     );
-    const [selectedServiceId, setSelectedServiceId] = useState('');
+    const [selectedService, setSelectedService] = useState<{
+        id: string;
+        name: string;
+        category: ClinicalServiceCategory;
+    } | null>(null);
     const [serviceSearch, setServiceSearch] = useState('');
+    const debouncedServiceSearch = useDebounce(serviceSearch.trim(), 250);
+    const { data: servicesData, isFetching: isSearchingServices } = useClinicalServicesList(
+        {
+            page: 1,
+            limit: 50,
+            forProfessionalId: commissionItem.professional.id,
+            search: debouncedServiceSearch || undefined,
+        },
+        debouncedServiceSearch.length >= 1,
+    );
+    const allServices = useMemo(() => servicesData?.services ?? [], [servicesData]);
     const [exceptionPctRaw, setExceptionPctRaw] = useState('');
     const [formError, setFormError] = useState<string | null>(null);
     const parsedDefaultBps = parseInputToBps(defaultPctRaw);
@@ -76,34 +89,27 @@ function ProfessionalCommissionFormContent({
     }, [allServices, exceptions]);
 
     const selectedServiceOption: AsyncSearchComboboxOption | null = useMemo(() => {
-        if (!selectedServiceId) return null;
-        const matched = availableServices.find((s) => s.id === selectedServiceId);
-        if (!matched) return null;
+        if (!selectedService) return null;
         return {
-            id: matched.id,
-            label: matched.name,
-            sublabel: CLINICAL_SERVICE_CATEGORY_LABELS[matched.category],
+            id: selectedService.id,
+            label: selectedService.name,
+            sublabel: CLINICAL_SERVICE_CATEGORY_LABELS[selectedService.category],
         };
-    }, [availableServices, selectedServiceId]);
+    }, [selectedService]);
 
-    const filteredServiceOptions: AsyncSearchComboboxOption[] = useMemo(() => {
-        const needle = normalizeTextForSearch(serviceSearch);
-        if (!needle) return [];
-        return availableServices
-            .filter((svc) => {
-                const catLabel = CLINICAL_SERVICE_CATEGORY_LABELS[svc.category];
-                return normalizeTextForSearch(`${svc.name} ${catLabel}`).includes(needle);
-            })
-            .map((svc) => ({
+    const filteredServiceOptions: AsyncSearchComboboxOption[] = useMemo(
+        () =>
+            availableServices.map((svc) => ({
                 id: svc.id,
                 label: svc.name,
                 sublabel: CLINICAL_SERVICE_CATEGORY_LABELS[svc.category],
-            }));
-    }, [availableServices, serviceSearch]);
+            })),
+        [availableServices],
+    );
 
     const handleAddException = () => {
         setFormError(null);
-        if (!selectedServiceId) {
+        if (!selectedService) {
             setFormError('Selecione um serviço para adicionar a exceção.');
             return;
         }
@@ -112,17 +118,19 @@ function ProfessionalCommissionFormContent({
             setFormError('Informe um percentual válido (0,00% a 100,00%) para a exceção.');
             return;
         }
-        const svc = allServices.find((s) => s.id === selectedServiceId);
-        if (!svc) return;
+        if (exceptions.some((e) => e.serviceId === selectedService.id)) {
+            setFormError('Este serviço já possui uma exceção configurada.');
+            return;
+        }
         setExceptions((prev) => [
             ...prev,
             {
-                serviceId: svc.id,
-                serviceName: svc.name,
+                serviceId: selectedService.id,
+                serviceName: selectedService.name,
                 percentageRaw: bpsToPercentInput(bps),
             },
         ]);
-        setSelectedServiceId('');
+        setSelectedService(null);
         setServiceSearch('');
         setExceptionPctRaw('');
     };
@@ -344,8 +352,22 @@ function ProfessionalCommissionFormContent({
                             searchValue={serviceSearch}
                             onSearchChange={setServiceSearch}
                             selectedOption={selectedServiceOption}
-                            onSelect={(option) => setSelectedServiceId(option?.id ?? '')}
+                            onSelect={(option) => {
+                                if (!option) {
+                                    setSelectedService(null);
+                                    return;
+                                }
+                                const matched = availableServices.find((s) => s.id === option.id);
+                                if (matched) {
+                                    setSelectedService({
+                                        id: matched.id,
+                                        name: matched.name,
+                                        category: matched.category,
+                                    });
+                                }
+                            }}
                             options={filteredServiceOptions}
+                            loading={isSearchingServices}
                             placeholder="Digite o nome ou categoria do serviço..."
                             emptyMessage="Nenhum serviço disponível encontrado."
                             icon={<ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -368,7 +390,7 @@ function ProfessionalCommissionFormContent({
                             size="md"
                             leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
                             onClick={handleAddException}
-                            disabled={!selectedServiceId}
+                            disabled={!selectedService}
                         >
                             Adicionar
                         </Button>

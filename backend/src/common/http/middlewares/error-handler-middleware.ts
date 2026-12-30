@@ -11,6 +11,7 @@ import { ZodError } from 'zod';
 // são a constraint fazendo o trabalho dela. Não vão pro Sentry por esse motivo.
 const KNOWN_POSTGRES_ERROR_CODES: Record<string, { status: number; message: string }> = {
     '23505': { status: 409, message: 'Esse registro já existe.' },
+    '23514': { status: 409, message: 'Os dados violam uma regra de integridade do registro.' },
     '23503': { status: 400, message: 'Um dos itens referenciados não existe.' },
     '23502': { status: 400, message: 'Um campo obrigatório não foi informado.' },
     '22P02': { status: 400, message: 'Um dos valores enviados tem formato inválido.' },

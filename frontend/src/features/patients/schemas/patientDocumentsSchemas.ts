@@ -92,6 +92,9 @@ export const patientDocumentsListResponseSchema = z.object({
     documents: z.array(apiPatientDocumentSchema),
     meta: z.object({
         total: z.number(),
+        page: z.number().optional(),
+        limit: z.number().optional(),
+        totalPages: z.number().optional(),
         countsByType: z.object({
             medical_certificate: z.number(),
             prescription: z.number(),

@@ -8,8 +8,8 @@ export class PatientDocumentsController {
 
     list = async (req: Request, res: Response): Promise<Response> => {
         const { id } = req.params as { id: string };
-        const { type, search, limit } = getValidatedQuery<PatientDocumentsListQuery>(req);
-        const result = await this.documentsService.list(id, req.user.id, { type, search, limit });
+        const { type, search, page, limit } = getValidatedQuery<PatientDocumentsListQuery>(req);
+        const result = await this.documentsService.list(id, req.user.id, { type, search, page, limit });
         res.setHeader('Cache-Control', 'no-store');
         return res.status(200).json(result);
     };

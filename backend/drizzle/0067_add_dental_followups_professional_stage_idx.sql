@@ -1,0 +1,1 @@
+CREATE INDEX "dental_followups_professional_stage_idx" ON "dental_followups" USING btree ("professional_id","stage");

@@ -470,6 +470,13 @@
       "when": 1798585542073,
       "tag": "0066_add_financial_expenses",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1798596397937,
+      "tag": "0067_add_dental_followups_professional_stage_idx",
+      "breakpoints": true
     }
   ]
 }

@@ -109,6 +109,7 @@ export const dentalFollowups = pgTable(
     (table) => [
         index('dental_followups_stage_updated_idx').on(table.stage, table.updatedAt),
         index('dental_followups_stage_due_date_idx').on(table.stage, table.deliveryDueDate),
+        index('dental_followups_professional_stage_idx').on(table.professionalId, table.stage),
         index('dental_followups_patient_id_idx').on(table.patientId),
         index('dental_followups_service_id_idx').on(table.serviceId),
         index('dental_followups_laboratory_id_idx').on(table.laboratoryId),

@@ -393,5 +393,5 @@ export const emailConfirmationMiddleware = ensureEmailConfirmedMiddleware(userEm
 export const authorize = (requiredPermissions: string[]) => ensureAuthorizedMiddleware(userPermissionsProvider, requiredPermissions, auditLogsService, redisClient, 'all');
 export const authorizeAny = (requiredPermissions: string[]) => ensureAuthorizedMiddleware(userPermissionsProvider, requiredPermissions, auditLogsService, redisClient, 'any');
 export const consentsComplianceMiddleware = ensureConsentsAcceptedMiddleware(userConsentsComplianceProvider);
-export const noticesBlockingProvider = new NoticesBlockingProvider(noticesRepository);
+export const noticesBlockingProvider = new NoticesBlockingProvider(noticesRepository, redisClient);
 export const blockingNoticesMiddleware = ensureNoPendingBlockingNoticesMiddleware(noticesBlockingProvider);

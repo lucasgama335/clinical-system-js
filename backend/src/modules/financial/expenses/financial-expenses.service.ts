@@ -233,104 +233,113 @@ export class FinancialExpensesService {
     async update(id: string, data: UpdateExpenseInput, actorId: string): Promise<FinancialExpenseView> {
         assertActorId(actorId);
 
-        const existing = await this.expensesRepository.findById(id);
-        if (!existing) {
-            throw new AppError('Despesa não encontrada em nossa base de dados.', 404);
-        }
-        if (existing.status === 'cancelled') {
-            throw new AppError('Uma despesa cancelada não pode ser editada.', 409);
-        }
-        if (existing.status === 'paid') {
-            throw new AppError('Uma despesa já paga não pode ser editada. Desfaça o pagamento para alterá-la.', 409);
-        }
-
-        const nextDescription = data.description !== undefined ? data.description.trim() : existing.description;
-        if (nextDescription.length < 2) {
+        if (data.description !== undefined && data.description.trim().length < 2) {
             throw new AppError('A descrição da despesa deve ter no mínimo 2 caracteres.', 400);
         }
-        const nextAmountCents = data.amountCents ?? existing.amountCents;
-        this.validateAmount(nextAmountCents);
-        if (nextAmountCents < existing.paidTotalCents) {
-            throw new AppError('O valor da despesa não pode ser menor que o total já pago.', 400);
+        if (data.amountCents !== undefined) {
+            this.validateAmount(data.amountCents);
         }
-        const nextDueDate = data.dueDate ?? existing.dueDate;
-        if (!isValidCalendarDate(nextDueDate)) {
+        if (data.dueDate !== undefined && !isValidCalendarDate(data.dueDate)) {
             throw new AppError('O vencimento deve estar no formato válido AAAA-MM-DD.', 400);
         }
 
-        const payload: {
-            description?: string;
-            supplierId?: string | null;
-            categoryId?: string;
-            professionalId?: string | null;
-            professionalName?: string | null;
-            departmentId?: string | null;
-            departmentName?: string | null;
-            amountCents?: number;
-            dueDate?: string;
-            notes?: string | null;
-        } = {};
-        const changedFields: string[] = [];
-
-        if (nextDescription !== existing.description) {
-            payload.description = nextDescription;
-            changedFields.push('description');
-        }
-        if (data.supplierId !== undefined) {
-            const supplierId = await this.resolveSupplier(data.supplierId);
-            if (supplierId !== existing.supplierId) {
-                payload.supplierId = supplierId;
-                changedFields.push('supplierId');
-            }
-        }
-        if (data.categoryId !== undefined) {
-            const categoryId = await this.resolveCategory(data.categoryId);
-            if (categoryId !== existing.categoryId) {
-                payload.categoryId = categoryId;
-                changedFields.push('categoryId');
-            }
-        }
-        if (data.professionalId !== undefined) {
-            const professional = await this.resolveProfessional(data.professionalId);
-            if (professional.id !== existing.professionalId || professional.name !== existing.professionalName) {
-                payload.professionalId = professional.id;
-                payload.professionalName = professional.name;
-                changedFields.push('professionalId');
-            }
-        }
-        if (data.departmentId !== undefined) {
-            const department = await this.resolveDepartment(data.departmentId);
-            if (department.id !== existing.departmentId || department.name !== existing.departmentName) {
-                payload.departmentId = department.id;
-                payload.departmentName = department.name;
-                changedFields.push('departmentId');
-            }
-        }
-        if (nextAmountCents !== existing.amountCents) {
-            payload.amountCents = nextAmountCents;
-            changedFields.push('amountCents');
-        }
-        if (nextDueDate !== existing.dueDate) {
-            payload.dueDate = nextDueDate;
-            changedFields.push('dueDate');
-        }
-        if (data.notes !== undefined) {
-            const nextNotes = data.notes?.trim() || null;
-            if (nextNotes !== existing.notes) {
-                payload.notes = nextNotes;
-                changedFields.push('notes');
-            }
-        }
-
-        if (changedFields.length === 0) {
-            return existing;
-        }
-
-        let nextStatus: FinancialExpenseStatus = 'pending';
-        if (existing.paidTotalCents >= nextAmountCents) nextStatus = 'paid';
-        else if (existing.paidTotalCents > 0) nextStatus = 'partial';
+        const resolvedSupplierId = data.supplierId !== undefined ? await this.resolveSupplier(data.supplierId) : undefined;
+        const resolvedCategoryId = data.categoryId !== undefined ? await this.resolveCategory(data.categoryId) : undefined;
+        const resolvedProfessional = data.professionalId !== undefined ? await this.resolveProfessional(data.professionalId) : undefined;
+        const resolvedDepartment = data.departmentId !== undefined ? await this.resolveDepartment(data.departmentId) : undefined;
 
         return this.expensesRepository.transaction(async (tx) => {
+            const existing = await this.expensesRepository.findByIdForUpdate(id, tx);
+            if (!existing) {
+                throw new AppError('Despesa não encontrada em nossa base de dados.', 404);
+            }
+            if (existing.status === 'cancelled') {
+                throw new AppError('Uma despesa cancelada não pode ser editada.', 409);
+            }
+            if (existing.status === 'paid') {
+                throw new AppError('Uma despesa já paga não pode ser editada. Desfaça o pagamento para alterá-la.', 409);
+            }
+
+            const nextDescription = data.description !== undefined ? data.description.trim() : existing.description;
+            if (nextDescription.length < 2) {
+                throw new AppError('A descrição da despesa deve ter no mínimo 2 caracteres.', 400);
+            }
+            const nextAmountCents = data.amountCents ?? existing.amountCents;
+            this.validateAmount(nextAmountCents);
+            if (nextAmountCents < existing.paidTotalCents) {
+                throw new AppError('O valor da despesa não pode ser menor que o total já pago.', 400);
+            }
+            const nextDueDate = data.dueDate ?? existing.dueDate;
+            if (!isValidCalendarDate(nextDueDate)) {
+                throw new AppError('O vencimento deve estar no formato válido AAAA-MM-DD.', 400);
+            }
+
+            const payload: {
+                description?: string;
+                supplierId?: string | null;
+                categoryId?: string;
+                professionalId?: string | null;
+                professionalName?: string | null;
+                departmentId?: string | null;
+                departmentName?: string | null;
+                amountCents?: number;
+                dueDate?: string;
+                notes?: string | null;
+            } = {};
+            const changedFields: string[] = [];
+
+            if (nextDescription !== existing.description) {
+                payload.description = nextDescription;
+                changedFields.push('description');
+            }
+            if (resolvedSupplierId !== undefined && resolvedSupplierId !== existing.supplierId) {
+                payload.supplierId = resolvedSupplierId;
+                changedFields.push('supplierId');
+            }
+            if (resolvedCategoryId !== undefined && resolvedCategoryId !== existing.categoryId) {
+                payload.categoryId = resolvedCategoryId;
+                changedFields.push('categoryId');
+            }
+            if (
+                resolvedProfessional !== undefined &&
+                (resolvedProfessional.id !== existing.professionalId || resolvedProfessional.name !== existing.professionalName)
+            ) {
+                payload.professionalId = resolvedProfessional.id;
+                payload.professionalName = resolvedProfessional.name;
+                changedFields.push('professionalId');
+            }
+            if (
+                resolvedDepartment !== undefined &&
+                (resolvedDepartment.id !== existing.departmentId || resolvedDepartment.name !== existing.departmentName)
+            ) {
+                payload.departmentId = resolvedDepartment.id;
+                payload.departmentName = resolvedDepartment.name;
+                changedFields.push('departmentId');
+            }
+            if (nextAmountCents !== existing.amountCents) {
+                payload.amountCents = nextAmountCents;
+                changedFields.push('amountCents');
+            }
+            if (nextDueDate !== existing.dueDate) {
+                payload.dueDate = nextDueDate;
+                changedFields.push('dueDate');
+            }
+            if (data.notes !== undefined) {
+                const nextNotes = data.notes?.trim() || null;
+                if (nextNotes !== existing.notes) {
+                    payload.notes = nextNotes;
+                    changedFields.push('notes');
+                }
+            }
+
+            if (changedFields.length === 0) {
+                return existing;
+            }
+
+            let nextStatus: FinancialExpenseStatus = 'pending';
+            if (existing.paidTotalCents >= nextAmountCents) nextStatus = 'paid';
+            else if (existing.paidTotalCents > 0) nextStatus = 'partial';
+
             const updated = await this.expensesRepository.update(
                 id,
                 {
@@ -362,28 +371,29 @@ export class FinancialExpensesService {
     async addPayment(expenseId: string, data: AddExpensePaymentInput, actorId: string): Promise<FinancialExpenseView> {
         assertActorId(actorId);
 
-        const existing = await this.expensesRepository.findById(expenseId);
-        if (!existing) {
-            throw new AppError('Despesa não encontrada em nossa base de dados.', 404);
-        }
-        if (existing.status === 'cancelled') {
-            throw new AppError('Não é possível registrar pagamento em uma despesa cancelada.', 409);
-        }
-        if (existing.status === 'paid') {
-            throw new AppError('Esta despesa já está totalmente paga.', 409);
-        }
         if (!Number.isInteger(data.amountCents) || data.amountCents <= 0) {
             throw new AppError('O valor do pagamento deve ser maior que zero.', 400);
-        }
-        const remainingCents = existing.amountCents - existing.paidTotalCents;
-        if (data.amountCents > remainingCents) {
-            throw new AppError('O valor do pagamento não pode ser maior que o saldo restante da despesa.', 400);
         }
 
         const paymentMethod = await this.resolvePaymentMethod(data.paymentMethodId);
         const paidAt = data.paidAt instanceof Date && !Number.isNaN(data.paidAt.getTime()) ? data.paidAt : this.now();
 
         return this.expensesRepository.transaction(async (tx) => {
+            const existing = await this.expensesRepository.findByIdForUpdate(expenseId, tx);
+            if (!existing) {
+                throw new AppError('Despesa não encontrada em nossa base de dados.', 404);
+            }
+            if (existing.status === 'cancelled') {
+                throw new AppError('Não é possível registrar pagamento em uma despesa cancelada.', 409);
+            }
+            if (existing.status === 'paid') {
+                throw new AppError('Esta despesa já está totalmente paga.', 409);
+            }
+            const remainingCents = existing.amountCents - existing.paidTotalCents;
+            if (data.amountCents > remainingCents) {
+                throw new AppError('O valor do pagamento não pode ser maior que o saldo restante da despesa.', 400);
+            }
+
             await this.expensesRepository.addPayment(
                 {
                     expenseId,
@@ -424,16 +434,15 @@ export class FinancialExpensesService {
     async removePayment(expenseId: string, paymentId: string, actorId: string): Promise<FinancialExpenseView> {
         assertActorId(actorId);
 
-        const existing = await this.expensesRepository.findById(expenseId);
-        if (!existing) {
-            throw new AppError('Despesa não encontrada em nossa base de dados.', 404);
-        }
-        const payment = await this.expensesRepository.findPaymentById(expenseId, paymentId);
-        if (!payment) {
-            throw new AppError('Pagamento não encontrado para esta despesa.', 404);
-        }
-
         return this.expensesRepository.transaction(async (tx) => {
+            const existing = await this.expensesRepository.findByIdForUpdate(expenseId, tx);
+            if (!existing) {
+                throw new AppError('Despesa não encontrada em nossa base de dados.', 404);
+            }
+            const payment = await this.expensesRepository.findPaymentById(expenseId, paymentId, tx);
+            if (!payment) {
+                throw new AppError('Pagamento não encontrado para esta despesa.', 404);
+            }
             const removed = await this.expensesRepository.removePayment(expenseId, paymentId, tx);
             if (!removed) {
                 throw new AppError('Pagamento não encontrado para esta despesa.', 404);
@@ -463,18 +472,18 @@ export class FinancialExpensesService {
     async cancel(expenseId: string, cancellationReason: string | null | undefined, actorId: string): Promise<FinancialExpenseView> {
         assertActorId(actorId);
 
-        const existing = await this.expensesRepository.findById(expenseId);
-        if (!existing) {
-            throw new AppError('Despesa não encontrada em nossa base de dados.', 404);
-        }
-        if (existing.status === 'cancelled') {
-            throw new AppError('Esta despesa já está cancelada.', 409);
-        }
-        if (existing.paidTotalCents > 0 || (existing.payments?.length ?? 0) > 0) {
-            throw new AppError('Remova os pagamentos registrados antes de cancelar a despesa.', 409);
-        }
-
         return this.expensesRepository.transaction(async (tx) => {
+            const existing = await this.expensesRepository.findByIdForUpdate(expenseId, tx);
+            if (!existing) {
+                throw new AppError('Despesa não encontrada em nossa base de dados.', 404);
+            }
+            if (existing.status === 'cancelled') {
+                throw new AppError('Esta despesa já está cancelada.', 409);
+            }
+            if (existing.paidTotalCents > 0 || (existing.payments?.length ?? 0) > 0) {
+                throw new AppError('Remova os pagamentos registrados antes de cancelar a despesa.', 409);
+            }
+
             const cancelled = await this.expensesRepository.cancel(
                 expenseId,
                 {
@@ -504,18 +513,18 @@ export class FinancialExpensesService {
     async delete(expenseId: string, actorId: string): Promise<void> {
         assertActorId(actorId);
 
-        const existing = await this.expensesRepository.findById(expenseId);
-        if (!existing) {
-            throw new AppError('Despesa não encontrada em nossa base de dados.', 404);
-        }
-        if (existing.origin === 'recurring') {
-            throw new AppError('Despesas geradas por recorrência não podem ser excluídas. Cancele a ocorrência.', 409);
-        }
-        if (existing.paidTotalCents > 0 || (existing.payments?.length ?? 0) > 0) {
-            throw new AppError('Despesas com pagamentos registrados não podem ser excluídas. Remova os pagamentos antes.', 409);
-        }
-
         await this.expensesRepository.transaction(async (tx) => {
+            const existing = await this.expensesRepository.findByIdForUpdate(expenseId, tx);
+            if (!existing) {
+                throw new AppError('Despesa não encontrada em nossa base de dados.', 404);
+            }
+            if (existing.origin === 'recurring') {
+                throw new AppError('Despesas geradas por recorrência não podem ser excluídas. Cancele a ocorrência.', 409);
+            }
+            if (existing.paidTotalCents > 0 || (existing.payments?.length ?? 0) > 0) {
+                throw new AppError('Despesas com pagamentos registrados não podem ser excluídas. Remova os pagamentos antes.', 409);
+            }
+
             await this.expensesRepository.delete(expenseId, tx);
             await this.auditLogger.record(
                 {

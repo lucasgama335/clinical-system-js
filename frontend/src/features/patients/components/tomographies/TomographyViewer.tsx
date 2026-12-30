@@ -2,6 +2,7 @@ import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { apiClient, getApiErrorMessage } from '@/shared/api/httpClient';
 import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useAppStore } from '@/shared/stores/appStore';
+import { useAuthStore } from '@/shared/stores/authStore';
 import { cn } from '@/shared/utils/cn';
 import * as cornerstone from '@cornerstonejs/core';
 import dicomImageLoader from '@cornerstonejs/dicom-image-loader';
@@ -69,6 +70,19 @@ const WINDOW_PRESETS: readonly WindowPreset[] = [
 ];
 
 const MPR_MAX_VOLUME_BYTES = 300 * 1024 * 1024;
+const MPR_LOW_MEMORY_MAX_VOLUME_BYTES = 150 * 1024 * 1024;
+const MPR_DECODE_BATCH_SIZE = 6;
+
+function getEffectiveMprMaxVolumeBytes(): number {
+    if (typeof navigator === 'undefined') {
+        return MPR_MAX_VOLUME_BYTES;
+    }
+    const deviceMemory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+    if (typeof deviceMemory === 'number' && deviceMemory <= 4) {
+        return MPR_LOW_MEMORY_MAX_VOLUME_BYTES;
+    }
+    return MPR_MAX_VOLUME_BYTES;
+}
 
 function sortInstancesForViewing(instances: PatientTomographyInstance[]): PatientTomographyInstance[] {
     const sorted = [...instances];
@@ -108,7 +122,7 @@ function isSeriesMprEligible(series: PatientTomographySeries): boolean {
         return false;
     }
     const estimatedBytes = series.rows * series.columns * series.instances.length * 2;
-    return estimatedBytes <= MPR_MAX_VOLUME_BYTES;
+    return estimatedBytes <= getEffectiveMprMaxVolumeBytes();
 }
 
 function buildSeriesLabel(series: PatientTomographySeries, index: number): string {
@@ -652,9 +666,13 @@ export default function TomographyViewer({ patientId, tomography }: TomographyVi
                 ]);
 
                 // O loader naturalizado do Cornerstone só publica imagePlaneModule após a imagem
-                // ser carregada/decodificada. Pré-carregamos os cortes no cache para que a montagem
-                // do volume consiga ordenar os cortes e calcular o espaçamento entre eles.
-                await Promise.all(cornerstone.imageLoader.loadAndCacheImages(imageIds));
+                // ser carregada/decodificada. Pré-carregamos em lotes com concorrência limitada
+                // para evitar pico de memória em estudos CBCT grandes.
+                for (let offset = 0; offset < imageIds.length; offset += MPR_DECODE_BATCH_SIZE) {
+                    if (cancelled) break;
+                    const batch = imageIds.slice(offset, offset + MPR_DECODE_BATCH_SIZE);
+                    await Promise.all(cornerstone.imageLoader.loadAndCacheImages(batch));
+                }
                 if (cancelled) {
                     if (viewerEpochRef.current === myEpoch) {
                         cornerstone.cache.purgeCache();
@@ -850,41 +868,58 @@ export default function TomographyViewer({ patientId, tomography }: TomographyVi
         }
     };
 
-    const flushPendingAnnotations = useCallback(async () => {
-        if (!canAnnotate || savingAnnotationsRef.current) {
-            return;
-        }
-        savingAnnotationsRef.current = true;
-        try {
-            while (pendingAnnotationsRef.current !== null) {
-                const annotationsToSave = pendingAnnotationsRef.current;
-                pendingAnnotationsRef.current = null;
-                try {
-                    const saved = await savePatientTomographyAnnotations(
-                        patientId,
-                        tomography.id,
-                        annotationsToSave,
-                    );
-                    queryClient.setQueryData<PatientTomographyDetail | undefined>(
-                        patientKeys.tomographyDetail(patientId, tomography.id),
-                        (current) => (current ? { ...current, annotations: saved } : current),
-                    );
-                } catch (error) {
-                    if (pendingAnnotationsRef.current === null) {
-                        pendingAnnotationsRef.current = annotationsToSave;
-                    }
-                    addToast({
-                        variant: 'error',
-                        title: 'Não foi possível salvar as anotações',
-                        description: getApiErrorMessage(error),
-                    });
-                    break;
-                }
+    const flushPendingAnnotations = useCallback(
+        async (options?: { suppressErrorToast?: boolean }) => {
+            if (!canAnnotate || savingAnnotationsRef.current) {
+                return;
             }
-        } finally {
-            savingAnnotationsRef.current = false;
-        }
-    }, [addToast, canAnnotate, patientId, queryClient, tomography.id]);
+            if (useAuthStore.getState().status !== 'authenticated') {
+                pendingAnnotationsRef.current = null;
+                return;
+            }
+            savingAnnotationsRef.current = true;
+            try {
+                while (pendingAnnotationsRef.current !== null) {
+                    if (useAuthStore.getState().status !== 'authenticated') {
+                        pendingAnnotationsRef.current = null;
+                        break;
+                    }
+                    const annotationsToSave = pendingAnnotationsRef.current;
+                    pendingAnnotationsRef.current = null;
+                    try {
+                        const saved = await savePatientTomographyAnnotations(
+                            patientId,
+                            tomography.id,
+                            annotationsToSave,
+                        );
+                        queryClient.setQueryData<PatientTomographyDetail | undefined>(
+                            patientKeys.tomographyDetail(patientId, tomography.id),
+                            (current) => (current ? { ...current, annotations: saved } : current),
+                        );
+                    } catch (error) {
+                        if (useAuthStore.getState().status !== 'authenticated') {
+                            pendingAnnotationsRef.current = null;
+                            break;
+                        }
+                        if (pendingAnnotationsRef.current === null) {
+                            pendingAnnotationsRef.current = annotationsToSave;
+                        }
+                        if (!options?.suppressErrorToast) {
+                            addToast({
+                                variant: 'error',
+                                title: 'Não foi possível salvar as anotações',
+                                description: getApiErrorMessage(error),
+                            });
+                        }
+                        break;
+                    }
+                }
+            } finally {
+                savingAnnotationsRef.current = false;
+            }
+        },
+        [addToast, canAnnotate, patientId, queryClient, tomography.id],
+    );
 
     const queueAnnotationSave = useCallback(
         (annotations: ViewerAnnotation[]) => {
@@ -909,8 +944,11 @@ export default function TomographyViewer({ patientId, tomography }: TomographyVi
                 window.clearTimeout(annotationSaveTimerRef.current);
                 annotationSaveTimerRef.current = null;
             }
-            if (pendingAnnotationsRef.current !== null) {
-                void flushPendingAnnotations();
+            if (
+                pendingAnnotationsRef.current !== null &&
+                useAuthStore.getState().status === 'authenticated'
+            ) {
+                void flushPendingAnnotations({ suppressErrorToast: true });
             }
         };
     }, [flushPendingAnnotations]);

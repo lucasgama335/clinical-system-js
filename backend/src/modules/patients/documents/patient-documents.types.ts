@@ -52,6 +52,7 @@ export type PatientDocumentCountsByType = Record<PatientDocumentType, number>;
 export interface PatientDocumentsListFilters {
     type?: PatientDocumentType;
     search?: string;
+    page?: number;
     limit: number;
 }
 
@@ -59,6 +60,9 @@ export interface PatientDocumentsListResponse {
     documents: PatientDocumentItem[];
     meta: {
         total: number;
+        page?: number;
+        limit?: number;
+        totalPages?: number;
         countsByType: PatientDocumentCountsByType;
     };
 }

@@ -30,6 +30,7 @@ import { getApiErrorMessage } from '@/shared/api/httpClient';
 import { Button } from '@/shared/components/ui/Button';
 import { ConfirmDialog } from '@/shared/components/ui/ConfirmDialog';
 import { EmptyState } from '@/shared/components/ui/EmptyState';
+import { Pagination } from '@/shared/components/ui/Pagination';
 import { PERMISSIONS } from '@/shared/constants/permissions';
 import { useDebounce } from '@/shared/hooks/useDebounce';
 import { useAppStore } from '@/shared/stores/appStore';
@@ -51,6 +52,7 @@ export function PatientDocumentsTab() {
 
     const activeMeta = resolveDocumentMetaFromSlug(documentSlug);
     const [searchQuery, setSearchQuery] = useState('');
+    const [page, setPage] = useState(1);
     const debouncedSearch = useDebounce(searchQuery.trim(), 250);
 
     const [formOpen, setFormOpen] = useState(false);
@@ -73,11 +75,13 @@ export function PatientDocumentsTab() {
         {
             type: activeMeta.type,
             search: debouncedSearch || undefined,
-            limit: 50,
+            page,
+            limit: 20,
         },
     );
 
     const documents = data?.documents ?? [];
+    const totalPages = data?.meta.totalPages ?? 1;
     const countsByType = data?.meta.countsByType;
     const patientDisplayName = getPatientDisplayName(patient);
 
@@ -205,14 +209,15 @@ export function PatientDocumentsTab() {
                                     type="button"
                                     role="tab"
                                     aria-selected={active}
-                                    onClick={() =>
+                                    onClick={() => {
+                                        setPage(1);
                                         void navigate(
                                             buildRoute('patientRecordDocuments', {
                                                 patientId: patient.id,
                                                 documentSlug: item.slug,
                                             }),
-                                        )
-                                    }
+                                        );
+                                    }}
                                     className={cn(
                                         'inline-flex min-h-9 items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap',
                                         active
@@ -244,7 +249,10 @@ export function PatientDocumentsTab() {
                         <input
                             type="search"
                             value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
+                            onChange={(e) => {
+                                setSearchQuery(e.target.value);
+                                setPage(1);
+                            }}
                             placeholder="Buscar por título ou profissional..."
                             aria-label="Buscar documentos"
                             className="w-full min-h-9.5 rounded-xl border border-slate-200 bg-slate-50/60 pl-9 pr-8 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 transition-colors hover:border-slate-300 focus:bg-white focus:border-brand-600 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-950 dark:focus:border-brand-400"
@@ -252,7 +260,10 @@ export function PatientDocumentsTab() {
                         {searchQuery && (
                             <button
                                 type="button"
-                                onClick={() => setSearchQuery('')}
+                                onClick={() => {
+                                    setSearchQuery('');
+                                    setPage(1);
+                                }}
                                 aria-label="Limpar busca"
                                 className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
                             >
@@ -296,7 +307,10 @@ export function PatientDocumentsTab() {
                             <Button
                                 variant="secondary"
                                 size="sm"
-                                onClick={() => setSearchQuery('')}
+                                onClick={() => {
+                                    setSearchQuery('');
+                                    setPage(1);
+                                }}
                             >
                                 Limpar busca
                             </Button>
@@ -344,6 +358,13 @@ export function PatientDocumentsTab() {
                             />
                         );
                     })}
+                    <Pagination
+                        page={page}
+                        totalPages={totalPages}
+                        onPageChange={setPage}
+                        ariaLabel="Paginação de documentos"
+                        disabled={isFetching}
+                    />
                 </div>
             )}
 

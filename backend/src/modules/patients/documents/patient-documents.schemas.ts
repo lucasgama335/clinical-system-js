@@ -200,6 +200,7 @@ export const patientDocumentsListQuerySchema = z.object({
     search: z
         .preprocess(emptyStringToNull, z.union([z.string().trim().max(120, 'A busca deve ter no máximo 120 caracteres.'), z.null()]).optional())
         .transform((val) => val ?? undefined),
+    page: z.coerce.number().int().min(1).default(1),
     limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 

@@ -87,7 +87,6 @@ export class PatientTomographiesController {
         if (req.readableEnded) {
             throw new AppError('O corpo da requisição já foi consumido antes do envio do arquivo.', 400, 'TOMOGRAPHY_UPLOAD_EMPTY');
         }
-        req.setTimeout(0);
         await this.tomographiesService.putImportContent({
             patientId: id,
             importId,
