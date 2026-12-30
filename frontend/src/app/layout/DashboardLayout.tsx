@@ -10,7 +10,6 @@ import { Outlet, useLocation } from 'react-router';
 import { DashboardSidebar } from './DashboardSidebar';
 import { DashboardTopbar } from './DashboardTopbar';
 import { MobileBottomNav } from './MobileBottomNav';
-import { MobileInstallAppCard } from './MobileInstallAppCard';
 import { getLayoutTransitionKey } from './dashboardNav';
 
 export function DashboardLayout() {
@@ -58,9 +57,6 @@ export function DashboardLayout() {
                     id="main-content"
                     className="flex-1 px-4 pt-6 pb-24 sm:px-6 lg:px-6 lg:pt-6 lg:pb-10"
                 >
-                    <div className="mx-auto w-full max-w-[1600px]">
-                        <MobileInstallAppCard />
-                    </div>
                     <motion.div
                         key={transitionKey}
                         initial={{ opacity: 0 }}

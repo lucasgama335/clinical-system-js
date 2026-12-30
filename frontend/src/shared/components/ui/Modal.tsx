@@ -19,7 +19,7 @@ const SIZE_CLASSES: Record<NonNullable<ModalProps['size']>, string> = {
     lg: 'sm:max-w-2xl',
     xl: 'sm:max-w-3xl',
     '2xl': 'sm:max-w-4xl',
-    full: 'sm:max-w-[96vw] sm:h-[94dvh] max-h-[94dvh]',
+    full: 'sm:max-w-[96vw] sm:h-[94dvh] max-h-[94dvh] flex flex-col',
 };
 const openModalStack: string[] = [];
 const FOCUSABLE_SELECTOR = [
@@ -138,7 +138,7 @@ export function Modal({
                             className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-slate-200 dark:bg-slate-700 sm:hidden"
                             aria-hidden="true"
                         />
-                        <div className="flex items-start justify-between gap-3 sm:gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+                        <div className="flex shrink-0 items-start justify-between gap-3 sm:gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
                             <div className="min-w-0 flex-1">
                                 <h2
                                     id={titleId}
@@ -166,7 +166,14 @@ export function Modal({
                                 </button>
                             )}
                         </div>
-                        <div className="pt-5">{children}</div>
+                        <div
+                            className={cn(
+                                'pt-5',
+                                size === 'full' && 'flex-1 min-h-0 flex flex-col',
+                            )}
+                        >
+                            {children}
+                        </div>
                     </motion.div>
                 </div>
             )}

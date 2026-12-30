@@ -19,7 +19,7 @@ export function MobileInstallAppCard() {
             aria-label={`Atalho e instalação do ${APP_NAME}`}
             data-testid="mobile-install-app-card"
             className={cn(
-                'mb-4 rounded-2xl border border-brand-200/80 bg-white p-4 shadow-sm dark:border-brand-800/70 dark:bg-slate-900',
+                'rounded-2xl border border-brand-200/80 bg-white p-4 shadow-sm dark:border-brand-800/70 dark:bg-slate-900',
                 !isPromptPlatform && 'lg:hidden',
             )}
         >

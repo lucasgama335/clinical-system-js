@@ -1,3 +1,4 @@
+import { MobileInstallAppCard } from '@/app/layout/MobileInstallAppCard';
 import { APP_ROUTES } from '@/app/router/routeMeta';
 import {
     useAppointmentsList,
@@ -343,6 +344,7 @@ export function ProfessionalDashboardPage() {
     return (
         <div className="space-y-6">
             <DashboardViewSwitcher current="professional" />
+            <MobileInstallAppCard />
             <WelcomeHeroCard
                 userName={currentUser?.firstName || ''}
                 todayCount={todayCountForHero}

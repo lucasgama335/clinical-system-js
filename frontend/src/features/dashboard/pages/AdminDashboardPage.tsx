@@ -1,3 +1,4 @@
+import { MobileInstallAppCard } from '@/app/layout/MobileInstallAppCard';
 import { APP_ROUTES } from '@/app/router/routeMeta';
 import { useAppointmentsSummary } from '@/features/appointments/api/appointmentsApi';
 import { getTodayIsoDate } from '@/features/appointments/utils/scheduleUtils';
@@ -138,6 +139,7 @@ export function AdminDashboardPage() {
     return (
         <div className="space-y-6">
             <DashboardViewSwitcher current="administrative" />
+            <MobileInstallAppCard />
             <WhatsAppConnectionAlert />
             <WelcomeHeroCard
                 userName={firstName}

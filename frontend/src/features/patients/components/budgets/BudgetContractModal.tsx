@@ -391,9 +391,9 @@ function BudgetContractModalContent({
     const signatureIsBlockingEdit = contractLocked;
 
     return (
-        <div className="space-y-4">
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
-                <aside className="space-y-3 lg:max-h-[64dvh] lg:overflow-y-auto lg:pr-1">
+        <div className="flex flex-col gap-4 lg:flex-1 lg:min-h-0">
+            <div className="grid grid-cols-1 gap-4 lg:flex-1 lg:min-h-0 lg:grid-cols-[360px_minmax(0,1fr)]">
+                <aside className="space-y-3 lg:h-full lg:min-h-0 lg:overflow-y-auto lg:pr-1">
                     <ContractSnapshotSection title="Paciente">
                         <Input
                             label="Nome do paciente"
@@ -695,7 +695,7 @@ function BudgetContractModalContent({
                     </ContractSnapshotSection>
                 </aside>
 
-                <main className="min-w-0 space-y-3">
+                <main className="min-w-0 space-y-3 lg:h-full lg:min-h-0 lg:overflow-y-auto lg:pr-1">
                     {canUseTemplates && (
                         <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-3 dark:border-slate-800 dark:bg-slate-900">
                             <label
@@ -899,7 +899,7 @@ function BudgetContractModalContent({
                 </main>
             </div>
 
-            <div className="flex flex-col-reverse gap-2 border-t border-slate-200 pt-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
+            <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-slate-200 pt-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
                 <span className="text-xs text-slate-500 dark:text-slate-400">
                     Paciente: <strong className="text-slate-700 dark:text-slate-200">{patient.fullName}</strong> • Orçamento nº{' '}
                     {budget.number}

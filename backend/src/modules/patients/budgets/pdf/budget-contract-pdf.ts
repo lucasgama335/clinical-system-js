@@ -208,10 +208,10 @@ function addHeader(doc: PDFKit.PDFDocument, title: string, snapshot: BudgetContr
     const logo = getSystemLogoPng();
     if (logo) {
         const logoHeight = 40;
-        doc.image(logo, left, doc.y, { height: logoHeight });
+        doc.image(logo, left, doc.y, { fit: [contentWidth, logoHeight], align: 'center' });
         doc.y += logoHeight + 10;
     }
-    doc.font('Helvetica-Bold').fontSize(14).fillColor(COLOR_TEXT).text(clinicName, left, doc.y, { width: contentWidth });
+    doc.font('Helvetica-Bold').fontSize(14).fillColor(COLOR_TEXT).text(clinicName, left, doc.y, { width: contentWidth, align: 'center' });
     doc.moveDown(0.55);
     doc.font('Helvetica-Bold').fontSize(14).fillColor(COLOR_TEXT).text(title, left, doc.y, { width: contentWidth });
     doc.moveDown(0.85);
