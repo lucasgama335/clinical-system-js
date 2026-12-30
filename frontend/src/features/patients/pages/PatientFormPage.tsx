@@ -316,6 +316,10 @@ function PatientFormContent({
                     variant: 'success',
                     title: 'Paciente cadastrado',
                     description: `${getPatientDisplayName(created)} foi registrado com sucesso.`,
+                    action: {
+                        label: 'Agendar consulta',
+                        onClick: () => navigate(APP_ROUTES.appointments),
+                    },
                 });
                 navigateSafely(
                     canViewPatients

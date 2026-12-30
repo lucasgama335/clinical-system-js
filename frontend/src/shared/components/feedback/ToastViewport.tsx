@@ -56,6 +56,18 @@ export function ToastViewport() {
                                         {toast.description}
                                     </p>
                                 )}
+                                {toast.action && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            toast.action?.onClick();
+                                            dismissToast(toast.id);
+                                        }}
+                                        className="mt-2 inline-flex items-center rounded-md bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-100 dark:bg-brand-500/20 dark:text-brand-200 dark:hover:bg-brand-500/30 transition-colors cursor-pointer"
+                                    >
+                                        {toast.action.label}
+                                    </button>
+                                )}
                             </div>
                             <button
                                 type="button"

@@ -2,7 +2,6 @@ import { APP_ROUTES } from '@/app/router/routeMeta';
 import { PATIENT_DOCUMENT_TYPE_LIST } from '@/features/patients/utils/patientDocuments';
 import { PERMISSIONS, type PermissionCode } from '@/shared/constants/permissions';
 import {
-    Building2,
     CalendarDays,
     ChartNoAxesCombined,
     ClipboardList,
@@ -11,9 +10,7 @@ import {
     Megaphone,
     MessageCircle,
     MonitorPlay,
-    ScrollText,
-    ShieldCheck,
-    Users,
+    Settings,
     Wallet,
 } from 'lucide-react';
 import type { ComponentType, SVGProps } from 'react';
@@ -57,21 +54,23 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
     {
         id: 'overview',
         label: 'Visão geral',
-        items: [
-            { to: APP_ROUTES.home, label: 'Início', icon: LayoutDashboard, end: true },
-            {
-                to: APP_ROUTES.metrics,
-                label: 'Métricas',
-                icon: ChartNoAxesCombined,
-                end: false,
-                permissionsAny: [PERMISSIONS.METRICS_SHOW, PERMISSIONS.METRICS_PATIENTS_INACTIVE],
-            },
-        ],
+        items: [{ to: APP_ROUTES.home, label: 'Início', icon: LayoutDashboard, end: true }],
     },
     {
         id: 'care',
         label: 'Atendimento',
         items: [
+            {
+                to: APP_ROUTES.appointments,
+                label: 'Agenda',
+                icon: CalendarDays,
+                end: false,
+                permissionsAny: [
+                    PERMISSIONS.APPOINTMENTS_SHOW,
+                    PERMISSIONS.APPOINTMENTS_SHOW_ALL,
+                    PERMISSIONS.APPOINTMENTS_GRANTS_MANAGE,
+                ],
+            },
             {
                 to: APP_ROUTES.patients,
                 label: 'Pacientes',
@@ -82,17 +81,6 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
                     PERMISSIONS.PATIENTS_SHOW_ALL,
                     PERMISSIONS.PATIENTS_GRANTS_MANAGE,
                     PERMISSIONS.PATIENTS_CREATE,
-                ],
-            },
-            {
-                to: APP_ROUTES.appointments,
-                label: 'Agenda',
-                icon: CalendarDays,
-                end: false,
-                permissionsAny: [
-                    PERMISSIONS.APPOINTMENTS_SHOW,
-                    PERMISSIONS.APPOINTMENTS_SHOW_ALL,
-                    PERMISSIONS.APPOINTMENTS_GRANTS_MANAGE,
                 ],
             },
             {
@@ -120,7 +108,7 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
     },
     {
         id: 'financial',
-        label: 'Gestão financeira',
+        label: 'Gestão',
         items: [
             {
                 to: APP_ROUTES.financial,
@@ -137,6 +125,13 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
                     PERMISSIONS.SERVICES_MANAGE,
                 ],
             },
+            {
+                to: APP_ROUTES.metrics,
+                label: 'Métricas',
+                icon: ChartNoAxesCombined,
+                end: false,
+                permissionsAny: [PERMISSIONS.METRICS_SHOW, PERMISSIONS.METRICS_PATIENTS_INACTIVE],
+            },
         ],
     },
     {
@@ -144,32 +139,11 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
         label: 'Administração',
         items: [
             {
-                to: APP_ROUTES.departments,
-                label: 'Departamentos',
-                icon: Building2,
-                end: false,
-                permission: PERMISSIONS.DEPARTMENTS_SHOW,
-            },
-            {
                 to: APP_ROUTES.notices,
                 label: 'Avisos',
                 icon: Megaphone,
                 end: false,
                 permission: PERMISSIONS.NOTICES_SHOW,
-            },
-            {
-                to: APP_ROUTES.permissions,
-                label: 'Permissões',
-                icon: ShieldCheck,
-                end: false,
-                permission: PERMISSIONS.PERMISSIONS_SHOW,
-            },
-            {
-                to: APP_ROUTES.users,
-                label: 'Usuários',
-                icon: Users,
-                end: false,
-                permission: PERMISSIONS.USERS_SHOW,
             },
             {
                 to: APP_ROUTES.whatsapp,
@@ -186,11 +160,36 @@ export const SIDEBAR_NAV_GROUPS: SidebarNavGroup[] = [
                 ],
             },
             {
-                to: APP_ROUTES.auditLogs,
-                label: 'Auditoria',
-                icon: ScrollText,
-                end: false,
-                permission: PERMISSIONS.AUDIT_LOGS_SHOW,
+                type: 'dropdown',
+                id: 'settings',
+                label: 'Configurações',
+                icon: Settings,
+                items: [
+                    {
+                        to: APP_ROUTES.departments,
+                        label: 'Departamentos',
+                        end: false,
+                        permission: PERMISSIONS.DEPARTMENTS_SHOW,
+                    },
+                    {
+                        to: APP_ROUTES.permissions,
+                        label: 'Permissões',
+                        end: false,
+                        permission: PERMISSIONS.PERMISSIONS_SHOW,
+                    },
+                    {
+                        to: APP_ROUTES.users,
+                        label: 'Usuários',
+                        end: false,
+                        permission: PERMISSIONS.USERS_SHOW,
+                    },
+                    {
+                        to: APP_ROUTES.auditLogs,
+                        label: 'Auditoria',
+                        end: false,
+                        permission: PERMISSIONS.AUDIT_LOGS_SHOW,
+                    },
+                ],
             },
         ],
     },

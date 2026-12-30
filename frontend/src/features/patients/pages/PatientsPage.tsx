@@ -26,7 +26,6 @@ import {
     Loader2,
     Pencil,
     Plus,
-    Search,
     ShieldAlert,
     Trash2,
 } from 'lucide-react';
@@ -87,12 +86,12 @@ export function PatientsPage() {
         refetch,
     } = usePatientsList(
         {
-            page,
-            limit: PAGE_LIMIT,
-            search: debouncedSearch,
+            page: hasDebouncedSearch ? page : 1,
+            limit: hasDebouncedSearch ? PAGE_LIMIT : 10,
+            search: debouncedSearch || undefined,
             coverageType: coverageTypeParam,
         },
-        !loadingMyPermissions && canView && hasDebouncedSearch,
+        !loadingMyPermissions && canView,
     );
 
     const deleteMutation = useDeletePatient();
@@ -215,13 +214,19 @@ export function PatientsPage() {
                     {canManageGrants && (
                         <Button
                             type="button"
-                            variant="secondary"
-                            className="w-full sm:w-auto justify-center whitespace-nowrap"
+                            variant="ghost"
+                            className="w-full sm:w-auto justify-center whitespace-nowrap text-slate-600 dark:text-slate-300"
                             leftIcon={<KeyRound className="h-4 w-4" aria-hidden="true" />}
                             onClick={() => setGrantsModalOpen(true)}
                         >
-                            Autorizações de prontuário
+                            Autorizações
                         </Button>
+                    )}
+                    {canManageGrants && canCreate && (
+                        <span
+                            aria-hidden="true"
+                            className="hidden sm:block h-6 w-px bg-slate-200 dark:bg-slate-800 mx-0.5"
+                        />
                     )}
                     {canCreate && (
                         <Button
@@ -275,15 +280,20 @@ export function PatientsPage() {
                 </div>
             </section>
 
-            {hasTypedSearch && hasDebouncedSearch && meta && (
+            {meta && (
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
                     <p className="tabular-nums flex items-center gap-2">
                         {isFetching && !loadingList && (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                         )}
                         <span>
-                            {meta.total}{' '}
-                            {meta.total === 1 ? 'paciente encontrado' : 'pacientes encontrados'}
+                            {hasTypedSearch && hasDebouncedSearch
+                                ? `${meta.total} ${
+                                      meta.total === 1
+                                          ? 'paciente encontrado'
+                                          : 'pacientes encontrados'
+                                  }`
+                                : `Pacientes recentes (${patients.length})`}
                         </span>
                     </p>
                     {meta.visibilityScope === 'scoped' && (
@@ -295,16 +305,10 @@ export function PatientsPage() {
                 </div>
             )}
 
-            {!hasTypedSearch ? (
-                <EmptyState
-                    icon={<Search className="h-6 w-6" aria-hidden="true" />}
-                    title="Digite para buscar pacientes"
-                    description="Informe nome, CPF completo (11 dígitos), telefone ou convênio no campo de busca acima para exibir os resultados."
-                />
-            ) : loadingList || (!hasDebouncedSearch && !data) ? (
+            {loadingList ? (
                 <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-16 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
                     <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-                    <span>Buscando pacientes...</span>
+                    <span>{hasTypedSearch ? 'Buscando pacientes...' : 'Carregando pacientes recentes...'}</span>
                 </div>
             ) : isError ? (
                 <EmptyState

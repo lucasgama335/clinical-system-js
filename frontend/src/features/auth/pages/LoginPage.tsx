@@ -70,8 +70,8 @@ export function LoginPage() {
 
     return (
         <AuthLayout
-            title="Acessar sua conta"
-            subtitle="Entre com suas credenciais de acesso para entrar no sistema."
+            title="Acesse o painel da clínica"
+            subtitle="Agenda, prontuários e fila de atendimento prontos para o seu expediente."
         >
             <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
                 <Input
@@ -120,7 +120,7 @@ export function LoginPage() {
                     rightIcon={<ArrowRight className="h-4 w-4" aria-hidden="true" />}
                     className="w-full"
                 >
-                    Entrar
+                    Entrar no painel
                 </Button>
             </form>
         </AuthLayout>

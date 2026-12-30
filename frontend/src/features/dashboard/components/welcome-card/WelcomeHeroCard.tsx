@@ -91,25 +91,20 @@ export function WelcomeHeroCard({
                     </div>
 
                     <h1 className="mt-2 font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-950 dark:text-white">
-                        {firstName ? `Olá, ${firstName}` : fallbackTitle}
+                        {firstName
+                            ? todayCount > 0
+                                ? `${greeting.label}, ${firstName} — ${todayCount} ${
+                                      todayCount === 1 ? 'atendimento hoje' : 'atendimentos hoje'
+                                  }`
+                                : `${greeting.label}, ${firstName}`
+                            : fallbackTitle}
                     </h1>
 
                     <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
                         {description ??
-                            (todayCount > 0 ? (
-                                <>
-                                    Você tem{' '}
-                                    <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-white">
-                                        {todayCount}
-                                    </span>{' '}
-                                    {todayCount === 1
-                                        ? 'atendimento previsto para hoje na agenda.'
-                                        : 'atendimentos previstos para hoje na agenda.'}{' '}
-                                    Acompanhe o fluxo do dia e a estrutura administrativa por aqui.
-                                </>
-                            ) : (
-                                'Visão geral da agenda, estrutura de acessos, departamentos e atividade recente da organização.'
-                            ))}
+                            (todayCount > 0
+                                ? 'Acompanhe os atendimentos do dia, a fila de espera e as pendências em um só lugar.'
+                                : 'Sua agenda e os controles da clínica estão prontos para o expediente.')}
                     </p>
 
                     {actions && (

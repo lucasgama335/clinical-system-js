@@ -48,6 +48,7 @@ interface ProfessionalStatTileProps {
     value: string;
     subtitle?: string;
     loading?: boolean;
+    progressPercent?: number;
 }
 
 function ProfessionalStatTile({
@@ -55,7 +56,11 @@ function ProfessionalStatTile({
     value,
     subtitle,
     loading = false,
+    progressPercent,
 }: ProfessionalStatTileProps) {
+    const clampedProgress =
+        progressPercent !== undefined ? Math.max(0, Math.min(100, progressPercent)) : undefined;
+
     return (
         <div className="flex h-full flex-col gap-2 bg-white p-4 sm:p-5 dark:bg-slate-900">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</span>
@@ -68,6 +73,21 @@ function ProfessionalStatTile({
                 <span className="block font-display text-2xl font-bold leading-tight tabular-nums text-slate-950 sm:text-[28px] dark:text-white">
                     {value}
                 </span>
+            )}
+            {!loading && clampedProgress !== undefined && (
+                <div
+                    role="progressbar"
+                    aria-valuenow={Math.round(clampedProgress)}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label="Progresso dos atendimentos de hoje"
+                    className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
+                >
+                    <div
+                        className="h-full rounded-full bg-brand-600 transition-[width] duration-300 dark:bg-brand-400"
+                        style={{ width: `${clampedProgress}%` }}
+                    />
+                </div>
             )}
             {!loading && subtitle && (
                 <span className="block text-xs leading-snug text-slate-500 dark:text-slate-400">
@@ -215,6 +235,12 @@ export function ProfessionalDashboardPage() {
           ]
         : [];
 
+    const todayCompletedPercent =
+        dailySummary && todayTotal > 0
+            ? Math.round((dailySummary.completedCount / todayTotal) * 100)
+            : 0;
+    const waitingRoomCount = dailySummary?.waitingRoomCount ?? 0;
+
     const statTiles: ProfessionalStatTileProps[] = [
         {
             label: 'Atendimentos hoje',
@@ -223,6 +249,7 @@ export function ProfessionalDashboardPage() {
                 ? 'Não foi possível carregar a agenda'
                 : todaySubtitleParts.join(' · '),
             loading: summaryLoading,
+            progressPercent: summaryUnavailable || todayTotal === 0 ? undefined : todayCompletedPercent,
         },
         {
             label: 'Próximos 7 dias',
@@ -257,28 +284,42 @@ export function ProfessionalDashboardPage() {
             'Acompanhe seus repasses e mantenha seus dados de perfil em dia.'
         ) : todayCountForHero > 0 ? (
             <>
-                Você tem{' '}
+                {waitingRoomCount > 0 ? (
+                    <>
+                        <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-white">
+                            {waitingRoomCount}
+                        </span>{' '}
+                        {waitingRoomCount === 1
+                            ? 'paciente na sala de espera'
+                            : 'pacientes na sala de espera'}{' '}
+                        e{' '}
+                    </>
+                ) : null}
                 <span className="font-mono font-semibold tabular-nums text-slate-900 dark:text-white">
-                    {todayCountForHero}
+                    {dailySummary?.completedCount ?? 0}
                 </span>{' '}
-                {todayCountForHero === 1
-                    ? 'atendimento previsto para hoje.'
-                    : 'atendimentos previstos para hoje.'}{' '}
-                Acompanhe sua agenda, próximos atendimentos e repasses por aqui.
+                {(dailySummary?.completedCount ?? 0) === 1 ? 'concluído' : 'concluídos'} hoje.
+                Continue sua agenda de onde parou.
             </>
         ) : (
-            'Sua central de trabalho: agenda do dia, próximos atendimentos e repasses em um só lugar.'
+            'Sua agenda do dia, próximos atendimentos e repasses em um só lugar.'
         );
 
     const heroActions = loadingMyPermissions ? undefined : (
         <>
             {canViewSchedule && (
                 <Link
-                    to={APP_ROUTES.appointments}
+                    to={
+                        waitingRoomCount > 0
+                            ? `${APP_ROUTES.appointments}?status=waiting_room`
+                            : APP_ROUTES.appointments
+                    }
                     className={buttonVariants({ variant: 'primary', size: 'md' })}
                 >
                     <CalendarDays className="h-4 w-4" aria-hidden="true" />
-                    <span>Abrir agenda</span>
+                    <span>
+                        {waitingRoomCount > 0 ? 'Ver fila de espera' : 'Abrir agenda de hoje'}
+                    </span>
                 </Link>
             )}
             {canViewFinancial && (
@@ -317,8 +358,6 @@ export function ProfessionalDashboardPage() {
                 reducedMotion={reducedMotion}
                 actions={heroActions}
             />
-
-            <BirthdaysCard />
 
             {loadingMyPermissions ? (
                 <ProfessionalDashboardSkeleton />
@@ -379,6 +418,8 @@ export function ProfessionalDashboardPage() {
                             )}
                         </div>
                     </div>
+
+                    <BirthdaysCard />
                 </>
             )}
         </div>

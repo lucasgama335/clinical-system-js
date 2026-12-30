@@ -1,4 +1,4 @@
-import { buildRoute } from '@/app/router/routeMeta';
+import { APP_ROUTES, buildRoute } from '@/app/router/routeMeta';
 import { useCurrentUser } from '@/features/auth/api/authQueries';
 import { useMyPermissions } from '@/features/auth/hooks/useMyPermissions';
 import { getApiErrorCode, getApiErrorMessage, getApiErrorStatus } from '@/shared/api/httpClient';
@@ -9,7 +9,7 @@ import { useAppStore } from '@/shared/stores/appStore';
 import { useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Clock, FileText } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import {
     appointmentKeys,
     useActiveAttendance,
@@ -51,6 +51,7 @@ function AttendanceElapsedTimer({ startedAtIso }: { startedAtIso: string }) {
 
 export function ActiveAttendanceBar() {
     const location = useLocation();
+    const navigate = useNavigate();
     const queryClient = useQueryClient();
     const addToast = useAppStore((s) => s.addToast);
     const { data: currentUser } = useCurrentUser();
@@ -89,6 +90,10 @@ export function ActiveAttendanceBar() {
                 variant: 'success',
                 title: 'Atendimento concluído',
                 description: `O atendimento de ${appointment.patientName} foi encerrado.`,
+                action: {
+                    label: 'Agendar retorno',
+                    onClick: () => void navigate(APP_ROUTES.appointments),
+                },
             });
         } catch (err) {
             if (
@@ -159,7 +164,7 @@ export function ActiveAttendanceBar() {
                         {canViewPatientRecord && patientRecordPath && (
                             <Link
                                 to={patientRecordPath}
-                                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-emerald-300/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:bg-emerald-100/70 hover:text-slate-950 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 dark:border-emerald-700/80 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-emerald-900/60"
+                                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-emerald-300/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:bg-emerald-100/70 hover:text-slate-950 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 dark:border-emerald-700/80 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-emerald-900/60"
                             >
                                 <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                 <span>
@@ -181,7 +186,7 @@ export function ActiveAttendanceBar() {
                                 }
                                 onClick={() => setConfirmAppointmentId(appointment.id)}
                                 disabled={updateStatusMutation.isPending}
-                                className="min-h-9 rounded-xl bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 focus:ring-emerald-500/40 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+                                className="min-h-10 rounded-xl bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-700 focus:ring-emerald-500/40 dark:bg-emerald-600 dark:hover:bg-emerald-500"
                             >
                                 Concluir atendimento
                             </Button>

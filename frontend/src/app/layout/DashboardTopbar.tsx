@@ -9,17 +9,13 @@ import { APP_NAME } from '@/shared/config/appConfig';
 import { useResolvedTheme } from '@/shared/hooks/useResolvedTheme';
 import { useAppStore } from '@/shared/stores/appStore';
 import { cn } from '@/shared/utils/cn';
-import { Menu, Moon, Sun } from 'lucide-react';
+import { Moon, Sun } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
 import { getBreadcrumbs } from './dashboardNav';
+import { GlobalSearchTrigger } from './GlobalSearchModal';
 import { UserAccountMenu } from './UserAccountMenu';
 
-interface DashboardTopbarProps {
-    mobileSidebarOpen: boolean;
-    onOpenMobileSidebar: () => void;
-}
-
-export function DashboardTopbar({ mobileSidebarOpen, onOpenMobileSidebar }: DashboardTopbarProps) {
+export function DashboardTopbar() {
     const location = useLocation();
     const { isDark, toggleTheme } = useResolvedTheme();
     const seasonalEffectsEnabled = useAppStore((s) => s.seasonalEffectsEnabled);
@@ -36,16 +32,6 @@ export function DashboardTopbar({ mobileSidebarOpen, onOpenMobileSidebar }: Dash
                 className="flex h-14 lg:h-16 items-center justify-between gap-4 border-b border-slate-200/90 bg-white/95 px-4 sm:px-6 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 lg:rounded-2xl lg:border"
             >
                 <div className="flex items-center gap-3 min-w-0">
-                    <button
-                        type="button"
-                        onClick={onOpenMobileSidebar}
-                        aria-expanded={mobileSidebarOpen}
-                        aria-controls="mobile-navigation-drawer"
-                        aria-label="Abrir menu lateral completo"
-                        className="flex min-h-10 min-w-10 -ml-1 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white lg:hidden cursor-pointer transition-colors shrink-0"
-                    >
-                        <Menu className="h-5 w-5" aria-hidden="true" />
-                    </button>
                     <Link
                         to={APP_ROUTES.home}
                         className="relative flex h-10 w-10 items-center justify-center lg:hidden shrink-0"
@@ -111,8 +97,13 @@ export function DashboardTopbar({ mobileSidebarOpen, onOpenMobileSidebar }: Dash
                     </nav>
                 </div>
                 <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    <GlobalSearchTrigger />
                     <NoticesBell />
                     <WaitingQueueWidget />
+                    <span
+                        aria-hidden="true"
+                        className="hidden sm:block h-5 w-px bg-slate-200 dark:bg-slate-800 mx-0.5"
+                    />
                     <button
                         type="button"
                         onClick={toggleTheme}

@@ -522,7 +522,7 @@ export function WaitingQueueWidget() {
                                                             })}
                                                             onClick={() => setOpen(false)}
                                                             title="Abrir prontuário do paciente"
-                                                            className="inline-flex min-h-8.5 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-950 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 transition-colors"
+                                                            className="inline-flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-950 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 transition-colors"
                                                         >
                                                             <FileText
                                                                 className="h-3.5 w-3.5 shrink-0"
@@ -560,7 +560,7 @@ export function WaitingQueueWidget() {
                                                             onClick={() =>
                                                                 void handleCallTicket(item)
                                                             }
-                                                            className="min-h-8.5 shrink-0 rounded-lg px-3 text-xs whitespace-nowrap"
+                                                            className="min-h-10 shrink-0 rounded-lg px-3 text-xs whitespace-nowrap"
                                                         >
                                                             {item.queueTicket.callCount > 0
                                                                 ? 'Rechamar'
@@ -587,7 +587,7 @@ export function WaitingQueueWidget() {
                                                                 setOpen(false);
                                                                 setPendingStartItem(item);
                                                             }}
-                                                            className="min-h-8.5 shrink-0 rounded-lg px-3 text-xs whitespace-nowrap"
+                                                            className="min-h-10 shrink-0 rounded-lg px-3 text-xs whitespace-nowrap"
                                                         >
                                                             Iniciar
                                                         </Button>

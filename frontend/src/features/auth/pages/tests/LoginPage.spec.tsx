@@ -64,7 +64,7 @@ describe('[INTEGRATION TEST]: página de login', () => {
         const user = userEvent.setup();
         renderPage();
 
-        await user.click(screen.getByRole('button', { name: 'Entrar' }));
+        await user.click(screen.getByRole('button', { name: 'Entrar no painel' }));
 
         expect(await screen.findByText('Informe seu e-mail corporativo.')).toBeInTheDocument();
         expect(await screen.findByText('Informe sua senha de acesso.')).toBeInTheDocument();
@@ -79,7 +79,7 @@ describe('[INTEGRATION TEST]: página de login', () => {
 
         await user.type(screen.getByLabelText(/E-mail/), 'email-invalido');
         await user.type(screen.getByLabelText(/^Senha/), '123');
-        await user.click(screen.getByRole('button', { name: 'Entrar' }));
+        await user.click(screen.getByRole('button', { name: 'Entrar no painel' }));
 
         expect(await screen.findByText('Digite um endereço de e-mail válido.')).toBeInTheDocument();
         expect(
@@ -100,7 +100,7 @@ describe('[INTEGRATION TEST]: página de login', () => {
 
         await user.type(screen.getByLabelText(/E-mail/), 'ana@clinica.com');
         await user.type(screen.getByLabelText(/^Senha/), 'segredo123');
-        await user.click(screen.getByRole('button', { name: 'Entrar' }));
+        await user.click(screen.getByRole('button', { name: 'Entrar no painel' }));
 
         expect(mutateAsync).toHaveBeenCalledWith({
             email: 'ana@clinica.com',
@@ -128,7 +128,7 @@ describe('[INTEGRATION TEST]: página de login', () => {
 
         await user.type(screen.getByLabelText(/E-mail/), 'ana@clinica.com');
         await user.type(screen.getByLabelText(/^Senha/), 'segredo123');
-        await user.click(screen.getByRole('button', { name: 'Entrar' }));
+        await user.click(screen.getByRole('button', { name: 'Entrar no painel' }));
 
         expect(useAppStore.getState().toasts[0]).toMatchObject({
             variant: 'info',
@@ -147,7 +147,7 @@ describe('[INTEGRATION TEST]: página de login', () => {
 
         await user.type(screen.getByLabelText(/E-mail/), 'ana@clinica.com');
         await user.type(screen.getByLabelText(/^Senha/), 'segredo123');
-        await user.click(screen.getByRole('button', { name: 'Entrar' }));
+        await user.click(screen.getByRole('button', { name: 'Entrar no painel' }));
 
         expect(await screen.findByText('desafio dois fatores')).toBeInTheDocument();
         expect(screen.getByText('desafio-123')).toBeInTheDocument();
@@ -163,7 +163,7 @@ describe('[INTEGRATION TEST]: página de login', () => {
 
         await user.type(screen.getByLabelText(/E-mail/), 'ana@clinica.com');
         await user.type(screen.getByLabelText(/^Senha/), 'senha-errada');
-        await user.click(screen.getByRole('button', { name: 'Entrar' }));
+        await user.click(screen.getByRole('button', { name: 'Entrar no painel' }));
 
         expect(useAppStore.getState().toasts[0]).toMatchObject({
             variant: 'error',
@@ -187,7 +187,7 @@ describe('[INTEGRATION TEST]: página de login', () => {
 
         await user.type(screen.getByLabelText(/E-mail/), 'ana@clinica.com');
         await user.type(screen.getByLabelText(/^Senha/), 'senha-errada');
-        await user.click(screen.getByRole('button', { name: 'Entrar' }));
+        await user.click(screen.getByRole('button', { name: 'Entrar no painel' }));
 
         expect(useAppStore.getState().toasts[0]).toMatchObject({
             variant: 'error',
@@ -199,6 +199,6 @@ describe('[INTEGRATION TEST]: página de login', () => {
         mockLoginMutation({ isPending: true, mutateAsync: vi.fn() });
         renderPage();
 
-        expect(screen.getByRole('button', { name: 'Entrar' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Entrar no painel' })).toBeDisabled();
     });
 });

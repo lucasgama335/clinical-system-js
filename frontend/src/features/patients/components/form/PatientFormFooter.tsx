@@ -98,8 +98,14 @@ export function PatientFormFooter({
                     <Button
                         key="btn-quick-save"
                         type="button"
-                        variant="ghost"
+                        variant="secondary"
                         loading={isSubmitting}
+                        leftIcon={
+                            <Check
+                                className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                                aria-hidden="true"
+                            />
+                        }
                         onClick={onQuickSave}
                     >
                         {isEditing ? 'Salvar agora' : 'Concluir cadastro rápido'}

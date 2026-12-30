@@ -9,6 +9,7 @@ import { Suspense, useCallback, useState } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { DashboardSidebar } from './DashboardSidebar';
 import { DashboardTopbar } from './DashboardTopbar';
+import { MobileBottomNav } from './MobileBottomNav';
 import { getLayoutTransitionKey } from './dashboardNav';
 
 export function DashboardLayout() {
@@ -48,22 +49,19 @@ export function DashboardLayout() {
                 )}
             >
                 <div className="sticky top-0 z-30">
-                    <DashboardTopbar
-                        mobileSidebarOpen={mobileSidebarOpen}
-                        onOpenMobileSidebar={openMobileSidebar}
-                    />
+                    <DashboardTopbar />
                     <ActiveAttendanceBar />
                 </div>
 
                 <main
                     id="main-content"
-                    className="flex-1 px-4 pt-6 pb-6 sm:px-6 lg:px-6 lg:pt-6 lg:pb-10"
+                    className="flex-1 px-4 pt-6 pb-24 sm:px-6 lg:px-6 lg:pt-6 lg:pb-10"
                 >
                     <motion.div
                         key={transitionKey}
-                        initial={{ opacity: 0, y: 8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{ duration: 0.08, ease: 'easeOut' }}
                         className="mx-auto w-full max-w-[1600px]"
                     >
                         <ErrorBoundary resetKey={transitionKey} fallback={<ErrorPage code="500" />}>
@@ -88,6 +86,10 @@ export function DashboardLayout() {
                     </motion.div>
                 </main>
             </div>
+            <MobileBottomNav
+                mobileSidebarOpen={mobileSidebarOpen}
+                onOpenMobileSidebar={openMobileSidebar}
+            />
         </div>
     );
 }

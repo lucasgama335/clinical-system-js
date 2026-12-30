@@ -362,3 +362,27 @@ export function saveFavoriteProfessionalIds(userId: string, ids: string[]): void
         // Ignora falhas de quota ou modo privado
     }
 }
+
+const LAST_PROFESSIONAL_STORAGE_PREFIX = 'vertice-schedule-last-professional-v1:';
+
+export function loadLastSelectedProfessionalId(userId: string): string | null {
+    if (!userId) return null;
+    try {
+        const raw = window.localStorage.getItem(`${LAST_PROFESSIONAL_STORAGE_PREFIX}${userId}`);
+        return raw && raw.trim().length > 0 ? raw : null;
+    } catch {
+        return null;
+    }
+}
+
+export function saveLastSelectedProfessionalId(userId: string, professionalId: string): void {
+    if (!userId || !professionalId) return;
+    try {
+        window.localStorage.setItem(
+            `${LAST_PROFESSIONAL_STORAGE_PREFIX}${userId}`,
+            professionalId,
+        );
+    } catch {
+        // Ignora falhas de quota ou modo privado
+    }
+}

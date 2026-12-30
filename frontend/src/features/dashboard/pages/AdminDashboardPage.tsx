@@ -101,19 +101,21 @@ export function AdminDashboardPage() {
                     <Link
                         to={APP_ROUTES.appointments}
                         className={buttonVariants({
-                            variant:
-                                canUsersCreate || canDepartmentsCreate ? 'secondary' : 'primary',
+                            variant: 'primary',
                             size: 'md',
                         })}
                     >
                         <CalendarDays className="h-4 w-4" aria-hidden="true" />
-                        <span>Abrir agenda</span>
+                        <span>Abrir agenda de hoje</span>
                     </Link>
                 )}
                 {canUsersCreate ? (
                     <Link
                         to={APP_ROUTES.usersNew}
-                        className={buttonVariants({ variant: 'primary', size: 'md' })}
+                        className={buttonVariants({
+                            variant: canViewSchedule ? 'secondary' : 'primary',
+                            size: 'md',
+                        })}
                     >
                         <Plus className="h-4 w-4" aria-hidden="true" />
                         <span>Novo usuário</span>
@@ -121,7 +123,10 @@ export function AdminDashboardPage() {
                 ) : canDepartmentsCreate ? (
                     <Link
                         to={APP_ROUTES.departmentsNew}
-                        className={buttonVariants({ variant: 'primary', size: 'md' })}
+                        className={buttonVariants({
+                            variant: canViewSchedule ? 'secondary' : 'primary',
+                            size: 'md',
+                        })}
                     >
                         <Plus className="h-4 w-4" aria-hidden="true" />
                         <span>Novo departamento</span>
@@ -142,7 +147,6 @@ export function AdminDashboardPage() {
                 reducedMotion={reducedMotion}
                 actions={heroActions}
             />
-            <BirthdaysCard />
             <DashboardKpiStrip
                 currentUser={currentUser}
                 canUsersShow={canUsersShow}
@@ -165,6 +169,7 @@ export function AdminDashboardPage() {
                 totalPatients={totalPatients}
                 patientsVisibilityScope={patientsVisibilityScope}
             />
+            <BirthdaysCard />
             <section className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-stretch">
                 <RecentUsersCard
                     canUsersShow={canUsersShow}

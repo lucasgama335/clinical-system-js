@@ -75,8 +75,10 @@ import {
     getTodayIsoDate,
     getWeekDays,
     loadFavoriteProfessionalIds,
+    loadLastSelectedProfessionalId,
     parseIsoDate,
     saveFavoriteProfessionalIds,
+    saveLastSelectedProfessionalId,
     toIsoDate,
 } from '../utils/scheduleUtils';
 const VIEW_MODES: readonly { id: CalendarViewMode; label: string }[] = [
@@ -91,6 +93,18 @@ const STATUS_FILTER_OPTIONS: readonly { id: AppointmentStatus | 'all'; label: st
         label: APPOINTMENT_STATUS_LABELS[status],
     })),
 ];
+const ACTIVE_STATUS_FILTER_SET = new Set<AppointmentStatus>([
+    'scheduled',
+    'confirmed',
+    'waiting_room',
+    'in_progress',
+]);
+const STATUS_FILTER_ACTIVE_OPTIONS = STATUS_FILTER_OPTIONS.filter(
+    (opt) => opt.id !== 'all' && ACTIVE_STATUS_FILTER_SET.has(opt.id),
+);
+const STATUS_FILTER_OTHER_OPTIONS = STATUS_FILTER_OPTIONS.filter(
+    (opt) => opt.id !== 'all' && !ACTIVE_STATUS_FILTER_SET.has(opt.id),
+);
 const EMPTY_DAILY_SUMMARY: AppointmentsDailySummary = {
     totalActive: 0,
     scheduledCount: 0,
@@ -195,6 +209,9 @@ export function SchedulePage() {
         updateSearchParams({ status: status === 'all' ? null : status });
     };
     const setSelectedProfessionalIdOverride = (profId: string | null) => {
+        if (currentUser?.id && profId && profId !== 'all') {
+            saveLastSelectedProfessionalId(currentUser.id, profId);
+        }
         updateSearchParams({ prof: profId });
     };
     const {
@@ -207,12 +224,39 @@ export function SchedulePage() {
     const isProfessionalsForbidden =
         isProfessionalsError && getApiErrorStatus(professionalsError) === 403;
     const hasGrantedAgendaAccess = professionals.some((prof) => prof.id !== currentUser?.id);
+    const resolvedUserKey = currentUser?.id ?? '';
+    const favoriteProfessionalIds = useMemo(
+        () =>
+            resolvedUserKey
+                ? (favoritesOverrideByUser[resolvedUserKey] ??
+                  loadFavoriteProfessionalIds(resolvedUserKey))
+                : [],
+        [favoritesOverrideByUser, resolvedUserKey],
+    );
+    const autoSelectedProfessionalId = useMemo(() => {
+        if (professionals.length === 0) return null;
+        if (resolvedUserKey) {
+            const lastId = loadLastSelectedProfessionalId(resolvedUserKey);
+            if (lastId && professionals.some((p) => p.id === lastId)) {
+                return lastId;
+            }
+            if (professionals.some((p) => p.id === resolvedUserKey)) {
+                return resolvedUserKey;
+            }
+        }
+        const firstFavorite = favoriteProfessionalIds.find((favId) =>
+            professionals.some((p) => p.id === favId),
+        );
+        if (firstFavorite) return firstFavorite;
+        if (professionals.length === 1) return professionals[0].id;
+        return null;
+    }, [professionals, resolvedUserKey, favoriteProfessionalIds]);
     const selectedProfessionalId =
         selectedProfessionalIdOverride !== null &&
         selectedProfessionalIdOverride !== 'all' &&
         professionals.some((p) => p.id === selectedProfessionalIdOverride)
             ? selectedProfessionalIdOverride
-            : null;
+            : autoSelectedProfessionalId;
     const hasAgendaAccess =
         !loadingMyPermissions &&
         !isLoadingProfessionals &&
@@ -304,15 +348,6 @@ export function SchedulePage() {
     const countByProfessional = summaryData?.countByProfessional ?? { all: 0 };
     const countByStatus = summaryData?.countByStatus;
     const dailySummaryMetrics = summaryData?.dailySummary ?? EMPTY_DAILY_SUMMARY;
-    const resolvedUserKey = currentUser?.id ?? '';
-    const favoriteProfessionalIds = useMemo(
-        () =>
-            resolvedUserKey
-                ? (favoritesOverrideByUser[resolvedUserKey] ??
-                  loadFavoriteProfessionalIds(resolvedUserKey))
-                : [],
-        [favoritesOverrideByUser, resolvedUserKey],
-    );
     const favoriteProfessionals = useMemo(() => {
         const favSet = new Set(favoriteProfessionalIds);
         return professionals
@@ -767,12 +802,76 @@ export function SchedulePage() {
                 </div>
             )}
             {selectedProfessionalId && (
-                <div className="border-t border-slate-200/80 pt-4 dark:border-slate-800 space-y-2">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                        Situação no período
-                    </p>
+                <div className="border-t border-slate-200/80 pt-4 dark:border-slate-800 space-y-3">
                     <div className="space-y-1">
-                        {STATUS_FILTER_OPTIONS.map((opt) => {
+                        <button
+                            type="button"
+                            onClick={() => setSelectedStatus('all')}
+                            aria-pressed={selectedStatus === 'all'}
+                            className={cn(
+                                'w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
+                                selectedStatus === 'all'
+                                    ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950'
+                                    : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800',
+                            )}
+                        >
+                            <span className="inline-flex items-center gap-2 min-w-0">
+                                <span
+                                    aria-hidden="true"
+                                    className="h-2 w-2 rounded-full shrink-0 bg-slate-400"
+                                />
+                                <span className="truncate">Todas as situações</span>
+                            </span>
+                            <span className="font-mono tabular-nums text-[11px] opacity-75 shrink-0">
+                                {countByStatus ? (countByStatus.all ?? 0) : 0}
+                            </span>
+                        </button>
+                    </div>
+                    <div className="space-y-1">
+                        <p className="px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                            Ativos do dia
+                        </p>
+                        {STATUS_FILTER_ACTIVE_OPTIONS.map((opt) => {
+                            const active = selectedStatus === opt.id;
+                            const dotClass =
+                                opt.id === 'all'
+                                    ? 'bg-slate-400'
+                                    : APPOINTMENT_STATUS_DOT_STYLES[opt.id];
+                            return (
+                                <button
+                                    key={opt.id}
+                                    type="button"
+                                    onClick={() => setSelectedStatus(opt.id)}
+                                    aria-pressed={active}
+                                    className={cn(
+                                        'w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
+                                        active
+                                            ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950'
+                                            : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800',
+                                    )}
+                                >
+                                    <span className="inline-flex items-center gap-2 min-w-0">
+                                        <span
+                                            aria-hidden="true"
+                                            className={cn(
+                                                'h-2 w-2 rounded-full shrink-0',
+                                                dotClass,
+                                            )}
+                                        />
+                                        <span className="truncate">{opt.label}</span>
+                                    </span>
+                                    <span className="font-mono tabular-nums text-[11px] opacity-75 shrink-0">
+                                        {countByStatus ? (countByStatus[opt.id] ?? 0) : 0}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                    <div className="space-y-1 border-t border-slate-100 pt-2.5 dark:border-slate-800/80">
+                        <p className="px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                            Finalizados e outros
+                        </p>
+                        {STATUS_FILTER_OTHER_OPTIONS.map((opt) => {
                             const active = selectedStatus === opt.id;
                             const dotClass =
                                 opt.id === 'all'
@@ -828,14 +927,14 @@ export function SchedulePage() {
                                 type="button"
                                 onClick={() => handleNavigate(-1)}
                                 aria-label="Período anterior"
-                                className="h-8 w-8 inline-flex items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                                className="min-h-10 min-w-10 inline-flex items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                             >
                                 <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                             </button>
                             <button
                                 type="button"
                                 onClick={handleJumpToday}
-                                className="h-8 px-3 rounded-md text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
+                                className="min-h-10 px-3.5 rounded-md text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
                             >
                                 Hoje
                             </button>
@@ -843,7 +942,7 @@ export function SchedulePage() {
                                 type="button"
                                 onClick={() => handleNavigate(1)}
                                 aria-label="Próximo período"
-                                className="h-8 w-8 inline-flex items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                                className="min-h-10 min-w-10 inline-flex items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                             >
                                 <ChevronRight className="h-4 w-4" aria-hidden="true" />
                             </button>
@@ -886,48 +985,52 @@ export function SchedulePage() {
                         </div>
                         <Button
                             type="button"
-                            variant="secondary"
+                            variant="ghost"
                             size="sm"
                             aria-label="Atualizar atendimentos"
                             title="Atualizar atendimentos"
                             disabled={!selectedProfessionalId || isRefreshing}
-                            leftIcon={
-                                <RefreshCw
-                                    className={cn(
-                                        'h-3.5 w-3.5',
-                                        (isRefreshing ||
-                                            (selectedProfessionalId && isFetchingList)) &&
-                                            'animate-spin',
-                                    )}
-                                    aria-hidden="true"
-                                />
-                            }
+                            className="px-2.5"
                             onClick={() => void handleRefreshSchedule()}
                         >
-                            Atualizar
+                            <RefreshCw
+                                className={cn(
+                                    'h-4 w-4',
+                                    (isRefreshing ||
+                                        (selectedProfessionalId && isFetchingList)) &&
+                                        'animate-spin',
+                                )}
+                                aria-hidden="true"
+                            />
                         </Button>
                         {canManageGrants && (
                             <Button
                                 type="button"
-                                variant="secondary"
+                                variant="ghost"
                                 size="sm"
-                                className="flex-1 sm:flex-initial justify-center"
+                                className="flex-1 sm:flex-initial justify-center text-slate-600 dark:text-slate-300"
                                 leftIcon={<KeyRound className="h-3.5 w-3.5" aria-hidden="true" />}
                                 onClick={() => setGrantsModalOpen(true)}
                             >
-                                Autorizações de agenda
+                                Autorizações
                             </Button>
                         )}
                         {canCreateInSelectedContext && (
-                            <Button
-                                type="button"
-                                size="sm"
-                                className="flex-1 sm:flex-initial justify-center"
-                                leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-                                onClick={() => handleOpenCreate(selectedDate, '09:00')}
-                            >
-                                Novo agendamento
-                            </Button>
+                            <>
+                                <span
+                                    aria-hidden="true"
+                                    className="hidden sm:block h-6 w-px bg-slate-200 dark:bg-slate-800 mx-0.5"
+                                />
+                                <Button
+                                    type="button"
+                                    size="md"
+                                    className="flex-1 sm:flex-initial justify-center"
+                                    leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+                                    onClick={() => handleOpenCreate(selectedDate, '09:00')}
+                                >
+                                    Novo agendamento
+                                </Button>
+                            </>
                         )}
                     </div>
                 </div>
@@ -1373,6 +1476,16 @@ export function SchedulePage() {
                 issued={issuedCheckInTicket}
                 onClose={() => setIssuedCheckInTicket(null)}
             />
+            {canCreateInSelectedContext && (
+                <button
+                    type="button"
+                    aria-label="Novo agendamento"
+                    onClick={() => handleOpenCreate(selectedDate, '09:00')}
+                    className="fixed right-4 bottom-20 z-20 inline-flex h-14 w-14 items-center justify-center rounded-full bg-brand-700 text-brand-fg shadow-lg hover:bg-brand-800 active:scale-95 transition-all lg:hidden cursor-pointer"
+                >
+                    <Plus className="h-6 w-6" aria-hidden="true" />
+                </button>
+            )}
         </div>
     );
 }

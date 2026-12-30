@@ -28,6 +28,31 @@ export default defineConfig(({ mode }) => {
                 events: path.resolve(import.meta.dirname, './node_modules/events/events.js'),
             },
         },
+        build: {
+            rollupOptions: {
+                output: {
+                    manualChunks(id) {
+                        if (!id.includes('node_modules')) return undefined;
+                        if (id.includes('/three/') || id.includes('\\three\\')) {
+                            return 'vendor-three';
+                        }
+                        if (id.includes('@cornerstonejs')) {
+                            return 'vendor-cornerstone';
+                        }
+                        if (id.includes('/recharts/') || id.includes('\\recharts\\')) {
+                            return 'vendor-recharts';
+                        }
+                        if (id.includes('@tiptap')) {
+                            return 'vendor-tiptap';
+                        }
+                        if (id.includes('/motion/') || id.includes('\\motion\\')) {
+                            return 'vendor-motion';
+                        }
+                        return undefined;
+                    },
+                },
+            },
+        },
         optimizeDeps: {
             // Os codecs do dicom-image-loader são CommonJS/UMD e são importados de dentro do Worker.
             // Sem pré-bundling, o Vite dev os serve como ESM sem export default e o Worker falha ao carregar.

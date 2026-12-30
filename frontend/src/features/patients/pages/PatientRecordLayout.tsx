@@ -31,6 +31,7 @@ import {
     AlertTriangle,
     ArrowLeft,
     Cake,
+    CalendarDays,
     Check,
     CheckCircle2,
     ChevronDown,
@@ -93,7 +94,7 @@ const RECORD_TAB_INACTIVE_CLASS =
 const DROPDOWN_MENU_WIDTH = 272;
 
 interface OpenPatientRecordDropdown {
-    type: 'docs' | 'tools';
+    type: 'docs_exams' | 'tools' | 'record_info';
     top: number;
     left: number;
 }
@@ -130,8 +131,10 @@ export function PatientRecordLayout() {
     const [referenceDate] = useState(() => new Date());
     const docsDropdownId = useId();
     const toolsDropdownId = useId();
+    const infoDropdownId = useId();
     const docsTriggerRef = useRef<HTMLButtonElement>(null);
     const toolsTriggerRef = useRef<HTMLButtonElement>(null);
+    const infoTriggerRef = useRef<HTMLButtonElement>(null);
     const dropdownMenuRef = useRef<HTMLDivElement>(null);
     const tabsNavRef = useRef<HTMLElement>(null);
     const [tabsScrollState, setTabsScrollState] = useState({
@@ -139,6 +142,7 @@ export function PatientRecordLayout() {
         canScrollRight: false,
     });
     const [openDropdown, setOpenDropdown] = useState<OpenPatientRecordDropdown | null>(null);
+    const [showMobileQuickDetails, setShowMobileQuickDetails] = useState(false);
     const isValidPatientId = Boolean(patientId && isValidUuid(patientId));
     const isTimelineRoute = Boolean(useMatch({ path: APP_ROUTES.patientRecord, end: true }));
     const { isLoading: loadingMyPermissions, can, canAny } = useMyPermissions();
@@ -166,6 +170,10 @@ export function PatientRecordLayout() {
     const canUpdateOwnEvolution = can(PERMISSIONS.CLINICAL_EVOLUTIONS_UPDATE);
     const canUpdateAllEvolutions = can(PERMISSIONS.CLINICAL_EVOLUTIONS_UPDATE_ALL);
     const canDeleteOwnEvolution = can(PERMISSIONS.CLINICAL_EVOLUTIONS_DELETE);
+    const canViewAgenda = canAny([
+        PERMISSIONS.APPOINTMENTS_SHOW,
+        PERMISSIONS.APPOINTMENTS_SHOW_ALL,
+    ]);
     const canDeleteAllEvolutions = can(PERMISSIONS.CLINICAL_EVOLUTIONS_DELETE_ALL);
     const [accessGrantsModalOpen, setAccessGrantsModalOpen] = useState(false);
 
@@ -212,7 +220,12 @@ export function PatientRecordLayout() {
     const toggleDropdown = (type: OpenPatientRecordDropdown['type']) => {
         setOpenDropdown((prev) => {
             if (prev?.type === type) return null;
-            const triggerEl = type === 'docs' ? docsTriggerRef.current : toolsTriggerRef.current;
+            const triggerEl =
+                type === 'docs_exams'
+                    ? docsTriggerRef.current
+                    : type === 'tools'
+                      ? toolsTriggerRef.current
+                      : infoTriggerRef.current;
             return { type, ...getDropdownPosition(triggerEl) };
         });
     };
@@ -222,7 +235,11 @@ export function PatientRecordLayout() {
     useEffect(() => {
         if (!activeDropdownType) return;
         const triggerEl =
-            activeDropdownType === 'docs' ? docsTriggerRef.current : toolsTriggerRef.current;
+            activeDropdownType === 'docs_exams'
+                ? docsTriggerRef.current
+                : activeDropdownType === 'tools'
+                  ? toolsTriggerRef.current
+                  : infoTriggerRef.current;
 
         const updatePosition = () => {
             setOpenDropdown((prev) => {
@@ -387,22 +404,6 @@ export function PatientRecordLayout() {
             icon: Clock,
             end: true,
         },
-        {
-            to: buildRoute('patientRecordRegistration', { patientId: patient.id }),
-            label: 'Dados cadastrais',
-            icon: IdCard,
-            end: true,
-        },
-        ...(canViewClinical
-            ? [
-                  {
-                      to: buildRoute('patientRecordClinicalProfile', { patientId: patient.id }),
-                      label: 'Perfil clínico',
-                      icon: Stethoscope,
-                      end: true,
-                  },
-              ]
-            : []),
         ...(canViewEvolutions ||
         canCreateEvolution ||
         canManageEvolutionGrants ||
@@ -413,26 +414,6 @@ export function PatientRecordLayout() {
                       label: 'Evoluções',
                       icon: ClipboardPlus,
                       end: true,
-                  },
-              ]
-            : []),
-        ...(canViewTomographies
-            ? [
-                  {
-                      to: buildRoute('patientRecordTomographies', { patientId: patient.id }),
-                      label: 'Tomografias',
-                      icon: ScanLine,
-                      end: false,
-                  },
-              ]
-            : []),
-        ...(canViewPatientFiles
-            ? [
-                  {
-                      to: buildRoute('patientRecordFiles', { patientId: patient.id }),
-                      label: 'Arquivos',
-                      icon: FolderOpen,
-                      end: false,
                   },
               ]
             : []),
@@ -603,12 +584,36 @@ export function PatientRecordLayout() {
                                             )}
                                     </div>
                                     {hasSocialName && (
-                                        <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                                        <p className="hidden sm:block truncate text-xs text-slate-500 dark:text-slate-400">
                                             Nome civil: {patient.fullName}
                                         </p>
                                     )}
                                 </div>
-                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-slate-600 dark:text-slate-300">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowMobileQuickDetails((prev) => !prev)}
+                                    aria-expanded={showMobileQuickDetails}
+                                    className="inline-flex sm:hidden items-center gap-1 text-xs font-medium text-brand-700 dark:text-brand-300 cursor-pointer"
+                                >
+                                    <span>
+                                        {showMobileQuickDetails
+                                            ? 'Ocultar dados rápidos'
+                                            : 'Ver dados rápidos'}
+                                    </span>
+                                    <ChevronDown
+                                        className={cn(
+                                            'h-3.5 w-3.5 transition-transform',
+                                            showMobileQuickDetails && 'rotate-180',
+                                        )}
+                                        aria-hidden="true"
+                                    />
+                                </button>
+                                <div
+                                    className={cn(
+                                        'flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-slate-600 dark:text-slate-300',
+                                        showMobileQuickDetails ? 'flex' : 'hidden sm:flex',
+                                    )}
+                                >
                                     <button
                                         type="button"
                                         onClick={() => void copy(patient.cpf, 'cpf')}
@@ -695,13 +700,13 @@ export function PatientRecordLayout() {
                             {canManagePatientGrants && (
                                 <Button
                                     type="button"
-                                    variant="secondary"
+                                    variant="ghost"
                                     size="sm"
                                     leftIcon={
                                         <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
                                     }
                                     onClick={() => setAccessGrantsModalOpen(true)}
-                                    className="whitespace-nowrap rounded-lg"
+                                    className="whitespace-nowrap rounded-lg text-slate-600 dark:text-slate-300"
                                 >
                                     Autorizações
                                 </Button>
@@ -745,6 +750,33 @@ export function PatientRecordLayout() {
                                     WhatsApp
                                 </Button>
                             )}
+                            {canCreateEvolution ? (
+                                <Link
+                                    to={buildRoute('patientRecordEvolutions', {
+                                        patientId: patient.id,
+                                    })}
+                                    className={buttonVariants({
+                                        variant: 'primary',
+                                        size: 'sm',
+                                        className: 'whitespace-nowrap rounded-lg',
+                                    })}
+                                >
+                                    <ClipboardPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                                    <span>Nova evolução</span>
+                                </Link>
+                            ) : canViewAgenda ? (
+                                <Link
+                                    to={APP_ROUTES.appointments}
+                                    className={buttonVariants({
+                                        variant: 'primary',
+                                        size: 'sm',
+                                        className: 'whitespace-nowrap rounded-lg',
+                                    })}
+                                >
+                                    <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                                    <span>Agendar consulta</span>
+                                </Link>
+                            ) : null}
                         </div>
                     </div>
 
@@ -953,16 +985,36 @@ export function PatientRecordLayout() {
                             </NavLink>
                         );
                     })}
-                    {canViewClinical &&
+                    {(canViewClinical || canViewTomographies || canViewPatientFiles) &&
                         (() => {
                             const docsBase = buildRoute('patientRecordDocumentsBase', {
                                 patientId: patient.id,
                             });
-                            const isDocsActive = location.pathname.startsWith(docsBase);
-                            const activeDocItem = PATIENT_DOCUMENT_TYPE_LIST.find(
-                                (item) => location.pathname === `${docsBase}/${item.slug}`,
-                            );
-                            const isDocsOpen = openDropdown?.type === 'docs';
+                            const tomographiesBase = buildRoute('patientRecordTomographies', {
+                                patientId: patient.id,
+                            });
+                            const filesBase = buildRoute('patientRecordFiles', {
+                                patientId: patient.id,
+                            });
+                            const isDocsActive =
+                                (canViewClinical && location.pathname.startsWith(docsBase)) ||
+                                (canViewTomographies &&
+                                    location.pathname.startsWith(tomographiesBase)) ||
+                                (canViewPatientFiles && location.pathname.startsWith(filesBase));
+                            const activeDocItem = canViewClinical
+                                ? PATIENT_DOCUMENT_TYPE_LIST.find(
+                                      (item) => location.pathname === `${docsBase}/${item.slug}`,
+                                  )
+                                : undefined;
+                            const activeBadgeLabel = activeDocItem
+                                ? activeDocItem.navLabel
+                                : canViewTomographies &&
+                                    location.pathname.startsWith(tomographiesBase)
+                                  ? 'Tomografias'
+                                  : canViewPatientFiles && location.pathname.startsWith(filesBase)
+                                    ? 'Arquivos'
+                                    : null;
+                            const isDocsOpen = openDropdown?.type === 'docs_exams';
                             return (
                                 <button
                                     ref={docsTriggerRef}
@@ -970,7 +1022,7 @@ export function PatientRecordLayout() {
                                     aria-haspopup="menu"
                                     aria-expanded={isDocsOpen}
                                     aria-controls={isDocsOpen ? docsDropdownId : undefined}
-                                    onClick={() => toggleDropdown('docs')}
+                                    onClick={() => toggleDropdown('docs_exams')}
                                     className={cn(
                                         RECORD_TAB_BASE_CLASS,
                                         'cursor-pointer',
@@ -980,10 +1032,10 @@ export function PatientRecordLayout() {
                                     )}
                                 >
                                     <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
-                                    <span>Documentos</span>
-                                    {activeDocItem && (
+                                    <span>Documentos &amp; Exames</span>
+                                    {activeBadgeLabel && (
                                         <span className="rounded-full bg-brand-50 px-1.5 py-0.5 text-[10px] font-semibold text-brand-800 ring-1 ring-brand-200/70 dark:bg-brand-500/15 dark:text-brand-200 dark:ring-brand-500/30">
-                                            {activeDocItem.navLabel}
+                                            {activeBadgeLabel}
                                         </span>
                                     )}
                                     <ChevronDown
@@ -1046,6 +1098,51 @@ export function PatientRecordLayout() {
                                 </button>
                             );
                         })()}
+                    {(() => {
+                        const registrationPath = buildRoute('patientRecordRegistration', {
+                            patientId: patient.id,
+                        });
+                        const clinicalProfilePath = buildRoute('patientRecordClinicalProfile', {
+                            patientId: patient.id,
+                        });
+                        const isRegistrationActive = location.pathname === registrationPath;
+                        const isClinicalProfileActive =
+                            canViewClinical && location.pathname === clinicalProfilePath;
+                        const isInfoActive = isRegistrationActive || isClinicalProfileActive;
+                        const isInfoOpen = openDropdown?.type === 'record_info';
+                        return (
+                            <button
+                                ref={infoTriggerRef}
+                                type="button"
+                                aria-haspopup="menu"
+                                aria-expanded={isInfoOpen}
+                                aria-controls={isInfoOpen ? infoDropdownId : undefined}
+                                onClick={() => toggleDropdown('record_info')}
+                                className={cn(
+                                    RECORD_TAB_BASE_CLASS,
+                                    'cursor-pointer sm:ml-auto',
+                                    isInfoActive
+                                        ? RECORD_TAB_ACTIVE_CLASS
+                                        : RECORD_TAB_INACTIVE_CLASS,
+                                )}
+                            >
+                                <IdCard className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                <span>Cadastro</span>
+                                {isInfoActive && (
+                                    <span className="rounded-full bg-brand-50 px-1.5 py-0.5 text-[10px] font-semibold text-brand-800 ring-1 ring-brand-200/70 dark:bg-brand-500/15 dark:text-brand-200 dark:ring-brand-500/30">
+                                        {isRegistrationActive ? 'Dados' : 'Perfil'}
+                                    </span>
+                                )}
+                                <ChevronDown
+                                    className={cn(
+                                        'h-3.5 w-3.5 shrink-0 transition-transform duration-150',
+                                        isInfoOpen && 'rotate-180',
+                                    )}
+                                    aria-hidden="true"
+                                />
+                            </button>
+                        );
+                    })()}
                     </nav>
                     {tabsScrollState.canScrollRight && (
                         <div className="pointer-events-none absolute inset-y-0 right-0 z-10 flex items-center bg-linear-to-l from-slate-50 via-slate-50/90 to-transparent pl-5 pr-1.5 dark:from-slate-950 dark:via-slate-950/90">
@@ -1072,9 +1169,9 @@ export function PatientRecordLayout() {
                 >
                     <motion.div
                         key={location.pathname}
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{ duration: 0.08, ease: 'easeOut' }}
                     >
                         <Outlet context={outletContext} />
                     </motion.div>
@@ -1085,32 +1182,162 @@ export function PatientRecordLayout() {
                 onClose={() => setAccessGrantsModalOpen(false)}
                 fixedPatient={{ id: patient.id, name: displayName }}
             />
-            {openDropdown?.type === 'docs' &&
-                canViewClinical &&
+            {openDropdown?.type === 'docs_exams' &&
+                (canViewClinical || canViewTomographies || canViewPatientFiles) &&
                 createPortal(
                     <div
                         ref={dropdownMenuRef}
                         id={docsDropdownId}
                         role="menu"
-                        aria-label="Documentos do prontuário"
+                        aria-label="Documentos e exames do prontuário"
                         style={{ top: `${openDropdown.top}px`, left: `${openDropdown.left}px` }}
                         className="fixed z-50 w-66 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-800 dark:bg-slate-900"
                     >
-                        {PATIENT_DOCUMENT_TYPE_LIST.map((item) => {
-                            const targetPath = buildRoute('patientRecordDocuments', {
+                        {canViewClinical &&
+                            PATIENT_DOCUMENT_TYPE_LIST.map((item) => {
+                                const targetPath = buildRoute('patientRecordDocuments', {
+                                    patientId: patient.id,
+                                    documentSlug: item.slug,
+                                });
+                                const active =
+                                    location.pathname === targetPath ||
+                                    (item.slug === PATIENT_DOCUMENT_TYPE_LIST[0].slug &&
+                                        location.pathname ===
+                                            buildRoute('patientRecordDocumentsBase', {
+                                                patientId: patient.id,
+                                            }));
+                                return (
+                                    <button
+                                        key={item.type}
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => {
+                                            setOpenDropdown(null);
+                                            void navigate(targetPath);
+                                        }}
+                                        className={cn(
+                                            'flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer',
+                                            active
+                                                ? 'bg-brand-50 text-brand-800 dark:bg-brand-500/20 dark:text-brand-200'
+                                                : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white',
+                                        )}
+                                    >
+                                        <span className="inline-flex items-center gap-2 min-w-0">
+                                            <FileText
+                                                className="h-3.5 w-3.5 shrink-0 opacity-75"
+                                                aria-hidden="true"
+                                            />
+                                            <span className="truncate">{item.navLabel}</span>
+                                        </span>
+                                        {active && (
+                                            <Check
+                                                className="h-3.5 w-3.5 shrink-0"
+                                                aria-hidden="true"
+                                            />
+                                        )}
+                                    </button>
+                                );
+                            })}
+                        {canViewClinical && (canViewTomographies || canViewPatientFiles) && (
+                            <div
+                                aria-hidden="true"
+                                className="my-1 border-t border-slate-100 dark:border-slate-800"
+                            />
+                        )}
+                        {canViewTomographies &&
+                            (() => {
+                                const targetPath = buildRoute('patientRecordTomographies', {
+                                    patientId: patient.id,
+                                });
+                                const active = location.pathname.startsWith(targetPath);
+                                return (
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => {
+                                            setOpenDropdown(null);
+                                            void navigate(targetPath);
+                                        }}
+                                        className={cn(
+                                            'flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer',
+                                            active
+                                                ? 'bg-brand-50 text-brand-800 dark:bg-brand-500/20 dark:text-brand-200'
+                                                : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white',
+                                        )}
+                                    >
+                                        <span className="inline-flex items-center gap-2 min-w-0">
+                                            <ScanLine
+                                                className="h-3.5 w-3.5 shrink-0 opacity-75"
+                                                aria-hidden="true"
+                                            />
+                                            <span className="truncate">Tomografias</span>
+                                        </span>
+                                        {active && (
+                                            <Check
+                                                className="h-3.5 w-3.5 shrink-0"
+                                                aria-hidden="true"
+                                            />
+                                        )}
+                                    </button>
+                                );
+                            })()}
+                        {canViewPatientFiles &&
+                            (() => {
+                                const targetPath = buildRoute('patientRecordFiles', {
+                                    patientId: patient.id,
+                                });
+                                const active = location.pathname.startsWith(targetPath);
+                                return (
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => {
+                                            setOpenDropdown(null);
+                                            void navigate(targetPath);
+                                        }}
+                                        className={cn(
+                                            'flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer',
+                                            active
+                                                ? 'bg-brand-50 text-brand-800 dark:bg-brand-500/20 dark:text-brand-200'
+                                                : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white',
+                                        )}
+                                    >
+                                        <span className="inline-flex items-center gap-2 min-w-0">
+                                            <FolderOpen
+                                                className="h-3.5 w-3.5 shrink-0 opacity-75"
+                                                aria-hidden="true"
+                                            />
+                                            <span className="truncate">Arquivos</span>
+                                        </span>
+                                        {active && (
+                                            <Check
+                                                className="h-3.5 w-3.5 shrink-0"
+                                                aria-hidden="true"
+                                            />
+                                        )}
+                                    </button>
+                                );
+                            })()}
+                    </div>,
+                    document.body,
+                )}
+            {openDropdown?.type === 'record_info' &&
+                createPortal(
+                    <div
+                        ref={dropdownMenuRef}
+                        id={infoDropdownId}
+                        role="menu"
+                        aria-label="Cadastro e perfil clínico"
+                        style={{ top: `${openDropdown.top}px`, left: `${openDropdown.left}px` }}
+                        className="fixed z-50 w-60 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-800 dark:bg-slate-900"
+                    >
+                        {(() => {
+                            const targetPath = buildRoute('patientRecordRegistration', {
                                 patientId: patient.id,
-                                documentSlug: item.slug,
                             });
-                            const active =
-                                location.pathname === targetPath ||
-                                (item.slug === PATIENT_DOCUMENT_TYPE_LIST[0].slug &&
-                                    location.pathname ===
-                                        buildRoute('patientRecordDocumentsBase', {
-                                            patientId: patient.id,
-                                        }));
+                            const active = location.pathname === targetPath;
                             return (
                                 <button
-                                    key={item.type}
                                     type="button"
                                     role="menuitem"
                                     onClick={() => {
@@ -1125,11 +1352,11 @@ export function PatientRecordLayout() {
                                     )}
                                 >
                                     <span className="inline-flex items-center gap-2 min-w-0">
-                                        <FileText
+                                        <IdCard
                                             className="h-3.5 w-3.5 shrink-0 opacity-75"
                                             aria-hidden="true"
                                         />
-                                        <span className="truncate">{item.navLabel}</span>
+                                        <span className="truncate">Dados cadastrais</span>
                                     </span>
                                     {active && (
                                         <Check
@@ -1139,7 +1366,44 @@ export function PatientRecordLayout() {
                                     )}
                                 </button>
                             );
-                        })}
+                        })()}
+                        {canViewClinical &&
+                            (() => {
+                                const targetPath = buildRoute('patientRecordClinicalProfile', {
+                                    patientId: patient.id,
+                                });
+                                const active = location.pathname === targetPath;
+                                return (
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => {
+                                            setOpenDropdown(null);
+                                            void navigate(targetPath);
+                                        }}
+                                        className={cn(
+                                            'flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer',
+                                            active
+                                                ? 'bg-brand-50 text-brand-800 dark:bg-brand-500/20 dark:text-brand-200'
+                                                : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white',
+                                        )}
+                                    >
+                                        <span className="inline-flex items-center gap-2 min-w-0">
+                                            <Stethoscope
+                                                className="h-3.5 w-3.5 shrink-0 opacity-75"
+                                                aria-hidden="true"
+                                            />
+                                            <span className="truncate">Perfil clínico</span>
+                                        </span>
+                                        {active && (
+                                            <Check
+                                                className="h-3.5 w-3.5 shrink-0"
+                                                aria-hidden="true"
+                                            />
+                                        )}
+                                    </button>
+                                );
+                            })()}
                     </div>,
                     document.body,
                 )}
